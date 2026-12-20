@@ -69,6 +69,11 @@ class Mission:
         return self.wants_code and not self.smart
 
     @property
+    def trial(self):
+        """Ob ein unsichtbarer Probelauf zeigen muss, dass das Programm tut, was verlangt ist (trials.py)."""
+        return bool(self.wants_code and not self.bench and not self.rate and not self.record)
+
+    @property
     def challenge(self):
         """Nichts Neues lernen, sondern das Gelernte schlau einsetzen."""
         return self.smart or (not self.upgrade and not self.wants_code and self.key != "first_run")
@@ -101,10 +106,13 @@ class Mission:
             return world.levels[self.upgrade] >= self.level
         if self.rate or self.record:
             return all(have >= need for _, have, need in self.goals(world))
-        if self.bench is not None:
-            return self.key in world.passed and not self.missing(code)
-        return bool((self.wants_code and not self.missing(code))
-                    or (self.proof and self.proof(world)))
+        if self.bench is not None and self.key not in world.passed:
+            return False
+        if self.trial and self.key not in world.proven:   # Die richtigen Wörter allein reichen nicht
+            return False
+        if self.wants_code or self.bench is not None:
+            return not self.missing(code)
+        return bool(self.proof and self.proof(world))
 
     def goals(self, world):
         """Was noch fehlt: [[Item, vorhanden, nötig], ...], bei Köpfchen-Aufgaben pro Minute oder auf einmal."""

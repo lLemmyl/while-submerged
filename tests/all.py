@@ -1,0 +1,62 @@
+"""Alle Tests auf einmal, für einen kräftigen Rechner: python tests/all.py [GLEICHZEITIG]
+
+Ohne Zahl richtet sich die Menge nach dem Prozessor. Protokolle und Bilder liegen danach in tests/results/.
+Der Test von Setup und Update ist dabei, wenn das Spiel auf diesem Rechner nicht installiert ist.
+"""
+import os
+import subprocess
+import sys
+import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [os.path.dirname(HERE), os.path.join(HERE, "clicks")]
+RESULTS = os.path.join(HERE, "results")
+
+
+def tasks():
+    import unittest
+
+    import test_game
+    from game import missions
+    python, clicks = [sys.executable, "-B", "-X", "utf8"], os.path.join(HERE, "clicks")
+    names = {type(test).__name__ for suite in unittest.defaultTestLoader.loadTestsFromModule(test_game) for test in suite}
+    for name in sorted(names):
+        yield name, [*python, os.path.join(HERE, "test_game.py"), name]
+    yield "governor", ["node", os.path.join(HERE, "governor.mjs")]
+    for lang, size in (("de", "1400x850"), ("en", "960x600")):
+        for first in range(0, len(missions.MISSIONS), 27):
+            yield f"missions_{lang}_{first}", ["node", os.path.join(clicks, "missions.mjs"), lang, str(first), "27", size]
+        for part in "1234":
+            yield f"features_{lang}_{part}", ["node", os.path.join(clicks, "features.mjs"), lang, part]
+    import app
+    if app.installed():
+        print("Setup und Update: ausgelassen, das Spiel ist hier installiert")
+    else:
+        yield "app", [*python, os.path.join(clicks, "app.py")]
+
+
+def run(name, command):
+    start = time.monotonic()
+    path = os.path.join(RESULTS, f"{name}.txt")
+    with open(path, "wb") as out:
+        code = subprocess.run(command, stdout=out, stderr=subprocess.STDOUT, env={**os.environ, "PYTHON": sys.executable}).returncode
+    return name, code, time.monotonic() - start, path
+
+
+def main():
+    os.makedirs(RESULTS, exist_ok=True)
+    workers = int(sys.argv[1]) if len(sys.argv) > 1 else max(1, (os.cpu_count() or 2) // 2)
+    failed = []
+    with ThreadPoolExecutor(workers) as pool:
+        for job in as_completed([pool.submit(run, *task) for task in tasks()]):
+            name, code, seconds, path = job.result()
+            print(f"{'FEHLER' if code else 'ok':7}{name}  ({seconds:.0f} s){'  -> ' + path if code else ''}", flush=True)
+            if code:
+                failed.append(name)
+    print("\nNicht bestanden: " + ", ".join(failed) if failed else "\nAlles bestanden")
+    sys.exit(bool(failed))
+
+
+if __name__ == "__main__":
+    main()

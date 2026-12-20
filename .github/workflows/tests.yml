@@ -3,10 +3,20 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
+# Kommt eine neuere Änderung im selben Pull Request, ist der alte Lauf überflüssig
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+env:
+  PYTHON: python
+  PYTHONUTF8: "1"
+  NO_GPU: "1"   # die Rechner dort haben keine Grafikkarte
 jobs:
-  tests:
+  rules:
+    name: Game rules
     runs-on: windows-latest
     timeout-minutes: 40
     steps:
@@ -14,5 +24,84 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
-      - run: python -X utf8 tests/test_game.py
+      - run: python tests/test_game.py
       - run: node tests/governor.mjs
+
+  missions:
+    name: Missions ${{ matrix.first }}+ (${{ matrix.lang }})
+    runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        lang: [de, en]
+        first: [0, 27, 54, 81, 108, 135]   # ab 0 gezählt, der letzte Teil spielt bis zum Ende
+        include:
+          - {lang: de, size: 1400x850}
+          - {lang: en, size: 960x600}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: node tests/clicks/missions.mjs ${{ matrix.lang }} ${{ matrix.first }} ${{ matrix.first == 135 && 999 || 27 }} ${{ matrix.size }}
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pictures-missions-${{ matrix.lang }}-${{ matrix.first }}
+          path: tests/results
+          retention-days: 14
+
+  features:
+    name: Features (${{ matrix.lang }})
+    runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        lang: [de, en]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: node tests/clicks/features.mjs ${{ matrix.lang }} 1
+      - run: node tests/clicks/features.mjs ${{ matrix.lang }} 2
+        if: "!cancelled()"
+      - run: node tests/clicks/features.mjs ${{ matrix.lang }} 3
+        if: "!cancelled()"
+      - run: node tests/clicks/features.mjs ${{ matrix.lang }} 4
+        if: "!cancelled()"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pictures-features-${{ matrix.lang }}
+          path: tests/results
+          retention-days: 14
+
+  app:
+    name: Setup, app and update
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: python tests/clicks/app.py
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pictures-app
+          path: tests/results
+          retention-days: 14
+
+  # Auf diesen einen Namen wartet der Schutz von main. Grün nur, wenn alles andere grün ist.
+  tests:
+    if: always()
+    needs: [rules, missions, features, app]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - run: test "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped') }}" = "false"

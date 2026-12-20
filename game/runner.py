@@ -433,6 +433,8 @@ def main():
                 if attempt == 19:
                     raise
                 threading.Event().wait(0.05)
+        if os.environ.get("WHILE_SUBMERGED_TRIAL"):
+            _request("begin")   # ab jetzt liegt Stille am Programm und nicht mehr am langsamen Rechner
         code = compile(source, path, "exec")
         if step:
             _start_tracing()

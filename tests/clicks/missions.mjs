@@ -1,0 +1,190 @@
+// Spielt Missionen in der echten Oberfläche durch, mit Erklärung, Hilfe, Tippen und Kaufen.
+// node tests/clicks/missions.mjs SPRACHE ERSTE ANZAHL [BREITExHÖHE]      ERSTE zählt ab 0
+import { open, sleep, until } from './browser.mjs';
+const [, , lang = 'de', first = '0', count = '27', size] = process.argv;
+const {
+  say,
+  bad,
+  command: c,
+  ev,
+  api,
+  click,
+  type,
+  shot,
+  reloaded,
+  close,
+} = await open({ name: `missions_${lang}_${first}`, lang, mission: first, speed: process.env.SPEED ?? '10', size, minutes: 50 });
+await ev(`localStorage.setItem('tour','1');localStorage.setItem('quality','low');localStorage.setItem('script','main.py')`);
+await reloaded(() => c('Page.reload'));
+await sleep(500);
+await click('#play');
+await sleep(1500);
+const over = `(()=>{const bad=[];for(const s of ['#mission','#concept','#coach .coach-body','#console']){const n=document.querySelector(s);if(n&&n.offsetParent!==null&&n.scrollWidth>n.clientWidth+1)bad.push(s+' '+n.scrollWidth+'>'+n.clientWidth)}for(const n of document.querySelectorAll('#mission p,#mission h2,#mission button,.controls button,#files button')){if(n.offsetParent&&n.scrollWidth>n.clientWidth+1)bad.push((n.id||n.tagName)+' '+n.textContent.slice(0,40))}return bad.join('; ')})()`;
+const total = (await api('peek')).count;
+let i = Number(first);
+for (const end = Math.min(total, i + Number(count)); i < end; i++) {
+  const start = Date.now();
+  let p = await api('peek');
+  if (p.mission !== i) {
+    bad('falsche Mission', i + 1, p.mission + 1, p.key);
+    break;
+  }
+  const key = p.key;
+  await ev(`document.querySelector('#missions').close?.()`);
+  // Erklärung geht von selbst auf
+  const auto = await until(() => ev(`document.querySelector('#concept').open`), 40000);
+  if (!auto) {
+    bad(i + 1, key, 'Erklärung ging nicht auf');
+    await click('#mission-news');
+  }
+  let pages = 0;
+  for (; pages < 9; pages++) {
+    const wide = await ev(over);
+    if (wide) bad(i + 1, key, 'Erklärung zu breit', wide);
+    const head = await ev(
+      `[...document.querySelectorAll('#concept h2,#concept .what,#concept .how,#concept .words p')].map(n=>n.textContent.length).join()`,
+    );
+    if (/(^|,)0(,|$)/.test(head)) bad(i + 1, key, 'leere Seite', head);
+    if (pages === 0 && i % 9 === 0) await shot(i + 1 + '_a');
+    await click('#concept .primary');
+    await sleep(250);
+    if (!(await ev(`document.querySelector('#concept').open`))) break;
+  }
+  await sleep(700);
+  const tab = await ev(`document.querySelector('#files [aria-selected=true]')?.textContent`);
+  if (p.practice !== /Übung|Exercise/.test(tab)) bad(i + 1, key, 'falscher Reiter', tab, p.practice);
+  // Hilfe: Befund, alle Tipps, am Ende die Lösung
+  await click('#open-coach');
+  await until(() => ev(`!!document.querySelector('.coach-more .primary')`), 20000);
+  await sleep(300);
+  let tips = 0;
+  while (tips < 8 && (await ev(`!!document.querySelector('.coach-more .primary')&&document.querySelector('.coach-more .primary').textContent`))) {
+    await click('.coach-more .primary');
+    tips++;
+    await sleep(120);
+  }
+  const sol = await ev(`[...document.querySelectorAll('.coach-code pre')].map(n=>n.textContent).join('\\n')`);
+  if (!sol || !sol.includes(p.solution.split('\n')[0])) bad(i + 1, key, 'Lösung fehlt in der Hilfe', String(sol).slice(0, 60));
+  const broad = await ev(over);
+  if (broad) bad(i + 1, key, 'Hilfe zu breit', broad);
+  const find = await ev(`document.querySelector('.coach-now h2').textContent+' | '+document.querySelector('.coach-now').className`);
+  if (i % 9 === 4) await shot(i + 1 + '_h');
+  await click('#open-coach');
+  await sleep(150);
+  for (const [name, text] of p.files || []) await api('save_script', { name, content: text });
+  if (key === 'swap_if') {
+    await api('save_script', { name: 'main.py', content: '' });
+  }
+  if (key === 'pause') {
+    // Die richtigen Wörter allein reichen nicht, und das Spiel sagt, was noch fehlt
+    await type('collect()\nwait()');
+    const hint = await until(
+      () => ev(`document.querySelector('#mission-almost').hidden ? '' : document.querySelector('#mission-almost').innerText`),
+      15000,
+    );
+    if (!/4/.test(hint ?? '') || (await api('peek')).mission !== i) bad(i + 1, key, 'unfertiges Programm', hint);
+    await shot(i + 1 + '_fast');
+  }
+  await type(p.solution);
+  await sleep(900);
+  let did = 'getippt';
+  if ((await api('peek')).mission === i) {
+    did = 'gestartet';
+    if (!(await click('#run'))) {
+      await click('#stop');
+      await sleep(500);
+      await click('#run');
+    }
+    const limit = Date.now() + (p.goals.length && !p.upgrade ? 90000 : p.upgrade ? 9000 : 90000);
+    let guess = 0;
+    while (Date.now() < limit && (await api('peek')).mission === i) {
+      if (await ev(`!document.querySelector('#ask').hidden`)) {
+        guess++;
+        await ev(`document.querySelector('#ask-field').focus()`);
+        await c('Input.insertText', { text: key === 'ask_name' ? 'Ada' : key === 'guess' ? String(guess) : '21' });
+        await c('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' });
+        await c('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+      }
+      await sleep(250);
+    }
+    const err = await ev(`[...document.querySelectorAll('.console .error')].map(n=>n.textContent).join(' / ')`);
+    // Kommt das Signal noch nicht, meldet Python None. Die Erklärung von unpack sagt genau das: dann war es zu früh.
+    if (err && key === 'unpack' && /NoneType/.test(err)) say(i + 1, key, 'zu früh gestartet, wie in der Erklärung beschrieben');
+    else if (err) bad(i + 1, key, 'Fehler in der Ausgabe', err.slice(0, 300));
+    if (p.upgrade && (await api('peek')).mission === i) {
+      did = 'gekauft';
+      await sleep(500);
+      for (let k = 0; k < 5 && (await api('peek')).mission === i; k++) {
+        const q = await api('peek');
+        await api('grant', { keys: q.goals.map(g => g[0]) });
+        // Der Knopf wechselt erst, wenn das Spiel die Rohstoffe gemeldet hat
+        const label =
+          (await until(
+            async () =>
+              (await api('peek')).mission !== i ||
+              ev(`(b => /Jetzt kaufen|Buy now/.test(b.textContent) && b.textContent + ' ' + b.className)(document.querySelector('#mission-buy'))`),
+            15000,
+          )) ?? (await ev(`document.querySelector('#mission-buy').textContent+' '+document.querySelector('#mission-buy').className`));
+        if ((await api('peek')).mission !== i) break; // das laufende Programm hat schon gekauft
+        if (!/(Jetzt kaufen|Buy now).*call/.test(label)) bad(i + 1, key, 'Kaufknopf', label);
+        await click('#mission-buy');
+        await sleep(900);
+        if (i % 3 === 0) await shot(i + 1 + '_u');
+        if ((await api('peek')).mission === i) await click('.node.goal button');
+        await sleep(700);
+        if (await ev(`!document.querySelector('#upgrades').hidden`)) await click('#upgrades .close');
+        await sleep(300);
+      }
+    }
+  }
+  const ok = (await api('peek')).mission;
+  (ok > i ? say : bad)(
+    i + 1,
+    key,
+    ok > i ? 'ok' : 'nicht geschafft',
+    did,
+    'Seiten',
+    pages + 1,
+    'Tipps',
+    tips,
+    ((Date.now() - start) / 1000).toFixed(0) + 's |',
+    find,
+  );
+  if (ok <= i) {
+    await shot(i + 1 + '_x');
+    say(
+      '   ',
+      await ev(`document.querySelector('.console:not([hidden])').innerText.slice(-500)`),
+      JSON.stringify((await api('peek')).goals),
+      await ev(`document.querySelector('#mission-almost').innerText`),
+    );
+    break;
+  }
+  // Ein Programm, das weiterläuft, darf ein Upgrade der nächsten Mission selbst kaufen (shop -> drill). Anderes Überspringen ist ein Fehler.
+  for (let k = i + 1; k < ok; k++) {
+    const skipped = (await api('init')).missions[k];
+    if (skipped?.upgrade) say(k + 1, skipped.key, 'vom laufenden Programm mit erledigt');
+    else bad(i + 1, key, 'springt auf Mission', ok + 1);
+  }
+  if (i % 9 === 7) await shot(i + 1 + '_z');
+  // Was endlos laeuft, erst nach zwei Sekunden beenden, wie ein Mensch
+  await sleep(400);
+  // Stopp über die Schnittstelle: Der Knopf kann schon hinter der nächsten Erklärung liegen. Geklickt wird er in features.mjs.
+  await api('stop');
+  let shown = false;
+  if (await ev(`document.querySelector('#dialog').open`)) {
+    shown = true;
+    await shot(i + 1 + '_dialog');
+    say(i + 1, key, 'Fenster:', await ev(`document.querySelector('#dialog').innerText.replace(/\\n+/g,' ')`));
+    await click('#dialog .primary');
+  }
+  if ((key === 'surface' || key === 'station') && !shown) {
+    if (await until(() => ev(`document.querySelector('#dialog').open`), 30000)) {
+      await shot(i + 1 + '_dialog');
+      say(i + 1, key, 'Fenster:', await ev(`document.querySelector('#dialog').innerText.replace(/\\n+/g,' ')`));
+      await click('#dialog .primary');
+    } else bad(i + 1, key, 'kein Glückwunsch-Fenster');
+  }
+  if (ok > i + 1) i = ok - 1;
+}
+await close();

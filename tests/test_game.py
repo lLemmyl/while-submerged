@@ -20,7 +20,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 from game import balance as B  # noqa: E402
-from game import advanced, checks, coach, course, docs, docs_en, lang, missions, practice, puzzles, solutions, walkthroughs  # noqa: E402
+from game import advanced, checks, coach, course, docs, docs_en, lang, missions, practice, puzzles, solutions, trials, walkthroughs  # noqa: E402
 from game.engine import Session  # noqa: E402
 from game.world import Cell, World  # noqa: E402
 
@@ -378,8 +378,7 @@ class MissionTests(CodeCase):
             for title, codes in table.items():
                 for code in codes:
                     with self.subTest(title, code=code):
-                        done = by_title[title].done(World(), missions.analyse({"main.py": code}))
-                        self.assertEqual(done, expected)
+                        self.assertEqual(not by_title[title].missing(missions.analyse({"main.py": code})), expected)
 
     def test_helper_files_count(self):
         code = missions.analyse({"main.py": "import h\nwhile True:\n    h.los()",
@@ -403,6 +402,9 @@ class MissionTests(CodeCase):
                 world.levels[mission.upgrade] = mission.level
             elif mission.wants_code:
                 code = self.read(mission)
+                missions.advance(world, code)
+                self.assertEqual(world.mission, index, mission.key)   # Die richtigen Wörter allein reichen nicht
+                world.proven.add(mission.key)
                 if mission.bench is not None:
                     missions.advance(world, code)
                     self.assertEqual(world.mission, index, mission.key)   # Tippen allein reicht nicht
@@ -625,7 +627,7 @@ class CoachTests(CodeCase):
             world = World(seed=1)
             world.passed.add(mission.key)
             solution = {"main.py": mission.solution, **dict(mission.files)}
-            self.assertTrue(all(done for _, done in coach.checklist(self.look(mission.key, solution, world))), mission.key)
+            self.assertTrue(all(done for _, done in coach.checklist(self.look(mission.key, solution, world, proven=True))), mission.key)
         for key, source, title in (("tested", "", "noch kein double"), ("tested", "def dubble(n):\n    return n * 2", "noch kein double"),
                                    ("tested", "def double(n):\n    print(n * 2)", "mit return antwortet"), ("larger", "", "noch kein larger"),
                                    ("tested", "def double(n):\n    return n", "Starte dein Programm"), ("store", "", "noch kein Store"),
@@ -852,6 +854,8 @@ class BigSolutionsTest(CodeCase):
                     if mission.upgrade == "size":
                         world._resize(B.SIZES[mission.level])
                 continue
+            if mission.proof:   # sonst hängt der Vorrat davon ab, wann genau die Aufgabe davor angehalten wurde
+                world.items["crystal"] = max(world.items["crystal"], 5000)
             start = world.time
             code = {"main.py": mission.solution}
             self.assertEqual(coach.mistakes("main.py", mission.solution), [])
@@ -903,6 +907,82 @@ class LanguageSettingTests(CodeCase):
         error = self.run_code("print(x)")[0].error
         self.assertIn("typo", error["hint"])
         self.assertIn("expects a number", self.run_code("wait('a')")[0].error["msg"])
+
+
+class TrialTests(CodeCase):
+    """Der unsichtbare Probelauf: Eine Mission ist erst geschafft, wenn das Programm wirklich tut, was verlangt ist."""
+    # Alles Verlangte steht schon im Code, fertig ist es trotzdem nicht
+    UNFINISHED = {
+        "pause": ["collect()\nwait", "collect()\nwait()", "collect()\nwait(3)", "wait(4)\ncollect()", "collect\nwait(4)"],
+        "sequence": ["collect()\ncollect()\nwait(4)", "collect()\nwait(1)\ncollect()"],
+        "say": ["print('')", "x = 'Hallo'\nprint"],
+        "stock": ["print(count)\nItem.NODULE", "count(Item.NODULE)\nprint('Knollen')"],
+        "echo": ["for i in range(1):\n    print('Hi')", "for i in range(3):\n    print"],
+        "repeat": ["for i in range(2):\n    collect()\n    wait(4)", "for i in range(3):\n    collect()\n    wait(1)"],
+        "loop": ["while True:\n    collect"],
+        "first_move": ["move(South)\ncollect()", "move(North)", "move(North)\nmove(North)\ncollect()"],
+        "path": ["move(North)\nmove(North)\nmove(East)\ncollect()"],
+        "otherwise": ["if can_collect():\n    collect()\nelse:\n    pass"],
+        "keep_asking": ["while True:\n    if can_collect():\n        collect()\n    else:\n        wait(5)"],
+        "calculate": ["print(count(Item.NODULE) - 60)"],
+        "first_drill": ["build(Thing.DRILL)\nwait(1)\ncollect()"],
+        "compare": ["if count(Item.NODULE) > 5:\n    print('a')\nelse:\n    print('b')"],
+        "edge": ["while move(North):\n    break\ncollect()"],
+        "counting": ["for i in range(3):\n    print(i)"],
+        "go": ["def go(x, y):\n    while get_x() < x:\n        move(East)\n    get_y()\ngo(2, 1)"],
+        "backwards": ["'Wort'[::-1]\nprint('Hallo')"],
+        "return": ["def f(n):\n    return n + 4\nprint(f(4))"],
+        "sorting": ["sorted([3, 1, 2])\nprint('fertig')"],
+        "swap": ["build(Thing.MUSSEL)\nmove(East)\nswap(West)"],
+        "ask_number": ["n = int(input('?'))\nprint(n * 3)"],
+        "start_count": ["try:\n    with open('a.txt') as f:\n        n = int(f.read())\nexcept FileNotFoundError:\n    n = 0\n"
+                        "with open('a.txt', 'w') as f:\n    f.write('1')\nprint(n + 1)"],
+    }
+    # Andere richtige Wege als die Lösung aus der Hilfe
+    FINISHED = {
+        "pause": ["collect()\nwait(1)\nwait(3)", "collect()\nwait(2 * 2)"],
+        "say": ["print('Hallo, ich bin die Drohne')", "name = 'Ada'\nprint(f'Moin {name}')"],
+        "stock": ["print('Knollen:', count(Item.NODULE))", "n = count(Item.NODULE)\nprint(f'Du hast {n}.')"],
+        "repeat": ["for x in range(1, 4):\n    collect()\n    wait(4)"],
+        "ask": ["print('Ja' if can_collect() else 'Nein')"],
+        "decide": ["if can_collect() == True:\n    collect()\nprint('Ende')"],
+        "ore": ["while True:\n    collect()\n    build(Thing.DRILL)\n    if look() == Thing.DRILL:\n        while measure() < 70:\n            wait(1)\n        collect()"],
+        "edge": ["collect()\nwhile move(North):\n    collect()\nprint('oben')"],
+        "counting": ["for i in range(5):\n    print('Runde', i + 1)"],
+        "swap_if": ["links = measure()\nmove(East)\nif links > measure():\n    swap(West)"],
+        "ask_number": ["zahl = int(input())\nprint(f'Das Doppelte ist {zahl + zahl}.')"],
+    }
+
+    def examine(self, mission, code):
+        return trials.attempt(mission, {"main.py": code, **dict(mission.files)}, "main.py")
+
+    def test_every_mission_has_a_check(self):
+        self.assertEqual(set(trials.CHECKS), {m.key for m in missions.MISSIONS if m.trial})
+
+    def test_solutions_pass(self):
+        for mission in missions.MISSIONS:
+            if mission.trial:
+                with self.subTest(mission.key):
+                    self.assertIsNone(self.examine(mission, mission.solution))
+
+    def test_unfinished_programs_do_not_count(self):
+        for key, codes in self.UNFINISHED.items():
+            mission = practice.by_key(key)
+            for code in codes:
+                with self.subTest(key, code=code):
+                    self.assertTrue(mission.missing(missions.analyse({"main.py": code})) or self.examine(mission, code))
+
+    def test_other_ways_count(self):
+        for key, codes in self.FINISHED.items():
+            for code in codes:
+                with self.subTest(key, code=code):
+                    self.assertIsNone(self.examine(practice.by_key(key), code))
+
+    def test_files_of_the_player_stay_untouched(self):
+        """Der Probelauf arbeitet in einer Kopie."""
+        before = os.getcwd(), sorted(os.listdir())
+        self.examine(practice.by_key("write_file"), practice.by_key("write_file").solution)
+        self.assertEqual((os.getcwd(), sorted(os.listdir())), before)
 
 
 class ServerTests(unittest.TestCase):
@@ -1070,17 +1150,29 @@ class ServerTests(unittest.TestCase):
             with open(os.path.join(server.DATA, "save.json"), encoding="utf-8") as f:
                 self.assertEqual(f.read(), newer)
 
+    def until(self, condition):
+        """Der erste Zustand, für den die Bedingung gilt. Der Probelauf braucht einen Moment."""
+        end = time.time() + 20
+        while not condition(state := self.game.snapshot()):
+            self.assertLess(time.time(), end, (state["mission"], state["almost"], state["missing"]))
+            time.sleep(0.05)
+        return state
+
     def test_mission_is_ticked_while_typing(self):
         self.call("reset_game")
         self.game.world.total["nodule"] = 1
         self.call("save_script", name="main.py", content="collect()\n")
         time.sleep(0.3)
         self.assertEqual(self.game.snapshot()["mission"], 1)
-        for mission in ("pause", "sequence", "say", "stock", "echo", "repeat", "loop"):
+        self.call("save_script", name="main.py", content="collect()\nwait()")   # noch nicht fertig
+        self.assertEqual(self.until(lambda s: s["almost"])["mission"], 1)
+        self.assertIn("4 Sekunden", self.game.snapshot()["almost"])
+        self.assertIn("4 Sekunden", self.call("help", name="main.py")[1]["finding"]["text"])
+        for index, mission in enumerate(("pause", "sequence", "say", "stock", "echo", "repeat", "loop"), 2):
             code = next(m.solution for m in missions.MISSIONS if m.key == mission)
             self.call("save_script", name="main.py", content=code)
-            time.sleep(0.3)
-            state = self.game.snapshot()
+            state = self.until(lambda s: s["mission"] == index)
+            self.assertIsNone(state["almost"])
             self.assertEqual(missions.MISSIONS[state["mission"] - 1].key, mission)
         self.assertEqual((state["mission"], state["goals"]), (8, [["nodule", 0, 8]]))
         self.call("save_script", name="main.py", content="")   # bleibt abgehakt
@@ -1200,8 +1292,8 @@ class ServerTests(unittest.TestCase):
         self.look_again()
         self.assertEqual(self.current_key(), "pause")
         self.call("save_script", name="main.py", content=solution)
-        self.look_again()
-        self.assertNotEqual(self.current_key(), "pause")
+        before = self.game.snapshot()["mission"]
+        self.until(lambda s: s["mission"] > before)
         self.call("reset_game", scripts=True)
 
     def test_missions_can_be_repeated(self):
@@ -1227,7 +1319,7 @@ class ServerTests(unittest.TestCase):
             self.assertIsNone(self.look_again()["training"])
             self.assertEqual(self.call("practice", key="loop")[1]["content"], "x = 1")   # angefangen bleibt erhalten
             self.call("save_script", name=name, content=practice.by_key("loop").solution)
-            self.assertTrue(self.look_again()["training"]["done"])
+            self.until(lambda s: s["training"]["done"])
             self.assertNotIn("loop", world.skipped)
             self.call("end_practice")
             self.assertEqual((world.items["nodule"], self.game.snapshot()["items"]["nodule"]), (5, 5))
@@ -1278,7 +1370,7 @@ class ServerTests(unittest.TestCase):
         self.look_again()
         if practice.by_key(key).bench is not None:
             self.finish(name)
-        self.assertTrue(self.game.snapshot()["training"]["done"])
+        self.until(lambda s: s["training"]["done"])
         self.call("end_practice")
         self.assertIsNone(self.game.snapshot()["refresh"])
         self.game.world.refreshed = 0

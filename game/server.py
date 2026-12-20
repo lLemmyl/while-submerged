@@ -21,7 +21,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import balance as B
-from . import coach, course, desktop, docs, docs_en, lang, missions, practice
+from . import coach, course, desktop, docs, docs_en, lang, missions, practice, trials
 from .engine import Session
 from .lang import pick, tr
 from .runner import API
@@ -224,6 +224,9 @@ class Game:
             self.lab_world = self.lab_key = None
             self.code = missions.Code()     # was in den Skripten steht
             self.lab_code = None            # was in der Übungsdatei steht
+            self.lab_files = {}             # sie und was sie importiert
+            self.farm_files = None          # (Name, Skripte) des Programms, in dem alles Verlangte vorkommt
+            self.examiner = trials.Examiner(self.lock)
             self._code_state = None
             self._code_checked = 0.0
             self.reset += 1
@@ -334,23 +337,25 @@ class Game:
                 with os.scandir(self.script_folder) as files:
                     found = sorted((f.name, f.stat().st_mtime_ns, f.stat().st_size)
                                    for f in files if f.name.endswith(".py"))
-                focus = self.focus
-                if (found, focus) != self._code_state:
+                focus, mission = self.focus, self.current
+                if (found, focus, mission) != self._code_state:
                     scripts = self.scripts(patient=False)
                     if self.locked:   # sonst gälte das Skript als gelöscht, und die Mission bliebe offen
                         raise PermissionError(self.locked[0])
                     farm = {n: text for n, text in scripts.items() if not practice.mission_of(n)}
                     self.code = missions.analyse(farm)
                     name = practice.file_name(focus) if focus else None
-                    self.lab_code = missions.analyse(
-                        {n: scripts[n] for n in missions.used_files(scripts, name)}) if name in scripts else None
+                    self.lab_files = {n: scripts[n] for n in missions.used_files(scripts, name)} if name in scripts else {}
+                    self.lab_code = missions.analyse(self.lab_files) if self.lab_files else None
+                    self.farm_files = self._complete(farm, {n: changed for n, changed, _ in found})
                     for slot in (self.farm, self.lab):
                         if slot.ran is not None:
                             slot.edited = [n for n in missions.changed(slot.ran, scripts) if n in slot.used or n in farm]
-                    self._code_state = found, focus
+                    self._code_state = found, focus, mission
             except OSError:
                 pass  # Datei wird gerade geschrieben, nächster Versuch folgt gleich
         world = self.world
+        self._examine()
         if self.training:
             if not self.trained and self.lab_code and self.training.done(self.lab_world, self.lab_code):
                 self.trained = True
@@ -365,6 +370,32 @@ class Game:
         missions.advance(world, self.code, self.experienced)
         if self.focus is not before:
             self._look_again()
+
+    def _complete(self, farm, changed):
+        """Das zuletzt bearbeitete Programm, in dem schon alles vorkommt, was die Mission verlangt, oder None."""
+        mission = self.current
+        if mission and mission.trial:
+            for name in sorted(farm, key=lambda n: changed.get(n, 0), reverse=True):
+                files = {n: farm[n] for n in missions.used_files(farm, name)}
+                code = missions.analyse(files)
+                if not code.broken and not mission.missing(code):
+                    return name, files
+        return None
+
+    def _examine(self):
+        """Lässt den Code unsichtbar laufen, wenn alles Verlangte darin vorkommt."""
+        mission = self.training or self.current
+        if not mission or not mission.trial or self.training and self.trained:
+            return
+        world, slot, found = self.lab_world if self.training else self.world, self.farm, None if self.training else self.farm_files
+        if self.lab_code and not self.lab_code.broken and not mission.missing(self.lab_code):
+            slot, found = self.lab, (practice.file_name(mission), self.lab_files)
+        if found is None:
+            self.examiner.forget()
+            world.proven.discard(mission.key)
+            return
+        name, files = found
+        self.examiner.look(world, mission, files, name, bool(slot.ran) and slot.used[:1] == [name] and all(slot.ran.get(n) == text for n, text in files.items()))
 
     def _look_again(self):
         """Es gehört jetzt eine andere Übungsdatei zur Aufgabe."""
@@ -567,7 +598,7 @@ class Game:
                 (session.error or slot.failed) if session and not running else None,
                 running, running and session.paused is not None, world.time - slot.started,
                 session.silent() if running else 0.0, bool(running and session.asking), session.tested if session else None,
-                bool(exercise))
+                bool(exercise), self.examiner.verdict, bool(mission) and mission.key in (self.lab_world if self.training else self.world).proven)
             return {**result, "finding": coach.diagnose(situation), "steps": coach.checklist(situation)}
 
     def cmd_unlock(self, key):
@@ -792,7 +823,7 @@ class Game:
                 "mission": world.mission if mission else None,
                 "goals": focus.goals(self.lab_world if self.training else world) if focus else [],
                 "missing": focus.missing(code) if focus else [],
-                "broken": code.broken, "practice": name,
+                "broken": code.broken, "practice": name, "almost": self.examiner.verdict if focus and focus.trial else None,
                 "training": {"index": numbers[self.training.key], "done": self.trained, "field": self.on_field} if self.training else None,
                 "refresh": numbers[offer.key] if offer else None, "skipped": sorted(numbers[k] for k in world.skipped if k in numbers),
                 "drones": [[d.id, d.x, d.y] for d in shown.drones.values()],
