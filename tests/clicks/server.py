@@ -1,0 +1,75 @@
+"""Hilfsprogramm der Klick-Tests.
+
+server.py save ORDNER SPRACHE [NUMMER]   legt einen Spielstand an, der vor dieser Mission steht (0 = erste)
+server.py run TEMPO                      startet das Spiel ohne Fenster, die Zeit darin läuft TEMPO-mal so schnell
+"""
+import json
+import os
+import sys
+import threading
+import time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path[:0] = [ROOT, os.path.join(ROOT, "tests")]
+sys.dont_write_bytecode = True
+
+
+def save(folder, lang, number=None):
+    from game import desktop
+    with open(os.path.join(folder, "settings.json"), "w", encoding="utf-8") as f:
+        json.dump({"language": lang, "updates": False}, f)
+    if number is None:
+        return
+    import test_game
+    world = [w for _, w in test_game.MissionTests().worlds()][int(number)]
+    world.mission = int(number)
+    os.makedirs(os.path.join(folder, "scripts"), exist_ok=True)
+    with open(os.path.join(folder, "save.json"), "w", encoding="utf-8") as f:
+        json.dump({"app": desktop.VERSION, "name": "Test", **world.to_dict()}, f)
+    with open(os.path.join(folder, "scripts", "main.py"), "w", encoding="utf-8") as f:
+        f.write("# leer\n")
+
+
+def run(speed):
+    from game import engine, missions, server
+    speed = float(speed)
+
+    class Time:
+        perf_counter = staticmethod(lambda: time.perf_counter() * speed)
+
+        def __getattr__(self, name):
+            return getattr(time, name)
+
+    class FastEvent(threading.Event):
+        def wait(self, timeout=None):
+            return super().wait(None if timeout is None else timeout / speed)
+
+    class Threads:
+        Event = FastEvent
+
+        def __getattr__(self, name):
+            return getattr(threading, name)
+
+    def grant(game, keys):
+        """Schenkt Rohstoffe, damit niemand stundenlang für ein Upgrade sammeln muss."""
+        with game.lock:
+            for key in keys:
+                game.world.items[key] = game.world.total[key] = 5 * 10**6
+
+    def peek(game):
+        """Verrät dem Test, wo das Spiel steht und wie die Lösung lautet."""
+        world = game.world
+        m = missions.MISSIONS[world.mission] if world.mission < len(missions.MISSIONS) else None
+        return {"mission": world.mission, "count": len(missions.MISSIONS), "key": m and m.key, "upgrade": m and m.upgrade,
+                "practice": bool(m and m.bench is not None), "solution": m and m.solution, "files": m and m.files,
+                "goals": m.goals(world) if m else []}
+
+    engine.time, engine.threading = Time(), Threads()
+    server.Game.cmd_grant, server.Game.cmd_peek = grant, peek
+    server.main(window=False)
+
+
+if __name__ == "__main__":
+    command, *args = sys.argv[1:]
+    del sys.argv[1:]
+    {"save": save, "run": run}[command](*args)

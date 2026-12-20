@@ -3,6 +3,7 @@ __pycache__/
 *.pyc
 /build/
 /dist/
+/tests/results/
 
 # Spielstand, Skripte und Einstellungen beim Start aus diesem Ordner
 save.json*
