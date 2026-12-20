@@ -1,0 +1,31 @@
+# Wird gebaut
+__pycache__/
+*.pyc
+/build/
+/dist/
+
+# Spielstand, Skripte und Einstellungen beim Start aus diesem Ordner
+save.json*
+settings.json*
+/scripts/
+/scripts_backup/
+/practice_backup/
+/runs/
+/backups/
+/feedback/
+/update/
+/window/
+
+# Geheimes gehört nie hierher
+*.pem
+*.key
+.env
+
+# Persönliche Notizen, nur auf dem eigenen Rechner
+PROJEKT.md
+CLAUDE.md
+.claude/
+.vscode/
+*.code-workspace
+Thumbs.db
+desktop.ini

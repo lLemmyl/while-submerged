@@ -1,0 +1,1607 @@
+"""Start: python -m pytest tests   (oder: python tests/test_game.py)"""
+import hashlib
+import http.server
+import json
+import os
+import random
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+import unittest.mock
+import urllib.error
+import urllib.request
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+
+from game import balance as B  # noqa: E402
+from game import advanced, checks, coach, course, docs, docs_en, lang, missions, practice, puzzles, solutions, walkthroughs  # noqa: E402
+from game.engine import Session  # noqa: E402
+from game.world import Cell, World  # noqa: E402
+
+lang.use("de")  # unabhängig von der Sprache des Rechners
+
+
+def rich_world(size_level=2, **levels):
+    world = World(seed=1)
+    for key in B.UPGRADES:
+        world.levels[key] = 1
+    world.levels.update(growth=0, cooling=0, tuner=0)   # ändern sonst Zeiten und Zufall
+    world.levels.update(levels)
+    world.levels["size"] = size_level
+    world._resize(B.SIZES[size_level])
+    for key in world.items:
+        world.items[key] = 10 ** 6
+    return world
+
+
+class CodeCase(unittest.TestCase):
+    def run_code(self, code, world=None, max_time=1000, timeout=30, until=None, bench=None, answers=(), **extra_files):
+        """until: Bedingung, bei der das Programm vorzeitig angehalten wird."""
+        world = world or rich_world()
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            for name, text in {"main": code, **extra_files}.items():
+                with open(os.path.join(folder, name + ".py"), "w", encoding="utf-8") as f:
+                    f.write(text)
+            session = Session(world, folder, "main.py", realtime=False, max_time=max_time, bench=bench, answers=answers)
+            end, reached = time.time() + timeout, False
+            while session.thread.is_alive() and time.time() < end and not reached:
+                session.thread.join(0.02 if until else timeout)
+                reached = bool(until and until())
+            alive = session.thread.is_alive()
+            session.stop()
+            session.thread.join(5)
+            self.assertTrue(reached or not alive, "Programm hängt")
+        return session, [text for _, text in session.output]
+
+    def wait(self, condition):
+        end = time.time() + 5
+        while not condition():
+            self.assertLess(time.time(), end, "Zeitüberschreitung")
+            time.sleep(0.01)
+
+
+class LanguageTests(CodeCase):
+    def test_real_python(self):
+        session, out = self.run_code(
+            "from dataclasses import dataclass\nimport helper\n"
+            "@dataclass\nclass P:\n    x: int\n"
+            "match [1, 2]:\n    case [a, b]: print(f'{a + b=}', P(3))\n"
+            "print(helper.go(), end='')\nprint('!')\nprint(North, Item.ORE)",
+            helper="def go():\n    return move(North)\n")
+        self.assertIsNone(session.error)
+        self.assertEqual(out, ["a + b=3 P(x=3)", "True!", "North Item.ORE"])
+
+    def test_errors_have_line_numbers(self):
+        for code, kind, line in (("x = 1\nprint(y)", "NameError", 2),
+                                 ("if True\n    pass", "SyntaxError", 1),
+                                 ("\nmove('North')", "TypeError", 2),
+                                 ("\n\nint('x')", "ValueError", 3)):
+            session, _ = self.run_code(code)
+            self.assertEqual((session.error["type"], session.error["line"]), (kind, line))
+
+    def test_locked_function_can_be_caught(self):
+        session, out = self.run_code(
+            "try:\n    sonar()\nexcept GameError as e:\n    print(e)", World())
+        self.assertIsNone(session.error)
+        self.assertIn("Sonar", out[0])
+
+    def test_endless_loops_can_be_stopped(self):
+        for code in ("while True:\n    pass",
+                     "while True:\n    try:\n        collect()\n    except BaseException:\n        pass"):
+            with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+                with open(os.path.join(folder, "main.py"), "w") as f:
+                    f.write(code)
+                session = Session(World(), folder, "main.py")
+                time.sleep(0.4)
+                self.assertTrue(session.running)
+                session.stop()
+                self.assertFalse(session.running)
+                self.assertIsNone(session.error)
+
+    def test_stop_keeps_elapsed_time(self):
+        world = World()
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            with open(os.path.join(folder, "main.py"), "w") as f:
+                f.write("wait(60)")
+            session = Session(world, folder, "main.py")
+            time.sleep(1)
+            session.stop()
+        self.assertGreater(world.time, 0.2)
+        self.assertLess(world.time, 1.5)
+
+    def test_step_mode_and_pause(self):
+        until = self.wait
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            with open(os.path.join(folder, "main.py"), "w") as f:
+                f.write("a = 1\nb = a + 1\nwhile True:\n    wait(0.02)\n")
+            session = Session(World(), folder, "main.py", step=True)
+            until(lambda: session.paused is not None)
+            self.assertEqual(session.line[1], 1)
+            session.step()
+            until(lambda: session.paused is not None)
+            self.assertEqual((session.line[1], session.paused), (2, {"a": "1"}))
+            session.resume()
+            until(lambda: session.line[1] == 4)
+            self.assertIsNone(session.paused)
+            session.step()  # laufendes Programm anhalten
+            until(lambda: session.paused is not None)
+            self.assertEqual(session.paused["b"], "2")
+            session.stop()
+
+    def test_fast_steps_do_not_pause_again(self):
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            with open(os.path.join(folder, "main.py"), "w", encoding="utf-8") as f:
+                f.write("a = 1\ncollect()\ncollect()\ncollect()\n")
+            session = Session(World(), folder, "main.py", step=True)
+            self.wait(lambda: session.paused is not None)
+            for _ in range(4):
+                session.step()
+            self.wait(lambda: session.paused is not None)
+            session.resume()
+            self.wait(lambda: not session.running)
+            self.assertIsNone(session.error)
+
+    def test_game_survives_strange_values(self):
+        world = World()
+        world.levels["market"] = 1
+        session, output = self.run_code("print(sell(Item.ORE, 10 ** 400))\nsell(Item.ORE, 10 ** 400000)", world)
+        self.assertEqual(output[0], "0")
+        self.assertIsNotNone(session.error)
+
+
+class FleetTests(CodeCase):
+    def test_launch_runs_in_parallel(self):
+        world = rich_world(fleet=2)
+        session, out = self.run_code(
+            "def job(n):\n    wait(10)\n    return n * 2\n"
+            "a, b = launch(job, 4), launch(job, 5)\nprint(launch(job, 6))\n"
+            "print(wait_for(a), wait_for(b), get_time() < 12)", world)
+        self.assertIsNone(session.error)
+        self.assertEqual(out, ["None", "8 10 True"])
+        self.assertEqual(list(world.drones), [0])
+
+    def test_deadlock_is_reported(self):
+        session, _ = self.run_code("launch(lambda: wait_for(0))\nwait_for(1)")
+        self.assertIn("warten aufeinander", session.error["msg"])
+
+
+class RuleTests(CodeCase):
+    def test_nodules_regrow(self):
+        _, out = self.run_code("print(collect(), collect())\nwait(4)\nprint(collect())", World())
+        self.assertEqual(out, ["True False", "True"])
+
+    def test_walls(self):
+        _, out = self.run_code("print(move(South), move(North), get_y())")
+        self.assertEqual(out, ["False True 1"])
+
+    def test_drill_overheats_faster_with_neighbours(self):
+        world = rich_world()
+        for x, y in ((0, 0), (1, 0), (4, 4)):
+            world.cells[y][x] = Cell("drill", 0)
+            world.cells[y][x].freq = 1
+        for x, y in ((0, 0), (4, 4)):
+            world._update_rates(x, y)
+        world.time = 10
+        self.assertAlmostEqual(world.heat(world.cells[4][4]), 50)
+        self.assertAlmostEqual(world.heat(world.cells[0][0]), 75)
+        world.time = 15
+        self.assertEqual(world.drill_ore(world.cells[0][0]), 0)
+        self.assertEqual(world.drill_ore(world.cells[4][4]), 22)
+
+    def test_crystal_groups_pay_squared(self):
+        world = rich_world()
+        for x, freq in enumerate((2, 2, 2, 3, 2)):
+            world.cells[0][x] = Cell("crystal", -10)
+            world.cells[0][x].freq = freq
+        before = world.items["crystal"]
+        self.run_code("collect()", world)
+        self.assertEqual(world.items["crystal"] - before, 9)
+        self.assertEqual([c.kind for c in world.cells[0]], ["nodule"] * 3 + ["crystal"] * 2)
+
+    def test_puzzle_answers(self):
+        self.assertEqual(puzzles.caesar("xyz ä", 3), "abc ä")
+        self.assertTrue(puzzles.balanced("([]{})"))
+        self.assertFalse(puzzles.balanced("([)]"))
+        self.assertEqual(puzzles.shortest_path(["..", "#."]), 2)
+        self.assertEqual(puzzles.shortest_path([".#", "#."]), -1)
+        rng = random.Random(0)
+        for _ in range(500):
+            json.dumps(puzzles.generate(4, rng))
+        self.assertEqual(puzzles.merge([[5, 9], [1, 3], [8, 12], [12, 13]]), [[1, 3], [5, 13]])
+        for _ in range(200):   # die häufigste Zahl muss eindeutig sein
+            numbers, answer = puzzles._common(rng)
+            self.assertTrue(all(numbers.count(n) < numbers.count(answer) for n in numbers if n != answer))
+
+    def test_sorted_mussels_pay_squared(self):
+        world = rich_world()
+        for x, size in enumerate((5, 2, 7, 7, 3)):
+            world.cells[0][x] = Cell("mussel", -10)
+            world.cells[0][x].freq = size
+        before = world.items["pearl"]
+        _, out = self.run_code("print(swap(South), swap(North), swap(East), measure())\ncollect()", world)
+        self.assertEqual(out, ["False False True 2"])
+        self.assertEqual(world.items["pearl"] - before, 16)   # 2 5 7 7, die 3 passt nicht
+        self.assertEqual([c.kind for c in world.cells[0]], ["nodule"] * 4 + ["mussel"])
+
+    def test_market_prices(self):
+        world = rich_world()
+        _, out = self.run_code(
+            "a = get_price(Item.ORE)\nprint(sell(Item.ORE, 10000))\nprint(get_price(Item.ORE) < a)\n"
+            "print(sell(Item.ORE, 0), sell(Item.ORE, 1), sell(Item.ORE, 10**7))\n"
+            "try:\n    sell(Item.COIN, 5)\nexcept GameError as e:\n    print(e)", world)
+        self.assertGreater(int(out[0]), 50)
+        self.assertEqual(out[1:3], ["True", "0 0 0"])
+        self.assertIn("Münzen", out[3])
+        self.assertEqual(world.items["ore"], 990000)
+        base, period, _ = B.PRICES["pearl"]
+        prices = []
+        for second in range(period):
+            world.time = 10000 + second
+            prices.append(world.price("pearl"))
+        self.assertAlmostEqual(max(prices) / base, 1.6, 1)
+        self.assertAlmostEqual(min(prices) / base, 0.4, 1)
+
+    def test_workshop(self):
+        world = rich_world()
+        for part in B.RECIPES:
+            world.items[part] = 0
+        session, out = self.run_code(
+            "print(get_recipe(Item.ORE), craft(Item.ENGINE))\nt = get_time()\n"
+            "print(craft(Item.ALLOY, 3), get_time() - t > 4, count(Item.ALLOY))\ncraft(Item.ORE)", world)
+        self.assertEqual(out, ["None False", "True True 3"])
+        self.assertEqual(world.items["ore"], 10 ** 6 - 450)
+        self.assertIn("Rohstoff", session.error["msg"])
+
+    def test_helpers(self):
+        world = rich_world(growth=3, cooling=2, tuner=2)
+        self.assertAlmostEqual(world.nodule_time, 2.048)
+        _, out = self.run_code(
+            "seen = set()\nfor i in range(40):\n    collect()\n    build(Thing.CRYSTAL)\n"
+            "    seen.add(measure())\n    remove()\nprint(sorted(seen))", world)
+        self.assertEqual(out, ["[1, 2]"])
+
+    def test_old_saves_still_load(self):
+        data = World(seed=1).to_dict()
+        for key in ("missions", "station_at", "glut"):
+            del data[key]
+        for key in ("growth", "cooling", "tuner", "mussels", "market", "workshop", "station"):
+            del data["levels"][key]
+        for group in ("items", "total"):
+            data[group] = dict(list(data[group].items())[:5])
+        world = World.from_dict(json.loads(json.dumps(data)))
+        self.assertEqual((world.levels["market"], world.items["module"], world.station_at), (0, 0, None))
+
+    def test_missions_survive_a_new_order(self):
+        data = World(seed=1).to_dict()
+        del data["missions"]
+        data["mission"] = 17   # so stand es früher im Spielstand: Kapitel 1 geschafft
+        world = World.from_dict(data)
+        self.assertEqual(missions.MISSIONS[world.mission].key, "mussel_bed")
+        saved, extra = world.to_dict(), [missions.Mission(f"neu{i}", ("", ""), ("", ""), []) for i in range(3)]
+        old = missions.MISSIONS
+        last = world.mission   # hier beginnt Kapitel 2
+        longer = [extra[0], *old[:last], extra[1], *old[last:], extra[2]]
+        with unittest.mock.patch.object(missions, "MISSIONS", longer):
+            self.assertEqual(World.from_dict(saved).mission, last + 1)   # die neue gleich danach
+        with unittest.mock.patch.object(missions, "MISSIONS", old[:last - 1] + old[last:]):   # letzte gestrichen
+            self.assertEqual(missions.MISSIONS[World.from_dict(saved).mission].key, "mussel_bed")
+        saved["missions"] = missions.finished(len(old))
+        with unittest.mock.patch.object(missions, "MISSIONS", longer):
+            self.assertIs(longer[World.from_dict(saved).mission], extra[2])
+        self.assertEqual(len(set(missions.FIRST_ORDER) & {m.key for m in old}), 24)
+
+    def test_save_and_load(self):
+        world = rich_world()
+        self.run_code("build(Thing.BEACON)\nmove(East)\nbuild(Thing.DRILL)\nmove(East)\n"
+                      "build(Thing.MUSSEL)\nsell(Item.ORE, 9000)\nwait(3)", world)
+        data = json.loads(json.dumps(world.to_dict()))
+        self.assertEqual(json.loads(json.dumps(World.from_dict(data).to_dict())), data)
+
+
+def best(world, mission, item, since=0):
+    """Der höchste Stand, den der Balken einer Köpfchen-Aufgabe erreicht hat."""
+    gains = [(at, n) for at, i, n in world.gains if i == item and at > since]
+    if mission.record:
+        return max((n for _, n in gains), default=0)
+    return max((sum(n for at, n in gains if end - 60 <= at <= end) for end, _ in gains), default=0)
+
+
+class MissionTests(CodeCase):
+    # Andere Wege als die Lösung aus der Hilfe, die sofort abgehakt werden müssen
+    GOOD = {
+        "Mehrere Befehle nacheinander": ["collect()\nwait(4)\ncollect()", "for i in range(2): collect()\nwait(4)\ncollect()"],
+        "Lass dein Programm sprechen": ["print('Hallo')\nprint(count(Item.NODULE))", "n = count(Item.NODULE)\nprint(f'Ich habe {n}')"],
+        "Wiederhole zwei Befehle": ["for i in range(3):\n    collect()\n    wait(4)", "for _ in range(5):\n    wait(4)\n    collect()"],
+        "Mach die erste Fahrt": ["move(North)", "collect()\nmove(East)\ncollect()"],
+        "Triff eine Entscheidung": ["if can_collect():\n    collect()", "while True:\n    if can_collect() == True: collect()\n    else: wait(1)"],
+        "Merk dir etwas": ["before = count(Item.NODULE)\ncollect()\nprint(count(Item.NODULE) - before)",
+                           "x = count(Item.NODULE)\ncollect()\ny = count(Item.NODULE)\nprint(y - x)"],
+        "Sammle ohne Pause": [
+            "while True:\n    collect()", "while True: collect()", "while 1:\n  collect()",
+            "# Text\ncollect()\nwhile True:\n    if can_collect():\n        collect()",
+            "def los():\n    collect()\nwhile True:\n    los()",
+            "def los():\n    while True:\n        collect()\nlos()"],
+        "Fahr los": [
+            "while True:\n    collect()\n    if not move(North):\n        while move(South): pass",
+            "def weiter(r):\n    move(r)\n    collect()\nwhile True:\n    for r in [North, South] * 9: weiter(r)"],
+        "Fördere Erz": [
+            "while True:\n    build(Thing.DRILL)\n    if measure() > 80:\n        collect()",
+            "b = Thing.DRILL\nwhile True:\n    build(b)\n"
+            "    while measure() < 80: wait(1)\n    collect()"],
+        "Fahr das ganze Gebiet ab": [
+            "def tour():\n    for x in range(get_size()):\n        while move(North): pass\n"
+            "        while move(South): pass\n        move(East)\n        # und zurück\n"
+            "while True:\n    tour()",
+            "def hoch():\n    while move(North): pass\ndef tour():\n    hoch()\n"
+            "while True:\n    tour()\n    move(East)"],
+        "Löse ein Funkrätsel": [
+            "build(Thing.BEACON)\nwhile True:\n    s = receive()\n    if s:\n        art, zahlen = s\n        send(sum(zahlen))"],
+        "Starte eine zweite Drohne": ["def f():\n    while True: move(North)\nlaunch(f)", "def f():\n    while move(East): collect()\nlaunch(f)\nf()"],
+        "Verkaufe zum guten Preis": ["while True:\n    if get_price(Item.ORE) > 0.01: sell(Item.ORE, 1000)\n    wait(5)"],
+    }
+    BAD = {
+        "Mehrere Befehle nacheinander": ["collect()\nwait(4)", "collect()\ncollect()"],
+        "Lass dein Programm sprechen": ["print(count())", "print(3)"],
+        "Mach die erste Fahrt": ["move()", "def f():\n    move(North)"],
+        "Triff eine Entscheidung": ["can_collect()\ncollect()"],
+        "Merk dir etwas": ["print(count(Item.NODULE))", "for i in range(3): print(count(Item.NODULE), i)"],
+        "Sammle ohne Pause": [
+            "", "collect()", "# while True: collect()", "while True:\n    pass\ncollect()",
+            "for i in range(3):\n    collect()", "while True\n    collect()", "def los():\n    while True:\n        collect()"],
+        "Fahr los": ["while True:\n    collect()", "move(North)\nwhile True:\n    collect()"],
+        "Fördere Erz": ["build(Thing.DRILL)\ncollect()"],
+        "Fahr das ganze Gebiet ab": ["while True:\n    move(North)",
+                                     "def tour():\n    while True: move(North)"],
+    }
+
+    @staticmethod
+    def read(mission):
+        """Der Code der Lösung, samt ihrer weiteren Dateien."""
+        return missions.analyse({"main.py": mission.solution, **dict(mission.files)})
+
+    def test_code_is_recognised(self):
+        by_title = {m.title[0]: m for m in missions.MISSIONS}
+        for mission in missions.MISSIONS:
+            if mission.wants_code:
+                with self.subTest(mission.key):
+                    self.assertEqual(mission.missing(self.read(mission)), [])
+        for table, expected in ((self.GOOD, True), (self.BAD, False)):
+            for title, codes in table.items():
+                for code in codes:
+                    with self.subTest(title, code=code):
+                        done = by_title[title].done(World(), missions.analyse({"main.py": code}))
+                        self.assertEqual(done, expected)
+
+    def test_helper_files_count(self):
+        code = missions.analyse({"main.py": "import h\nwhile True:\n    h.los()",
+                                 "h.py": "def los():\n    collect()"})
+        self.assertIn("collect", code.looped)
+
+    def test_one_program_does_not_finish_two_missions(self):
+        """Sonst rauscht eine Aufgabe ungelesen vorbei, während noch der alte Code im Editor steht."""
+        for before, mission in zip(missions.MISSIONS, missions.MISSIONS[1:]):
+            if mission.wants_code and before.solution and not mission.bench:   # der Prüfstand braucht einen eigenen Start
+                with self.subTest(mission.key):
+                    self.assertTrue(mission.missing(missions.analyse({"main.py": before.solution})))
+
+    def test_every_mission_can_be_finished_in_order(self):
+        world = World(seed=1)
+        for index, mission in enumerate(missions.MISSIONS):
+            self.assertEqual(world.mission, index, mission.title)
+            code = missions.Code()
+            if mission.upgrade:
+                self.assertTrue(mission.goals(world))
+                world.levels[mission.upgrade] = mission.level
+            elif mission.wants_code:
+                code = self.read(mission)
+                if mission.bench is not None:
+                    missions.advance(world, code)
+                    self.assertEqual(world.mission, index, mission.key)   # Tippen allein reicht nicht
+                    world.passed.add(mission.key)
+            elif mission.bench:
+                world.passed.add(mission.key)
+            elif mission.rate or mission.record:
+                self.assertTrue(mission.goals(world))
+                world.gains.extend([(world.time, item, need) for item, _, need in mission.goals(world)])
+            else:
+                world.total["engine" if mission.key == "engine" else "nodule"] = 1
+                if mission.key in ("caesar", "primes", "brackets"):
+                    world.kinds.add(mission.key)
+            missions.advance(world, code)
+            world.gains.clear()
+        self.assertEqual(world.mission, len(missions.MISSIONS))
+
+    def worlds(self):
+        """Zu jeder Mission ein Spielstand, wie er in diesem Moment aussieht."""
+        return ((mission, practice.field(mission, seed=4)) for mission in missions.MISSIONS)
+
+    def test_solutions_really_work(self):
+        """Führt jede Lösung aus der Hilfe im Spiel aus, mit den bis dahin gekauften Upgrades."""
+        code = {m.key: m.solution for m in missions.MISSIONS}
+        for mission, world in self.worlds():
+            self.assertTrue(mission.solution, mission.key)
+            if mission.key in solutions.SOLUTIONS:   # die großen prüft BigSolutionsTest
+                continue
+            with self.subTest(mission.key):
+                goal = {item: need for item, _, need in mission.goals(world)}
+                owned = (lambda: all(world.items[i] >= n for i, n in goal.items())) if mission.upgrade else None   # kaufen geht auch per Klick
+                for key in {"unpack": ["first_signal"], "swap_if": ["swap"]}.get(mission.key, ()):   # baut auf der Mission davor auf
+                    self.run_code(code[key], world, max_time=60)
+                answers = {"ask_name": ["Ada"], "ask_number": ["21"], "guess": map(str, range(1, 21))}.get(mission.key, ())
+                before = [code["write_file"], mission.solution] if mission.key == "read_file" else [mission.solution]
+                if mission.bench is not None:
+                    self.assertEqual(self.try_out(mission, "\n".join(before), world, answers), [])
+                    continue
+                session, _ = self.run_code(mission.solution, world, max_time=world.time + 3600 if mission.upgrade else world.time + 400, timeout=60,
+                                           until=owned and (lambda: owned() or mission.done(world, None)))
+                self.assertIsNone(session.error)
+                if mission.upgrade:
+                    self.assertTrue(owned() or mission.done(world, None), world.items)
+                elif mission.challenge:
+                    if mission.proof:
+                        self.assertTrue(mission.proof(world))
+                    for item, need in goal.items():
+                        self.assertGreaterEqual(best(world, mission, item), need, item)
+                elif "launch" in mission.names:
+                    self.assertEqual(session._next_id, 2)
+
+    def try_out(self, mission, code, world=None, answers=()):
+        """Was der Prüfstand zu bemängeln hat. []: bestanden"""
+        world = world or rich_world()
+        session, _ = self.run_code(code, world, bench=(mission.key, mission.bench), answers=answers,
+                                   **{name[:-3]: text for name, text in mission.files})
+        self.assertEqual(mission.key in world.passed, session.error is None and all(right for *_, right in session.tested))
+        return [session.error] if session.error else [result for result in session.tested if not result[3]]
+
+    def test_the_bench_finds_mistakes(self):
+        """Was Anfänger wirklich schreiben, darf nicht als richtig durchgehen."""
+        by_key = {m.key: m for m in missions.MISSIONS}
+        for key, code in (
+                ("tested", "def double(n):\n    print(n * 2)"), ("tested", "def Double(n):\n    return n * 2"), ("tested", "double = 4"),
+                ("tested", "def double(n):\n    return 8"), ("tested", ""), ("larger", "def larger(a, b):\n    if a > b:\n        return a"),
+                ("default", "def cost(amount, price):\n    return amount * price"), ("lookup", "def price_of(n):\n    return {'ore': 2, 'pearl': 9}[n]"),
+                ("count_all", "def count_all(words):\n    t = {}\n    for w in words:\n        t[w] = 1\n    return t"),
+                ("add_texts", "def add_texts(a, b):\n    return a + b"), ("safe_number", "def to_number(t):\n    return int(t)"),
+                ("read_list", "def read_list(line):\n    return dict(e.split(':') for e in line.split(','))"),
+                ("keep", "def heavy(n):\n    return [x for x in n if x >= 10]"), ("kinds", "def kinds(t):\n    return len(t)"),
+                ("average", "def average(n):\n    return sum(n) / len(n)"), ("by_amount", "def by_amount(p):\n    return sorted(p)"),
+                ("method", "class Tank:\n    level = 0\n    def __init__(self, r):\n        pass\n    def fill(self, a):\n        Tank.level += a\n        return Tank.level"),
+                ("full_tank", by_key["method"].solution), ("store", "class Store:\n    things = {}\n    def put(self, n, a):\n        self.things[n] = a"),
+                ("repair_1", by_key["repair_1"].starter), ("repair_2", by_key["repair_2"].starter), ("dice", "import randm")):
+            with self.subTest(key, code=code):
+                self.assertTrue(self.try_out(by_key[key], code))
+        world = rich_world()
+        _, out = self.run_code("def double(n):\n    print('x')", world, bench=("tested", ("double(4) -> 8",)))
+        self.assertEqual(out, ["Prüfstand: Das Spiel probiert deinen Befehl aus.", "x", "✗ double(4) → None, richtig wäre 8"])
+        # Andere richtige Wege zählen genauso
+        for key, code in (
+                ("tested", "def double(x):\n    return x + x"), ("tested", "double = lambda x: 2 * x"), ("larger", "def larger(a, b):\n    return max(a, b)"),
+                ("count_all", "from collections import Counter\ndef count_all(words):\n    return Counter(words)"),
+                ("richest", "def richest(s):\n    return max(s, key=s.get)"), ("repair_1", "def middle(a, b):\n    return (a + b) / 2"),
+                ("top_three", "def top_three(s):\n    return sorted(s, key=s.get, reverse=True)[:3]")):
+            with self.subTest(key, code=code):
+                self.assertEqual(self.try_out(by_key[key], code), [])
+
+    def test_programs_can_ask(self):
+        world = World()
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            with open(os.path.join(folder, "main.py"), "w", encoding="utf-8") as f:
+                f.write("a = input('Name? ')\nwith open('log.txt', 'w') as f:\n    f.write(a + ' ß')\nprint(open('log.txt').read())")
+            session = Session(world, folder, "main.py")
+            self.wait(lambda: session.asking)
+            self.assertEqual((session.asking[1], session.silent()), ("Name? ", 0.0))
+            session.answer("Zoë")
+            self.wait(lambda: not session.running)
+            self.assertIsNone(session.error)
+            self.assertEqual([text for _, text in session.output], ["Name? Zoë", "Zoë ß"])
+            session.answer("zu spät")   # darf nichts kaputt machen
+            session.thread.join(5)
+
+    def test_challenges_need_a_better_program(self):
+        """Mit dem Programm von vorher darf eine Köpfchen-Aufgabe nicht zu schaffen sein."""
+        simple = {"quicker": "move", "meanwhile": "ore", "longer": "meanwhile", "crystals": "crystal_column", "drill_field": "longer",
+                  "nonstop": "puzzle", "buoy_row": "nonstop", "hunt": "wreck", "crew": "tour", "sort": "sort_round", "profit": "sell"}
+        self.assertEqual(set(simple), {m.key for m in missions.MISSIONS if m.rate or m.record})
+        code = {m.key: m.solution for m in missions.MISSIONS}
+        for mission, world in self.worlds():
+            if mission.key in simple:
+                with self.subTest(mission.key):
+                    source = code[simple[mission.key]]
+                    if mission.key in ("crystals", "sort", "nonstop"):   # in einer Schleife wäre es schon die Lösung
+                        self.run_code(source, world, max_time=400)
+                    else:
+                        self.run_code(source if "while True" in source else "while True:\n" + re.sub("(?m)^", "    ", source), world, max_time=400)
+                    self.assertTrue(any(best(world, mission, item) < need for item, _, need in mission.goals(world)))
+
+    def test_help_names_what_is_missing(self):
+        ore = next(m for m in missions.MISSIONS if m.title[0] == "Fördere Erz")
+        code = missions.analyse({"main.py": "build(Thing.DRILL)\nwhile True:\n    collect()"})
+        self.assertEqual(ore.missing(code), ["build() in einer Schleife", "measure() in einer Schleife"])
+        broken = missions.analyse({"a.py": "collect()", "b.py": "x = 1\nwhile True\n"}).broken
+        self.assertEqual(broken, ("b.py", 2))
+
+
+class CoachTests(CodeCase):
+    """Der Hilfe-Knopf muss typische Anfängerfehler erkennen und darf richtigen Code nie bemängeln."""
+
+    def look(self, key, source, world=None, **rest):
+        mission = next(m for m in missions.MISSIONS if m.key == key)
+        scripts = source if isinstance(source, dict) else {"main.py": source}
+        return coach.Situation(world or World(seed=1), mission, scripts, "main.py", missions.analyse(scripts), **rest)
+
+    def test_typing_mistakes(self):
+        for source, line, right in (
+                ("while True\n    collect()", 1, "while True:"), ("while True:\ncollect()", 2, "    collect()"),
+                ("collect()\nwait(4", 2, "wait(4)"), ("collect()\n  wait(4)", 2, "wait(4)"), ("print(“Hi”)", 1, 'print("Hi")'),
+                ('print("Hi)', 1, 'print("Hi")'), ("if measure() = 3:\n    wait()", 1, "if measure() == 3:"),
+                ("Collect()", 1, "collect()"), ("wait(1)\ncolect()", 2, "collect()"), ("collect", 1, "collect()"),
+                ("while can_collect:\n    collect()", 1, "while can_collect():"), ("sammle()", 1, "collect()"),
+                ("wenn True:\n    wait()", 1, "if True:"), ("While True:\n    wait()", 1, "while True:"),
+                ("collect() wait(4)", 1, "collect()\nwait(4)"), ("i = 0\ni++", 2, "i += 1"), ("move()", 1, "move(North)"),
+                ("collect(3)", 1, "collect()"), ('move("North")', 1, "move(North)"), ("move(north)", 1, "move(North)"),
+                ("build(Thing.drill)", 1, "build(Thing.DRILL)"), ("while true:\n    collect()", 1, "while True:"),
+                ("for i in range(3:\n    collect()", 1, "for i in range(3):"), ("print hallo", 1, "print(hallo)"),
+                ("x = 1\nif x == 1:\n    wait()\nelse if x == 2:\n    wait()", 4, "elif x == 2:"),
+                ("def a():\n    pass\nlaunch(a())", 3, "launch(a)"), ("wait = 3", 1, "my_wait = 3"),
+                ("for i in range(3):\n", 1, "    collect()"), ("collect()\nwhile True:\n    pass", 2, "while True:\n    collect()"),
+                ("x = 1\nx == 5\nprint(x)", 2, "x = 5"), ("for i in 5:\n    wait()", 1, "for i in range(5):"),
+                ("for x in get_size():\n    move(East)", 1, "for x in range(get_size()):"),
+                ("while True:\n    collect()\nwait(4)", 3, None), ("print(hallo)", 1, None), ("return 3", 1, None),
+                ("whle True:\n    wait()", 1, "while True:"), ("while True:\n    if can_collect():\n        collect()\n    ele:\n        wait()", 4, "else:"),
+                ("for i n range(3):\n    wait()", 1, "for i in range(3):"), ("for i range(3):\n    wait()", 1, "for i in range(3):"),
+                ("defgo():\n    wait()\ngo()", 1, "def go():"), ("ifcan_collect():\n    wait()", 1, "if can_collect():"),
+                ("collect)", 1, "collect()"), ("collect())", 1, "collect()"), ("print(1]", 1, "print(1)"), ('collect()"', 1, "collect()"),
+                ('for c in "abc:\n    print(c)', 1, 'for c in "abc":'), ('print(Hi")', 1, 'print("Hi")'), ('print"Hi")', 1, 'print("Hi")'),
+                ("while True:\n    collect()\n        wait(4)", 3, "    wait(4)"), ("while get_x() > 1:(\n    wait()", 1, "while get_x() > 1:"),
+                ("if can_collect and count(Item.ORE) < 5:\n    collect()", 1, "if can_collect() and count(Item.ORE) < 5:"),
+                ("count = 0\nprint(count(Item.ORE))", 1, "my_count = 0"), ("print(xyz)\ncount = 0\ncount += 1", 1, None),
+                ("if 1:\n    wait()\n  wait()", 3, None), ("collect()\nelse:\n    wait()", 2, None), ("a b c", 1, None)):
+            with self.subTest(source=source):
+                found = coach.diagnose(self.look("loop", source))
+                self.assertEqual((found["kind"], found["line"], found["right"]), ("problem", line, right), found["title"])
+
+    def test_correct_code_is_never_criticised(self):
+        with open(os.path.join(ROOT, "tests", "solution_bot.py"), encoding="utf-8") as f:
+            codes = [f.read(), *(m.solution for m in missions.MISSIONS), *MissionTests.GOOD.values(),
+                     "from math import *\nprint(sqrt(4))", "import h\nh.los()", "los = collect\nlos()",
+                     "while True:\n    if collect():\n        break\nwait(1)", "def f(x=North, *a, **k):\n    return x, a, k\nmove(f())",
+                     "try:\n    sonar()\nexcept GameError as e:\n    print(e)", "print([x for x in range(3)], __name__)",
+                     "def f():\n    while True:\n        for i in range(3):\n            return i\n    wait()\nf()",
+                     "match [1, 2]:\n    case [a, *b]: print(a, b)", "n = 1\nprint((lambda q: q + n)(2))",
+                     "count = 0\nfor i in range(3):\n    count += 1\nprint(count)", "def f(g=move):\n    return g is collect\nprint(f())",
+                     "def total(numbers):\n    total = 0\n    for n in numbers:\n        total += n\n    if total > 5:\n        return 5\n    return total\nprint(total([2]))"]
+        for code in codes:
+            for source in code if isinstance(code, list) else [code]:
+                with self.subTest(source=source[:80]):
+                    self.assertIsNone(coach.syntax_error("main.py", source))
+                    self.assertEqual(coach.mistakes("main.py", source), [])
+
+    def test_errors_from_the_last_run(self):
+        for source, line, title in (
+                ("x = [1]\nprint(x[3])", 2, "So lang ist die Liste nicht"), ("print(1 / 0)", 1, "Durch 0 kann man nicht teilen"),
+                ("wait(1)\nmove(North)", 2, "Das kannst du noch nicht"), ("import gibtsnicht", 1, "Diese Datei gibt es nicht"),
+                ("print({}['a'])", 1, "Das steht nicht im Dictionary"), ("x = None\nprint(x + 1)", 2, "Hier ist gerade nichts: None"),
+                ("def f():\n    f()\nf()", 2, "Die Funktion ruft sich endlos selbst auf"), ("wait('a')", 1, "Damit kann der Befehl nichts anfangen"),
+                ("n = 0\ndef f():\n    n += 1\nf()", 3, "Diese Variable gehört nicht der Funktion"),
+                ("print('a' + 1)", 1, "Text und Zahl lassen sich nicht zusammenrechnen"),
+                ("print(1 + 'a')", 1, "Text und Zahl lassen sich nicht zusammenrechnen"),
+                ("def f(a, b):\n    return a\nf(1)", 3, "f() braucht noch Angaben"),
+                ("def f(a):\n    return a\nf(1, 2)", 3, "Zu viele Angaben für f()"),
+                ("sum = 3\nsum([1])", 2, "Hier steht ein Wert, kein Befehl"),
+                ("n = 3\nfor i in n:\n    pass", 2, "Das lässt sich nicht der Reihe nach durchgehen"),
+                ("x = 5\nprint(x[0])", 2, "Eckige Klammern gehen hier nicht"), ("print('a' < 3)", 1, "Diese beiden lassen sich nicht vergleichen"),
+                ("print({[1]: 2})", 1, "Damit kann man hier nicht nachschlagen"), ("a, b = [1, 2, 3]", 1, "Die Anzahl passt nicht"),
+                ("int('3 Erz')", 1, "Dieser Text ist keine Zahl"), ("[1].index(2)", 1, "Das kommt darin nicht vor"),
+                ("max([])", 1, "Die Liste ist leer"), ("[1].apend(2)", 1, "Meinst du .append?"),
+                ("from json import dumbs", 1, "Das gibt es in der Datei nicht"),
+                ("open('weg.txt')", 1, "Diese Datei gibt es noch nicht"),
+                ("raise OSError('x')", 1, "Das Programm ist abgebrochen")):
+            with self.subTest(source=source):
+                error = self.run_code(source, World(seed=1))[0].error
+                found = coach.diagnose(self.look("loop", source, error=error, ran={"main.py": source}))
+                self.assertEqual((found["title"], found["line"]), (title, line))
+                # Nach einer Änderung ist die alte Meldung kein Thema mehr
+                found = coach.diagnose(self.look("loop", "collect()", error=error, ran={"main.py": source}))
+                self.assertEqual(found["title"], "Es fehlt noch eine Schleife")
+
+    def test_every_mission_names_the_next_step(self):
+        for mission in missions.MISSIONS:
+            if not mission.wants_code:
+                continue
+            for source in ("", "collect()", "def f():\n    collect()\n    move(North)"):
+                with self.subTest(mission.key, source=source):
+                    s = self.look(mission.key, source)
+                    self.assertNotIn("Starte ihn", coach.diagnose(s)["title"])
+                    self.assertIn(False, [done for _, done in coach.checklist(s)])
+            world = World(seed=1)
+            world.passed.add(mission.key)
+            solution = {"main.py": mission.solution, **dict(mission.files)}
+            self.assertTrue(all(done for _, done in coach.checklist(self.look(mission.key, solution, world))), mission.key)
+        for key, source, title in (("tested", "", "noch kein double"), ("tested", "def dubble(n):\n    return n * 2", "noch kein double"),
+                                   ("tested", "def double(n):\n    print(n * 2)", "mit return antwortet"), ("larger", "", "noch kein larger"),
+                                   ("tested", "def double(n):\n    return n", "Starte dein Programm"), ("store", "", "noch kein Store"),
+                                   ("repair_1", "collect()", "Es gibt noch kein middle")):
+            self.assertIn(title, coach.diagnose(self.look(key, source))["title"])
+        self.assertIn("nie benutzt", coach.diagnose(self.look("sequence", "def f():\n    collect()"))["title"])
+        self.assertIn("nicht in der Schleife", coach.diagnose(
+            self.look("loop", "for i in range(3):\n    wait(1)\ncollect()"))["title"])
+
+    def test_running_programs(self):
+        code = "while True:\n    collect()"
+        same, world = {"main.py": code}, World(seed=1)
+
+        def title(key="drive", source=code, **rest):
+            return coach.diagnose(self.look(key, source, world, **rest))["title"]
+        self.assertIn("Starte ihn", title())
+        self.assertIn("altes Programm", title(ran={"main.py": "x"}, running=True))
+        self.assertIn("angehalten", title(ran=same, running=True, paused=True))
+        self.assertIn("schon fertig", title(source="collect()", ran={"main.py": "collect()"}))
+        self.assertIn("sammelt gerade nichts davon: Knollen", title(ran=same, running=True, seconds=20))
+        world.items["nodule"] = 3
+        world.gains.append((world.time, "nodule", 3))
+        self.assertIn("Alles in Ordnung", title(ran=same, running=True, seconds=20))
+        self.assertIn("Zuerst brauchst du: Antrieb", title("drill"))
+        world.items["nodule"] = 8
+        found = coach.diagnose(self.look("drive", code, world, ran=same, running=True, seconds=20))
+        self.assertEqual((found["kind"], found["buy"]), ("good", True))
+        everything = coach.Situation(world, None, same, code=missions.analyse(same))
+        self.assertIn("Starte ihn", coach.diagnose(everything)["title"])
+        self.assertEqual(coach.checklist(everything), [])
+        aside = coach.Situation(world, practice.by_key("repair_1"), same, code=missions.analyse(same), practising=False)
+        self.assertIn("Öffne zuerst die Übung", coach.diagnose(aside)["title"])
+
+    def test_bad_habits_are_noticed(self):
+        """Programme ohne Fehlermeldung, die trotzdem nichts bringen."""
+        for source, title, stock in (
+                ("build(Thing.BEACON)\nwhile True:\n    if receive(): send(None)\n    wait(1)", "stimmt nicht", 10 ** 6),
+                ("while True:\n    build(Thing.DRILL)\n    wait(40)\n    collect()", "brennen durch", 10 ** 6),
+                ("while True:\n    build(Thing.DRILL)\n    wait(1)", "Zum Bauen fehlt dir: Knollen", 0),
+                ("while True:\n    build(Thing.CRYSTAL)\n    wait(6)\n    collect()", "einzeln", 10 ** 6),
+                ("while True:\n    move(South)", "gegen den Rand", 0)):
+            world = rich_world()
+            world.items.update(dict.fromkeys(world.items, stock))
+            self.run_code(source, world, max_time=130)
+            for english in (False, True):
+                lang.use("en" if english else "de")
+                found = coach.diagnose(self.look("station", source, world, ran={"main.py": source}, running=True, seconds=130))
+                lang.use("de")
+                if not english:
+                    self.assertIn(title, found["title"])
+                self.assertIsNotNone(found["book"])
+        found = coach.diagnose(self.look("station", "while True: pass", running=True, silent=9))
+        self.assertIn("passiert nichts", found["title"])
+        source = "x = 1\nwhile x < 2:\n    print(end='')"
+        self.assertIn("im Kreis", coach.diagnose(self.look("station", source, ran={"main.py": source}, running=True, silent=9))["title"])
+
+    def test_notes_fit_the_solutions(self):
+        for mission in missions.MISSIONS:
+            left = [note[0] for note in mission.notes]
+            for line in mission.solution.split("\n"):   # so verteilt die Oberfläche die Erklärungen
+                if left and left[0] in line:
+                    left.pop(0)
+            self.assertEqual(left, [], mission.key)
+        for book in (docs.HANDBOOK, docs_en.HANDBOOK):
+            self.assertLess(max(course.GROUPS), len(book))
+
+    def test_tables_are_complete(self):
+        """Tabellen stehen Zeile für Zeile als „| Wort | Bedeutung“ im Text, nie als Leerzeichen-Spalten."""
+        for book in (docs.HANDBOOK, docs_en.HANDBOOK):
+            for title, text in book:
+                for line in text.split("\n"):
+                    if line.startswith("|"):
+                        self.assertRegex(line, r"^\| \S.* \| \S", title)
+                    if line.startswith("    ") and "#" not in line:
+                        self.assertNotRegex(line.strip(), r"\S {3,}\S", title)
+
+    def test_examples_in_the_course_are_valid(self):
+        for text in [t for book in (docs.HANDBOOK, docs_en.HANDBOOK) for _, t in book]:
+            for block in re.split(r"\n[#?] ", "\n" + text):
+                code = "\n".join(line[4:] for line in block.split("\n") if line.startswith("    "))
+                wrong = any(word in block.lower() for word in ("falsch", "wrong", "fehler", "error", "strg", "ctrl"))
+                if code and not wrong:
+                    with self.subTest(code=code):
+                        self.assertIsNone(coach.syntax_error("x", code + " pass" * code.endswith(":")))
+
+
+class ConceptTests(CodeCase):
+    """Neues wird erklärt, bevor man es braucht, und die Lösung steht nirgends vor den Tipps."""
+
+    def test_no_gaps_in_knowledge(self):
+        """Was eine Mission verlangt oder ihre Lösung benutzt, wurde vorher erklärt, und nie viel auf einmal."""
+        words = set(docs.API) | checks.DEVICES | {"print", "range", "sum", "max", "sorted", "len", "append", "items", "index", "replace",
+                                                  *checks.METHODS, *checks.WITH_VALUE}
+        known = set()
+        for mission in missions.MISSIONS:
+            new = {name for page in mission.pages for name in page[0]} - known
+            known |= new
+            code = MissionTests.read(mission)
+            code = mission.called(code)
+            needed = {*mission.names, *mission.looped, *mission.forms, *(["tours"] if mission.tours else [])}
+            with self.subTest(mission.key):
+                # Hinter einem Namen kann auch eine Liste stecken
+                maybe = {"letters"} if "each" in code.forms else set()
+                self.assertEqual((needed | (code.names & words) | code.forms - maybe) - known, set())
+                self.assertLessEqual(len(new - {"North", "East", "South", "West"}), 4)
+                if mission.challenge:
+                    self.assertEqual(new, set())   # dort geht es ums Vorgehen
+                self.assertTrue(mission.pages)
+
+    def test_patterns_are_python_with_gaps(self):
+        for language in lang.LANGUAGES:
+            lang.use(language)
+            for mission in missions.MISSIONS:
+                for page in mission.concepts():
+                    with self.subTest(mission.key, title=page["title"], language=language):
+                        count = iter(range(99))
+                        names = {}
+                        code = re.sub("‹([^›]*)›", lambda m: names.setdefault(m[1], f"x{next(count)}"), page["form"])
+                        self.assertNotRegex(code, "[‹›]")
+                        self.assertIsNone(coach.syntax_error("x", code))
+                        self.assertTrue(all(page[k].strip() for k in ("title", "what", "how", "words")))
+                        for k in ("what", "how"):
+                            self.assertEqual(page[k].count("‹"), page[k].count("›"))
+                        self.assertNotRegex(page["title"] + page["words"], "[‹›]")
+
+    def test_the_solution_comes_last(self):
+        def lines(text):
+            return [line.strip() for line in text.split("\n") if line.strip()]
+        for language in lang.LANGUAGES:
+            lang.use(language)
+            for mission in missions.MISSIONS:
+                data = mission.to_dict()
+                self.assertNotIn("sample", data)
+                solution = lines(mission.solution)
+                shown = [page["form"] for page in data["concepts"]]
+                if mission.wants_code:
+                    for source in ("", "collect()", "move(North)"):
+                        found = coach.diagnose(CoachTests.look(self, mission.key, source))
+                        shown.append(found["form"] or "")
+                        self.assertLessEqual(len(lines(found["right"] or "")), 1, mission.key)
+                for text in shown:
+                    if len(solution) > 1:
+                        self.assertFalse(set(solution) <= set(lines(text)), mission.key)
+                self.assertNotRegex(data["text"], r"\w\(", mission.key)   # dort steht nur die Aufgabe, kein Code
+
+
+class HandbookTests(CodeCase):
+    """Jedes Beispiel für Fortgeschrittene und jede Lösung im Handbuch muss wirklich laufen."""
+
+    @staticmethod
+    def code(text):
+        return "\n".join(line[4:] for line in text.split("\n") if line.startswith("    ") or not line)
+
+    def test_chapter_numbers(self):
+        for name, title in (("START", "Erste Schritte"), ("TROUBLE", "Was tun, wenn …?"), ("FIRST", "1. Dein erstes Programm"),
+                            ("PLANNING", "8. Ein Programm planen"), ("TEXT", "9. Mit Text arbeiten"), ("LISTS_2", "12. Mehr über Listen"),
+                            ("MODULES", "14. Fehler abfangen, Dateien, Klassen"), ("OUTSIDE", "15. Wie geht es nach dem Spiel weiter?"),
+                            ("CHEATSHEET", "Python-Spickzettel"), ("SIGNALS", "Funkrätsel lösen"), ("SONAR", "Sonar und Relikte"),
+                            ("SHOPPING", "Upgrades per Code"), ("WORKSHOP", "Werkstatt")):
+            self.assertEqual(docs.HANDBOOK[getattr(missions, name)][0], title)
+        self.assertEqual(missions.WORKSHOP, len(docs.HANDBOOK) - 1)
+        for book in (docs.HANDBOOK, docs_en.HANDBOOK):
+            for title, text in book:
+                headings = re.findall(r"^[#?] (.+)$", text, re.M)
+                self.assertEqual(len(headings), len(set(headings)), title)   # die Suche springt zur Überschrift
+        for german, english in zip(docs.HANDBOOK, docs_en.HANDBOOK):
+            if german[0] != "Wörterbuch":   # dort fehlt im Englischen die Übersetzung der Befehle
+                self.assertEqual(*(len(re.findall(r"^[#?] ", t[1], re.M)) for t in (german, english)), german[0])
+
+    def test_advanced_examples(self):
+        for pair in advanced.CHAPTERS:
+            for title, text in pair:
+                with self.subTest(title):
+                    code = self.code(text)
+                    shown = re.findall(r"^\s*print\(.*\)\s+# (.*)$", code, re.M)
+                    code = re.sub(r"^(\s*)print\((.*)\)(\s+# .*)$", r'\1print("@", \2)', code, flags=re.M)
+                    go = "def go(x, y):\n    pass"
+                    session, out = self.run_code(code, fahren=go, travel=go, answers=["Ada", "12", "abc", "5"])
+                    self.assertIsNone(session.error)
+                    lines = "\n".join(out).split("\n")
+                    self.assertTrue(shown or title.startswith("10"))
+                    self.assertEqual([line[2:] for line in lines if line.startswith("@ ")], shown)
+
+    def test_puzzle_solutions(self):
+        import random
+        rng = random.Random(5)
+        for _, text in advanced.SIGNALS:
+            for source in [self.code(text)] + [f"{code}\ndef solve_{task}(data):\n    return solve({task!r}, data)"
+                                               for code in [walkthroughs.SOLVE] for level in puzzles.TASKS.values() for task in level]:
+                names = {"receive": lambda: None, "send": None}
+                exec(source, names)
+                for level in puzzles.TASKS.values():
+                    for task, make in level.items():
+                        if f"solve_{task}" in names:
+                            for _ in range(60):
+                                data, answer = make(rng)
+                                given = [list(part) for part in data] if task == "merge" else data
+                                self.assertEqual(names[f"solve_{task}"](given), answer, (task, data))
+                if "solve" not in names:
+                    self.assertEqual(sum(name.startswith("solve_") for name in names), 12)
+
+    def test_walkthroughs(self):
+        gain = {"MOVING": "nodule", "DRILLS": "ore", "CRYSTALS": "crystal", "SONAR": "relic", "FLEET": "nodule",
+                "MUSSELS": "pearl", "MARKET": "coin", "WORKSHOP": "module"}
+        self.assertEqual(set(gain), set(walkthroughs.WALKTHROUGHS))
+        for name, item in gain.items():
+            with self.subTest(name):
+                world = rich_world(fleet=3, speed=4)
+                code = walkthroughs.WALKTHROUGHS[name][1]
+                call = {"DRILLS": "mine()", "CRYSTALS": "grow()", "SONAR": "find_wreck()", "MUSSELS": "pearls()"}.get(name, "")
+                session, _ = self.run_code("\n".join((solutions.GO[1], solutions.CLEAR[1], code, call)), world, max_time=200)
+                self.assertIsNone(session.error)
+                self.assertGreater(world.total[item], 0)
+
+
+class BigSolutionsTest(CodeCase):
+    def test_big_solutions_in_a_row(self):
+        """Wer immer die Lösung nimmt, kommt bis zur Station. Danach hat die Hilfe nichts zu meckern."""
+        world = World(seed=4)
+        for mission in missions.MISSIONS:
+            if mission.key not in solutions.SOLUTIONS:
+                if mission.upgrade:
+                    world.levels[mission.upgrade] = max(world.levels[mission.upgrade], mission.level)
+                    if mission.upgrade == "size":
+                        world._resize(B.SIZES[mission.level])
+                continue
+            start = world.time
+            code = {"main.py": mission.solution}
+            self.assertEqual(coach.mistakes("main.py", mission.solution), [])
+            paced = mission.rate or mission.record
+            goals = mission.goals(world)
+            session, _ = self.run_code(mission.solution, world, max_time=start + (900 if paced else 4 * 3600), timeout=200,
+                                       until=None if paced else lambda: mission.done(world, missions.Code()))
+            minutes = (world.time - start) / 60
+            print(f"{mission.key}: {minutes:.0f} min")
+            with self.subTest(mission.key, minutes=minutes):
+                self.assertIsNone(session.error)
+                if paced:
+                    for item, _, need in goals:
+                        self.assertGreaterEqual(best(world, mission, item, start), need)
+                else:
+                    self.assertTrue(mission.done(world, missions.Code()))
+                self.assertIsNone(coach.explain_habits(coach.Situation(world, mission, code, ran=code, seconds=minutes * 60)))
+
+
+class LanguageSettingTests(CodeCase):
+    def tearDown(self):
+        lang.use("de")
+
+    def test_system_language(self):
+        if sys.platform != "win32":
+            self.skipTest("nur Windows")
+        for code, expected in ((0x407, "de"), (0xC07, "de"), (0x807, "de"), (0x409, "en"),
+                               (0x40C, "en")):
+            with unittest.mock.patch("ctypes.windll.kernel32.GetUserDefaultUILanguage",
+                                     return_value=code):
+                lang.use("auto")
+            self.assertEqual(lang.current, expected, hex(code))
+
+    def test_both_languages_are_complete(self):
+        self.assertEqual(list(docs.API), list(docs_en.API))
+        self.assertEqual(len(docs.HANDBOOK), len(docs_en.HANDBOOK))
+        for mission in missions.MISSIONS:
+            self.assertIn(len(mission.hints), (1, 2, 3, 4))
+            self.assertIn(mission.book, (None, *range(len(docs.HANDBOOK))))
+        lang.use("en")
+        english = [m.to_dict() for m in missions.MISSIONS] + [docs_en.HANDBOOK, docs_en.API]
+        english += [lang.pick(text) for u in B.UPGRADES.values() for text in u[1:3]]
+        self.assertNotRegex(json.dumps(english, ensure_ascii=False), "[äöüßÄÖÜ„]")
+
+    def test_errors_are_translated(self):
+        for language, text in (("de", "gesperrt"), ("en", "locked")):
+            lang.use(language)
+            self.assertIn(text, self.run_code("sonar()", World())[0].error["msg"])
+        error = self.run_code("print(x)")[0].error
+        self.assertIn("typo", error["hint"])
+        self.assertIn("expects a number", self.run_code("wait('a')")[0].error["msg"])
+
+
+class ServerTests(unittest.TestCase):
+    """Startet den Webserver mit einem leeren Testordner."""
+
+    @classmethod
+    def setUpClass(cls):
+        from game import server
+        cls.folder = tempfile.TemporaryDirectory()
+        server.DATA = cls.folder.name
+        os.environ["SUBMERGED_DATA"] = server.DATA
+        cls.server, url = server.start_server()
+        lang.use("de")
+        cls.base, cls.token = url.split("#")
+        cls.game = server.Handler.game
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.game.cmd_stop()
+        cls.server.shutdown()
+        cls.server.server_close()
+        cls.folder.cleanup()
+
+    def request(self, path, body=None, token=None, host=None):
+        request = urllib.request.Request(self.base + path, headers={"X-Token": token or ""})
+        if host:
+            request.add_header("Host", host)
+        if body is not None:
+            request.data = json.dumps(body).encode()
+        try:
+            with urllib.request.urlopen(request, timeout=5) as reply:
+                return reply.status, reply.read()
+        except urllib.error.HTTPError as e:
+            return e.code, e.read()
+
+    def call(self, command, **body):
+        status, data = self.request("api/" + command, body, self.token)
+        return status, json.loads(data)
+
+    def test_only_the_game_window_has_access(self):
+        self.assertEqual(self.request("api/init", {})[0], 403)
+        self.assertEqual(self.request("events")[0], 403)
+        self.assertEqual(self.request("api/init", {}, self.token, host="evil.example")[0], 403)
+        for path in ("../main.py", "..%2fmain.py", "..%5cmain.py", "C:/Windows/win.ini"):
+            self.assertEqual(self.request(path)[0], 404, path)
+        self.assertEqual(self.request("")[0], 200)
+
+    def test_scripts(self):
+        self.assertEqual(self.call("create_script", name="helfer")[1], {"name": "helfer.py"})
+        self.assertEqual(self.call("save_script", name="helfer.py", content="x = 'ü'\n")[0], 200)
+        self.assertEqual(self.call("scripts")[1]["scripts"]["helfer.py"], "x = 'ü'\n")
+        for name in ("helfer", "random", "../boese", "a b", "", "1a"):
+            self.assertEqual(self.call("create_script", name=name)[0], 400, name)
+        self.assertEqual(self.call("save_script", name="../x.py", content="")[0], 400)
+        self.assertEqual(self.call("delete_script", name="main.py")[0], 400)
+        self.assertEqual(self.call("delete_script", name="helfer.py")[0], 200)
+
+    def test_copied_solutions_run(self):
+        """„Lösung kopieren“ liefert je Datei genau ihren Inhalt, nie mehrere in einem."""
+        for mission in missions.MISSIONS:
+            copies = mission.to_dict()["copies"]
+            self.assertEqual([code for _, code in copies], [*(code for _, code in mission.files), mission.solution])
+            self.assertEqual(all(name for name, _ in copies), len(copies) > 1, mission.key)
+
+    def test_locked_files_are_not_lost(self):
+        """Ein Virenscanner sperrt Dateien manchmal kurz. Das darf nie so wirken, als wären sie gelöscht oder kaputt."""
+        from game import server
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder, unittest.mock.patch.object(server, "DATA", folder), \
+                unittest.mock.patch.object(server.time, "sleep"):
+            game, locked = server.Game(), {}
+
+            def fake(path, *args, **kwargs):
+                name = os.path.basename(str(path))
+                if locked.get(name, 0) > 0:
+                    locked[name] -= 1
+                    raise PermissionError(13, "gesperrt", path)
+                return open(path, *args, **kwargs)
+
+            with unittest.mock.patch.object(server, "open", fake, create=True):
+                game.world.mission = 0
+                game.write_script("main.py", "collect()")
+                locked["main.py"] = 1
+                game._code_checked = 0
+                game.snapshot()
+                game._code_checked = 0
+                game.snapshot()
+                self.assertIn("collect", game.code.names, "Nach einer Sperre muss das Spiel noch einmal nachsehen")
+                locked["main.py"] = 10**6
+                reply = game.cmd_scripts()
+                self.assertEqual((reply["scripts"], reply["locked"]), ({}, ["main.py"]))
+                locked["main.py"] = 0
+                game.world.mission = 7
+                game.save()
+                locked["save.json"] = 3
+                self.assertEqual(server.Game().world.mission, 7)
+                locked["save.json"] = 10**6
+                with self.assertRaises(SystemExit):
+                    server.Game()
+                locked["save.json"] = 0
+                self.assertEqual(server.Game().world.mission, 7)
+                self.assertFalse([n for n in os.listdir(folder) if "defekt" in n])
+
+    def test_unusual_files_in_the_script_folder(self):
+        from game import server
+        folder = self.game.script_folder
+        os.makedirs(os.path.join(folder, "ordner.py"))
+        with open(os.path.join(folder, "mein-test.py"), "w", encoding="utf-8") as f:
+            f.write("x = 1")
+        try:
+            self.assertEqual(self.game.scripts()["mein-test.py"], "x = 1")
+            self.assertNotIn("ordner.py", self.game.scripts())
+            self.game.cmd_save_script("mein-test.py", "x = 2")
+            self.assertEqual(self.game.scripts()["mein-test.py"], "x = 2")
+            for name in ("nul", "class", "../x", "neu-er", "a:b"):
+                with self.subTest(name), self.assertRaises(server.UserError):
+                    self.game.cmd_create_script(name)
+        finally:
+            os.rmdir(os.path.join(folder, "ordner.py"))
+            os.remove(os.path.join(folder, "mein-test.py"))
+
+    def test_damaged_saves_start_a_new_game(self):
+        from game import server
+        self.game.save()
+        with open(os.path.join(server.DATA, "save.json"), encoding="utf-8") as f:
+            good = f.read()
+        for text in ("{kaputt", "[]", "\0" * 50, '{"time": 1}', good.replace('"glut": {}', '"glut": []')):
+            with self.subTest(text[:20]):
+                with open(os.path.join(server.DATA, "save.json"), "w", encoding="utf-8") as f:
+                    f.write(text)
+                game = server.Game()
+                self.assertEqual(game.world.mission, 0)
+                self.assertIn("defekt", game.notice)
+        self.game.save()
+
+    def test_new_version_backs_up_first(self):
+        from game import desktop, server
+        with tempfile.TemporaryDirectory() as folder, unittest.mock.patch.multiple(
+                server, DATA=folder):
+            backups = os.path.join(folder, "backups")
+            game = server.Game()
+            game.write_script("main.py", "print('mein')")
+            game.world.items["nodule"] = 5
+            game.save()
+            self.assertFalse(server.Game().updated)
+            self.assertFalse(os.path.exists(backups))
+            os.makedirs(os.path.join(backups, "eigener Ordner"))
+            for day in range(1, 8):
+                os.makedirs(os.path.join(backups, f"2020-01-0{day}_00-00-00"))
+            with unittest.mock.patch.object(desktop, "VERSION", "9.0.0"):
+                game = server.Game()
+                self.assertTrue(game.updated)
+                self.assertEqual(game.world.items["nodule"], 5)
+                self.assertFalse(server.Game().updated)
+            names = sorted(os.listdir(backups))
+            self.assertEqual(len(names), 6)   # die letzten fünf, Fremdes bleibt
+            self.assertIn("eigener Ordner", names)
+            with open(os.path.join(backups, names[-2], "scripts", "main.py"), encoding="utf-8") as f:
+                self.assertEqual(f.read(), "print('mein')")
+            with open(os.path.join(server.DATA, "save.json"), encoding="utf-8") as f:
+                newer = json.dumps({**json.load(f), "version": 99})
+            with open(os.path.join(server.DATA, "save.json"), "w", encoding="utf-8") as f:
+                f.write(newer)
+            with self.assertRaises(SystemExit):   # nicht als beschädigt behandeln
+                server.Game()
+            with open(os.path.join(server.DATA, "save.json"), encoding="utf-8") as f:
+                self.assertEqual(f.read(), newer)
+
+    def test_mission_is_ticked_while_typing(self):
+        self.call("reset_game")
+        self.game.world.total["nodule"] = 1
+        self.call("save_script", name="main.py", content="collect()\n")
+        time.sleep(0.3)
+        self.assertEqual(self.game.snapshot()["mission"], 1)
+        for mission in ("pause", "sequence", "say", "stock", "echo", "repeat", "loop"):
+            code = next(m.solution for m in missions.MISSIONS if m.key == mission)
+            self.call("save_script", name="main.py", content=code)
+            time.sleep(0.3)
+            state = self.game.snapshot()
+            self.assertEqual(missions.MISSIONS[state["mission"] - 1].key, mission)
+        self.assertEqual((state["mission"], state["goals"]), (8, [["nodule", 0, 8]]))
+        self.call("save_script", name="main.py", content="")   # bleibt abgehakt
+        time.sleep(0.3)
+        self.assertEqual(self.game.snapshot()["mission"], 8)
+        self.call("reset_game")
+
+    def test_help(self):
+        self.call("reset_game")
+        self.call("save_script", name="main.py", content="print(1 / 0)")
+        self.call("run", name="main.py")
+        self.game.session.thread.join(10)
+        for shown in (False, True):   # die Anzeige verbraucht den Fehler, die Hilfe braucht ihn weiter
+            found = self.call("help", name="main.py")[1]["finding"]
+            self.assertEqual((found["title"], found["line"]), ("Durch 0 kann man nicht teilen", 1), shown)
+            self.game.snapshot(), self.game.snapshot()
+        self.call("save_script", name="main.py", content="while True:\n    wait(1)")
+        self.call("run", name="main.py")
+        status, help = self.call("help", name="main.py")
+        self.assertEqual((status, help["finding"]["title"]), (200, "Es fehlt der Befehl collect()"))
+        self.assertTrue(help["steps"])
+        self.call("reset_game")
+        self.assertIsNone(self.game.ran)
+        self.assertEqual(self.call("help", name="weg.py")[0], 200)   # Datei gerade gelöscht
+
+    def test_experienced_players_skip_the_exercises(self):
+        keys = [m.key for m in missions.MISSIONS]
+        self.call("reset_game")
+        game = self.game
+        game.world.total["nodule"] = 1
+        game.code = missions.Code()
+        game.snapshot()
+        self.assertEqual(keys[game.world.mission], "pause")
+        try:
+            self.assertEqual(self.call("set_experienced", on=True)[0], 200)
+            game.snapshot()
+            self.assertEqual(keys[game.world.mission], "drive")
+            self.assertTrue(self.call("init")[1]["experienced"])
+        finally:
+            self.call("set_experienced", on=False)
+
+    def finish(self, name):
+        """Startet dieses Skript und wartet, bis das Spiel das Ergebnis kennt."""
+        self.call("run", name=name)
+        self.game._slot(name).session.thread.join(10)
+        self.look_again()
+
+    def look_again(self):
+        time.sleep(0.3)
+        return self.game.snapshot()
+
+    def at(self, key):
+        """Beginnt ein Spiel bei dieser Mission."""
+        self.call("reset_game", scripts=True)
+        self.game.world.mission = [m.key for m in missions.MISSIONS].index(key)
+        return self.look_again()
+
+    def current_key(self):
+        return missions.MISSIONS[self.game.snapshot()["mission"]].key
+
+    def test_exercises_run_beside_the_farm(self):
+        self.call("reset_game", scripts=True)
+        self.assertEqual(self.call("practice")[0], 400)   # diese Mission hat keine Übung
+        self.assertIsNone(self.at("pause")["practice"])
+        state = self.at("repair_1")
+        try:
+            self.assertEqual(state["practice"], "practice_repair_1.py")
+            self.assertEqual(self.call("help", name="main.py")[1]["finding"]["title"][:6], "Öffne ")
+            self.call("save_script", name="main.py", content="while True:\n    collect()")
+            self.call("run", name="main.py")
+            farm, name = self.game.session, self.call("practice")[1]["name"]
+            self.assertIn("def middle", self.game.scripts()[name])
+            fixed = "def middle(a, b):\n    return (a + b) / 2"
+            self.call("save_script", name=name, content=fixed)
+            self.assertEqual(self.call("practice")[1]["content"], fixed)   # überschreibt nie, was schon da ist
+            self.look_again()
+            self.assertEqual(self.current_key(), "repair_1")
+            before = self.game.world.time
+            self.finish(name)
+            self.assertEqual(self.current_key(), "solve")
+            self.assertIn("repair_1", self.game.world.practised)
+            self.assertIs(self.game.session, farm)
+            self.assertTrue(farm.running)                                 # die Farm hat nichts gemerkt
+            self.assertGreater(self.game.world.time, before)
+            # Eine eigene Frage der Übung landet nicht auf der Farm
+            self.call("save_script", name=name, content="print(input('Na? '))")
+            self.call("run", name=name)
+            CodeCase.wait(self, lambda: self.game.lab.session.asking)
+            state = self.game.snapshot()
+            self.assertEqual((state["lab"]["ask"], state["ask"], state["running"]), ("Na? ", None, True))
+            self.call("answer", text="ja", name=name)
+            self.game.lab.session.thread.join(10)
+            self.assertIn(("out", "ja"), self.game.snapshot()["lab"]["log"])
+            self.call("save_script", name=name, content="while True:\n    pass")
+            self.call("run", name=name)
+            lab = self.game.lab.session
+            self.call("stop", name=name)
+            self.assertEqual((lab.running, farm.running), (False, True))
+            self.call("run", name=name)
+            lab = self.game.lab.session
+            self.call("reset_game")                                       # hält beides an
+            self.assertEqual((lab.running, farm.running), (False, False))
+        finally:
+            self.call("reset_game", scripts=True)
+
+    def test_an_exercise_may_be_solved_in_any_file(self):
+        self.at("tested")
+        self.call("save_script", name="main.py", content="def double(n):\n    return n * 2")
+        self.finish("main.py")
+        self.assertNotEqual(self.current_key(), "tested")
+        self.call("reset_game", scripts=True)
+
+    def test_exercises_do_not_count_for_the_farm(self):
+        self.at("pause")
+        solution = practice.by_key("pause").solution
+        self.call("save_script", name="practice_say.py", content=solution)
+        self.look_again()
+        self.assertEqual(self.current_key(), "pause")
+        self.call("save_script", name="main.py", content=solution)
+        self.look_again()
+        self.assertNotEqual(self.current_key(), "pause")
+        self.call("reset_game", scripts=True)
+
+    def test_missions_can_be_repeated(self):
+        self.at("lookup")
+        world = self.game.world
+        keys = [m.key for m in missions.MISSIONS]
+        upgrade = next(m.key for m in missions.MISSIONS if m.upgrade)
+        for key in ("lookup", keys[-1], upgrade, "quatsch", 5):           # aktuell, später, Kauf, unbekannt
+            self.assertEqual(self.call("practice", key=key)[0], 400, key)
+        try:
+            world.items["nodule"] = 5
+            world.skipped.add("loop")
+            self.assertIn(keys.index("loop"), self.game.snapshot()["skipped"])
+            name = self.call("practice", key="loop")[1]["name"]
+            state = self.look_again()
+            self.assertEqual(state["training"], {"index": keys.index("loop"), "done": False, "field": True})
+            self.assertEqual(state["items"]["nodule"], 0)                  # zu sehen ist das Übungsfeld
+            self.assertEqual(state["mission"], keys.index("lookup"))
+            self.assertEqual(self.call("help", name="main.py")[1]["finding"]["kind"], "todo")
+            self.assertEqual(self.call("help", name=name)[1]["mission"], keys.index("loop"))
+            self.call("save_script", name=name, content="x = 1")
+            self.call("end_practice")
+            self.assertIsNone(self.look_again()["training"])
+            self.assertEqual(self.call("practice", key="loop")[1]["content"], "x = 1")   # angefangen bleibt erhalten
+            self.call("save_script", name=name, content=practice.by_key("loop").solution)
+            self.assertTrue(self.look_again()["training"]["done"])
+            self.assertNotIn("loop", world.skipped)
+            self.call("end_practice")
+            self.assertEqual((world.items["nodule"], self.game.snapshot()["items"]["nodule"]), (5, 5))
+            self.assertEqual(self.call("practice", key="loop")[1]["content"], "")       # geschafft: wieder von vorn
+            from game import server
+            folder = os.path.join(server.DATA, "practice_backup")
+            with open(os.path.join(folder, sorted(os.listdir(folder))[-1]), encoding="utf-8") as f:
+                self.assertEqual(f.read(), practice.by_key("loop").solution)
+            # Auch mit Prüfstand, und ohne die aktuelle Mission zu berühren
+            name = self.call("practice", key="tested")[1]["name"]
+            self.call("save_script", name=name, content=practice.by_key("tested").solution)
+            self.assertFalse(self.look_again()["training"]["done"])
+            self.finish(name)
+            state = self.game.snapshot()
+            self.assertEqual((state["training"]["done"], state["training"]["field"], self.current_key()), (True, False, "lookup"))
+            world.mission = len(keys)                                      # nach dem Ende geht es auch noch
+            self.assertEqual(self.call("practice", key="loop")[0], 200)
+            self.assertIsNone(self.look_again()["mission"])
+        finally:
+            self.call("reset_game", scripts=True)
+
+    def test_refreshers_come_back_after_some_days(self):
+        from game.practice import DAYS, refresh
+        world = World()
+        self.assertIsNone(refresh(world, 1000))
+        world.mission = [m.key for m in missions.MISSIONS].index("lookup")
+        for m in missions.MISSIONS[:world.mission]:
+            world.practised[m.key] = (1000, 0)
+        self.assertIsNone(refresh(world, 1000))
+        first = refresh(world, 1000 + DAYS[0])
+        self.assertTrue(practice.refreshable(first))
+        world.practised[first.key] = (1001, 1)
+        second = refresh(world, 1001)
+        self.assertNotEqual(second, first)
+        world.skipped.add(second.key)                                      # wer es nie konnte, holt es nach
+        self.assertNotEqual(refresh(world, 1001), second)
+        world.refreshed = 1001                                             # höchstens eine am Tag
+        self.assertIsNone(refresh(world, 1001))
+        self.assertIsNotNone(refresh(world, 1002))
+        again = World.from_dict(json.loads(json.dumps(world.to_dict())))
+        self.assertEqual((again.practised, again.refreshed, again.skipped), (world.practised, 1001, world.skipped))
+        # Im Spiel: angeboten, geschafft, für heute vorbei
+        self.at("lookup")
+        index = self.game.snapshot()["refresh"]
+        key = missions.MISSIONS[index].key
+        name = self.call("practice", key=key)[1]["name"]
+        self.call("save_script", name=name, content=practice.by_key(key).solution)
+        self.look_again()
+        if practice.by_key(key).bench is not None:
+            self.finish(name)
+        self.assertTrue(self.game.snapshot()["training"]["done"])
+        self.call("end_practice")
+        self.assertIsNone(self.game.snapshot()["refresh"])
+        self.game.world.refreshed = 0
+        self.assertNotIn(self.game.snapshot()["refresh"], (None, index))
+        self.call("skip_refresh")
+        self.assertIsNone(self.game.snapshot()["refresh"])
+        self.call("reset_game", scripts=True)
+
+    def test_old_saves_know_what_was_skipped(self):
+        world = World()
+        world.mission = [m.key for m in missions.MISSIONS].index("lookup")
+        data = world.to_dict()
+        for key in ("skipped", "practised", "refreshed", "attempts"):
+            del data[key]
+        data["missions"].remove("say")
+        again = World.from_dict(data)
+        self.assertEqual(again.mission, world.mission)
+        self.assertIn("say", again.skipped)
+        self.assertFalse(any(practice.by_key(key).upgrade for key in again.skipped))
+
+    def test_reset_keeps_a_backup(self):
+        from game import server
+        self.game.world.items["nodule"] = 77
+        self.call("save_script", name="main.py", content="print('alt')")
+        self.call("create_script", name="extra")
+        self.call("reset_game")
+        self.assertEqual(self.game.world.items["nodule"], 0)
+        self.assertIn("extra.py", self.game.scripts())
+        with open(os.path.join(server.DATA, "save.json") + ".backup", encoding="utf-8") as f:
+            self.assertEqual(json.load(f)["items"]["nodule"], 77)
+        self.call("reset_game", scripts=True)
+        self.assertEqual(self.game.scripts(), {"main.py": docs.FIRST_SCRIPT})
+        backup = os.path.join(server.DATA, "scripts_backup")
+        folder = max((os.path.join(backup, n) for n in os.listdir(backup)), key=os.path.getctime)
+        self.assertEqual(sorted(os.listdir(folder)), ["extra.py", "main.py"])
+        with open(os.path.join(folder, "main.py"), encoding="utf-8") as f:
+            self.assertEqual(f.read(), "print('alt')")
+
+    def test_reminds_of_changes_while_running(self):
+        self.call("reset_game")
+        loop = "import helfer\nwhile True:\n    wait(1)\n"
+        self.call("create_script", name="helfer")
+        self.call("create_script", name="anderes")
+        self.call("save_script", name="main.py", content=loop)
+
+        def edited(name, content):
+            self.call("save_script", name=name, content=content)
+            time.sleep(0.3)
+            return self.game.snapshot()["edited"]
+        try:
+            self.call("run", name="main.py")
+            self.assertEqual(self.game.snapshot()["used"], ["main.py", "helfer.py"])
+            self.assertEqual(edited("main.py", loop + "# nur eine Notiz\n\n"), [])
+            self.assertEqual(edited("main.py", loop + "    collect("), ["main.py"])
+            self.assertEqual(edited("main.py", loop), [])            # zurückgenommen
+            self.assertEqual(edited("helfer.py", "x = 1"), ["helfer.py"])
+            self.assertEqual(edited("anderes.py", "x = 1"), ["anderes.py", "helfer.py"])
+            self.assertNotIn("leer.py", edited("leer.py", "# leer"))
+            self.call("delete_script", name="leer.py")
+            first = self.game.session
+            self.call("run", name="main.py")                         # allein ändert das nichts
+            self.assertIs(self.game.session, first)
+            self.call("run", name="main.py", restart=True)
+            self.assertIsNot(self.game.session, first)
+            self.assertFalse(first.running)
+            time.sleep(0.3)
+            state = self.game.snapshot()
+            self.assertEqual((state["running"], state["edited"]), (True, []))
+            self.call("stop")
+            self.assertEqual(self.game.snapshot()["used"], [])
+        finally:
+            self.call("stop")
+            for name in ("helfer.py", "anderes.py"):
+                self.call("delete_script", name=name)
+
+    def test_several_games(self):
+        from game import desktop, server
+        with tempfile.TemporaryDirectory() as folder, unittest.mock.patch.multiple(server, DATA=folder):
+            game = server.Game()
+            runs = lambda: {r["name"]: r for r in game.cmd_runs()["runs"]}  # noqa: E731
+            game.write_script("main.py", "print('eins')")
+            game.world.items["nodule"], game.world.mission = 5, 3
+            game.cmd_new_game("  Zweites \n Spiel ")
+            second = game.run
+            self.assertEqual((game.world.items["nodule"], game.world.mission), (0, 0))
+            self.assertEqual(game.scripts(), {"main.py": docs.FIRST_SCRIPT})
+            self.assertEqual({n: (r["mission"], r["active"]) for n, r in runs().items()},
+                             {"Spiel 1": (3, False), "Zweites Spiel": (0, True)})
+            game.world.items["nodule"] = 9
+            game.save()
+            game.cmd_create_script("extra")
+            self.assertEqual(server.Game().run, second)          # beim nächsten Start geht es dort weiter
+            # Was im alten Spiel steht, darf im neuen keine Mission abhaken
+            game.cmd_load_game("main")
+            self.assertEqual((game.world.items["nodule"], game.scripts()), (5, {"main.py": "print('eins')"}))
+            game.cmd_run("main.py")
+            game.session.thread.join(10)
+            self.assertIn(("out", "eins"), game.snapshot()["log"])
+            # Zurücksetzen: nur der gewählte, mit Sicherung
+            game.cmd_reset_game(second)
+            self.assertEqual((game.run, game.world.items["nodule"]), ("main", 5))
+            with open(os.path.join(server.run_folder(second), "save.json.backup"), encoding="utf-8") as f:
+                self.assertEqual(json.load(f)["items"]["nodule"], 9)
+            self.assertIn("Zweites Spiel", runs())
+            game.cmd_load_game(second)
+            self.assertEqual((game.world.items["nodule"], sorted(game.scripts())), (0, ["extra.py", "main.py"]))
+            game.cmd_load_game("main")
+            game.cmd_reset_game(second, scripts=True)
+            self.assertEqual(os.listdir(os.path.join(server.run_folder(second), "scripts")), ["main.py"])
+            for wrong in ("..", "../x", "", None, "2020-01-01_00-00-00", "runs"):
+                for command in (game.cmd_load_game, game.cmd_delete_game):
+                    with self.subTest(wrong), self.assertRaises(server.UserError):
+                        command(wrong)
+            # Ein anderes Programm hält etwas offen: nichts geht verloren
+            real = os.rename
+
+            def busy(source, target):
+                if source.endswith("scripts"):
+                    raise PermissionError
+                real(source, target)
+            with unittest.mock.patch("os.rename", busy), self.assertRaises(server.UserError):
+                game.cmd_delete_game("main")
+            self.assertEqual((game.run, game.scripts()["main.py"]), ("main", "print('eins')"))
+            self.assertTrue(os.path.exists(game.save_file))
+            # Beschädigte und neuere Spielstände
+            game.cmd_new_game()
+            third = game.run
+            self.assertEqual(game.name, "Spiel 2")
+            game.cmd_load_game("main")
+            path = os.path.join(server.run_folder(third), "save.json")
+            with open(path, encoding="utf-8") as f:
+                good = json.load(f)
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump({**good, "version": 99}, f)
+            self.assertEqual(runs()["Spiel 2"]["state"], "newer")
+            with self.assertRaises(server.UserError):
+                game.cmd_load_game(third)
+            self.assertEqual((game.run, game.world.items["nodule"]), ("main", 5))
+            with open(path, "w", encoding="utf-8") as f:
+                f.write("{kaputt")
+            self.assertIn("damaged", [r["state"] for r in runs().values()])
+            game.cmd_delete_game(third)
+            # Eine neue Version sichert jeden Spielstand, sobald sie ihn öffnet
+            with unittest.mock.patch.object(desktop, "VERSION", "9.0.0"):
+                game = server.Game()
+                game.cmd_load_game(second)
+                self.assertEqual(len(os.listdir(os.path.join(server.run_folder(second), "backups"))), 1)
+            # Löschen: der laufende, dann der letzte
+            game.write_script("main.py", "while True:\n    wait(1)")
+            game.cmd_run("main.py")
+            game.cmd_delete_game(second)
+            self.assertFalse(os.path.exists(server.run_folder(second)))
+            self.assertEqual((game.run, game.world.items["nodule"], game.running), ("main", 5, False))
+            game.cmd_delete_game("main")
+            self.assertEqual(list(runs()), ["Spiel 1"])
+            self.assertEqual((game.world.items["nodule"], game.scripts()), (0, {"main.py": docs.FIRST_SCRIPT}))
+            self.assertEqual(server.Game().run, game.run)
+            self.assertEqual([n for n in os.listdir(os.path.join(folder, "runs"))], [game.run])
+
+    def test_feedback(self):
+        from game import desktop, server
+        details = self.call("feedback", kind="idea", text="", preview=True, graphics="high:1")[1]["details"]
+        self.assertIn(desktop.VERSION, details)
+        for private in (os.path.expanduser("~"), os.path.basename(os.path.expanduser("~"))):
+            self.assertNotIn(private.lower(), details.lower())
+        self.assertEqual(self.call("feedback", kind="idea", text="  ")[0], 400)
+        missing = urllib.error.HTTPError("x", 404, "", None, None)
+        ours = urllib.request.urlopen
+
+        def answer(result):   # nur GitHub nachstellen, nicht die Verbindung zum Spiel
+            def urlopen(request, **options):
+                if "github.com" not in getattr(request, "full_url", request):
+                    return ours(request, **options)
+                if isinstance(result, Exception):
+                    raise result
+                return unittest.mock.MagicMock()
+            return unittest.mock.patch("urllib.request.urlopen", urlopen)
+        for result, expected in ((missing, (False, False)), (OSError(), (False, True)), (None, (True, True))):
+            with answer(result), unittest.mock.patch.object(desktop, "open_page", return_value=True) as page:
+                reply = self.call("feedback", kind="bug", text="Größe & ü?\n" + "ä" * 3900)[1]
+            self.assertEqual((reply["opened"], reply["offline"]), expected)
+            self.assertEqual(page.call_count, int(result is None))
+        url = page.call_args[0][0]
+        self.assertTrue(url.startswith(desktop.FEEDBACK + "?title=%5Bbug%5D+Gr%C3%B6%C3%9Fe+%26+%C3%BC%3F&body="), url[:120])
+        self.assertLess(len(url), 8000)
+        with open(os.path.join(server.DATA, "feedback", sorted(os.listdir(os.path.join(server.DATA, "feedback")))[0]),
+                  encoding="utf-8") as f:
+            self.assertIn("ä" * 3900, f.read())
+
+    def test_language_can_be_changed(self):
+        from game import server
+        self.assertEqual(self.call("set_language", language="en")[0], 200)
+        data = self.call("init")[1]
+        self.assertEqual((data["lang"], data["language"]), ("en", "en"))
+        self.assertEqual(data["items"][0]["name"], "Nodules")
+        self.assertEqual(server.load_settings()["language"], "en")
+        self.assertEqual(self.call("set_language", language="xx")[0], 400)
+        self.call("set_language", language="de")
+        self.assertEqual(self.call("init")[1]["items"][0]["name"], "Knollen")
+
+    def test_run_and_snapshot(self):
+        self.call("save_script", name="main.py", content="collect()\nprint('hi')\n1 / 0")
+        self.assertEqual(self.call("run", name="main.py")[0], 200)
+        self.game.session.thread.join(10)
+        state = self.game.snapshot()
+        self.assertEqual(state["log"], [("out", "hi")])
+        self.assertEqual(state["items"]["nodule"], 1)
+        error = self.game.snapshot()["error"]
+        self.assertEqual((error["type"], error["line"]), ("ZeroDivisionError", 3))
+        json.dumps(state)
+        self.assertEqual(self.call("unlock", key="drive")[1], {"done": False})
+        self.call("reset_game")
+        self.assertEqual(self.game.snapshot()["items"]["nodule"], 0)
+
+
+class UpdateTests(unittest.TestCase):
+    """Nachgestellter Update-Server mit eigenem, kleinem Schlüssel."""
+    P, Q = 2 ** 521 - 1, 2 ** 607 - 1   # bekannte Primzahlen, nur zum Testen
+
+    def check(self, version="9.0.0", setup=b"MZ neues Setup", signed=None, served=None, installed=True):
+        from game import desktop, update
+        key = self.P * self.Q
+        size, digest = len(setup), hashlib.sha256(setup).hexdigest()
+        data = update.message(signed or version, size, digest)
+        length = (key.bit_length() + 7) // 8
+        ending = update.SHA256_PREFIX + hashlib.sha256(data).digest()
+        block = b"\0\1" + b"\xff" * (length - len(ending) - 3) + b"\0" + ending
+        private = pow(update.EXPONENT, -1, (self.P - 1) * (self.Q - 1))
+        signature = pow(int.from_bytes(block, "big"), private, key).to_bytes(length, "big").hex()
+        files = {"/update.json": json.dumps({"version": version, "file": "Neu-Setup.exe", "size": size,
+                                             "sha256": digest, "signature": signature}).encode(),
+                 "/Neu-Setup.exe": setup if served is None else served}
+
+        class Files(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(files[self.path])
+
+            def log_message(self, *args):
+                pass
+        web = http.server.HTTPServer(("127.0.0.1", 0), Files)
+        threading.Thread(target=web.serve_forever, daemon=True).start()
+        try:
+            with (tempfile.TemporaryDirectory() as folder, unittest.mock.patch.object(update, "KEY", key),
+                  unittest.mock.patch.object(desktop, "FROZEN", True),
+                  unittest.mock.patch.object(desktop, "installed", lambda: installed),
+                  unittest.mock.patch.dict(os.environ, WHILE_SUBMERGED_UPDATES=f"http://127.0.0.1:{web.server_port}"),
+                  unittest.mock.patch.object(desktop, "start_setup") as start):
+                updater = update.Updater(folder)
+                updater.start()
+                updater._thread.join(10)
+                found = updater.found
+                updater.install()
+                if found:
+                    updater.stop()
+                    updater.install()
+                return found, start.call_count
+        finally:
+            web.shutdown()
+            web.server_close()
+
+    def test_update_is_installed(self):
+        self.assertEqual(self.check(), ({"version": "9.0.0", "auto": True}, 1))
+
+    def test_zip_only_shows_a_note(self):
+        self.assertEqual(self.check(installed=False), ({"version": "9.0.0", "auto": False}, 0))
+
+    def test_everything_else_is_refused(self):
+        self.assertEqual(self.check(version="0.9.0"), (None, 0))
+        self.assertEqual(self.check(signed="0.9.0"), (None, 0))            # altes Setup als neu ausgegeben
+        self.assertEqual(self.check(served=b"MZ boeses Setup"), (None, 0))
+        self.assertEqual(self.check(served=b"MZ"), (None, 0))              # abgebrochen
+        self.assertEqual(self.check(served=b"x" * 10 ** 6), (None, 0))
+
+
+class GraphicsTest(unittest.TestCase):
+    def test_automatic_quality_settles(self):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("braucht Node.js")
+        result = subprocess.run([node, os.path.join(ROOT, "tests", "governor.mjs")], capture_output=True, text=True, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+
+class MasterFarmTest(CodeCase):
+    def test_farm_runs_on_a_maximised_save(self):
+        sys.path.insert(0, os.path.join(ROOT, "extras"))
+        from maximieren import maximise
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            os.mkdir(os.path.join(folder, "scripts"))
+            with open(os.path.join(folder, "scripts", "main.py"), "w", encoding="utf-8") as f:
+                f.write("collect()")
+            with open(os.path.join(folder, "save.json"), "w", encoding="utf-8") as f:
+                json.dump(World(seed=1).to_dict(), f)
+            backup = maximise(folder)
+            self.assertTrue(os.path.exists(os.path.join(backup, "scripts", "main.py")))
+            with open(os.path.join(folder, "scripts", "mein_code.py"), encoding="utf-8") as f:
+                self.assertEqual(f.read(), "collect()")
+            with open(os.path.join(folder, "save.json"), encoding="utf-8") as f:
+                world = World.from_dict(json.load(f))
+            with open(os.path.join(folder, "scripts", "main.py"), encoding="utf-8") as f:
+                farm = f.read()
+        self.assertTrue(all(world.upgrade_cost(key) is None for key in B.UPGRADES))
+        self.assertEqual(world.mission, len(missions.MISSIONS))
+        before = dict(world.total)
+        session, _ = self.run_code(farm, world, max_time=world.time + 150, timeout=120)
+        self.assertIsNone(session.error)
+        for item in ("nodule", "ore", "crystal", "coin", "module"):
+            self.assertGreater(world.total[item], before[item], item)
+
+
+class PlaythroughTest(CodeCase):
+    def test_bot_finishes_the_game(self):
+        with open(os.path.join(ROOT, "tests", "solution_bot.py"), encoding="utf-8") as f:
+            bot = f.read()
+        world = World(seed=3)
+        session, out = self.run_code(bot, world, max_time=24 * 3600, timeout=600)
+        print("\n" + "\n".join(out))
+        print({k: round(v) for k, v in world.total.items()}, world.items)
+        self.assertIsNone(session.error)
+        self.assertIsNotNone(world.station_at, "Spiel nicht geschafft")
+        # Kapitel 2 darf das erste Kapitel nicht in die Länge ziehen
+        self.assertLess(world.won_at / 60, 58)
+        self.assertEqual([m.key for m in missions.MISSIONS if m.upgrade and not m.done(world, None)], [])
+
+
+if __name__ == "__main__":
+    unittest.main()

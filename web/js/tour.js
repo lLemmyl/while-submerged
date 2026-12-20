@@ -1,0 +1,130 @@
+// Geführte Einführung: dunkelt alles ab, beleuchtet ein Element nach dem anderen und erklärt es.
+import { tr } from './lang.js';
+
+const PAD = 8, GAP = 18;
+
+/** Jeder Schritt: Ziel (CSS-Auswahl, 'world' oder nichts), Titel, Text und bei run: der Spieler soll selbst klicken. */
+const steps = () => [
+  { title: tr('Willkommen in der Tiefsee', 'Welcome to the deep sea'),
+    text: tr('Du steuerst eine Tauchdrohne, und zwar mit einem Programm, das du selbst schreibst. Du hast noch nie programmiert? Genau dafür ist dieses Spiel gemacht. Ich zeige dir in zwei Minuten, wie alles funktioniert. Kannst du schon programmieren, geht es schneller.',
+      'You control a diving drone with a program that you write yourself. Never programmed before? That is exactly what this game is made for. In two minutes I will show you how everything works. If you can already program, it is quicker.') },
+  { at: 'world', title: tr('Das ist deine Drohne', 'This is your drone'),
+    text: tr('Sie schwebt über dem Meeresgrund. Unter ihr wachsen Manganknollen, dein erster Rohstoff. Die Drohne tut nichts von allein. Sie wartet auf deine Befehle.',
+      'It hovers above the seabed. Manganese nodules grow below it, your first resource. The drone does nothing by itself. It waits for your commands.') },
+  { at: '#editor', title: tr('Hier steht dein Programm', 'This is your program'),
+    text: tr('Ein Programm ist eine Liste von Befehlen, einer pro Zeile. collect() heißt „einsammeln“. Die beiden Klammern gehören immer dazu. Graue Zeilen mit # am Anfang sind nur Notizen für dich.',
+      'A program is a list of commands, one per line. collect() is one of them. The two brackets always belong to it. Grey lines starting with # are just notes for you.') },
+  { at: '#run', run: true, short: true, title: tr('Probier es aus', 'Try it out'),
+    text: tr('Klick auf „Start“. Die Drohne liest dann dein Programm von oben nach unten und führt jeden Befehl aus.',
+      'Click “Start”. The drone then reads your program from top to bottom and carries out every command.') },
+  { at: '#resources', title: tr('Deine erste Knolle!', 'Your first nodule!'),
+    text: tr('Hier oben siehst du alles, was du gesammelt hast. Damit kaufst du später Verbesserungen für deine Drohne.',
+      'Up here you can see everything you have collected. Later you will use it to buy upgrades for your drone.') },
+  { at: '#mission', short: true, title: tr('Das ist deine Aufgabe', 'This is your task'),
+    text: tr('Die meisten Missionen bringen dir eine kleine neue Sache bei. Die erklärt dir vorher ein eigenes Fenster. Bei „Köpfchen“ kommt nichts Neues dazu, da überlegst du, wie es schlauer geht. Das Spiel merkt von selbst, wenn du es geschafft hast.',
+      'Most missions teach you one small new thing. A separate window explains it first. “Think smart” missions bring nothing new, there you work out a cleverer way. The game notices by itself when you have done it.') },
+  { at: '#open-coach', short: true, title: tr('Du hängst fest? Klick hier', 'Stuck? Click here'),
+    text: tr('Die Hilfe liest deinen Code und sagt dir, was gerade nicht stimmt und wie es richtig aussieht. Dort findest du auch Tipps und, wenn gar nichts mehr geht, die Lösung.',
+      'Help reads your code and tells you what is wrong right now and what it should look like. You will also find hints there and, if all else fails, the solution.') },
+  { at: '#console', title: tr('Hier antwortet dein Programm', 'This is where your program answers'),
+    text: tr('Auch Fehlermeldungen erscheinen hier, in Rot. Davon lass dich nicht abschrecken: Alle, die programmieren, machen ständig Fehler. Kaputt gehen kann dabei nichts.',
+      'Error messages show up here too, in red. Don’t let them scare you: everyone who programs makes mistakes all the time. You can’t break anything.') },
+  { at: '#step', title: tr('Zeile für Zeile zusehen', 'Watch line by line'),
+    text: tr('Willst du genau verstehen, was passiert? „Schritt“ führt immer nur eine Zeile aus. Die aktuelle Zeile leuchtet im Code.',
+      'Want to understand exactly what happens? “Step” runs just one line at a time. The current line lights up in the code.') },
+  { at: '.views', short: true, title: tr('Upgrades und Handbuch', 'Upgrades and handbook'),
+    text: tr('Unter „Upgrades“ kaufst du neue Fähigkeiten. Im Handbuch steht ein kompletter Python-Kurs, von ganz vorn und ohne Vorwissen, und für jedes Problem eine Antwort.',
+      'You buy new abilities under “Upgrades”. The handbook contains a complete Python course, from the very beginning and without any prior knowledge, and an answer to every problem.') },
+  { at: '#editor', last: true, title: tr('Jetzt bist du dran', 'Now it’s your turn'),
+    text: tr('Gleich erkläre ich dir, was du für deine Mission brauchst. Dann klickst du in den Code und schreibst dein Programm selbst. Trau dich, kaputt gehen kann nichts!',
+      'In a moment I will explain what you need for your mission. Then click into the code and write your program yourself. Go ahead, you can’t break anything!') },
+];
+
+export class Tour {
+  /** area() liefert den Ausschnitt der Welt, expert() läuft, wenn jemand schon programmieren kann, done(finished) am Ende. */
+  constructor({ area, expert, done }) {
+    Object.assign(this, { area, expert, done, active: false });
+    const make = (tag, props) => Object.assign(document.createElement(tag), props);
+    this.shade = make('div', { id: 'tour-shade', hidden: true });
+    this.light = make('div', { id: 'tour-light', hidden: true });
+    this.card = make('div', { id: 'tour', hidden: true });
+    this.card.role = 'dialog';
+    this.card.ariaLabel = tr('Einführung', 'Introduction');
+    this.count = make('small', {});
+    this.title = make('h2', {});
+    this.text = make('p', { ariaLive: 'polite' });
+    this.skip = make('button', { type: 'button', onclick: () => this.end(false) });
+    this.back = make('button', { type: 'button', textContent: tr('Zurück', 'Back'), onclick: () => this.go(this.index - 1) });
+    this.next = make('button', { type: 'button', onclick: () => (this.steps[this.index].last ? this.end(true) : this.go(this.index + 1)) });
+    this.short = make('button', { type: 'button', textContent: tr('Kann ich schon', 'I can already program'), title: tr('Ich kann schon programmieren', 'I can already program'), onclick: () => {
+      this.expert();
+      this.steps = [this.steps[0], ...this.steps.filter((step) => step.short)];   // nur, was dieses Spiel anders macht
+      this.steps.at(-1).last = true;
+      this.go(1);
+    } });
+    const row = make('div', { className: 'dialog-buttons' });
+    row.append(this.skip, this.short, this.back, this.next);
+    this.card.append(this.count, this.title, this.text, row);
+    document.body.append(this.shade, this.light, this.card);
+  }
+
+  /** Darf der Spieler gerade wirklich auf „Start“ drücken? */
+  get running() { return this.active && Boolean(this.steps[this.index].run); }
+
+  start() {
+    this.steps = steps();
+    this.active = true;
+    for (const part of [this.shade, this.light, this.card]) part.hidden = false;
+    this.go(0);
+    const follow = () => { if (this.active) { this.place(); requestAnimationFrame(follow); } };
+    requestAnimationFrame(follow);
+  }
+
+  go(index) {
+    const step = this.steps[this.index = index];
+    this.count.textContent = tr(`${index + 1} von ${this.steps.length}`, `${index + 1} of ${this.steps.length}`);
+    this.title.textContent = step.title;
+    this.text.textContent = step.text;
+    this.back.hidden = index === 0;
+    this.short.hidden = index > 0;
+    this.skip.hidden = Boolean(step.last);
+    this.skip.textContent = tr('Überspringen', 'Skip');
+    this.next.textContent = step.last ? tr('Los geht’s', 'Let’s go') : index === 0 ? tr('Zeig es mir', 'Show me') : tr('Weiter', 'Next');
+    this.next.className = step.run ? '' : 'primary';
+    document.querySelector('#panel').inert = !step.run;
+    this.card.style.animation = 'none'; void this.card.offsetWidth; this.card.style.animation = '';
+    this.place();
+    (step.run ? document.querySelector('#run') : this.next).focus();
+  }
+
+  place() {
+    const { at, run } = this.steps[this.index], w = innerWidth, h = innerHeight;
+    const a = at === 'world' ? this.area() : at ? document.querySelector(at).getBoundingClientRect() : null;
+    const box = a ? { x: a.x - PAD, y: a.y - PAD, w: (a.w ?? a.width) + 2 * PAD, h: (a.h ?? a.height) + 2 * PAD } : { x: w / 2, y: h / 2, w: 0, h: 0 };
+    const x1 = Math.max(0, box.x), y1 = Math.max(0, box.y), x2 = Math.min(w, box.x + box.w), y2 = Math.min(h, box.y + box.h);
+    Object.assign(this.light.style, { transform: `translate(${x1}px, ${y1}px)`, width: `${x2 - x1}px`, height: `${y2 - y1}px` });
+    this.light.classList.toggle('none', !a);
+    // Nur im Schritt mit „Start“ lässt die Abdeckung an dieser Stelle Klicks durch
+    this.shade.style.clipPath = run ? `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ${x1}px ${y1}px, ${x2}px ${y1}px, ${x2}px ${y2}px, ${x1}px ${y2}px, ${x1}px ${y1}px)` : '';
+    const cw = this.card.offsetWidth, ch = this.card.offsetHeight;
+    const clamp = (v, size, room) => Math.max(12, Math.min(v, room - size - 12));
+    let x = (w - cw) / 2, y = (h - ch) / 2;
+    if (a) {
+      const middle = clamp(y1 + (y2 - y1 - ch) / 2, ch, h), center = clamp(x1 + (x2 - x1 - cw) / 2, cw, w);
+      if (x1 - cw - GAP >= 12) [x, y] = [x1 - cw - GAP, middle];
+      else if (y2 + ch + GAP <= h - 12) [x, y] = [center, y2 + GAP];
+      else if (y1 - ch - GAP >= 12) [x, y] = [center, y1 - ch - GAP];
+      else if (x2 + cw + GAP <= w - 12) [x, y] = [x2 + GAP, middle];
+      else [x, y] = [center, clamp(y2 - ch - GAP, ch, h)];
+    }
+    this.card.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+  }
+
+  end(finished) {
+    if (!this.active) return;
+    this.active = false;
+    for (const part of [this.shade, this.light, this.card]) part.hidden = true;
+    document.querySelector('#panel').inert = false;
+    this.done(finished);
+  }
+}

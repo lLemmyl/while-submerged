@@ -1,0 +1,998 @@
+"""Verbindet Engine und 3D-Oberfläche (web/) über einen kleinen lokalen Webserver.
+
+Der Server ist nur auf diesem Rechner erreichbar. Jede Anfrage braucht einen zufälligen
+Schlüssel, damit keine Webseite im Browser heimlich Code ausführen kann.
+"""
+import hashlib
+import http.client
+import json
+import keyword
+import mimetypes
+import os
+import platform
+import re
+import secrets
+import shutil
+import sys
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+from . import balance as B
+from . import coach, course, desktop, docs, docs_en, lang, missions, practice
+from .engine import Session
+from .lang import pick, tr
+from .runner import API
+from .update import Updater, source
+from .world import SAVE_VERSION, World
+
+NAME = desktop.NAME
+WEB = os.path.join(desktop.ROOT, "web")
+DATA = desktop.data_dir()
+TIME = "%Y-%m-%d_%H-%M-%S"
+BACKUP_NAME = re.compile(r"\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d")
+# Der erste Spielstand liegt direkt in DATA, jeder weitere in DATA/runs/ZEITPUNKT
+FIRST_RUN = "main"
+RUN_NAME = re.compile(BACKUP_NAME.pattern + r"(_\d+)?")
+PORTS = range(47613, 47633)
+FRAME = 1 / 30
+MAX_BODY = 5_000_000
+# Woran ein zweiter Start erkennt, dass genau dieses Spiel schon läuft. Ein anderer Benutzer
+# auf demselben Rechner hat einen anderen Ordner und bekommt sein eigenes Spiel.
+IDENTITY = {"app": NAME, "data": hashlib.sha256(
+    os.path.normcase(os.path.abspath(DATA)).encode("utf-8", "replace")).hexdigest()[:16]}
+# Diese Dateinamen sind unter Windows für Geräte reserviert
+RESERVED = {"con", "prn", "aux", "nul", *(f"{n}{i}" for n in ("com", "lpt") for i in range(10))}
+
+# Fest eingetragen, weil Windows hier sonst die Einstellungen anderer Programme übernimmt
+for _kind, _end in (("text/html", ".html"), ("text/css", ".css"), ("text/javascript", ".js"),
+                    ("image/svg+xml", ".svg"), ("font/woff2", ".woff2")):
+    mimetypes.add_type(_kind, _end)
+
+
+def read_file(path, encoding="utf-8", errors="strict", attempts=20):
+    """Liest eine Textdatei und wartet kurz, falls ein Virenscanner oder eine Sicherung sie gerade sperrt."""
+    while True:
+        try:
+            with open(path, encoding=encoding, errors=errors) as f:
+                return f.read()
+        except PermissionError:
+            attempts -= 1
+            if attempts <= 0 or os.path.isdir(path):
+                raise
+            time.sleep(0.05)
+
+
+def load_settings():
+    """language: "auto", "de" oder "en", updates: automatisch aktualisieren? experienced: kann schon programmieren?
+    run: welcher Spielstand gerade gespielt wird"""
+    settings = {"language": "auto", "updates": True, "experienced": False, "run": FIRST_RUN}
+    try:
+        settings.update(json.loads(read_file(os.path.join(DATA, "settings.json"))))
+    except (OSError, ValueError, TypeError):
+        pass
+    return settings
+
+
+def store_setting(**changes):
+    write_file(os.path.join(DATA, "settings.json"), json.dumps({**load_settings(), **changes}))
+
+
+def texts():
+    return tr(docs, docs_en)
+
+
+def write_file(path, text):
+    """Ersetzt die Datei in einem Schritt. Auch bei Absturz oder Stromausfall bleibt so immer
+    entweder der alte oder der neue Inhalt ganz erhalten."""
+    with open(path + ".tmp", "w", encoding="utf-8", newline="\n") as f:
+        f.write(text)
+        f.flush()
+        os.fsync(f.fileno())
+    for attempt in range(25):
+        try:
+            return os.replace(path + ".tmp", path)
+        except PermissionError:   # z. B. kurz durch Virenscanner oder Sicherung gesperrt
+            if attempt == 24:
+                raise
+            time.sleep(0.08)
+
+
+def free_path(path, ending=""):
+    """path, oder mit einer Nummer dahinter, falls es das schon gibt."""
+    number, base = 1, path
+    while os.path.exists(path + ending):
+        number += 1
+        path = f"{base}_{number}"
+    return path + ending
+
+
+def run_folder(run):
+    return DATA if run == FIRST_RUN else os.path.join(DATA, "runs", run)
+
+
+def run_ids():
+    """Alle Spielstände, der zuletzt gespielte zuerst."""
+    try:
+        names = [n for n in os.listdir(os.path.join(DATA, "runs")) if RUN_NAME.fullmatch(n)]
+    except OSError:
+        names = []
+    found = []
+    for run in (FIRST_RUN, *names):
+        try:
+            found.append((os.path.getmtime(os.path.join(run_folder(run), "save.json")), run))
+        except OSError:
+            pass
+    return [run for _, run in sorted(found, reverse=True)]
+
+
+def run_name(run, data):
+    name = data.get("name") if isinstance(data, dict) else None
+    if isinstance(name, str) and name:
+        return name
+    return tr("Spiel 1", "Game 1") if run == FIRST_RUN else tr(f"Spiel vom {run[:10]}", f"Game from {run[:10]}")
+
+
+class UserError(Exception):
+    """Wird dem Spieler als Meldung angezeigt."""
+
+
+class Slot:
+    """Ein Platz für ein laufendes Programm: die Farm oder die Übung daneben."""
+
+    def __init__(self):
+        self.session = None
+        self.forget()
+
+    def forget(self):
+        self.ran = None        # Skripte beim letzten Start
+        self.used = []         # die davon benutzten, das gestartete zuerst
+        self.edited = []       # seitdem geänderte
+        self.started = 0.0     # Spielzeit dabei
+        self.failed = None     # Fehler, mit dem dieser Start endete
+
+    @property
+    def running(self):
+        return self.session is not None and self.session.running
+
+    def stop(self):
+        if self.running:
+            self.session.stop()
+
+    def state(self, drain):
+        """Was die Oberfläche über dieses Programm wissen muss."""
+        session, running = self.session, self.running
+        asking = session.asking if running else None
+        state = {"running": running, "paused": session.paused if running else None, "ask": asking[1] if asking else None,
+                 "line": session.line if running else None, "log": drain(session.output) if session else [], "error": None,
+                 # Für den Hinweis, dass noch die alte Fassung läuft
+                 "used": self.used if running else [], "edited": self.edited if running else []}
+        if session and not running and session.error and not state["log"]:
+            state["error"] = self.failed = session.error
+            session.error = None
+        return state
+
+
+class Game:
+    """Spielstand, Skripte und laufende Programme.
+
+    farm ist das Programm im eigentlichen Spiel, lab die Übung daneben (siehe practice.py). Wohin ein Start gehört, sagt der Dateiname.
+    """
+
+    def __init__(self):
+        self.lock = threading.RLock()       # schützt die Welt
+        self.commands = threading.Lock()    # ein Befehl nach dem anderen
+        self.saving = threading.RLock()     # schützt die Dateien, immer vor self.lock nehmen
+        self.farm, self.lab = Slot(), Slot()
+        self.notice = None
+        self.reset = 0
+        self.offered = None                 # heute angebotene Auffrischung
+        self.run = None                     # Kennung des Spielstands, siehe run_folder
+        self.experienced = load_settings()["experienced"]
+        runs, last = run_ids(), load_settings()["run"]
+        self.updated = self._open(last if last in runs else runs[0] if runs else FIRST_RUN)
+        self.updater = Updater(DATA)
+        if load_settings()["updates"]:
+            self.updater.start()
+
+    # ---------------------------------------------------------- Spielstand
+    @property
+    def script_folder(self):
+        return os.path.join(run_folder(self.run), "scripts")
+
+    @property
+    def save_file(self):
+        return os.path.join(run_folder(self.run), "save.json")
+
+    def _open(self, run):
+        """Wechselt zu diesem Spielstand. Gibt zurück, ob ihn zuletzt eine andere Version gespielt hat."""
+        with self.saving, self.lock:
+            before, self.run = self.run, run
+            try:
+                os.makedirs(self.script_folder, exist_ok=True)
+                updated = self._back_up()
+            except BaseException:
+                self.run = before
+                raise
+            self.name = None                # vom Spieler vergeben
+            self.world = self._load()
+            self.farm, self.lab = Slot(), Slot()
+            self.training = None            # Mission, die gerade freiwillig wiederholt wird
+            self.trained = False            # ... und ob sie schon geschafft ist
+            self.lab_world = self.lab_key = None
+            self.code = missions.Code()     # was in den Skripten steht
+            self.lab_code = None            # was in der Übungsdatei steht
+            self._code_state = None
+            self._code_checked = 0.0
+            self.reset += 1
+            self.try_save()                 # hält die Version fest, siehe _back_up
+            if not self.scripts() and not self.locked:
+                self.write_script("main.py", texts().FIRST_SCRIPT)
+        return updated
+
+    def _back_up(self):
+        """Kopiert Spielstand und Skripte, bevor eine andere Version sie zum ersten Mal anfasst."""
+        try:
+            data = json.loads(read_file(self.save_file))
+            if data.get("version", 1) > SAVE_VERSION:
+                raise SystemExit(tr(
+                    f"Dein Spielstand stammt aus einer neueren Version von {NAME}. Bitte installiere die "
+                    "neueste Version. Dein Spielstand bleibt unverändert.",
+                    f"Your progress comes from a newer version of {NAME}. Please install the latest "
+                    "version. Your progress has not been changed."))
+            before = data.get("app")
+        except FileNotFoundError:
+            return False
+        except PermissionError:   # gesperrt heißt nicht beschädigt
+            raise SystemExit(tr(
+                "Ein anderes Programm benutzt gerade deinen Spielstand. Warte einen Moment und versuch es noch einmal.",
+                "Another program is using your save file right now. Wait a moment and try again.")) from None
+        except (OSError, ValueError, AttributeError, TypeError):
+            before = None   # beschädigt, darum kümmert sich _load
+        if before == desktop.VERSION:
+            return False
+        backups = os.path.join(run_folder(self.run), "backups")
+        folder = os.path.join(backups, time.strftime(TIME))
+        try:
+            shutil.copytree(self.script_folder, os.path.join(folder, "scripts"))
+            shutil.copy2(self.save_file, folder)
+            for old in sorted(n for n in os.listdir(backups) if BACKUP_NAME.fullmatch(n))[:-5]:
+                shutil.rmtree(os.path.join(backups, old), ignore_errors=True)
+        except (OSError, shutil.Error):
+            pass   # z. B. Platte voll: lieber ohne Kopie spielen als gar nicht
+        return before is not None
+
+    def _load(self):
+        if not os.path.exists(self.save_file):
+            return World()
+        try:
+            data = json.loads(read_file(self.save_file))
+            world = World.from_dict(data)
+            self.name = data.get("name")
+            return world
+        except Exception:   # beschädigte Dateien können überall im Aufbau scheitern
+            backup = free_path(self.save_file, ".defekt")
+            try:
+                os.replace(self.save_file, backup)
+            except OSError:
+                pass
+            self.notice = tr(
+                f"Der Spielstand war beschädigt, deshalb beginnt ein neues Spiel. Die alte Datei liegt hier:\n\n{backup}",
+                f"The save file was damaged, so a new game begins. The old file is here:\n\n{backup}")
+            return World()
+
+    def save(self):
+        with self.saving:
+            with self.lock:
+                path = self.save_file
+                data = json.dumps({"app": desktop.VERSION, "name": self.name, **self.world.to_dict()})
+            write_file(path, data)
+
+    def try_save(self):
+        """Fürs Speichern nebenbei: Klappt es gerade nicht, folgt gleich der nächste Versuch."""
+        try:
+            self.save()
+        except OSError:
+            pass
+
+    # ------------------------------------------------------------- Skripte
+    def scripts(self, patient=True):
+        """Alle Skripte {Name: Inhalt}. Was gerade gesperrt ist (Virenscanner, Sicherung), steht danach in self.locked."""
+        names = sorted((n for n in os.listdir(self.script_folder) if n.endswith(".py")),
+                       key=lambda n: (n != "main.py", n.lower()))
+        result, locked = {}, []
+        for name in names:
+            path = os.path.join(self.script_folder, name)
+            try:
+                result[name] = read_file(path, "utf-8-sig", "replace", 10 if patient else 1)
+            except OSError:
+                if os.path.isfile(path):   # sonst ein Ordner, oder gerade gelöscht
+                    locked.append(name)
+        self.locked = locked
+        return result
+
+    def _path(self, name):
+        # Im Ordner darf auch liegen, was sich nicht importieren lässt, z. B. "mein-test.py"
+        if not (isinstance(name, str) and name.endswith(".py")
+                and (name[:-3].isidentifier() or name in os.listdir(self.script_folder))):
+            raise UserError(tr(
+                "Nur Buchstaben, Ziffern und _ benutzen und nicht mit einer Ziffer beginnen.",
+                "Only use letters, digits and _, and don't start with a digit."))
+        return os.path.join(self.script_folder, name)
+
+    def write_script(self, name, content):
+        write_file(self._path(name), content)
+
+    def _check_missions(self):
+        """Liest geänderte Skripte neu ein (auch aus VS Code) und hakt Missionen ab."""
+        now = time.monotonic()
+        if now - self._code_checked > 0.25:
+            self._code_checked = now
+            try:
+                with os.scandir(self.script_folder) as files:
+                    found = sorted((f.name, f.stat().st_mtime_ns, f.stat().st_size)
+                                   for f in files if f.name.endswith(".py"))
+                focus = self.focus
+                if (found, focus) != self._code_state:
+                    scripts = self.scripts(patient=False)
+                    if self.locked:   # sonst gälte das Skript als gelöscht, und die Mission bliebe offen
+                        raise PermissionError(self.locked[0])
+                    farm = {n: text for n, text in scripts.items() if not practice.mission_of(n)}
+                    self.code = missions.analyse(farm)
+                    name = practice.file_name(focus) if focus else None
+                    self.lab_code = missions.analyse(
+                        {n: scripts[n] for n in missions.used_files(scripts, name)}) if name in scripts else None
+                    for slot in (self.farm, self.lab):
+                        if slot.ran is not None:
+                            slot.edited = [n for n in missions.changed(slot.ran, scripts) if n in slot.used or n in farm]
+                    self._code_state = found, focus
+            except OSError:
+                pass  # Datei wird gerade geschrieben, nächster Versuch folgt gleich
+        world = self.world
+        if self.training:
+            if not self.trained and self.lab_code and self.training.done(self.lab_world, self.lab_code):
+                self.trained = True
+                world.learned(self.training.key)
+                if self.training is self.offered:
+                    world.refreshed = practice.today()
+        elif self.lab_code and self.focus.done(world, self.lab_code):   # in der Übungsdatei gelöst
+            world.learned(self.focus.key)
+            world.mission += 1
+            self._look_again()
+        before = self.focus
+        missions.advance(world, self.code, self.experienced)
+        if self.focus is not before:
+            self._look_again()
+
+    def _look_again(self):
+        """Es gehört jetzt eine andere Übungsdatei zur Aufgabe."""
+        self.lab_code = self._code_state = None
+        self._code_checked = 0.0
+
+    # ------------------------------------------------------------- Übungen
+    @property
+    def current(self):
+        """Die aktuelle Mission, oder None, wenn alle geschafft sind."""
+        return missions.MISSIONS[self.world.mission] if self.world.mission < len(missions.MISSIONS) else None
+
+    @property
+    def focus(self):
+        """Die Mission, zu der es gerade eine Übungsdatei gibt, oder None."""
+        return self.training or (self.current if self.current and self.current.bench is not None else None)
+
+    @property
+    def on_field(self):
+        """Ob statt der Farm das Übungsfeld zu sehen ist."""
+        return self.training is not None and self.training.bench is None
+
+    def _prepare_lab(self, mission):
+        """Ein frisches Übungsfeld, falls diese Mission noch keins hat."""
+        if self.lab_key != mission.key:
+            self.lab.stop()
+            self.lab = Slot()
+            self.lab_world, self.lab_key = practice.field(mission), mission.key
+            if mission is self.current and not self.training:
+                self.lab_world.passed = self.world.passed
+
+    def _slot(self, name):
+        return self.lab if practice.mission_of(name) else self.farm
+
+    def cmd_practice(self, key=None):
+        """Öffnet die Übungsdatei der aktuellen Mission, oder mit key die Wiederholung einer früheren."""
+        with self.lock:
+            world, old = self.world, None
+            if key is None:
+                mission = self.focus
+                if mission is None:
+                    raise UserError(tr("Zu dieser Mission gibt es keine Übung.", "There is no exercise for this mission."))
+            else:
+                mission = practice.by_key(key)
+                if mission is None or mission.upgrade or mission not in missions.MISSIONS[:world.mission]:
+                    raise UserError(tr("Diese Mission kannst du noch nicht wiederholen.", "You can't repeat this mission yet."))
+                self.offered = practice.refresh(world)
+                self.lab_key = None
+                self.training, self.trained = mission, False
+            self._prepare_lab(mission)
+            name, scripts = practice.file_name(mission), self.scripts()
+            if self.training and mission.key not in world.attempts:   # von vorn, die alte Fassung wird aufgehoben
+                old = scripts.pop(name, None)
+                world.attempts.add(mission.key)
+            if old and old.strip():
+                folder = os.path.join(run_folder(self.run), "practice_backup")
+                os.makedirs(folder, exist_ok=True)
+                write_file(free_path(os.path.join(folder, f"{name[:-3]}_{time.strftime(TIME)}"), ".py"), old)
+            if name not in scripts:
+                # Die allererste Mission heißt „Klick auf Start“: Dafür muss schon etwas dastehen
+                first = mission is missions.MISSIONS[0]
+                self.write_script(name, texts().FIRST_SCRIPT if first else practice.first_code(mission, scripts))
+            self._look_again()
+        return {"name": name, "content": read_file(self._path(name), "utf-8-sig", "replace")}
+
+    def cmd_end_practice(self):
+        """Zurück zur eigentlichen Mission."""
+        self.lab.stop()
+        with self.lock:
+            self.training, self.trained, self.lab_world, self.lab_key = None, False, None, None
+            self.lab = Slot()
+            self._look_again()
+
+    def cmd_skip_refresh(self):
+        """Heute keine Auffrischung mehr anbieten."""
+        self.world.refreshed = practice.today()
+
+    # ------------------------------------------------------------- Befehle
+    @property
+    def session(self):
+        return self.farm.session
+
+    @property
+    def running(self):
+        return self.farm.running
+
+    @property
+    def ran(self):
+        return self.farm.ran
+
+    def cmd_init(self):
+        api = [{"name": n, "kind": "function" if callable(v) and not isinstance(v, type)
+                else "class" if isinstance(v, type) else "constant",
+                "members": [m.name for m in v] if n in docs.ENUMS else None,
+                "doc": texts().API.get(n)} for n, v in sorted(API.items())]
+        notice, self.notice = self.notice, None   # nur einmal zeigen
+        return {
+            "items": [{"key": k, "name": pick(n), "color": c} for k, (_, n, c) in B.ITEMS.items()],
+            "upgrades": [{"key": k, "title": pick(t), "text": pick(d), "costs": c, "needs": r}
+                         for k, (_, t, d, c, r) in B.UPGRADES.items()],
+            "times": {"nodule": B.NODULE_TIME, "crystal": B.CRYSTAL_TIME,
+                      "beacon": B.BEACON_TIME, "mussel": B.MUSSEL_TIME, "drill": B.DRILL_HEAT_TIME},
+            "lang": lang.current, "language": load_settings()["language"],
+            "experienced": self.experienced, "trouble": missions.TROUBLE, "handbook": texts().HANDBOOK, "groups": {i: pick(t) for i, t in course.GROUPS.items()},
+            "missions": missions.overview(),
+            "api": api, "scripts": self.scripts(), "notice": notice,
+            "runs": len(run_ids()), "run": run_name(self.run, {"name": self.name}), "run_id": self.run,
+            "version": desktop.VERSION, "updated": self.updated,
+            "updates": load_settings()["updates"] if source() else None, "window": desktop.window is not None}
+
+    def cmd_scripts(self):
+        return {"scripts": self.scripts(), "locked": self.locked}
+
+    def cmd_save_script(self, name, content):
+        self.write_script(name, content)
+
+    def cmd_create_script(self, name):
+        name = re.sub(r"\.py$", "", str(name).strip()) + ".py"
+        path = self._path(name)
+        if keyword.iskeyword(name[:-3]) or name[:-3].lower() in RESERVED:
+            raise UserError(tr(f"„{name[:-3]}“ ist reserviert. Nimm einen anderen Namen.",
+                               f"“{name[:-3]}” is reserved. Pick another name."))
+        if name[:-3] in sys.stdlib_module_names:
+            raise UserError(tr(
+                f"„{name[:-3]}“ heißt schon ein Python-Modul. Nimm einen anderen Namen.",
+                f"“{name[:-3]}” is already a Python module. Pick another name."))
+        if name.lower() in (n.lower() for n in self.scripts()):
+            raise UserError(tr("Diese Datei gibt es schon.", "This file already exists."))
+        with open(path, "x", encoding="utf-8"):
+            pass
+        return {"name": name}
+
+    def cmd_delete_script(self, name):
+        if name == "main.py":
+            raise UserError(tr("main.py kann nicht gelöscht werden.", "main.py can't be deleted."))
+        os.remove(self._path(name))
+
+    def cmd_run(self, name, step=False, restart=False):
+        if restart:
+            self.cmd_stop(name)
+        slot = self._slot(name)
+        if slot.running:
+            slot.session.resume()
+            return
+        if not os.path.exists(self._path(name)):
+            raise UserError(tr(f"{name} gibt es nicht mehr.", f"{name} no longer exists."))
+        with self.lock:
+            world, mission = self.world, self.current if not self.training else None
+            exercise = practice.mission_of(name)
+            if exercise:
+                if self.training not in (None, exercise):
+                    raise UserError(tr("Gerade ist eine andere Übung offen.", "Another exercise is open right now."))
+                self._prepare_lab(exercise)
+                slot, world, mission = self.lab, self.lab_world, exercise
+            slot.forget()
+            ran = self.scripts()
+            slot.used = [name, *sorted(missions.used_files(ran, name) - {name})]
+            slot.ran, slot.started = ran, world.time
+            world.passed.clear()
+            bench = (mission.key, mission.bench) if mission and mission.bench is not None else None
+            slot.session = Session(world, self.script_folder, name, step=step, lock=self.lock, bench=bench)
+
+    def cmd_answer(self, text, name=None):
+        """Antwort auf input()"""
+        slot = self._slot(name)
+        if slot.running:
+            slot.session.answer(str(text)[:2000])
+
+    def cmd_step(self, name):
+        slot = self._slot(name)
+        if slot.running:
+            slot.session.step()
+        else:
+            self.cmd_run(name, step=True)
+
+    def cmd_stop(self, name=None):
+        """Ohne name beide Programme."""
+        for slot in (self.farm, self.lab) if name is None else (self._slot(name),):
+            slot.stop()
+
+    def cmd_help(self, name):
+        """Sieht nach, wo der Spieler hängt. name ist das Skript, das er gerade offen hat."""
+        scripts, exercise, slot = self.scripts(), practice.mission_of(name), self._slot(name)
+        with self.lock:
+            mission, world = self.training or self.current, self.world
+            result = {"mission": missions.MISSIONS.index(mission) if mission else len(missions.MISSIONS)}
+            if exercise is not None and exercise is not mission or self.training and exercise is None:
+                return {**result, "finding": coach.explain_wrong_file(bool(self.training or mission and mission.bench is not None)), "steps": []}
+            if exercise:
+                self._prepare_lab(exercise)
+                world, slot = self.lab_world, self.lab
+                scripts = {n: scripts.get(n, "") for n in missions.used_files(scripts, name) | {name}}
+            else:
+                scripts = {n: text for n, text in scripts.items() if not practice.mission_of(n)}
+            session, running, ran = slot.session, slot.running, slot.ran
+            if ran is not None:
+                ran = {n: text for n, text in ran.items() if n in scripts or not practice.mission_of(n) and not exercise}
+            situation = coach.Situation(
+                world, mission, scripts, name, missions.analyse(scripts), ran,
+                (session.error or slot.failed) if session and not running else None,
+                running, running and session.paused is not None, world.time - slot.started,
+                session.silent() if running else 0.0, bool(running and session.asking), session.tested if session else None,
+                bool(exercise))
+            return {**result, "finding": coach.diagnose(situation), "steps": coach.checklist(situation)}
+
+    def cmd_unlock(self, key):
+        if key not in B.UPGRADES:
+            raise UserError(tr("Unbekanntes Upgrade.", "Unknown upgrade."))
+        with self.lock:
+            done = self.world.unlock(key)
+        if done:
+            self.try_save()
+        return {"done": done}
+
+    def cmd_set_language(self, language):
+        """Wirkt auf alle Texte, die danach abgerufen werden. Die Oberfläche lädt sich neu."""
+        if language not in ("auto", *lang.LANGUAGES):
+            raise UserError("Unknown language.")
+        store_setting(language=language)
+        lang.use(language)
+
+    def cmd_set_experienced(self, on):
+        """Wer schon programmieren kann, überspringt die Übungen."""
+        store_setting(experienced=bool(on))
+        self.experienced = bool(on)
+
+    def cmd_set_updates(self, on):
+        store_setting(updates=bool(on))
+        if on:
+            self.updater.start()
+        else:
+            self.updater.stop()
+
+    def cmd_open_scripts(self):
+        desktop.open_folder(self.script_folder)
+
+    def cmd_feedback(self, kind, text, extra=True, graphics="", preview=False):
+        """Speichert die Nachricht und öffnet sie als Entwurf bei GitHub. Abschicken muss der Spieler dort selbst."""
+        world = self.world
+        mission = missions.MISSIONS[world.mission].key if world.mission < len(missions.MISSIONS) else "-"
+        details = "\n".join((f"Version: {desktop.VERSION}", f"System: {platform.system()} {platform.version()}",
+                             f"Sprache/Language: {lang.current}", f"Mission: {mission}", f"Grafik/Graphics: {graphics[:80]}"))
+        if preview:
+            return {"details": details}
+        text = str(text).strip()[:4000]
+        if not text:
+            raise UserError(tr("Schreib erst etwas hinein.", "Write something first."))
+        full = f"{text}\n\n{details}" if extra else text
+        folder = os.path.join(DATA, "feedback")
+        os.makedirs(folder, exist_ok=True)
+        write_file(os.path.join(folder, time.strftime(TIME) + ".txt"), f"[{kind}]\n{full}\n")
+        project = desktop.FEEDBACK.split("/issues/")[0]
+        try:
+            urllib.request.urlopen(urllib.request.Request(project, method="HEAD"), timeout=6).close()
+        except urllib.error.HTTPError as e:
+            return {"opened": False, "offline": e.code != 404, "text": full}
+        except OSError:
+            return {"opened": False, "offline": True, "text": full}
+        title = text.split("\n")[0][:70]
+        # Sehr lange Adressen lehnen Browser und GitHub ab
+        query = ""
+        for size in (len(full), 3000, 1500, 700):
+            query = urllib.parse.urlencode({"title": f"[{kind}] {title}", "body": full[:size]})
+            if len(query) < 7000:
+                break
+        return {"opened": bool(desktop.open_page(f"{desktop.FEEDBACK}?{query}")), "offline": True, "text": full}
+
+    def cmd_fullscreen(self):
+        """Nur im eigenen App-Fenster, im Browser macht das die Oberfläche selbst."""
+        if desktop.window is not None:
+            desktop.toggle_fullscreen()
+
+    # --------------------------------------------------------- Spielstände
+    def cmd_runs(self):
+        """Alle Spielstände für „Spiel laden“ und zum Zurücksetzen."""
+        self.try_save()
+        return {"runs": self._runs()}
+
+    def _runs(self):
+        result = []
+        for run in run_ids():
+            path = os.path.join(run_folder(run), "save.json")
+            entry = {"id": run, "active": run == self.run, "state": "ok", "mission": None, "time": 0}
+            data = None
+            try:
+                entry["saved"] = os.path.getmtime(path)
+                data = json.loads(read_file(path))
+                if data.get("version", 1) > SAVE_VERSION:
+                    entry["state"] = "newer"
+                else:
+                    world = World.from_dict(data)
+                    entry["time"] = world.time
+                    entry["mission"] = world.mission if world.mission < len(missions.MISSIONS) else None
+            except FileNotFoundError:
+                continue
+            except Exception:   # wie in _load
+                entry["state"] = "damaged"
+            result.append({**entry, "name": run_name(run, data)})
+        return result
+
+    def _existing(self, run):
+        if run not in run_ids():   # schützt auch vor fremden Pfaden
+            raise UserError(tr("Diesen Spielstand gibt es nicht mehr.", "This game no longer exists."))
+        return run
+
+    def _create(self, name=""):
+        """Legt einen leeren Spielstand an, ohne zu ihm zu wechseln."""
+        name = "".join(c for c in " ".join(str(name or "").split()) if c.isprintable())[:40].strip()
+        if not name:
+            used, number = {r["name"] for r in self._runs()}, 1
+            while (name := tr(f"Spiel {number}", f"Game {number}")) in used:
+                number += 1
+        folder = free_path(run_folder(time.strftime(TIME)))
+        run = os.path.basename(folder)
+        try:
+            os.makedirs(os.path.join(folder, "scripts"))
+            write_file(os.path.join(folder, "scripts", "main.py"), texts().FIRST_SCRIPT)
+            write_file(os.path.join(folder, "save.json"),
+                       json.dumps({"app": desktop.VERSION, "name": name, **World().to_dict()}))
+        except OSError:
+            shutil.rmtree(folder, ignore_errors=True)
+            raise
+        return run
+
+    def _switch(self, run):
+        try:
+            self._open(run)
+        except SystemExit as e:   # aus einer neueren Version
+            raise UserError(str(e)) from None
+        store_setting(run=run)
+
+    def cmd_new_game(self, name=""):
+        """Beginnt einen neuen Spielstand. Der bisherige bleibt, wie er ist."""
+        self.cmd_stop()
+        self.save()
+        self._switch(self._create(name))
+
+    def cmd_load_game(self, run):
+        self._existing(run)
+        if run != self.run:
+            self.cmd_stop()
+            self.save()
+            self._switch(run)
+
+    def cmd_delete_game(self, run):
+        """Löscht Spielstand und Skripte endgültig. Beim ersten bleibt backups/ liegen, weil er in DATA selbst liegt."""
+        self._existing(run)
+        active = run == self.run
+        if active:
+            self.cmd_stop()
+        folder, runs = run_folder(run), os.path.join(DATA, "runs")
+        paths = [folder] if run != FIRST_RUN else [
+            p for p in (os.path.join(folder, n) for n in ("save.json", "scripts", "save.json.backup")) if os.path.exists(p)]
+        # Erst beiseitelegen: Hat ein anderes Programm etwas davon offen, bleibt so alles ganz
+        trash, moved = os.path.join(runs, f".trash-{secrets.token_hex(4)}"), []
+        with self.saving, self.lock:
+            os.makedirs(trash)
+            try:
+                for path in paths:
+                    target = os.path.join(trash, os.path.basename(path))
+                    os.rename(path, target)
+                    moved.append((target, path))
+            except OSError:
+                for target, path in moved:
+                    os.rename(target, path)
+                os.rmdir(trash)
+                raise UserError(tr(
+                    "Der Spielstand ist noch in einem anderen Programm offen, zum Beispiel in VS Code. "
+                    "Schließ es und versuch es noch einmal.",
+                    "Another program still has this game open, for example VS Code. "
+                    "Close it and try again.")) from None
+            if active:
+                self._switch((run_ids() or [self._create()])[0])
+        for name in os.listdir(runs):
+            if name.startswith(".trash-"):
+                shutil.rmtree(os.path.join(runs, name), ignore_errors=True)
+
+    def cmd_reset_game(self, run=None, scripts=False):
+        """Setzt den Fortschritt eines Spielstands zurück. Der alte Stand bleibt als Sicherung liegen."""
+        run = self.run if run is None else self._existing(run)
+        active, folder = run == self.run, run_folder(run)
+        save, code = os.path.join(folder, "save.json"), os.path.join(folder, "scripts")
+        if active:
+            self.cmd_stop()
+            self.save()
+        with self.saving, self.lock:
+            name = self.name
+            if not active:
+                try:
+                    name = json.loads(read_file(save)).get("name")
+                except (OSError, ValueError, AttributeError):
+                    name = None   # beschädigt
+            shutil.copyfile(save, save + ".backup")
+            if scripts:
+                target = free_path(os.path.join(folder, "scripts_backup", time.strftime(TIME)))
+                os.makedirs(target)
+                for file in os.listdir(code) if os.path.isdir(code) else ():
+                    if file.endswith(".py") and os.path.isfile(os.path.join(code, file)):
+                        os.replace(os.path.join(code, file), os.path.join(target, file))
+                os.makedirs(code, exist_ok=True)
+                write_file(os.path.join(code, "main.py"), texts().FIRST_SCRIPT)
+            write_file(save, json.dumps({"app": desktop.VERSION, "name": name, **World().to_dict()}))
+            if active:
+                self._open(run)
+
+    # -------------------------------------------------------------- Zustand
+    def snapshot(self):
+        """Alles, was die Oberfläche für das nächste Bild braucht."""
+        with self.lock:
+            world = self.world
+            self._check_missions()
+            mission, focus, numbers = self.current, self.training or self.current, {m.key: i for i, m in enumerate(missions.MISSIONS)}
+            shown, slot = (self.lab_world, self.lab) if self.on_field else (world, self.farm)
+            if self.on_field:   # sonst käme beim Zurückkehren alles auf einmal
+                world.moves.clear()
+                world.events.clear()
+            # Eine Aufgabe mit Übungsdatei darf man auch in einem eigenen Skript lösen
+            codes = [c for c in ((self.lab_code,) if self.training else (self.lab_code, self.code)) if c]
+            code = min(codes, key=lambda c: len(focus.missing(c))) if focus and codes else self.code
+            offer = None if self.training or self.experienced else practice.refresh(world)
+            name = practice.file_name(self.focus) if self.focus else None
+            state = {
+                "reset": f"{self.reset}{f':{self.training.key}' if self.on_field else ''}", "update": self.updater.found,
+                "time": round(slot.session.view_time() if slot.running else shown.time, 4),
+                "speed": shown.speed, "size": shown.size, "items": dict(shown.items),
+                "rates": shown.rates(), "levels": dict(shown.levels), "won": world.won_at,
+                "station": world.station_at, "stands": shown.station_at, "grow": shown.nodule_time,
+                "known": [k for i, k in enumerate(B.ITEMS) if i < 5 or shown.total[k]],
+                "mission": world.mission if mission else None,
+                "goals": focus.goals(self.lab_world if self.training else world) if focus else [],
+                "missing": focus.missing(code) if focus else [],
+                "broken": code.broken, "practice": name,
+                "training": {"index": numbers[self.training.key], "done": self.trained, "field": self.on_field} if self.training else None,
+                "refresh": numbers[offer.key] if offer else None, "skipped": sorted(numbers[k] for k in world.skipped if k in numbers),
+                "drones": [[d.id, d.x, d.y] for d in shown.drones.values()],
+                "cells": [[c.kind[0], round(c.t0, 3), round(c.heat, 2), round(c.heat_t, 3),
+                           round(c.rate, 4), c.freq] for row in shown.cells for c in row],
+                "moves": self._drain(shown.moves), "events": self._drain(shown.events)}
+        return {**state, **self.farm.state(self._drain), "lab": self.lab.state(self._drain)}
+
+    @staticmethod
+    def _drain(queue):
+        result = []
+        while queue and len(result) < 300:
+            result.append(queue.popleft())
+        return result
+
+
+class Handler(BaseHTTPRequestHandler):
+    game = token = None
+    stream = 0               # nur das zuletzt geöffnete Fenster bekommt Daten
+    last_seen = None
+    opened = None      # Seite geladen, aber noch nicht verbunden
+    connected = False
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, *args):
+        pass
+
+    def _reply(self, status, body=b"", kind="application/json"):
+        if not isinstance(body, bytes):
+            body = json.dumps(body).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Content-Security-Policy",
+                         "default-src 'self'; style-src 'self' 'unsafe-inline'; "
+                         "img-src 'self' data: blob:; frame-ancestors 'none'")
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
+
+    def _allowed(self, token):
+        host = self.headers.get("Host", "")
+        return (host == f"127.0.0.1:{self.server.server_port}"
+                and secrets.compare_digest((token or "").encode(), Handler.token.encode()))
+
+    def do_GET(self):
+        url = urllib.parse.urlsplit(self.path)
+        query = urllib.parse.parse_qs(url.query)
+        if url.path == "/ping":
+            return self._reply(200, IDENTITY)
+        if url.path == "/events":
+            if not self._allowed(query.get("token", [""])[0]):
+                return self._reply(403, {"error": "No access"})
+            return self._events()
+        relative = urllib.parse.unquote(url.path).lstrip("/") or "index.html"
+        path = os.path.realpath(os.path.join(WEB, relative))
+        if not path.startswith(os.path.realpath(WEB) + os.sep) or not os.path.isfile(path):
+            return self._reply(404, {"error": "Not found"})
+        if relative == "index.html":
+            Handler.opened = time.monotonic()
+        with open(path, "rb") as f:
+            self._reply(200, f.read(), mimetypes.guess_type(path)[0] or "application/octet-stream")
+
+    def do_POST(self):
+        length = int(self.headers.get("Content-Length") or 0)
+        # Erst lesen, dann ablehnen: Sonst bricht Windows die Verbindung ab, bevor die Antwort ankommt
+        body = self.rfile.read(length) if length <= MAX_BODY else None
+        if body is None or not self._allowed(self.headers.get("X-Token")):
+            self.close_connection = True
+            return self._reply(403, {"error": "No access"})
+        command = getattr(self.game, "cmd_" + self.path.removeprefix("/api/"), None)
+        if command is None:
+            return self._reply(404, {"error": "Unknown command"})
+        try:
+            with self.game.commands:
+                self._reply(200, command(**json.loads(body or b"{}")) or {})
+        except UserError as e:
+            self._reply(400, {"error": str(e)})
+        except (OSError, TypeError, ValueError) as e:
+            self._reply(400, {"error": tr(f"Das hat nicht geklappt: {e}", f"That did not work: {e}")})
+
+    def _events(self):
+        """Schickt den Zustand als Server-Sent Events, solange das Fenster offen ist."""
+        Handler.stream += 1
+        mine = Handler.stream
+        Handler.connected, Handler.opened = True, None
+        self.close_connection = True
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        last, cells, sent = None, None, 0.0
+        try:
+            while mine == Handler.stream:
+                Handler.last_seen = now = time.monotonic()
+                state = self.game.snapshot()
+                if state["cells"] == cells:
+                    del state["cells"]
+                else:
+                    cells = state["cells"]
+                data = json.dumps(state, separators=(",", ":"))
+                if data != last or now - sent > 1:
+                    last, sent = data, now
+                    self.wfile.write(b"data: " + data.encode() + b"\n\n")
+                    self.wfile.flush()
+                time.sleep(FRAME)
+        except OSError:
+            pass
+        finally:
+            if mine == Handler.stream:
+                Handler.connected = False
+
+
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = False  # sonst könnten unter Windows zwei Spiele denselben Port teilen
+
+    def handle_error(self, request, client_address):
+        if not isinstance(sys.exc_info()[1], ConnectionError):   # Seite mitten im Laden geschlossen: kein Fehler
+            super().handle_error(request, client_address)
+
+
+def _already_running(port):
+    connection = http.client.HTTPConnection("127.0.0.1", port, timeout=1)   # ohne Proxy
+    try:
+        connection.request("GET", "/ping")
+        return json.load(connection.getresponse()) == IDENTITY
+    except (OSError, ValueError, http.client.HTTPException):
+        return False
+    finally:
+        connection.close()
+
+
+def start_server():
+    lang.use(load_settings()["language"])
+    for port in PORTS:
+        try:
+            server = Server(("127.0.0.1", port), Handler)
+        except OSError:
+            if _already_running(port):
+                if desktop.show_running():
+                    raise SystemExit from None
+                raise SystemExit(tr(f"{NAME} läuft bereits.",
+                                    f"{NAME} is already running.")) from None
+            continue
+        Handler.token = secrets.token_urlsafe(24)
+        Handler.game = Game()
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        return server, f"http://127.0.0.1:{port}/#{Handler.token}"
+    raise SystemExit(tr("Kein freier Port gefunden.", "No free port found."))
+
+
+def main(window=True):
+    try:
+        server, url = start_server()
+    except SystemExit as e:
+        if e.code:
+            desktop.message(str(e))
+        return
+    game = Handler.game
+    closed = threading.Event()
+    loop = threading.Thread(target=_keep_running, args=(game, closed))
+    loop.start()
+    try:
+        if not window:
+            print(url, flush=True)
+        elif desktop.run_window(url, DATA):
+            closed.set()
+        else:
+            desktop.open_browser(url, DATA)
+        while loop.is_alive():
+            loop.join(0.5)
+    except KeyboardInterrupt:
+        closed.set()
+        loop.join()
+    game.cmd_stop()
+    game.try_save()
+    server.shutdown()
+    game.updater.install()
+
+
+def _keep_running(game, closed):
+    """Speichert regelmäßig und endet, wenn das Fenster zu ist."""
+    started = last_save = time.monotonic()
+    while not closed.wait(0.5):
+        now = time.monotonic()
+        if now - last_save > 15:
+            last_save = now
+            game.try_save()
+        # Browserfenster geschlossen? Solange die Seite noch lädt, viel länger warten: Das dauert auf langsamen Rechnern.
+        seen, opened = Handler.last_seen, Handler.opened
+        loading = opened or (None if seen else started)
+        if (desktop.window is None and not Handler.connected
+                and now - (loading or seen) > (90 if loading else 12)):
+            break

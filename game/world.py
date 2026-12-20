@@ -1,0 +1,528 @@
+"""Spielregeln ohne Grafik. Zeit vergeht nur durch Aktionen der Drohnen."""
+import math
+import datetime
+import random
+from collections import Counter, deque
+
+from . import balance as B
+from . import missions, puzzles
+from .lang import pick, tr
+
+SAVE_VERSION = 1   # erhöhen, wenn ältere Spiele neue Spielstände nicht mehr lesen könnten
+
+DIRS = {"North": (0, 1), "East": (1, 0), "South": (0, -1), "West": (-1, 0)}
+
+
+class GameError(Exception):
+    """Fehler, der im Spielercode als GameError ausgelöst wird."""
+
+
+class Cell:
+    __slots__ = ("kind", "t0", "heat", "heat_t", "rate", "freq", "signal")
+
+    def __init__(self, kind="nodule", t0=0.0):
+        self.kind, self.t0 = kind, t0
+        self.heat, self.heat_t, self.rate = 0.0, t0, 1.0
+        self.freq, self.signal = 0, None
+
+    def to_list(self):
+        return [getattr(self, s) for s in self.__slots__]
+
+    @classmethod
+    def from_list(cls, values):
+        cell = cls()
+        for slot, value in zip(cls.__slots__, values):
+            setattr(cell, slot, value)
+        return cell
+
+
+class Drone:
+    def __init__(self, id, x=0, y=0, time=0.0):
+        self.id, self.x, self.y, self.time = id, x, y, time
+        self.px, self.py = x, y          # vorherige Position (für die Animation)
+
+
+class World:
+    def __init__(self, seed=None):
+        self.rng = random.Random(seed)
+        self.time = 0.0
+        self.items = {k: 0 for k in B.ITEMS}
+        self.total = {k: 0 for k in B.ITEMS}
+        self.levels = {k: 0 for k in B.UPGRADES}
+        self.won_at = None
+        self.station_at = None
+        self.glut = {}                    # Markt: Item -> (Überangebot, Zeitpunkt)
+        self.solved = 0
+        self.passed = set()       # Missionen, deren Prüfstand gerade bestanden wurde (wird nicht gespeichert)
+        self.kinds = set()        # welche Rätselarten schon gelöst sind
+        self.mission = 0                  # Nummer der aktuellen Mission
+        self.skipped = set()              # Schlüssel übersprungener Missionen, zum Nachholen
+        self.practised = {}               # Mission -> (Tag, wie oft aufgefrischt), siehe practice.refresh
+        self.refreshed = 0                # Tag der letzten Auffrischung
+        self.attempts = set()             # angefangene Wiederholungen, deren Datei bleibt
+        self.visited = {(0, 0)}           # befahrene Felder seit der letzten Vergrößerung
+        self.size = B.SIZES[0]
+        # Beim Start liegen überall schon fertige Knollen
+        self.cells = [[Cell("nodule", -B.NODULE_TIME) for _ in range(self.size)]
+                      for _ in range(self.size)]
+        self.relic = (1, 1)
+        self._move_relic()
+        self.drones = {0: Drone(0)}
+        self.events = deque(maxlen=150)   # Effekte für die Anzeige
+        self.moves = deque(maxlen=400)    # (Drohne, von x, y, nach x, y, Start, Ende)
+        self.gains = deque()              # (Zeit, Item, Menge) für "pro Minute"
+        self.habits = deque(maxlen=800)   # (Zeit, was geklappt hat oder nicht), nur für die Hilfe
+
+    # ---------------------------------------------------------------- Hilfen
+    @property
+    def speed(self):
+        return B.SPEED_FACTOR ** self.levels["speed"]
+
+    @property
+    def frequencies(self):
+        return B.FREQUENCIES - self.levels["tuner"]
+
+    @property
+    def nodule_time(self):
+        return B.NODULE_TIME * B.GROWTH_FACTOR ** self.levels["growth"]
+
+    @property
+    def max_drones(self):
+        return B.FLEET[self.levels["fleet"]]
+
+    def neighbours(self, x, y):
+        for dx, dy in DIRS.values():
+            if 0 <= x + dx < self.size and 0 <= y + dy < self.size:
+                yield x + dx, y + dy
+
+    def progress(self, cell, now=None):
+        """Reifegrad 0..1 eines Feldes."""
+        now = self.time if now is None else now
+        duration = {"nodule": self.nodule_time, "crystal": B.CRYSTAL_TIME,
+                    "beacon": B.BEACON_TIME, "mussel": B.MUSSEL_TIME}.get(cell.kind)
+        if duration is None:
+            return 1.0
+        return min(1.0, max(0.0, (now - cell.t0 + 1e-9) / duration))
+
+    def heat(self, cell, now=None):
+        now = self.time if now is None else now
+        degrees = cell.heat + (now - cell.heat_t) * cell.rate * 100 / B.DRILL_HEAT_TIME
+        return min(100.0, max(0.0, degrees))
+
+    def _update_rates(self, x, y):
+        """Nachbarschaft von (x, y) hat sich geändert: Erwärmung neu berechnen."""
+        for cx, cy in [(x, y), *self.neighbours(x, y)]:
+            cell = self.cells[cy][cx]
+            if cell.kind != "drill":
+                continue
+            cell.heat, cell.heat_t = self.heat(cell), self.time
+            near = sum(self.cells[ny][nx].kind == "drill" for nx, ny in self.neighbours(cx, cy))
+            # freq speichert beim Bohrer dessen individuelle Streuung
+            cell.rate = (cell.freq * (1 + B.DRILL_NEIGHBOUR_HEAT * near)
+                         / B.COOLING_FACTOR ** self.levels["cooling"])
+
+    def _move_relic(self):
+        options = [(x, y) for x in range(self.size) for y in range(self.size)
+                   if (x, y) != self.relic]
+        self.relic = self.rng.choice(options)
+
+    def _gain(self, item, amount, x, y):
+        self.items[item] += amount
+        self.total[item] += amount
+        self.gains.append((self.time, item, amount))
+        self.events.append(("gain", x, y, f"+{amount}", B.ITEMS[item][2]))
+
+    def learned(self, key):
+        """Diese Mission wurde gerade geschafft, zum ersten Mal oder noch einmal."""
+        day = datetime.date.today().toordinal()
+        last, times = self.practised.get(key, (day, -1))
+        self.practised[key] = (day, times + (day > last or times < 0))
+        self.skipped.discard(key)
+        self.attempts.discard(key)
+
+    def note(self, *what):
+        self.habits.append((self.time, what))
+
+    def rates(self, window=60.0):
+        while self.gains and self.gains[0][0] < self.time - window:
+            self.gains.popleft()
+        result = Counter()
+        for _, item, amount in self.gains:
+            result[item] += amount
+        return {k: result[k] * 60 / window for k in self.items}
+
+    def can_pay(self, cost):
+        return all(self.items[k] >= v for k, v in cost.items())
+
+    def _pay(self, cost):
+        for k, v in cost.items():
+            self.items[k] -= v
+
+    def require(self, upgrade, what):
+        if not self.levels[upgrade]:
+            name = pick(B.UPGRADES[upgrade][1])
+            raise GameError(tr(f"{what} ist noch gesperrt. Schalte zuerst das Upgrade '{name}' frei.",
+                               f"{what} is still locked. Unlock the '{name}' upgrade first."))
+
+    # -------------------------------------------------------------- Upgrades
+    def upgrade_cost(self, key):
+        """Kosten der nächsten Stufe oder None, wenn ausgebaut."""
+        costs = B.UPGRADES[key][3]
+        level = self.levels[key]
+        return costs[level] if level < len(costs) else None
+
+    def missing_requirements(self, key):
+        return [r for r in B.UPGRADES[key][4] if not self.levels[r]]
+
+    def unlock(self, key):
+        cost = self.upgrade_cost(key)
+        if cost is None or self.missing_requirements(key) or not self.can_pay(cost):
+            return False
+        self._pay(cost)
+        self.levels[key] += 1
+        if key == "size":
+            self._resize(B.SIZES[self.levels["size"]])
+        if key == "cooling":
+            for y in range(self.size):
+                for x in range(self.size):
+                    self._update_rates(x, y)
+        if key == "surface":
+            self.won_at = self.time
+        if key == "station":
+            self.station_at = self.time
+        return True
+
+    def _resize(self, size):
+        for row in self.cells:
+            row.extend(Cell("nodule", self.time) for _ in range(size - len(row)))
+        self.cells.extend([Cell("nodule", self.time) for _ in range(size)]
+                          for _ in range(size - len(self.cells)))
+        self.size = size
+        self.visited.clear()
+        self._move_relic()
+
+    # -------------------------------------------------------------- Aktionen
+    def act(self, drone, op, args):
+        """Führt eine Aktion aus. Rückgabe: (Ergebnis, Dauer in Sekunden)."""
+        handler = getattr(self, "do_" + op, None)
+        if handler is None:
+            raise GameError(tr(f"Unbekannte Aktion: {op}", f"Unknown action: {op}"))
+        # Dauer vorher bestimmen, damit ein Tempo-Upgrade erst danach wirkt
+        cost = args[0] if op == "wait" else B.COST.get(op, B.SENSOR_COST) / self.speed
+        drone.px, drone.py = drone.x, drone.y
+        value = handler(drone, *args)
+        if op == "craft" and value:
+            cost = B.CRAFT_TIME * args[1] / self.speed / 2 ** (self.levels["workshop"] - 1)
+        if (drone.px, drone.py) != (drone.x, drone.y):
+            self.moves.append((drone.id, drone.px, drone.py, drone.x, drone.y,
+                               self.time, self.time + cost))
+        return value, cost
+
+    def _cell(self, d):
+        return self.cells[d.y][d.x]
+
+    def _clear(self, d):
+        self.cells[d.y][d.x] = Cell("nodule", self.time)
+        self._update_rates(d.x, d.y)
+
+    def do_move(self, d, direction):
+        self.require("drive", "move()")
+        dx, dy = DIRS[direction]
+        if not (0 <= d.x + dx < self.size and 0 <= d.y + dy < self.size):
+            self.note("wall")
+            return False
+        self.note("moved")
+        self.visited.add((d.x, d.y))
+        d.x, d.y = d.x + dx, d.y + dy
+        self.visited.add((d.x, d.y))
+        return True
+
+    def do_collect(self, d):
+        cell = self._cell(d)
+        if cell.kind == "nodule":
+            if self.progress(cell) < 1:
+                return False
+            cell.t0 = self.time
+            self._gain("nodule", 2 ** self.levels["nodules"], d.x, d.y)
+            return True
+        if cell.kind == "drill":
+            ore = self.drill_ore(cell)
+            burnt = self.heat(cell) >= 100
+            self._clear(d)
+            self.note("burnt" if burnt else "drilled")
+            if ore:
+                self._gain("ore", ore, d.x, d.y)
+            elif burnt:
+                self.events.append(("gain", d.x, d.y, tr("durchgebrannt", "burnt out"), "#ff5a5a"))
+            return ore > 0
+        if cell.kind == "crystal":
+            if self.progress(cell) < 1:
+                return False
+            group = self.crystal_group(d.x, d.y)
+            self.note("group" if len(group) > 2 else "single")
+            for x, y in group:
+                self.cells[y][x] = Cell("nodule", self.time)
+                self.events.append(("flash", x, y, "", "#b58cff"))
+            amount = len(group) ** 2 * 2 ** (self.levels["crystals"] - 1)
+            self._gain("crystal", amount, d.x, d.y)
+            return True
+        if cell.kind == "mussel":
+            if self.progress(cell) < 1:
+                return False
+            first, last = self.mussel_run(d.x, d.y)
+            for x in range(first, last + 1):
+                self.cells[d.y][x] = Cell("nodule", self.time)
+                self.events.append(("flash", x, d.y, "", "#ffc4dd"))
+            self._gain("pearl", (last - first + 1) ** 2 * 2 ** (self.levels["mussels"] - 1),
+                       d.x, d.y)
+            return True
+        return False  # Bojen werden mit send() geleert oder mit remove() abgebaut
+
+    def drill_ore(self, cell, now=None):
+        now = self.time if now is None else now
+        if self.heat(cell, now) >= 100:
+            return 0
+        return int((now - cell.t0) ** 2 / 10 * 2 ** (self.levels["drills"] - 1))
+
+    def crystal_group(self, x, y):
+        """Zusammenhängende reife Kristalle gleicher Frequenz."""
+        freq = self.cells[y][x].freq
+        group, todo = {(x, y)}, [(x, y)]
+        while todo:
+            for nx, ny in self.neighbours(*todo.pop()):
+                c = self.cells[ny][nx]
+                if ((nx, ny) not in group and c.kind == "crystal"
+                        and c.freq == freq and self.progress(c) >= 1):
+                    group.add((nx, ny))
+                    todo.append((nx, ny))
+        return group
+
+    def mussel_run(self, x, y):
+        """Längstes Stück der Reihe um x herum, das reif und von West nach Ost sortiert ist."""
+        row = self.cells[y]
+
+        def fits(left, right):
+            return (row[right].kind == row[left].kind == "mussel"
+                    and row[left].freq <= row[right].freq
+                    and min(self.progress(row[left]), self.progress(row[right])) >= 1)
+        first = last = x
+        while first > 0 and fits(first - 1, first):
+            first -= 1
+        while last < self.size - 1 and fits(last, last + 1):
+            last += 1
+        return first, last
+
+    def do_swap(self, d, direction):
+        self.require("mussels", "swap()")
+        x, y = d.x + DIRS[direction][0], d.y + DIRS[direction][1]
+        if not (0 <= x < self.size and 0 <= y < self.size
+                and self._cell(d).kind == self.cells[y][x].kind == "mussel"):
+            return False
+        self.cells[d.y][d.x], self.cells[y][x] = self.cells[y][x], self.cells[d.y][d.x]
+        return True
+
+    def do_can_collect(self, d):
+        cell = self._cell(d)
+        if cell.kind == "drill":
+            return self.drill_ore(cell) > 0
+        return cell.kind != "beacon" and self.progress(cell) >= 1
+
+    def do_build(self, d, kind):
+        if kind not in B.BUILD_COST:
+            raise GameError(tr("Manganknollen wachsen von selbst und können nicht gebaut werden.",
+                               "Nodules grow by themselves and can't be built."))
+        self.require({"drill": "drills", "crystal": "crystals", "beacon": "beacons",
+                      "mussel": "mussels"}[kind],
+                     f"Thing.{kind.upper()}")
+        free = self._cell(d).kind == "nodule"
+        if not free or not self.can_pay(B.BUILD_COST[kind]):
+            self.note("poor" if free else "full", kind)
+            return False
+        self.note("built", kind)
+        self._pay(B.BUILD_COST[kind])
+        cell = self.cells[d.y][d.x] = Cell(kind, self.time)
+        if kind == "drill":
+            cell.freq = self.rng.uniform(0.75, 1.3)
+            self._update_rates(d.x, d.y)
+        elif kind == "crystal":
+            cell.freq = self.rng.randint(1, self.frequencies)
+        elif kind == "mussel":
+            cell.freq = self.rng.randint(1, 9)
+        else:
+            cell.signal = puzzles.generate(self.levels["beacons"], self.rng)
+        return True
+
+    def do_remove(self, d):
+        self.require("drills", "remove()")
+        if self._cell(d).kind == "nodule":
+            return False
+        self._clear(d)
+        return True
+
+    def do_look(self, d):
+        return self._cell(d).kind
+
+    def do_measure(self, d):
+        self.require("drills", "measure()")
+        cell = self._cell(d)
+        if cell.kind == "drill":
+            return round(self.heat(cell), 1)
+        return cell.freq if cell.kind in ("crystal", "mussel") else None
+
+    def do_tune(self, d):
+        self.require("crystals", "tune()")
+        cell = self._cell(d)
+        if cell.kind != "crystal":
+            return False
+        cell.freq = cell.freq % self.frequencies + 1
+        return True
+
+    def do_receive(self, d):
+        self.require("beacons", "receive()")
+        cell = self._cell(d)
+        if cell.kind != "beacon" or self.progress(cell) < 1:
+            return None
+        return [cell.signal[0], cell.signal[1]]
+
+    def do_send(self, d, answer):
+        self.require("beacons", "send()")
+        cell = self._cell(d)
+        if cell.kind != "beacon" or self.progress(cell) < 1:
+            return False
+        correct = answer == cell.signal[2]
+        self.note("right" if correct else "skipped" if answer is None else "wrong", cell.signal[0])
+        if correct:
+            self.solved += 1
+            self.kinds.add(cell.signal[0])
+            self._gain("data", B.PUZZLE_REWARD[cell.signal[3]], d.x, d.y)
+        else:
+            self.events.append(("gain", d.x, d.y, tr("falsch", "wrong"), "#ff5a5a"))
+        cell.signal = puzzles.generate(self.levels["beacons"], self.rng)
+        cell.t0 = self.time
+        return correct
+
+    def do_sonar(self, d):
+        self.require("sonar", "sonar()")
+        self.events.append(("ping", d.x, d.y, "", "#5be0c8"))
+        return abs(d.x - self.relic[0]) + abs(d.y - self.relic[1])
+
+    def do_salvage(self, d):
+        self.require("sonar", "salvage()")
+        if (d.x, d.y) != self.relic:
+            return False
+        self._gain("relic", self.size * 2 ** (self.levels["sonar"] - 1), d.x, d.y)
+        self._move_relic()
+        return True
+
+    # ------------------------------------------------------------------ Markt
+    def _glut(self, item):
+        amount, since = self.glut.get(item, (0.0, 0.0))
+        return amount * math.exp((since - self.time) / B.MARKET_RECOVERY)
+
+    def price(self, item):
+        base, period, offset = B.PRICES[item]
+        wave = 1 + B.PRICE_SWING * math.sin(2 * math.pi * (self.time / period + offset))
+        return base * wave * math.exp(-self._glut(item))
+
+    def _tradable(self, item):
+        self.require("market", tr("Der Markt", "The market"))
+        if item not in B.PRICES:
+            raise GameError(tr("Münzen kann man nicht verkaufen.", "Coins can't be sold."))
+
+    def do_get_price(self, d, item):
+        self._tradable(item)
+        return float(f"{self.price(item):.4g}")
+
+    def do_sell(self, d, item, amount):
+        """Je mehr auf einmal, desto tiefer fällt der Preis. Gibt die Einnahmen zurück."""
+        self._tradable(item)
+        if self.items[item] < amount:
+            return 0
+        depth = B.MARKET_DEPTH * 2 ** (self.levels["market"] - 1)
+        pressure = amount * B.PRICES[item][0] / depth
+        coins = int(self.price(item) / B.PRICES[item][0] * depth * (1 - math.exp(-pressure)))
+        if coins < 1:
+            return 0
+        self.items[item] -= amount
+        self.glut[item] = (self._glut(item) + pressure, self.time)
+        self._gain("coin", coins, d.x, d.y)
+        return coins
+
+    # -------------------------------------------------------------- Werkstatt
+    def do_get_recipe(self, d, item):
+        self.require("workshop", "get_recipe()")
+        return B.RECIPES.get(item)
+
+    def do_craft(self, d, item, amount):
+        self.require("workshop", "craft()")
+        if item not in B.RECIPES:
+            name = f"Item.{item.upper()}"
+            raise GameError(tr(f"{name} ist ein Rohstoff und hat keinen Bauplan.",
+                               f"{name} is a raw material and has no recipe."))
+        cost = {part: n * amount for part, n in B.RECIPES[item].items()}
+        if not self.can_pay(cost):
+            return False
+        self._pay(cost)
+        self._gain(item, amount, d.x, d.y)
+        return True
+
+    def do_wait(self, d, seconds):
+        return None
+
+    def do_get_x(self, d):
+        return d.x
+
+    def do_get_y(self, d):
+        return d.y
+
+    def do_get_size(self, d):
+        return self.size
+
+    def do_get_time(self, d):
+        return round(self.time, 3)
+
+    def do_count(self, d, item):
+        return self.items[item]
+
+    def do_get_level(self, d, key):
+        return self.levels[key]
+
+    def do_get_cost(self, d, kind, key):
+        if kind == "upgrade":
+            return self.upgrade_cost(key)
+        return B.BUILD_COST.get(key, {})
+
+    def do_unlock(self, d, key):
+        return self.unlock(key)
+
+    # ------------------------------------------------------------- Speichern
+    def to_dict(self):
+        d = self.drones[0]
+        return {"version": SAVE_VERSION, "time": self.time, "items": self.items, "total": self.total,
+                "levels": self.levels, "won_at": self.won_at, "solved": self.solved, "kinds": sorted(self.kinds),
+                "missions": missions.finished(self.mission), "skipped": sorted(self.skipped), "attempts": sorted(self.attempts),
+                "practised": self.practised, "refreshed": self.refreshed,
+                "station_at": self.station_at, "glut": self.glut,
+                "relic": self.relic, "drone": [d.x, d.y],
+                "cells": [[c.to_list() for c in row] for row in self.cells]}
+
+    @classmethod
+    def from_dict(cls, data):
+        w = cls()
+        w.time, w.won_at, w.solved = data["time"], data["won_at"], data["solved"]
+        # Fehlt in älteren Spielständen
+        done = data.get("missions", missions.FIRST_ORDER[:data.get("mission", 0)])
+        w.mission = missions.resume(done)
+        w.skipped = missions.left_out(data, done, w.mission)
+        w.practised = {k: tuple(v) for k, v in data.get("practised", {}).items()}
+        w.refreshed, w.attempts = data.get("refreshed", 0), set(data.get("attempts", ()))
+        w.station_at = data.get("station_at")
+        w.kinds = set(data.get("kinds", ()))
+        w.glut = {k: tuple(v) for k, v in data.get("glut", {}).items()}
+        for name in ("items", "total", "levels"):
+            getattr(w, name).update(data[name])
+        w.relic = tuple(data["relic"])
+        w.cells = [[Cell.from_list(c) for c in row] for row in data["cells"]]
+        w.size = len(w.cells)
+        w.drones = {0: Drone(0, *data["drone"], time=w.time)}
+        return w

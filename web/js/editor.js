@@ -1,0 +1,151 @@
+// Code-Editor auf Basis von CodeMirror, erweitert um die Spielfunktionen.
+import * as CM from '../vendor/cm.js';
+import { tr } from './lang.js';
+
+const { tags: t } = CM;
+const colors = CM.HighlightStyle.define([
+  { tag: t.comment, color: '#7299a6', fontStyle: 'italic' },
+  { tag: [t.string, t.special(t.string)], color: '#a8dd8c' },
+  { tag: [t.keyword, t.operatorKeyword, t.controlKeyword, t.definitionKeyword, t.moduleKeyword, t.self], color: '#ff94bd' },
+  { tag: [t.number, t.bool, t.null], color: '#ffb38a' },
+  { tag: [t.function(t.definition(t.variableName)), t.definition(t.className)], color: '#9fd0ff' },
+  { tag: t.operator, color: '#b9d3db' },
+  { tag: t.meta, color: '#d6a8ff' },
+]);
+
+const mark = CM.StateEffect.define();   // { running, failed } als Zeilennummern
+const markField = CM.StateField.define({
+  create: () => ({ running: null, failed: null, set: CM.Decoration.none }),
+  update(value, tr) {
+    let next = value;
+    if (tr.docChanged && value.failed) next = { ...next, failed: null };
+    for (const e of tr.effects) if (e.is(mark)) next = { ...next, ...e.value };
+    if (next === value && !tr.docChanged) return value;
+    const lines = ['running', 'failed'].filter((k) => next[k] && next[k] <= tr.state.doc.lines)
+      .map((k) => CM.Decoration.line({ class: k }).range(tr.state.doc.line(next[k]).from));
+    return { ...next, set: CM.Decoration.set(lines, true) };
+  },
+  provide: (f) => CM.EditorView.decorations.from(f, (v) => v.set),
+});
+
+export class Editor {
+  constructor(parent, api, onChange) {
+    this.states = new Map();
+    this.current = null;
+    const byName = new Map(api.map((a) => [a.name, a]));
+    const functions = api.filter((a) => a.kind === 'function').map((a) => a.name);
+    const constants = api.filter((a) => a.kind !== 'function').map((a) => a.name);
+
+    const matcher = new CM.MatchDecorator({
+      regexp: new RegExp(`(?<![\\w.])(?:(${functions.join('|')})|(?:${constants.join('|')})(?:\\.\\w+)?)(?!\\w)`, 'g'),
+      decoration: (m) => CM.Decoration.mark({ class: m[1] ? 'api' : 'api-const' }),
+    });
+    const painter = CM.ViewPlugin.fromClass(class {
+      constructor(view) { this.decorations = matcher.createDeco(view); }
+      update(u) { this.decorations = matcher.updateDeco(u, this.decorations); }
+    }, { decorations: (v) => v.decorations });
+
+    const options = api.map((a) => ({
+      label: a.name, type: a.kind, boost: 3, detail: a.doc ? a.doc[0].slice(a.name.length) : '',
+      info: a.doc ? a.doc[1] : undefined,
+    }));
+    const complete = (context) => {
+      const member = context.matchBefore(/\b(Item|Thing|Upgrade|Direction)\.\w*/);
+      if (member) {
+        const [name] = member.text.split('.');
+        return { from: member.from + name.length + 1, validFor: /^\w*$/,
+          options: byName.get(name).members.map((m) => ({ label: m, type: 'constant' })) };
+      }
+      const word = context.matchBefore(/\w+/);
+      if ((!word && !context.explicit) || context.matchBefore(/\.\w*/)) return null;
+      return { from: word ? word.from : context.pos, options, validFor: /^\w*$/ };
+    };
+    const hover = CM.hoverTooltip((view, pos) => {
+      const word = view.state.wordAt(pos);
+      const entry = word && byName.get(view.state.sliceDoc(word.from, word.to));
+      if (!entry?.doc) return null;
+      return { pos: word.from, end: word.to, above: true, create() {
+        const dom = document.createElement('div');
+        dom.className = 'api-tip';
+        dom.append(Object.assign(document.createElement('code'), { textContent: entry.doc[0] }), entry.doc[1]);
+        return { dom };
+      } };
+    });
+
+    this.extensions = [
+      CM.lineNumbers(), CM.highlightActiveLineGutter(), CM.highlightActiveLine(), CM.history(), CM.drawSelection(),
+      CM.dropCursor(), CM.indentOnInput(), CM.bracketMatching(), CM.closeBrackets(), CM.highlightSelectionMatches(),
+      CM.autocompletion({ override: [complete, CM.localCompletionSource, CM.globalCompletion], icons: false }),
+      CM.python(), CM.indentUnit.of('    '), CM.EditorState.tabSize.of(4), CM.syntaxHighlighting(colors),
+      painter, hover, markField,
+      CM.EditorView.theme({}, { dark: true }),
+      CM.EditorView.contentAttributes.of({ 'aria-label': tr('Python-Code', 'Python code') }),
+      CM.EditorView.updateListener.of((u) => { if (u.docChanged) onChange(); }),
+      CM.keymap.of([
+        { key: 'Mod-#', run: CM.toggleComment }, { key: 'Tab', run: acceptOrIndent },
+        ...CM.closeBracketsKeymap, ...CM.defaultKeymap, ...CM.searchKeymap, ...CM.historyKeymap,
+        ...CM.completionKeymap, CM.indentWithTab]),
+      CM.EditorState.phrases.of(tr({ Find: 'Suchen', Replace: 'Ersetzen', next: 'weiter', previous: 'zurück', all: 'alle',
+        'match case': 'Groß/klein', regexp: 'Regex', 'by word': 'ganzes Wort', replace: 'ersetzen',
+        'replace all': 'alle ersetzen', close: 'schließen' }, {})),
+    ];
+    this.view = new CM.EditorView({ parent });
+  }
+
+  /** Wechselt die Datei. Rückgängig-Verlauf und Cursor bleiben je Datei erhalten. */
+  open(name, content) {
+    if (this.current) this.states.set(this.current, this.view.state);
+    const known = this.states.get(name);
+    this.current = name;
+    this.view.setState(known && known.doc.toString() === content ? known
+      : CM.EditorState.create({ doc: content, extensions: this.extensions }));
+    this.shown = null;
+    this.mark({ running: null, failed: null });
+  }
+
+  forget(name) {
+    this.states.delete(name);
+    if (this.current === name) this.current = null;
+  }
+
+  get text() { return this.view.state.doc.toString(); }
+
+  set text(content) {
+    this.view.dispatch({ changes: { from: 0, to: this.view.state.doc.length, insert: content } });
+  }
+
+  mark(lines, scroll = false) {
+    this.view.dispatch({ effects: mark.of(lines) });
+    const line = lines.failed ?? lines.running;
+    if (scroll && line && line <= this.view.state.doc.lines) {
+      this.view.dispatch({ effects: CM.EditorView.scrollIntoView(this.view.state.doc.line(line).from, { y: 'nearest', yMargin: 60 }) });
+    }
+  }
+
+  /** Springt in eine Zeile und hebt sie hervor, bis sie geändert wird. */
+  show(line) {
+    const place = this.view.state.doc.line(Math.min(line, this.view.state.doc.lines));
+    this.view.dispatch({ selection: { anchor: place.to } });
+    this.mark({ failed: place.number }, true);
+    this.focus();
+  }
+
+  /** Zeile, die gerade ausgeführt wird. */
+  running(line, scroll) {
+    if (line === this.shown) return;
+    this.shown = line;
+    this.mark({ running: line }, scroll);
+  }
+
+  /** Cursor ans Ende, damit man gleich weiterschreiben kann. */
+  toEnd() {
+    this.view.dispatch({ selection: { anchor: this.view.state.doc.length }, scrollIntoView: true });
+    this.focus();
+  }
+
+  focus() { this.view.focus(); }
+}
+
+function acceptOrIndent(view) {
+  return CM.completionKeymap.find((k) => k.key === 'Enter').run(view);
+}

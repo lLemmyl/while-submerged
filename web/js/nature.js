@@ -1,0 +1,333 @@
+// Formen der Umgebung: Felsen, Korallen, Pflanzen, Tiere, das gesunkene U-Boot und die Station.
+import * as T from '../vendor/three.js';
+import { cylinder, part, random, weld } from './models.js';
+
+const V = (x, y, z) => new T.Vector3(x, y, z);
+const UP = V(0, 1, 0);
+
+/** Kachelfreies 3D-Rauschen, -1..1 */
+function noise(x, y, z) {
+  const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z), f = x - i, g = y - j, h = z - k;
+  const r = (a, b, c) => { const s = Math.sin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453; return (s - Math.floor(s)) * 2 - 1; };
+  const u = f * f * (3 - 2 * f), v = g * g * (3 - 2 * g), w = h * h * (3 - 2 * h), m = (a, b, t) => a + (b - a) * t;
+  return m(m(m(r(i, j, k), r(i + 1, j, k), u), m(r(i, j + 1, k), r(i + 1, j + 1, k), u), v),
+    m(m(r(i, j, k + 1), r(i + 1, j, k + 1), u), m(r(i, j + 1, k + 1), r(i + 1, j + 1, k + 1), u), v), w);
+}
+const fbm = (x, y, z, n = 4) => { let s = 0, a = 0.5; for (; n--; a /= 2, x *= 2.03, y *= 2.03, z *= 2.03) s += a * noise(x, y, z); return s; };
+
+/** Kugel, deren Radius eine Funktion der Richtung ist, mit weichen Normalen. */
+function blob(detail, radius) {
+  const sphere = new T.IcosahedronGeometry(1, detail);
+  sphere.deleteAttribute('normal');
+  const g = weld(sphere), p = g.attributes.position, n = new T.BufferAttribute(new Float32Array(p.count * 3), 3);
+  g.setAttribute('normal', n);
+  const v = V(), a = V(), b = V(), at = (d) => d.clone().multiplyScalar(radius(d));
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i).normalize();
+    a.crossVectors(v, Math.abs(v.y) > 0.9 ? V(1, 0, 0) : UP).normalize();
+    b.crossVectors(v, a);
+    const o = at(v), e = 0.03;
+    const s = at(v.clone().addScaledVector(a, e).normalize()).sub(o), t = at(v.clone().addScaledVector(b, e).normalize()).sub(o);
+    s.cross(t).normalize();
+    if (s.dot(v) < 0) s.negate();
+    p.setXYZ(i, o.x, o.y, o.z);
+    n.setXYZ(i, s.x, s.y, s.z);
+  }
+  return g;
+}
+
+export function rock(seed, detail) {
+  const cuts = [], r = random(seed + 40);
+  for (let i = 0; i < 7; i++) cuts.push([V(r() - 0.5, (r() - 0.4) * 0.8, r() - 0.5).normalize(), 0.62 + r() * 0.3]);
+  return blob(detail, (d) => {
+    let s = 1.05;
+    for (const [c, h] of cuts) { const k = d.dot(c); if (k > 0.05) s = Math.min(s, h / k + 0.02); }   // Bruchflächen
+    const layer = Math.sin(d.y * 11 + fbm(d.x * 2 + seed, d.y * 2, d.z * 2) * 5) * 0.022;
+    return s * (0.92 + fbm(d.x * 1.7 + seed * 3, d.y * 1.7, d.z * 1.7) * 0.42 + fbm(d.x * 6 + seed, d.y * 6, d.z * 6, 3) * 0.1) + layer;
+  });
+}
+
+/** Rohr durch Punkte mit veränderlichem Radius; die Farbe läuft von unten nach oben. */
+function tube(points, r0, r1, low, high, sides = 6, segments = points.length * 2) {
+  const curve = new T.CatmullRomCurve3(points), g = new T.TubeGeometry(curve, segments, 1, sides);
+  const p = g.attributes.position, n = g.attributes.normal, colors = [], a = new T.Color(low), b = new T.Color(high), c = new T.Color();
+  for (let i = 0; i < p.count; i++) {
+    const t = Math.floor(i / (sides + 1)) / segments, q = curve.getPointAt(t), r = (r0 + (r1 - r0) * t) * (t > 0.999 ? 0.35 : 1);
+    p.setXYZ(i, q.x + n.getX(i) * r, q.y + n.getY(i) * r, q.z + n.getZ(i) * r);
+    c.lerpColors(a, b, t ** 2).toArray(colors, i * 3);
+  }
+  g.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
+  g.deleteAttribute('uv');
+  return g.toNonIndexed();
+}
+
+/** Verzweigte Koralle. flat drückt sie zu einem Fächer. */
+export function branching(seed, { depth = 4, flat = 1, spread = 0.75, thick = 0.05, length = 0.3, ways = 3 } = {}) {
+  const rnd = random(seed), parts = [];
+  const grow = (from, dir, len, r, left) => {
+    const bend = V(rnd() - 0.5, rnd() * 0.4, (rnd() - 0.5) * flat).multiplyScalar(len * 0.5);
+    const mid = from.clone().addScaledVector(dir, len / 2).add(bend.multiplyScalar(0.5)), to = from.clone().addScaledVector(dir, len);
+    const t0 = 1 - (left + 1) / (depth + 1), t1 = 1 - left / (depth + 1), shade = (t) => new T.Color().setScalar(0.25 + 0.75 * t ** 1.6);
+    parts.push(tube([from, mid, to], r, r * 0.72, shade(t0), shade(t1), left > 1 ? 5 : 4, left > 1 ? 3 : 2));
+    if (!left) return;
+    const n = left === depth ? ways + 1 : 2 + Math.floor(rnd() * (ways - 1));
+    for (let i = 0; i < n; i++) {
+      const a = (i + rnd() * 0.7) / n * Math.PI * 2;
+      const d = dir.clone().add(V(Math.cos(a) * spread, 0.25 * rnd(), Math.sin(a) * spread * flat)).normalize();
+      d.y = Math.max(d.y, 0.12);
+      grow(to, d, len * (0.7 + rnd() * 0.25), r * 0.74, left - 1);
+    }
+  };
+  grow(V(0, -0.05, 0), UP, length, thick, depth);
+  return T.mergeGeometries(parts);
+}
+
+/** Hirnkoralle mit gewundenen Furchen */
+export function brain() {
+  const g = blob(20, (d) => 0.5 * (1 + fbm(d.x * 1.4 + 3, d.y * 1.4, d.z * 1.4) * 0.22
+    - 0.06 * Math.abs(Math.sin(fbm(d.x * 2.6, d.y * 2.6, d.z * 2.6, 2) * 26)) ** 0.6));
+  const p = g.attributes.position, c = [];
+  for (let i = 0; i < p.count; i++) {
+    const d = V().fromBufferAttribute(p, i), r = d.length(); d.normalize();
+    const base = 0.5 * (1 + fbm(d.x * 1.4 + 3, d.y * 1.4, d.z * 1.4) * 0.22), k = 0.3 + 0.7 * T.MathUtils.smoothstep(r / base, 0.945, 0.985);
+    c.push(k, k, k);
+  }
+  g.setAttribute('color', new T.Float32BufferAttribute(c, 3));
+  return g.scale(1, 0.8, 1);
+}
+
+/** Tischkoralle: gestaffelte, gewellte Platten */
+export function table(seed) {
+  const rnd = random(seed), parts = [tube([V(0, -0.1, 0), V(0.02, 0.2, 0), V(0, 0.45, 0)], 0.09, 0.14, '#444', '#777', 8)];
+  for (let k = 0; k < 3; k++) {
+    const r = 0.62 - k * 0.14, g = new T.CylinderGeometry(r, r * 0.3, 0.1, 64, 3), p = g.attributes.position, c = [];
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), z = p.getZ(i), q = Math.hypot(x, z) / r, a = Math.atan2(z, x);
+      const s = 1 + (0.13 * Math.sin(a * 3 + k * 2 + seed) + 0.06 * Math.sin(a * 11)) * q;
+      p.setXYZ(i, x * s, p.getY(i) + q * q * 0.09 + Math.sin(a * 9 + k) * 0.015 * q, z * s);
+      const l = 0.22 + 0.78 * q ** 4; c.push(l, l, l);
+    }
+    g.computeVertexNormals();
+    g.setAttribute('color', new T.Float32BufferAttribute(c, 3));
+    g.deleteAttribute('uv');
+    parts.push(g.toNonIndexed().translate((rnd() - 0.5) * 0.3, 0.3 + k * 0.17, (rnd() - 0.5) * 0.3));
+  }
+  return T.mergeGeometries(parts);
+}
+
+/** Röhrenschwämme */
+export function sponge(seed) {
+  const rnd = random(seed), parts = [];
+  for (let i = 0; i < 7; i++) {
+    const h = 0.35 + rnd() * 0.5, r = 0.07 + rnd() * 0.035, a = i * 2.4, d = i ? 0.1 + rnd() * 0.14 : 0;
+    const profile = [[r * 0.6, 0], [r * 0.85, h * 0.3], [r * 0.95, h * 0.7], [r * 1.12, h * 0.96], [r * 1.02, h], [r * 0.75, h * 0.97], [r * 0.62, h * 0.6]];
+    const g = new T.LatheGeometry(profile.map(([x, y]) => new T.Vector2(x, y)), 18), p = g.attributes.position, c = [];
+    for (let k = 0; k < p.count; k++) {
+      const y = p.getY(k) / h, inner = k % 7 === 6, s = 1 + 0.04 * Math.sin(Math.atan2(p.getZ(k), p.getX(k)) * 3 + y * 5);
+      p.setX(k, p.getX(k) * s); p.setZ(k, p.getZ(k) * s);
+      const l = inner ? 0.06 : 0.3 + 0.7 * y * y; c.push(l, l, l);
+    }
+    g.computeVertexNormals();
+    g.setAttribute('color', new T.Float32BufferAttribute(c, 3));
+    g.deleteAttribute('uv');
+    parts.push(g.toNonIndexed().rotateX(Math.sin(a) * 0.28).rotateZ(-Math.cos(a) * 0.28).translate(Math.cos(a) * d, -0.04, Math.sin(a) * d));
+  }
+  return T.mergeGeometries(parts);
+}
+
+export function anemone() {
+  const parts = [part(new T.CylinderGeometry(0.16, 0.2, 0.18, 18), '#665', { at: [0, 0.06, 0] })];
+  for (let i = 0; i < 46; i++) {
+    const a = i * 2.39996, q = Math.sqrt((i + 0.5) / 46), r = q * 0.16, h = 0.34 - q * 0.1, o = 0.05 + q * 0.2;
+    const x = Math.cos(a), z = Math.sin(a);
+    parts.push(tube([V(x * r, 0.13, z * r), V(x * (r + o * 0.4), 0.13 + h * 0.6, z * (r + o * 0.4)), V(x * (r + o), 0.13 + h, z * (r + o))],
+      0.017, 0.013, '#3a3a3a', '#ffffff', 4, 4));
+  }
+  return T.mergeGeometries(parts);
+}
+
+export function starfish() {
+  const g = new T.SphereGeometry(1, 60, 12), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), z = p.getZ(i), a = Math.atan2(z, x), q = Math.hypot(x, z);
+    const s = 0.3 + 0.7 * (0.5 + 0.5 * Math.cos(a * 5)) ** 1.7;
+    p.setXYZ(i, x * s, p.getY(i) * 0.17 * (1.3 - q * 0.75) + Math.cos(q * 22) * 0.012, z * s);
+  }
+  g.computeVertexNormals();
+  g.setAttribute('color', new T.Float32BufferAttribute(new Float32Array(p.count * 3).fill(1), 3));
+  return g.scale(0.2, 0.2, 0.2);
+}
+
+/** Ein Büschel Seegras */
+export function grass(seed) {
+  const rnd = random(seed), parts = [];
+  for (let i = 0; i < 16; i++) {
+    const h = 0.3 + rnd() * 0.5, g = new T.PlaneGeometry(0.022 + rnd() * 0.016, h, 1, 5).translate(0, h / 2, 0), p = g.attributes.position, c = [];
+    const lean = rnd() * 0.3;
+    for (let k = 0; k < p.count; k++) {
+      const t = p.getY(k) / h;
+      p.setX(k, p.getX(k) * (1 - t ** 3));
+      p.setZ(k, p.getZ(k) + lean * t * t);
+      const l = 0.18 + 0.82 * t; c.push(l, l, l * 0.9);
+    }
+    g.computeVertexNormals();
+    g.setAttribute('color', new T.Float32BufferAttribute(c, 3));
+    g.deleteAttribute('uv');
+    const a = rnd() * 6.28, d = Math.sqrt(rnd()) * 0.24;
+    parts.push(g.toNonIndexed().rotateY(rnd() * 6.28).translate(Math.cos(a) * d, 0, Math.sin(a) * d));
+  }
+  return T.mergeGeometries(parts);
+}
+
+/** Kelp: Stängel mit gewellten Blättern und Schwimmblasen */
+export function kelp(seed) {
+  const rnd = random(seed), parts = [], H = 4.2, at = (y) => V(Math.sin(y * 1.1) * 0.08, y, Math.cos(y * 0.9) * 0.08 - 0.08);
+  parts.push(tube(Array.from({ length: 8 }, (_, i) => at(i * H / 7)), 0.022, 0.01, '#4a4a30', '#9a9a60', 5));
+  for (let i = 0; i < 24; i++) {
+    const y = 0.35 + i * (H - 0.3) / 24, l = 0.75 * (1 - 0.45 * y / H) * (0.8 + rnd() * 0.4), g = new T.PlaneGeometry(0.16, l, 2, 7).translate(0, l / 2, 0);
+    const p = g.attributes.position, c = [];
+    for (let k = 0; k < p.count; k++) {
+      const t = p.getY(k) / l, e = p.getX(k) / 0.08;
+      p.setXYZ(k, e * 0.085 * Math.sin(Math.min(1, t * 1.15 + 0.06) * Math.PI) ** 0.7, p.getY(k) * (1 - 0.25 * t), Math.abs(e) * 0.03 * Math.sin(t * 17 + i + e) + 0.26 * t * t * l);
+      const s = (0.55 + 0.45 * t) * (0.75 + 0.25 * Math.abs(e)); c.push(s, s, s * 0.8);
+    }
+    g.computeVertexNormals();
+    g.setAttribute('color', new T.Float32BufferAttribute(c, 3));
+    g.deleteAttribute('uv');
+    const o = at(y), a = i * 2.4 + rnd();
+    parts.push(g.toNonIndexed().rotateX(0.95).rotateY(a).translate(o.x, o.y, o.z),
+      part(new T.SphereGeometry(0.026, 6, 5), '#b9b570', { at: [o.x + Math.sin(a) * 0.04, o.y + 0.02, o.z + Math.cos(a) * 0.04] }));
+  }
+  return T.mergeGeometries(parts);
+}
+
+/** Körper entlang z aus Querschnitten [z, Breite, Höhe, Mitte]; Bauch hell, Rücken dunkel. */
+function body(rows, back, belly, sides = 14) {
+  const g = new T.CylinderGeometry(1, 1, 1, sides, rows.length - 1, true), p = g.attributes.position, c = [];
+  const a = new T.Color(back), b = new T.Color(belly), m = new T.Color();
+  for (let i = 0; i < p.count; i++) {
+    const [z, w, h, y = 0] = rows[Math.floor(i / (sides + 1))], s = -p.getX(i), t = p.getZ(i);
+    p.setXYZ(i, s * w, t * h + y, z);
+    m.lerpColors(b, a, T.MathUtils.smoothstep(t, -0.45, 0.25)).toArray(c, i * 3);
+  }
+  g.computeVertexNormals();
+  g.setAttribute('color', new T.Float32BufferAttribute(c, 3));
+  g.deleteAttribute('uv');
+  return g.toNonIndexed();
+}
+
+/** Flosse: flaches Vieleck mit etwas Dicke */
+function fin(points, color, pose = {}, thick = 0.006) {
+  const shape = new T.Shape(points.map(([x, y]) => new T.Vector2(x, y)));
+  return part(new T.ExtrudeGeometry(shape, { depth: thick, bevelEnabled: false, curveSegments: 1 }).translate(0, 0, -thick / 2), color, pose);
+}
+
+export function fish() {
+  const side = [0, Math.PI / 2, 0];
+  return T.mergeGeometries([
+    body([[0.2, 0.002, 0.004], [0.175, 0.018, 0.03], [0.1, 0.036, 0.066], [0.02, 0.04, 0.078], [-0.07, 0.028, 0.056], [-0.14, 0.012, 0.024], [-0.175, 0.006, 0.02]], '#5a7080', '#ffffff', 9),
+    fin([[0, 0.012], [0.1, 0.085], [0.075, 0], [0.1, -0.085], [0, -0.012]], '#9fb0b8', { at: [0, 0, -0.165], turn: side }),
+    fin([[-0.08, 0.068], [0.0, 0.115], [0.07, 0.085], [0.09, 0.045]], '#7d919c', { at: [0, 0, 0], turn: side }),
+    fin([[0.0, -0.05], [0.06, -0.1], [0.08, -0.045]], '#c8d4d8', { at: [0, 0, 0], turn: side }),
+    ...[-1, 1].map((s) => fin([[0, 0], [0.08, -0.02], [0.06, -0.05]], '#dfe8ea', { at: [s * 0.034, -0.015, 0.07], turn: [0.3, s > 0 ? 0.9 : 2.2, 0] })),
+    ...[-1, 1].map((s) => part(new T.SphereGeometry(0.009, 5, 3), '#050505', { at: [s * 0.026, 0.014, 0.148] })),
+  ]);
+}
+
+export function manta() {
+  const surface = (top) => {
+    const g = new T.PlaneGeometry(2, 1, 40, 14), p = g.attributes.position, c = [];
+    for (let i = 0; i < p.count; i++) {
+      const u = p.getX(i), v = p.getY(i) + 0.5, a = Math.abs(u);   // u Spannweite, v von hinten nach vorn
+      const front = 0.46 - a ** 1.35 * 0.62 + 0.05 * Math.exp(-((a - 0.14) ** 2) * 220), rear = -0.52 + a * 0.42 + a ** 3 * 0.02;
+      const z = rear + (front - rear) * v, body = Math.exp(-u * u * 18) * 0.13 + 0.03 * (1 - a), round = Math.sqrt(Math.max(0, 1 - (2 * v - 1) ** 2));
+      p.setXYZ(i, u, (top ? 1 : -0.6) * body * round * (a < 0.999 ? 1 : 0), z);
+      const spot = top ? 0.07 + 0.3 * T.MathUtils.smoothstep(Math.sin(a * 9 + v * 4), 0.75, 1) * (v > 0.5 ? 1 : 0) : 0.75 - 0.35 * a;
+      c.push(spot, spot * 1.05, spot * 1.12);
+    }
+    if (!top) g.index.array.reverse();
+    g.index.array.reverse();
+    g.computeVertexNormals();
+    g.setAttribute('color', new T.Float32BufferAttribute(c, 3));
+    g.deleteAttribute('uv');
+    return g.toNonIndexed();
+  };
+  return T.mergeGeometries([surface(true), surface(false),
+    tube([V(0, 0.01, -0.48), V(0, 0.02, -0.95), V(0, -0.02, -1.5)], 0.022, 0.004, '#151a1e', '#22282c'),
+    ...[-1, 1].map((s) => tube([V(s * 0.13, 0, 0.44), V(s * 0.15, -0.01, 0.56), V(s * 0.1, -0.04, 0.63)], 0.032, 0.014, '#151a1e', '#2a3238'))]);
+}
+
+export function whale() {
+  const skin = '#33424c', parts = [
+    body([[3.1, 0.02, 0.02, -0.12], [2.95, 0.32, 0.26, -0.1], [2.3, 0.66, 0.56, -0.05], [1.2, 0.86, 0.84, 0], [0, 0.84, 0.86, 0], [-1.2, 0.62, 0.66, 0.04],
+      [-2.3, 0.32, 0.38, 0.08], [-3.2, 0.12, 0.17, 0.1], [-3.6, 0.07, 0.08, 0.1]], skin, '#a9bcc2', 28),
+    fin([[0, 0.14], [0.35, 0.05], [1.2, -0.75], [0.85, -0.62], [0, -0.4], [-0.85, -0.62], [-1.2, -0.75], [-0.35, 0.05]], skin, { at: [0, 0.1, -3.5], turn: [Math.PI / 2, 0, 0] }, 0.06),
+    fin([[0, 0], [0.4, 0.28], [0.5, 0]], skin, { at: [0, 0.72, -1.2], turn: [0, Math.PI / 2, 0] }, 0.07)];
+  for (const s of [-1, 1]) {
+    parts.push(fin([[0, 0.2], [s * 1.1, -0.25], [s * 1.9, -1.1], [s * 1.2, -0.85], [0, -0.3]], '#4a5b65', { at: [s * 0.62, -0.42, 1.5], turn: [Math.PI / 2, 0, s * -0.25] }, 0.07));
+  }
+  return T.mergeGeometries(parts);
+}
+
+/** Das U-Boot, mit dem alles anfing: liegt schräg im Sand. Bug bei +x. */
+export function submarine() {
+  const hull = '#7a3f2e', dark = '#2b2f33', pale = '#9aa39c', ring = [Math.PI / 2, 0, 0], across = [0, Math.PI / 2, 0], parts = [];
+  const profile = [[0, -3.3], [0.16, -3.2], [0.3, -2.7], [0.62, -1.7], [0.8, -0.6], [0.82, 0.8], [0.8, 1.9], [0.68, 2.6], [0.42, 3.05], [0, 3.2]];
+  parts.push(part(new T.LatheGeometry(profile.map(([r, y]) => new T.Vector2(r, y)), 44), hull, { turn: [0, 0, -Math.PI / 2] }));
+  for (const x of [-1.6, -0.6, 0.5, 1.6]) parts.push(part(new T.TorusGeometry(x < -1 ? 0.66 : 0.815, 0.022, 6, 44), dark, { at: [x, 0, 0], turn: across }));
+  // Turm mit Rohren
+  parts.push(part(new T.CylinderGeometry(0.36, 0.44, 0.95, 28), hull, { at: [0.45, 1.08, 0], scale: [1.7, 1, 0.85] }),
+    part(new T.TorusGeometry(0.37, 0.035, 8, 32), pale, { at: [0.45, 1.56, 0], turn: ring, scale: [1.7, 0.85, 1] }),
+    part(cylinder(0.035, 0.035, 1.1), dark, { at: [0.75, 2.0, 0] }), part(cylinder(0.028, 0.028, 0.8), pale, { at: [0.25, 1.9, 0.08] }),
+    part(cylinder(0.05, 0.05, 0.22), dark, { at: [0.82, 2.53, 0], turn: [0, 0, Math.PI / 2] }));
+  for (const s of [-1, 1]) {
+    parts.push(part(new T.RoundedBoxGeometry(0.7, 0.05, 1.15, 2, 0.02), dark, { at: [1.75, 0.1, s * 1.2] }),
+      part(new T.RoundedBoxGeometry(0.55, 0.05, 0.85, 2, 0.02), dark, { at: [-2.85, 0, s * 0.6] }),
+      part(new T.CapsuleGeometry(0.12, 3.2, 6, 14), dark, { at: [-0.1, -0.72, s * 0.5], turn: [0, 0, Math.PI / 2] }));
+    for (let i = 0; i < 5; i++) parts.push(part(new T.TorusGeometry(0.15, 0.035, 8, 22), pale, { at: [-0.95 + i * 0.62, 0.3, s * 0.77], turn: [s * 0.35, 0, 0] }));
+  }
+  parts.push(part(new T.RoundedBoxGeometry(0.55, 1.3, 0.06, 2, 0.02), dark, { at: [-2.9, 0.1, 0] }),
+    part(new T.TorusGeometry(0.5, 0.05, 8, 32), dark, { at: [-3.35, 0, 0], turn: across }));
+  for (let i = 0; i < 5; i++) parts.push(part(new T.BoxGeometry(0.05, 0.46, 0.15), pale, { at: [0, 0.24, 0], turn: [0, 0.6, 0] })
+    .applyMatrix4(new T.Matrix4().makeRotationX(i * 1.2566)).translate(-3.35, 0, 0));
+  for (let i = 0; i < 14; i++) parts.push(part(cylinder(0.011, 0.011, 0.32, 5), pale, { at: [-1.9 + i * 0.3, 0.93, 0.28] }));
+  parts.push(part(cylinder(0.011, 0.011, 3.9, 5), pale, { at: [0.05, 1.09, 0.28], turn: [0, 0, Math.PI / 2] }));
+  return T.mergeGeometries(parts);
+}
+export function portholes() {
+  const parts = [];
+  for (const s of [-1, 1]) for (let i = 0; i < 5; i++) {
+    parts.push(part(new T.CircleGeometry(0.14, 20), ['#ffd08a', '#ffd08a', '#241a10', '#ffc070', '#241a10'][i], { at: [-0.95 + i * 0.62, 0.3, s * 0.79], turn: [s > 0 ? -0.35 : 0.35, s > 0 ? 0 : Math.PI, 0] }));
+  }
+  return T.mergeGeometries(parts);
+}
+
+/** Tiefseestation: drei Kuppeln mit Gängen, Masten und Landeplatz. Liefert Stahl, Glas und Licht getrennt. */
+export function station() {
+  const white = '#7f8f96', dark = '#26343d', orange = '#f09a2c', steel = [], glass = [], light = [], flat = [Math.PI / 2, 0, 0];
+  const domes = [[0, 0, 1.35], [2.5, 0.9, 0.95], [-2.3, 1.0, 0.85]];
+  for (const [x, z, r] of domes) {
+    steel.push(part(cylinder(r * 1.04, r * 1.16, 0.42, 48), white, { at: [x, 0.35, z] }), part(new T.TorusGeometry(r * 1.06, 0.05, 8, 48), orange, { at: [x, 0.57, z], turn: flat }),
+      part(cylinder(r * 0.16, r * 0.2, 0.16, 20), white, { at: [x, 0.58 + r * 0.98, z] }));
+    for (let i = 0; i < 4; i++) steel.push(part(new T.TorusGeometry(r, 0.026, 6, 40, Math.PI), white, { at: [x, 0.56, z], turn: [0, i * Math.PI / 4, 0] }));
+    steel.push(part(new T.TorusGeometry(r * 0.8, 0.022, 6, 48), white, { at: [x, 0.56 + r * 0.6, z], turn: flat }));
+    glass.push(part(new T.SphereGeometry(r * 0.985, 40, 18, 0, Math.PI * 2, 0, Math.PI / 2), '#ffffff', { at: [x, 0.56, z] }));
+    light.push(part(cylinder(r * 0.42, r * 0.5, 0.06, 24), '#ffd9a0', { at: [x, 0.62, z] }), part(new T.SphereGeometry(0.07, 12, 8), '#ff5030', { at: [x, 0.72 + r, z] }));
+    for (let i = 0; i < 6; i++) {
+      const a = i * Math.PI / 3 + 0.4;
+      steel.push(part(new T.BoxGeometry(0.1, 0.7, 0.16), dark, { at: [x + Math.cos(a) * r * 1.16, 0.12, z + Math.sin(a) * r * 1.16], turn: [0, -a, 0] }),
+        part(cylinder(0.02, 0.02, r * 0.4, 6), dark, { at: [x + Math.cos(a) * r * 0.65, 0.75, z + Math.sin(a) * r * 0.65] }));
+      light.push(part(new T.BoxGeometry(0.03, 0.12, r * 0.5), '#ffcf8a', { at: [x + Math.cos(a + 0.5) * r * 1.1, 0.36, z + Math.sin(a + 0.5) * r * 1.1], turn: [0, -a - 0.5, 0] }));
+    }
+    for (let i = 0; i < 5; i++) {   // Gewächshaus im Inneren
+      const a = i * 1.2566; steel.push(part(new T.IcosahedronGeometry(r * 0.16, 2), ['#2f7a35', '#4a8f30', '#256b4a'][i % 3], { at: [x + Math.cos(a) * r * 0.6, 0.78, z + Math.sin(a) * r * 0.6], scale: [1, 1.5, 1] }));
+    }
+  }
+  for (const [x, z] of [domes[1], domes[2]]) {
+    const a = Math.atan2(z, x), l = Math.hypot(x, z);
+    steel.push(part(cylinder(0.3, 0.3, l, 20), white, { at: [x / 2, 0.42, z / 2], turn: [Math.PI / 2, 0, Math.PI / 2 - a] }));
+    for (const t of [0.46, 0.56, 0.66]) steel.push(part(new T.TorusGeometry(0.31, 0.025, 6, 24), orange, { at: [x * t, 0.42, z * t], turn: [0, Math.PI / 2 - a, 0] }));
+  }
+  steel.push(part(cylinder(0.025, 0.045, 2.2, 8), dark, { at: [-0.9, 1.7, -1.2] }), part(new T.SphereGeometry(0.34, 24, 8, 0, 6.2832, 0, 1.1), white, { at: [-0.9, 2.6, -1.2], turn: [2.4, 0, 0.3] }));
+  return { steel: T.mergeGeometries(steel), glass: T.mergeGeometries(glass), light: T.mergeGeometries(light) };
+}

@@ -1,0 +1,717 @@
+// Spielfeld, Drohnen, Effekte, Kamera und Rendering.
+import { Governor } from './governor.js';
+import { tr } from './lang.js';
+import * as T from '../vendor/three.js';
+import { Environment } from './environment.js';
+import { beaconBody, cornerPost, createDrone, crystalGeometry, drillBit, drillBody, drillCore, musselShell, noduleGeometry, random, weld }
+  from './models.js';
+import { Post } from './post.js';
+import { BASE, PARTICLE_FRAGMENT, PARTICLE_VERTEX, RAY_VERTEX, RING_FRAGMENT, SUN, TILE, WATER, seaMaterial, uniforms }
+  from './shaders.js';
+import { bakeTextures } from './textures.js';
+
+export const FREQ_COLORS = ['#ffffff', '#ff5fa2', '#4f9dff', '#4fe38a', '#ffc53d'];
+const MAX = 12, CELLS = MAX * MAX, TOP = 0.08;
+const QUALITY = {
+  ultra: { samples: 4, shadow: 4096, bloom: true, light: 16, lens: true, sharpen: 0.5 },
+  high: { samples: 4, shadow: 2048, bloom: true, light: 9, lens: true, sharpen: 0.6 },
+  medium: { samples: 4, shadow: 1024, bloom: true, light: 6, lens: false, sharpen: 0.7 },
+  low: { samples: 0, shadow: 0, bloom: false, light: 0, lens: false, sharpen: 0 },
+};
+const clamp = T.MathUtils.clamp, damp = T.MathUtils.damp;
+const matrix = new T.Matrix4(), quaternion = new T.Quaternion(), euler = new T.Euler();
+const vector = new T.Vector3(), size3 = new T.Vector3(), color = new T.Color();
+const freqColors = FREQ_COLORS.map((c) => new T.Color(c));
+const SMALL = new T.Color('#2f8fb0'), LARGE = new T.Color('#ff7fa8');   // Muscheln nach Größe
+const COLD = new T.Color(0.1, 1.1, 1.25), WARM = new T.Color(2.2, 1.1, 0.12), HOT = new T.Color(4, 0.35, 0.08);
+
+/** Misst, wie lange die Grafikkarte für ein Bild braucht. Kann das Gerät das nicht, bleibt ms leer. */
+class Stopwatch {
+  constructor(gl) {
+    this.gl = gl;
+    this.ms = null;
+    this.kind = gl.getExtension('EXT_disjoint_timer_query_webgl2')?.TIME_ELAPSED_EXT;
+    this.frame = 0;
+  }
+
+  measure(draw) {
+    const { gl } = this;
+    if (!this.kind || this.query || (this.frame = (this.frame + 1) % 8)) { draw(); this.read(); return; }
+    this.query = gl.createQuery();
+    gl.beginQuery(this.kind, this.query);
+    try { draw(); } finally { gl.endQuery(this.kind); }
+  }
+
+  read() {
+    const { gl, query } = this;
+    if (!query || !gl.getQueryParameter(query, gl.QUERY_RESULT_AVAILABLE)) return;
+    const ms = gl.getQueryParameter(query, gl.QUERY_RESULT) / 1e6;
+    gl.deleteQuery(query);
+    this.query = null;
+    if (ms > 0 && ms < 1000) this.ms = this.ms === null ? ms : this.ms * 0.8 + ms * 0.2;
+  }
+}
+
+/** Sammelt pro Bild alle Instanzen einer Geometrie ein. */
+class Batch {
+  constructor(scene, geometry, material, count, shadow = true) {
+    this.mesh = new T.InstancedMesh(weld(geometry), material, count);
+    this.mesh.instanceColor = new T.InstancedBufferAttribute(new Float32Array(count * 3).fill(1), 3);
+    this.mesh.castShadow = shadow;
+    this.mesh.receiveShadow = true;
+    this.mesh.frustumCulled = false;
+    this.mesh.count = 0;
+    scene.add(this.mesh);
+  }
+
+  begin() { this.n = 0; }
+
+  add(x, y, z, rx, ry, rz, sx, sy, sz, tint) {
+    matrix.compose(vector.set(x, y, z), quaternion.setFromEuler(euler.set(rx, ry, rz)), size3.set(sx, sy, sz));
+    this.mesh.setMatrixAt(this.n, matrix);
+    tint.toArray(this.mesh.instanceColor.array, this.n * 3);
+    this.n++;
+  }
+
+  end() {
+    this.mesh.count = this.n;
+    this.mesh.visible = this.n > 0;
+    this.mesh.instanceMatrix.needsUpdate = this.mesh.instanceColor.needsUpdate = true;
+  }
+}
+
+class Particles {
+  constructor(scene, count = 900) {
+    this.count = count;
+    this.next = 0;
+    this.data = new Float32Array(count * 8);   // Geschwindigkeit, Leben, Dauer, Größe, Auftrieb, Alpha
+    this.position = new T.BufferAttribute(new Float32Array(count * 3).fill(-999), 3);
+    this.color = new T.BufferAttribute(new Float32Array(count * 4), 4);
+    this.size = new T.BufferAttribute(new Float32Array(count), 1);
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', this.position);
+    g.setAttribute('aColor', this.color);
+    g.setAttribute('aSize', this.size);
+    this.material = new T.ShaderMaterial({ uniforms: { uScale: { value: 800 } }, vertexShader: PARTICLE_VERTEX,
+      fragmentShader: PARTICLE_FRAGMENT, transparent: true, depthWrite: false, blending: T.AdditiveBlending });
+    const points = new T.Points(g, this.material);
+    points.frustumCulled = false;
+    points.renderOrder = 5;
+    scene.add(points);
+  }
+
+  spawn(x, y, z, vx, vy, vz, life, size, tint, alpha = 1, lift = 0) {
+    const i = this.next;
+    this.next = (i + 1) % this.count;
+    this.position.setXYZ(i, x, y, z);
+    this.color.setXYZW(i, tint.r, tint.g, tint.b, alpha);
+    this.data.set([vx, vy, vz, life, life, size, lift, alpha], i * 8);
+  }
+
+  update(dt) {
+    const d = this.data, p = this.position.array, drag = Math.exp(-2.2 * dt);
+    for (let i = 0; i < this.count; i++) {
+      const k = i * 8;
+      if (d[k + 3] <= 0) { this.size.array[i] = 0; continue; }
+      d[k + 3] -= dt;
+      d[k] *= drag; d[k + 2] *= drag;
+      d[k + 1] = d[k + 1] * drag + d[k + 6] * dt;
+      p[i * 3] += d[k] * dt; p[i * 3 + 1] += d[k + 1] * dt; p[i * 3 + 2] += d[k + 2] * dt;
+      const t = Math.max(0, d[k + 3] / d[k + 4]);
+      this.color.array[i * 4 + 3] = d[k + 7] * Math.min(1, t * 2.5) * Math.min(1, (1 - t) * 8);
+      this.size.array[i] = d[k + 5] * (0.5 + 0.5 * t);
+    }
+    this.position.needsUpdate = this.color.needsUpdate = this.size.needsUpdate = true;
+  }
+}
+
+export class Scene {
+  constructor(canvas, times) {
+    this.times = times;
+    this.state = null;
+    this.clock = null;           // Spielzeit, die gerade gezeigt wird
+    this.drones = new Map();
+    this.births = new Float64Array(CELLS).fill(-1);
+    this.kinds = new Array(CELLS);
+    this.stamps = new Float64Array(CELLS);
+    this.glow = new Float32Array(CELLS);
+    this.rings = [];
+    this.hover = null;
+    this.orbit = { yaw: 0, pitch: 0.6, zoom: 1, goalYaw: 0, goalPitch: 0.6, goalZoom: 1 };
+    this.free = { x: 0, y: 90, w: 700, h: 600 };
+    this.distance = 26;
+    this.span = 3;
+    this.intro = 1;
+    this.surface = 0;
+    this.mode = 'menu';           // 'play', 'menu' (Kamerafahrt) oder 'photo' (frei)
+    this.cinema = 1;
+    this.middle = null;          // Bildmitte des Spielfelds in Pixeln
+    this.reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    const r = this.renderer = new T.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+    this.canvas = canvas;
+    this.post = new Post(r);
+    this.timer = new Stopwatch(r.getContext());
+    r.shadowMap.type = T.PCFShadowMap;
+    this.scene = new T.Scene();
+    const baked = bakeTextures(r);
+    uniforms.tSand.value = baked.sand;
+    uniforms.tRock.value = baked.rock;
+    this.scene.fog = new T.FogExp2('#05303d', 0.026);   // Farbe kommt aus waterColor()
+    this.camera = new T.PerspectiveCamera(34, 1, 0.5, 220);
+    this.reflections();
+    this.lights();
+    this.environment = new Environment(this.scene);
+    this.board();
+    this.particles = new Particles(this.scene);
+    this.setQuality('auto');
+    this.controls(canvas);
+    // Gleich neu zeichnen, sonst blitzt ein leeres Bild auf
+    new ResizeObserver(() => { this.resize(); if (this.state) this.post.render(this.scene, this.camera); }).observe(canvas);
+  }
+
+  /** Was sich in Metall und Glas spiegelt: das Wasser mit heller Oberfläche und ein paar Lichtbändern. */
+  reflections() {
+    const room = new T.Scene(), material = new T.ShaderMaterial({ side: T.BackSide,
+      vertexShader: 'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `varying vec3 vDir; ${WATER}
+        void main() {
+          vec3 d = normalize(vDir), c = waterColor(d) * 3.0;
+          float a = atan(d.z, d.x);
+          c += vec3(0.75, 1.0, 1.0) * 9.0 * smoothstep(0.72, 0.95, d.y) * (0.75 + 0.25 * sin(a * 5.0));
+          c += vec3(0.6, 1.0, 1.0) * 2.4 * smoothstep(0.05, 0.0, abs(d.y - 0.30 - 0.05 * sin(a * 3.0))) * smoothstep(0.1, 0.8, sin(a * 2.0 + 0.5));
+          c += vec3(1.0, 0.62, 0.30) * 1.1 * smoothstep(0.10, 0.0, abs(d.y + 0.05)) * smoothstep(0.6, 1.0, sin(a + 2.0));
+          gl_FragColor = vec4(c, 1.0);
+        }` });
+    room.add(new T.Mesh(new T.SphereGeometry(10, 64, 32), material));
+    const pmrem = new T.PMREMGenerator(this.renderer);
+    this.scene.environment = pmrem.fromScene(room, 0.015).texture;
+    this.scene.environmentIntensity = 0.62;
+    pmrem.dispose();
+  }
+
+  lights() {
+    this.scene.add(new T.HemisphereLight('#2f93c9', '#0d1a26', 0.55));
+    const sun = this.sun = new T.DirectionalLight('#d2ecff', 2.3);
+    sun.shadow.bias = -0.0006;
+    sun.shadow.normalBias = 0.025;
+    this.scene.add(sun, sun.target);
+    this.lamp = new T.SpotLight('#ffe2a8', 34, 8, 0.6, 0.8, 1.5);
+    this.lamp.target = new T.Object3D();
+    this.scene.add(this.lamp, this.lamp.target);
+  }
+
+  board() {
+    const tile = new T.RoundedBoxGeometry(0.93, 0.16, 0.93, 2, 0.035);
+    this.tileState = new T.InstancedBufferAttribute(new Float32Array(CELLS * 3), 3);
+    this.tileColor = new T.InstancedBufferAttribute(new Float32Array(CELLS * 3), 3);
+    tile.setAttribute('aState', this.tileState);
+    tile.setAttribute('aColor', this.tileColor);
+    const standard = (o) => new T.MeshStandardMaterial(o);
+    this.tiles = new Batch(this.scene, tile, seaMaterial(standard({ roughness: 0.5, metalness: 0.55 }), TILE), CELLS);
+    this.nodules = new Batch(this.scene, noduleGeometry(), seaMaterial(standard({ roughness: 0.42, metalness: 0.55 }), {
+      relief: true, vertexHead: 'varying vec3 vRock;', vertex: 'vRock = position;', fragmentHead: 'varying vec3 vRock;',
+      fragment: `float vein = sin(vRock.x * 9.0 + sin(vRock.y * 7.0) * 2.0) * sin(vRock.z * 8.0 + vRock.y * 5.0);
+        vec2 grit = rockRelief(vRock * 0.5, nw, 0.8); diffuseColor.rgb *= 0.5 + grit.x;
+        totalEmissiveRadiance += vec3(1.7, 0.72, 0.16) * smoothstep(0.80, 0.97, vein) * smoothstep(0.15, 0.25, vColor.r);`,
+    }), CELLS * 6);
+    const metal = seaMaterial(standard({ vertexColors: true, roughness: 0.38, metalness: 0.6 }), { caustics: '0.6' });
+    this.drillBodies = new Batch(this.scene, drillBody(), metal, CELLS);
+    this.drillBits = new Batch(this.scene, drillBit(), metal, CELLS);
+    this.cores = new Batch(this.scene, drillCore(), new T.MeshBasicMaterial(), CELLS, false);
+    this.beacons = new Batch(this.scene, beaconBody(), metal, CELLS);
+    this.bulbs = new Batch(this.scene, new T.SphereGeometry(0.05, 18, 12), new T.MeshBasicMaterial(), CELLS, false);
+    this.crystals = new Batch(this.scene, crystalGeometry(), seaMaterial(standard({ vertexColors: true, roughness: 0.12,
+      metalness: 0.05, flatShading: true, envMapIntensity: 4 }), { caustics: '0.3',
+      fragment: `vec3 eye = normalize(vViewPosition); float rim = pow(clamp(1.0 - abs(dot(normalize(normal), eye)), 0.0, 1.0), 2.0);
+        vec3 deep = refract(-eye, normalize(normal), 0.65);   // Schlieren im Inneren wandern mit dem Blickwinkel
+        float vein = texture2D(tRock, vWorld.xy * 0.45 + deep.xy * 0.22).b * texture2D(tRock, vWorld.zy * 0.3 - deep.yx * 0.3).b;
+        totalEmissiveRadiance += vColor.rgb * (0.10 + rim * 1.3 + vein * vein * 1.9);` }), CELLS);
+    this.shells = new Batch(this.scene, musselShell(), seaMaterial(standard({ vertexColors: true, roughness: 0.34,
+      envMapIntensity: 0.55, side: T.DoubleSide }), { caustics: '0.6', relief: true, fragment: /* glsl */`
+        { float v = clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);   // Perlmutt schillert innen
+          vec3 sheen = 0.5 + 0.5 * cos(6.28318 * (vec3(0.0, 0.33, 0.67) + v * 1.3 + vWorld.x * 0.35));
+          diffuseColor.rgb *= 0.75 + 0.45 * sheen;
+          vec2 r = rockRelief(vWorld * 1.3, nw, 0.25); diffuseColor.rgb *= 0.75 + 0.4 * r.x;
+          totalEmissiveRadiance += vColor.rgb * (0.05 + 0.22 * pow(1.0 - v, 2.0)); }` }), CELLS);
+    this.pearls = new Batch(this.scene, new T.SphereGeometry(0.085, 20, 14),
+      new T.MeshStandardMaterial({ roughness: 0.12, metalness: 0.25, envMapIntensity: 5 }), CELLS);
+    const base = this.base = new T.Mesh(new T.RoundedBoxGeometry(1, 0.34, 1, 3, 0.03),
+      seaMaterial(standard({ color: '#1a2a33', roughness: 0.5, metalness: 0.65 }), BASE));
+    base.receiveShadow = base.castShadow = true;
+    this.scene.add(base);
+    this.posts = new Batch(this.scene, cornerPost(), metal, 4);
+    this.postLights = new Batch(this.scene, new T.SphereGeometry(0.06, 16, 12), new T.MeshBasicMaterial(), 4, false);
+    this.seeds = Array.from({ length: CELLS }, (_, i) => {
+      const r = random(i + 5);
+      return Array.from({ length: 5 }, (_, k) => {
+        const a = k * 1.2566 + r() * 0.8, d = k ? 0.17 + r() * 0.1 : 0.02;
+        return [Math.cos(a) * d, Math.sin(a) * d, 0.072 + r() * 0.045, r() * 6, r() * 6];
+      });
+    });
+    this.dark = new T.Color('#1d3038');
+  }
+
+  // --------------------------------------------------------------- Qualität
+  /** "auto" sucht selbst die beste Stufe, saved ist die vom letzten Mal. */
+  setQuality(name, saved) {
+    this.governor = new Governor(name, devicePixelRatio || 1, saved);
+    this.applyQuality();
+  }
+
+  applyQuality() {
+    const { level, ratio } = this.governor, q = QUALITY[level];
+    if (this.level !== level) {
+      this.level = level;
+      this.renderer.shadowMap.enabled = this.sun.castShadow = q.shadow > 0;
+      if (q.shadow) {
+        this.sun.shadow.map?.dispose();
+        this.sun.shadow.map = null;
+        this.sun.shadow.mapSize.set(q.shadow, q.shadow);
+      }
+      this.scene.traverse((o) => { if (o.material?.isMeshStandardMaterial) o.material.needsUpdate = true; });
+      this.post.configure(q);
+    }
+    this.ratio = ratio;
+    this.resize();
+  }
+
+  /** Die Szene füllt nur den Platz links vom Editor. */
+  resize() {
+    const w = this.width = Math.max(200, this.canvas.clientWidth), h = this.height = this.canvas.clientHeight;
+    this.renderer.setPixelRatio(this.ratio);
+    this.renderer.setSize(w, h, false);
+    this.post.setSize(w * this.ratio, h * this.ratio);
+    this.camera.aspect = w / h;
+    const scale = h * this.ratio / (2 * Math.tan(this.camera.fov * Math.PI / 360));
+    this.particles.material.uniforms.uScale.value = scale;
+    this.environment.snowMaterial.uniforms.uScale.value = scale;
+  }
+
+  /** Passt die Grafik an den Rechner an, siehe governor.js. */
+  adapt(dt) {
+    if (document.hidden || !this.governor.step(dt, this.timer.ms)) return;
+    this.applyQuality();
+    this.timer.ms = null;
+    this.onQuality?.(this.governor);
+  }
+
+  // ----------------------------------------------------------------- Kamera
+  controls(canvas) {
+    let drag = null, pinch = null;
+    const fingers = new Map();   // zwei Finger zoomen
+    const gap = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+    canvas.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'touch') fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (fingers.size === 2) { pinch = { gap: gap(), zoom: this.orbit.goalZoom }; drag = null; return; }
+      drag = { x: e.clientX, y: e.clientY, yaw: this.orbit.goalYaw, pitch: this.orbit.goalPitch };
+      canvas.setPointerCapture(e.pointerId);
+    });
+    canvas.addEventListener('pointermove', (e) => {
+      this.pointer = { x: e.clientX, y: e.clientY };
+      if (fingers.has(e.pointerId)) fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pinch && fingers.size === 2) {
+        this.orbit.goalZoom = clamp(pinch.zoom * pinch.gap / Math.max(1, gap()), this.mode === 'photo' ? 0.2 : 0.45, 1.8);
+        return;
+      }
+      if (!drag) return;
+      this.orbit.goalYaw = drag.yaw - (e.clientX - drag.x) * 0.006;
+      this.orbit.goalPitch = clamp(drag.pitch + (e.clientY - drag.y) * 0.005, this.mode === 'photo' ? 0.08 : 0.28, 1.45);
+    });
+    const stop = (e) => { fingers.delete(e.pointerId); drag = pinch = null; };
+    canvas.addEventListener('pointerup', stop);
+    canvas.addEventListener('pointercancel', stop);
+    canvas.addEventListener('pointerleave', () => { this.pointer = null; });
+    canvas.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      this.orbit.goalZoom = clamp(this.orbit.goalZoom * Math.exp(e.deltaY * 0.0012), this.mode === 'photo' ? 0.2 : 0.45, 1.8);
+    }, { passive: false });
+    canvas.addEventListener('dblclick', () => Object.assign(this.orbit, { goalYaw: 0, goalPitch: 0.6, goalZoom: 1 }));
+  }
+
+  moveCamera(dt, time) {
+    const o = this.orbit, n = this.state?.size ?? 3, w = this.width, h = this.height, f = this.free;
+    this.span = damp(this.span, n, 2.2, dt);
+    o.yaw = damp(o.yaw, o.goalYaw, 9, dt);
+    o.pitch = damp(o.pitch, o.goalPitch, 9, dt);
+    o.zoom = damp(o.zoom, o.goalZoom, 9, dt);
+    const s = this.span, k = 2 * Math.tan(this.camera.fov * Math.PI / 360);
+    const goal = Math.max((s * 0.74 + 1.2) * h / f.h / k, (s * 1.14 + 0.7) * h / f.w / k) + s * 0.25;
+    this.distance = damp(this.distance, goal, 4, dt);
+    this.intro = damp(this.intro, 0, 1.5, dt);
+    const sway = this.reduced ? 0 : 1;
+    const yaw = o.yaw + Math.sin(time * 0.11) * 0.035 * sway + this.intro * 1.1;
+    const pitch = clamp(o.pitch + Math.sin(time * 0.17) * 0.012 * sway - this.intro * 0.45, 0.08, 1.5);
+    const d = this.distance * o.zoom * (1 + this.intro * 0.9);
+    // Beim Auftauchen sinkt die Kamera unter die Drohne und schaut ihr hinterher ins Licht
+    const lift = this.surface * this.surface * 60, under = 1 - 2.3 * T.MathUtils.smootherstep(this.surface, 0.3, 0.8);
+    this.camera.position.set(Math.sin(yaw) * Math.cos(pitch) * d, Math.sin(pitch) * d * under + lift,
+      Math.cos(yaw) * Math.cos(pitch) * d);
+    if (this.surface) {
+      const near = 1 - 0.7 * T.MathUtils.smootherstep(this.surface, 0.3, 0.85);
+      this.camera.position.x *= near; this.camera.position.z *= near; this.camera.position.y = lift + (this.camera.position.y - lift) * near;
+    }
+    const lead = this.drones.get(0)?.group.position, follow = T.MathUtils.smoothstep(this.surface, 0.05, 0.5);
+    vector.set((lead?.x ?? 0) * follow, lift + this.surface * 1.5, (lead?.z ?? 0) * follow);
+    // Im Hauptmenü gleitet die Kamera dicht über dem Grund am Wrack entlang
+    this.cinema = this.reduced ? Number(this.mode === 'menu') : damp(this.cinema, this.mode === 'menu' ? 1 : 0, 2.4, dt);
+    this.visit = damp(this.visit ?? 0, this.mode === 'station' ? 1 : 0, 1.6, dt);
+    const c0 = this.cinema, e = c0 * c0 * (3 - 2 * c0), z = Math.max(0.6, (s + 1.2) / 7.9), t = time * 0.07 * sway;
+    this.camera.position.lerp(size3.set((4.6 + Math.sin(t) * 1.6) * z, (2.0 + Math.sin(t * 1.7) * 0.35) * z, (9.4 + Math.cos(t) * 0.9) * z), e);
+    vector.lerp(size3.set(((this.state?.stands != null ? -1.0 : -3.1) + Math.sin(t * 0.8) * 0.5) * z, 1.75 * z, -6 * z), e);
+    const v = this.visit * this.visit * (3 - 2 * this.visit);
+    if (v > 0.001) {
+      this.camera.position.lerp(size3.set(0.4 * z, 2.7 * z, -2.6 * z), v);
+      vector.lerp(size3.set(4.9 * z, 1.0 * z, -10.6 * z), v);
+    }
+    this.camera.lookAt(vector);
+    const mx = f.x + f.w / 2, my = f.y + f.h / 2;
+    this.middle ??= [mx, my];
+    this.middle = [damp(this.middle[0], mx, 5, dt), damp(this.middle[1], my, 5, dt)];
+    this.camera.setViewOffset(w, h, w / 2 - this.middle[0], h / 2 - this.middle[1], w, h);
+    this.scene.fog.density = (0.4 / (d + 5)) * (1 - e) + e * 0.030 / z;
+    const mix = (a, b) => a + (b - a) * e;
+    if (this.surface) this.post.focus(0, 1e3, 1); else this.post.focus(mix(d - s * 0.85 - 0.8, 1) * (1 - v), mix(d + s * 0.8 + 0.5, 21 * z) + v * 12 * z, mix(d * 1.1 + 3, 26 * z));
+    this.post.shared.uShafts.value = mix(clamp(9 / (d + 2), 0.2, 0.9), 0.75);
+    const r = s * 0.8 + 2.2, c = this.sun.shadow.camera;
+    this.sun.position.copy(SUN).multiplyScalar(r * 2.55);
+    if (Math.abs(c.right - r) > 0.02) {
+      Object.assign(c, { left: -r, right: r, top: r, bottom: -r, near: 0.1, far: r * 5 });
+      c.updateProjectionMatrix();
+    }
+  }
+
+  cellAt(x, y) {
+    const n = this.state.size, c = this.camera;
+    vector.set(x / this.width * 2 - 1, 1 - y / this.height * 2, 0.5).unproject(c).sub(c.position);
+    const t = (TOP + 0.1 - c.position.y) / vector.y;
+    const cx = Math.floor(c.position.x + vector.x * t + n / 2), cy = Math.floor(n / 2 - (c.position.z + vector.z * t));
+    return t > 0 && cx >= 0 && cy >= 0 && cx < n && cy < n ? { x: cx, y: cy, i: cy * n + cx } : null;
+  }
+
+  place(x, y) { const n = this.state.size; return [x - (n - 1) / 2, (n - 1) / 2 - y]; }
+
+  /** Position eines Punkts auf dem Bildschirm (für schwebende Texte). */
+  project(x, y, height) {
+    const [wx, wz] = this.place(x, y);
+    vector.set(wx, height, wz).project(this.camera);
+    return [(vector.x + 1) / 2 * this.width, (1 - vector.y) / 2 * this.height];
+  }
+
+  // ---------------------------------------------------------------- Zustand
+  apply(state) {
+    const first = !this.state || this.state.reset !== state.reset, now = performance.now() / 1000;
+    if (first || this.state.size !== state.size) {
+      const old = first ? 0 : this.state.size, n = state.size;
+      if (first) {
+        for (const d of this.drones.values()) this.scene.remove(d.group);
+        this.drones.clear();
+        this.clock = null;
+      }
+      // Index hängt von der Größe ab: alles neu zuordnen
+      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+        const i = y * n + x, isNew = x >= old || y >= old;
+        this.births[i] = isNew ? now + 0.1 + Math.hypot(x - n / 2, y - n / 2) * 0.09 : now - 10;
+        this.kinds[i] = null;
+      }
+    }
+    this.state = { ...this.state, ...state };
+    this.times.nodule = state.grow;   // das Upgrade „Nährstoffe“ verkürzt die Zeit
+    if (this.clock === null) this.clock = state.time;
+    const alive = new Set();
+    for (const [id, x, y] of state.drones) {
+      alive.add(id);
+      let d = this.drones.get(id);
+      if (!d) {
+        d = { ...createDrone(id), x, y, queue: [], yaw: Math.PI, tilt: 0, born: now, dip: 0, bubbles: 0 };
+        this.drones.set(id, d);
+        this.scene.add(d.group);
+      }
+      d.goal = [x, y];
+      d.gone = false;
+    }
+    for (const [id, d] of this.drones) if (!alive.has(id)) d.gone = true;
+    for (const [id, ...move] of state.moves) this.drones.get(id)?.queue.push(move);
+  }
+
+  effect([kind, x, y, text, tint]) {
+    if (!this.state || x >= this.state.size || y >= this.state.size) return;
+    const [wx, wz] = this.place(x, y);
+    color.set(tint).convertSRGBToLinear();
+    const c = color.clone();
+    if (kind === 'ping') {
+      for (let i = 0; i < 3; i++) this.ring(wx, 0.3, wz, c, this.state.size * 1.25, 1.4, i * 0.2);
+      return;
+    }
+    const flash = kind === 'flash', amount = flash ? 12 : 9;
+    for (let i = 0; i < amount; i++) {
+      const a = Math.random() * 6.283, s = 0.4 + Math.random() * (flash ? 1.8 : 0.9);
+      this.particles.spawn(wx, 0.3, wz, Math.cos(a) * s, 0.8 + Math.random() * 1.6, Math.sin(a) * s,
+        0.6 + Math.random() * 0.6, 0.07 + Math.random() * 0.09, c.clone().multiplyScalar(1.8), 0.9, 0.5);
+    }
+    this.ring(wx, 0.12, wz, c, flash ? 1.5 : 1.1, 0.6);
+    for (const d of this.drones.values()) {
+      if (Math.hypot(d.x - x, d.y - y) >= 0.6) continue;
+      d.dip = 1;
+      if (flash) continue;
+      for (let i = 0; i < 7; i++) {   // Fundstücke werden eingesaugt
+        const a = i * 0.898 + Math.random(), r = 0.36;
+        this.particles.spawn(wx + Math.cos(a) * r, 0.16, wz + Math.sin(a) * r, Math.cos(a) * -0.95 - Math.sin(a) * 0.9, 1.9, Math.sin(a) * -0.95 + Math.cos(a) * 0.9,
+          0.42, 0.13, c.clone().multiplyScalar(3), 1);
+      }
+    }
+  }
+
+  ring(x, y, z, tint, size, life, delay = 0) {
+    let ring = this.rings.find((r) => !r.active);
+    if (!ring) {
+      if (this.rings.length >= 40) return;
+      const material = new T.ShaderMaterial({ uniforms: { uColor: { value: new T.Color() }, uAlpha: { value: 0 } },
+        vertexShader: RAY_VERTEX, fragmentShader: RING_FRAGMENT, transparent: true, depthWrite: false,
+        blending: T.AdditiveBlending, side: T.DoubleSide });
+      ring = { mesh: new T.Mesh(new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), material) };
+      this.scene.add(ring.mesh);
+      this.rings.push(ring);
+    }
+    ring.mesh.position.set(x, y, z);
+    ring.mesh.material.uniforms.uColor.value.copy(tint);
+    Object.assign(ring, { active: true, age: -delay, life, size });
+  }
+
+  // ------------------------------------------------------------------- Bild
+  frame(dt, now) {
+    this.adapt(dt);
+    const step = Math.min(dt, 0.05);
+    uniforms.uTime.value += step;
+    const time = uniforms.uTime.value;
+    this.moveCamera(step, time);
+    if (this.state) {
+      this.tick(dt);
+      this.drawDrones(step, now, time);
+      this.drawCells(step, now, time);
+    }
+    for (const ring of this.rings) {
+      if (!ring.active) continue;
+      ring.age += step;
+      const t = clamp(ring.age / ring.life, 0, 1), ease = 1 - (1 - t) ** 3;
+      ring.mesh.visible = ring.age > 0 && t < 1;
+      ring.mesh.scale.setScalar(Math.max(0.01, ring.size * ease));
+      ring.mesh.material.uniforms.uAlpha.value = (1 - t) ** 1.6;
+      ring.active = t < 1;
+    }
+    const envScale = Math.max(0.6, (this.span + 1.2) / 7.9);
+    this.smoke(step, envScale);
+    this.particles.update(step);
+    this.environment.update(time, envScale, step, this.state?.stands != null, this.camera);
+    this.timer.measure(() => this.post.render(this.scene, this.camera));
+  }
+
+  /** Spielzeit weiterlaufen lassen, leicht hinter dem Server her, damit nichts ruckelt. */
+  tick(dt) {
+    const s = this.state, goal = s.running ? s.time - 0.07 : s.time;
+    if (s.running && s.paused === null) this.clock += dt;
+    const gap = goal - this.clock;
+    if (Math.abs(gap) > 1) this.clock = goal;
+    else this.clock += gap * Math.min(1, dt * 5);
+    s.time += s.running && s.paused === null ? dt : 0;
+  }
+
+  drawDrones(dt, now, time) {
+    const busy = this.state.running && this.state.paused === null;
+    for (const [id, d] of this.drones) {
+      if (!this.state.running) d.queue.length = 0;
+      while (d.queue.length && d.queue[0][5] <= this.clock) {
+        const m = d.queue.shift();
+        [d.x, d.y] = [m[2], m[3]];
+      }
+      const move = d.queue[0];
+      let speed = 0;
+      if (move && move[4] <= this.clock) {
+        const [fx, fy, tx, ty, a, b] = move;
+        let t = clamp((this.clock - a) / (b - a), 0, 1);
+        if (b - a > 0.2) t = t * t * (3 - 2 * t);
+        d.x = fx + (tx - fx) * t;
+        d.y = fy + (ty - fy) * t;
+        d.heading = Math.atan2(tx - fx, fy - ty);
+        speed = 1;
+      } else if (!move) {
+        d.x = damp(d.x, d.goal[0], 14, dt);
+        d.y = damp(d.y, d.goal[1], 14, dt);
+        if (d.gone) { this.scene.remove(d.group); d.paint.dispose(); this.drones.delete(id); continue; }
+      }
+      if (d.heading !== undefined) {
+        const turn = Math.atan2(Math.sin(d.heading - d.yaw), Math.cos(d.heading - d.yaw));
+        d.yaw += turn * (1 - Math.exp(-11 * dt));
+        d.body.rotation.z = damp(d.body.rotation.z, clamp(turn, -0.5, 0.5) * -0.7, 8, dt);
+      }
+      d.tilt = damp(d.tilt, speed, 7, dt);
+      d.dip = Math.max(0, d.dip - dt * 3.2);
+      const [wx, wz] = this.place(d.x, d.y), grow = clamp((now - d.born) * 2.5, 0, 1);
+      const dive = Math.sin(Math.PI * d.dip) * 0.16, sink = this.intro * 2.5 + this.surface * this.surface * 60;
+      d.group.position.set(wx, 0.88 + Math.sin(time * 1.5 + id * 2) * 0.035 - dive + sink, wz);
+      d.group.rotation.y = d.yaw;
+      d.group.scale.setScalar(Math.max(0.01, grow));
+      d.body.rotation.x = d.tilt * 0.17 + dive * 0.8;
+      d.beacon.visible = Math.sin(time * 4 + id) > 0.55;
+      d.propeller.rotation.z += dt * (busy ? 10 + d.tilt * 26 : 2);
+      if (d.tilt > 0.4 && Math.random() < dt * 14) {   // Der Schub wirbelt Sediment auf
+        this.particles.spawn(wx + (Math.random() - 0.5) * 0.5, 0.16, wz + (Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 0.5, 0.12,
+          (Math.random() - 0.5) * 0.5, 1.5, 0.55, color.setRGB(0.42, 0.52, 0.5), 0.075, 0.1);
+      }
+      d.bubbles += dt * (1.5 + d.tilt * 22);
+      while (d.bubbles > 1) {
+        d.bubbles--;
+        this.particles.spawn(wx - Math.sin(d.yaw) * 0.46, d.group.position.y, wz - Math.cos(d.yaw) * 0.46,
+          (Math.random() - 0.5) * 0.3, 0.1, (Math.random() - 0.5) * 0.3, 0.8 + Math.random() * 0.9,
+          0.03 + Math.random() * 0.05, color.setRGB(0.5, 0.95, 1), 0.55, 1.6);
+      }
+      if (id === 0) {
+        this.lamp.position.copy(d.group.position);
+        this.lamp.target.position.set(wx + Math.sin(d.yaw) * 1.5, 0, wz + Math.cos(d.yaw) * 1.5);
+      }
+    }
+  }
+
+  drawCells(dt, now, time) {
+    const s = this.state, n = s.size, T0 = this.times, clock = this.clock;
+    const batches = [this.tiles, this.nodules, this.drillBodies, this.drillBits, this.cores, this.beacons, this.bulbs,
+      this.crystals, this.shells, this.pearls];
+    for (const b of batches) b.begin();
+    const hover = this.hover = this.pointer ? this.cellAt(this.pointer.x, this.pointer.y) : null;
+    for (let i = 0; i < n * n; i++) {
+      const x = i % n, y = Math.floor(i / n), [wx, wz] = this.place(x, y);
+      const [kind, t0, heat0, heatT, rate, freq] = s.cells[i];
+      if (kind !== 'n' && this.kinds[i] && this.kinds[i] !== kind) this.onBuild?.();
+      if (this.kinds[i] !== kind || (kind !== 'n' && kind !== 'b' && kind !== 'm' && this.stamps[i] !== t0)) {
+        this.kinds[i] = kind;
+        this.stamps[i] = t0;
+        this.born ??= new Float64Array(CELLS);
+        this.born[i] = now;
+      }
+      const rise = clamp((now - this.births[i]) / 0.7, 0, 1), up = 1 - (1 - rise) ** 3;
+      if (rise <= 0) continue;
+      const ty = (up - 1) * 1.4;
+      const pop = clamp((now - this.born[i]) / 0.35, 0, 1), spring = 1 - Math.pow(1 - pop, 3) * Math.cos(pop * 7);
+      const age = Math.max(0, clock - t0);
+      let gauge = -1, pips = 0, near = 0;
+      const ring = color;
+
+      if (kind === 'n') {
+        const ripe = clamp(age / T0.nodule, 0, 1);
+        for (const [k, [ox, oz, r, a, b]] of this.seeds[i].entries()) {
+          const g = clamp(ripe * 1.6 - k * 0.15, 0, 1), size = r * (0.25 + 0.75 * g);
+          if (g <= 0) continue;
+          const glow = ripe >= 1 ? 1 : 0.35;
+          this.nodules.add(wx + ox, ty + TOP + size * 0.62, wz + oz, a, b, 0, size, size * 0.8, size,
+            color.setRGB(0.07 + 0.2 * glow, 0.08 + 0.1 * glow, 0.1 + 0.02 * glow));
+        }
+      } else if (kind === 'd') {
+        const heat = clamp(heat0 + (clock - heatT) * rate * 100 / T0.drill, 0, 100), burnt = heat >= 100;
+        const tint = burnt ? color.setRGB(0.12, 0.11, 0.11) : color.setRGB(1, 1, 1);
+        this.drillBodies.add(wx, ty + TOP, wz, 0, 0, burnt ? 0.07 : 0, spring, spring, spring, tint);
+        const pump = burnt ? -0.05 : Math.sin(time * 5 + i) * 0.028;
+        const shake = heat > 80 && !burnt ? (Math.random() - 0.5) * 0.014 : 0;
+        this.drillBits.add(wx + shake, ty + TOP + pump, wz + shake, 0, burnt ? 1 : time * (6 + heat * 0.06) + i, 0,
+          spring, spring, spring, tint);
+        if (burnt) color.setRGB(0.05, 0.02, 0.02);
+        else if (heat < 55) color.lerpColors(COLD, WARM, heat / 55);
+        else color.lerpColors(WARM, HOT, (heat - 55) / 45);
+        if (heat > 80 && !burnt) color.multiplyScalar(0.75 + 0.45 * Math.sin(now * 14));
+        this.cores.add(wx, ty + TOP + pump * 0.4, wz, 0, 0, 0, spring, spring, spring, color);
+        gauge = burnt ? -1 : heat / 100;
+        if (Math.random() < dt * (burnt ? 5 : heat > 70 ? 4 : 0.6)) {
+          this.particles.spawn(wx, 0.3, wz, (Math.random() - 0.5) * 0.4, 0.5, (Math.random() - 0.5) * 0.4, 1.4,
+            burnt ? 0.22 : 0.06, vectorColor(burnt), burnt ? 0.14 : 0.5, 0.8);
+        }
+      } else if (kind === 'c') {
+        const ripe = clamp(age / T0.crystal, 0, 1), size = (0.35 + 0.65 * ripe) * spring;
+        const pulse = ripe >= 1 ? 1 + 0.12 * Math.sin(time * 2 + freq * 1.5) : 0.32;
+        color.copy(freqColors[freq]).multiplyScalar(pulse);
+        this.crystals.add(wx, ty + TOP, wz, 0, i * 1.7, 0, size, size, size, color);
+        gauge = ripe < 1 ? ripe : -1;
+        pips = freq;
+      } else if (kind === 'm') {
+        const ripe = clamp(age / T0.mussel, 0, 1), large = (freq - 1) / 8;
+        const size = (0.55 + 0.75 * large) * spring, breathe = 1 + Math.sin(time * 1.6 + i) * 0.015;
+        this.shells.add(wx, ty + TOP, wz, 0, 0, 0, size, size * breathe, size,
+          color.lerpColors(SMALL, LARGE, large).multiplyScalar(0.45 + 0.55 * ripe));
+        if (ripe > 0.3) {
+          const pearl = size * (ripe - 0.3) / 0.7;
+          this.pearls.add(wx, ty + TOP + 0.15 * size, wz + 0.08 * size, 0, 0, 0, pearl, pearl, pearl,
+            vectorTint.setRGB(1, 0.9, 0.94));
+        }
+        gauge = ripe < 1 ? ripe : -1;
+      } else {
+        const load = clamp(age / T0.beacon, 0, 1), ready = load >= 1;
+        const bob = Math.sin(time * 1.3 + i) * 0.04;
+        this.beacons.add(wx, ty + TOP, wz, bob, time * 0.2, bob, spring, spring, spring, color.setRGB(1, 1, 1));
+        const blink = ready ? 2.2 + Math.sin(now * 7) * 1.4 : 0.6;
+        if (ready) color.setRGB(0.15 * blink, 1.1 * blink, 0.95 * blink); else color.setRGB(1.6, 0.25, 0.15);
+        const size = spring * (ready ? 1.25 : 1);
+        this.bulbs.add(wx + bob * 0.6, ty + TOP + 0.65 * spring, wz - bob * 0.6, 0, 0, 0, size, size, size, color);
+        if (ready && Math.random() < dt * 0.9) this.ring(wx, 0.72, wz, color.clone().multiplyScalar(0.4), 1.5, 1.3);
+        gauge = load;
+        if (!ready) color.setRGB(0.1, 0.5, 0.55);
+      }
+      for (const d of this.drones.values()) near = Math.max(near, 1 - Math.hypot(d.x - x, d.y - y) / 1.3);
+      const lit = hover?.i === i ? 1 : near * 0.75;
+      this.glow[i] = damp(this.glow[i], lit, 10, dt);
+      const k = this.tiles.n;
+      this.tileState.setXYZ(k, this.glow[i], gauge, pips);
+      this.tileColor.setXYZ(k, ring.r, ring.g, ring.b);
+      const shade = 0.85 + ((x * 73 + y * 151) % 7) * 0.05;
+      this.tiles.add(wx, ty, wz, 0, 0, 0, 1, 1, 1, vectorTint.copy(this.dark).multiplyScalar(shade));
+    }
+    this.posts.begin(); this.postLights.begin();
+    const corner = this.span / 2 + 0.2, beat = 0.75 + 0.25 * Math.sin(time * 1.6);
+    for (let i = 0; i < 4; i++) {
+      const sx = i & 1 ? 1 : -1, sz = i & 2 ? 1 : -1;
+      this.posts.add(sx * corner, -0.5, sz * corner, 0, Math.atan2(sx, sz), 0, 1, 1, 1, vectorTint.setRGB(1, 1, 1));
+      this.postLights.add(sx * corner, 0.385, sz * corner, 0, 0, 0, 1, 1, 1, s.running ? vectorTint.setRGB(0.5 * beat, 3 * beat, 2.6 * beat) : vectorTint.setRGB(3.4 * beat, 1.7 * beat, 0.4 * beat));
+    }
+    this.posts.end(); this.postLights.end();
+    for (const b of batches) b.end();
+    this.tileState.needsUpdate = this.tileColor.needsUpdate = true;
+    const width = this.span + 0.22;
+    this.base.scale.set(width, 1, width);
+    this.base.position.y = -0.27;
+  }
+
+  smoke(dt, scale) {
+    for (const v of this.environment.ventPositions) {
+      if (Math.random() > dt * 9) continue;
+      const hot = Math.random() < 0.35;
+      this.particles.spawn(v.x * scale, v.y * scale, v.z * scale, (Math.random() - 0.5) * 0.3, 1.1,
+        (Math.random() - 0.5) * 0.3, hot ? 1.4 : 4, (hot ? 0.12 : 1) * scale,
+        hot ? vectorTint.setRGB(3, 0.9, 0.2) : vectorTint.setRGB(0.22, 0.34, 0.36), hot ? 0.9 : 0.10, 0.9);
+    }
+  }
+
+  /** Aktuelles Bild als PNG */
+  photo() {
+    this.post.render(this.scene, this.camera);
+    return new Promise((done) => { this.canvas.toBlob(done, 'image/png'); });
+  }
+
+  /** Werte des Felds unter dem Mauszeiger. */
+  describe() {
+    if (!this.hover || !this.state || this.mode !== 'play') return null;
+    const c = this.state.cells[this.hover.i];
+    if (!c) return null;
+    const [kind, t0, heat0, heatT, rate, freq] = c, age = Math.max(0, this.clock - t0), t = this.times;
+    const rest = (total) => Math.max(0, total - age);
+    const wait = (total, done) => (rest(total) > 0.05 ? tr(`noch ${rest(total).toFixed(1).replace('.', ',')} s`, `${rest(total).toFixed(1)} s left`) : done);
+    const result = { ...this.hover };
+    if (kind === 'n') return { ...result, title: tr('Manganknollen', 'Manganese nodules'), info: wait(t.nodule, tr('bereit', 'ready')) };
+    if (kind === 'c') return { ...result, title: tr(`Kristall, Frequenz ${freq}`, `Crystal, frequency ${freq}`), info: wait(t.crystal, tr('reif', 'ripe')) };
+    if (kind === 'm') return { ...result, title: tr(`Muschel, Größe ${freq}`, `Mussel, size ${freq}`), info: wait(t.mussel, tr('reif', 'ripe')) };
+    if (kind === 'b') return { ...result, title: tr('Funkboje', 'Radio buoy'), info: wait(t.beacon, tr('Signal empfangen', 'signal received')) };
+    const heat = clamp(heat0 + (this.clock - heatT) * rate * 100 / t.drill, 0, 100);
+    if (heat >= 100) return { ...result, title: tr('Bohrer', 'Drill'), info: tr('durchgebrannt', 'burnt out') };
+    const ore = Math.floor(age * age / 10 * 2 ** (this.state.levels.drills - 1));
+    return { ...result, title: tr('Bohrer', 'Drill'), info: `${Math.round(heat)} °C, ${ore} ${tr('Erz', 'ore')}` };
+  }
+}
+
+const vectorTint = new T.Color();
+function vectorColor(burnt) { return burnt ? vectorTint.setRGB(0.5, 0.4, 0.35) : vectorTint.setRGB(0.6, 1, 1.1); }

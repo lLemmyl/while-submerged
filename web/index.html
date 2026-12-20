@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>While Submerged</title>
+  <link rel="icon" href="icon.png">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="js/main.js"></script>
+</head>
+<body class="menu wide">
+  <canvas id="world" aria-label="Meeresgrund mit deiner Drohne" data-en-label="Seabed with your drone"></canvas>
+  <div id="floaters" aria-hidden="true"></div>
+  <div id="tip" hidden></div>
+
+  <header id="resources" aria-label="Rohstoffe" data-en-label="Resources"></header>
+  <div id="toast" role="status" hidden></div>
+
+  <aside id="panel">
+    <div id="grip" title="Breite ändern" data-en-label="Change width"></div>
+    <nav class="top">
+      <div id="files" role="tablist" aria-label="Skripte" data-en-label="Scripts"></div>
+      <div class="views">
+        <button id="open-upgrades" type="button">Upgrades<i id="badge" hidden></i></button>
+        <button id="open-handbook" type="button" data-en="Handbook">Handbuch</button>
+        <button id="open-menu" type="button" aria-label="Menü" data-en-label="Menu">
+          <svg viewBox="0 0 20 20"><path d="M3 5h14M3 10h14M3 15h14"/></svg></button>
+      </div>
+    </nav>
+    <section id="mission" aria-label="Aktuelle Mission" data-en-label="Current mission">
+      <div class="mission-count"></div>
+      <h2></h2>
+      <p></p>
+      <div class="goals"></div>
+      <small id="mission-note" hidden></small>
+      <div class="mission-actions">
+        <button id="mission-buy" type="button">Upgrades öffnen</button>
+        <button id="mission-file" type="button" hidden></button>
+        <button id="mission-end" type="button" hidden></button>
+        <button id="mission-news" type="button" data-en="Explanation">Erklärung</button>
+        <button id="mission-all" type="button" data-en="All missions">Alle Missionen</button>
+      </div>
+      <div id="refresh" hidden><span></span><button type="button" data-yes data-en="Practise">Üben</button><button type="button" data-no data-en="Not today">Heute nicht</button></div>
+    </section>
+    <div id="editor"></div>
+    <div id="variables" hidden></div>
+    <div id="split" role="separator" tabindex="0" aria-orientation="horizontal" aria-label="Größe der Ausgabe ändern" data-en-label="Change output size"></div>
+    <div id="console" class="console" role="log" aria-label="Ausgabe" data-en-label="Output"></div>
+    <div id="console-lab" class="console" role="log" aria-label="Ausgabe der Übung" data-en-label="Exercise output" hidden></div>
+    <form id="ask" hidden><label for="ask-field"></label><input id="ask-field" type="text" autocomplete="off" spellcheck="false"><button type="submit" data-en="Answer">Antworten</button></form>
+    <div id="outdated" role="status" hidden><span></span><button type="button"><span></span><kbd>F5</kbd></button><button class="close" type="button" aria-label="Hinweis schließen" data-en-label="Close note">×</button></div>
+    <div class="controls">
+      <button id="run" class="primary" type="button"><svg viewBox="0 0 20 20" class="solid"><path d="M5 3l12 7-12 7z"/></svg><span>Start</span><kbd>F5</kbd></button>
+      <button id="step" type="button"><svg viewBox="0 0 20 20" class="solid"><path d="M4 4l8 6-8 6zM13 4h3v12h-3z"/></svg><span data-en="Step">Schritt</span><kbd>F10</kbd></button>
+      <button id="stop" type="button"><svg viewBox="0 0 20 20" class="solid"><path d="M5 5h10v10H5z"/></svg><span data-en="Stop">Stopp</span></button>
+      <button id="open-coach" type="button" aria-expanded="false"><svg viewBox="0 0 20 20"><path d="M7 7.500a3 3 0 115 2.200c-1.200 1-2 1.500-2 3M10 15.500v.1"/></svg><span data-en="Help">Hilfe</span><kbd>F1</kbd></button>
+      <output id="status"></output>
+    </div>
+  </aside>
+
+  <section id="coach" hidden aria-label="Hilfe" data-en-label="Help">
+    <div class="sheet-head"><h2 data-en="Help">Hilfe</h2><button class="close" type="button" aria-label="Schließen" data-en-label="Close">×</button></div>
+    <div class="coach-body" tabindex="0"></div>
+  </section>
+
+  <section id="handbook" hidden aria-label="Handbuch" data-en-label="Handbook">
+    <div class="sheet-head"><h2 data-en="Handbook">Handbuch</h2><button class="close" type="button" aria-label="Schließen" data-en-label="Close">×</button></div>
+    <div class="book"><div class="contents"><input id="handbook-search" type="search" spellcheck="false" autocomplete="off" placeholder="Suchen" data-en-label="Search" aria-label="Suchen"><nav></nav><div id="handbook-found" hidden></div></div><article tabindex="0"></article></div>
+  </section>
+
+  <section id="upgrades" hidden aria-label="Upgrades">
+    <div class="sheet-head"><h2>Upgrades</h2><div id="wallet"></div><button class="close" type="button" aria-label="Schließen" data-en-label="Close">×</button></div>
+    <div class="tree-scroll"><div id="tree"><svg id="links" aria-hidden="true"></svg></div></div>
+  </section>
+
+  <section id="menu" aria-label="Einstellungen" data-en-label="Settings" hidden>
+    <header><h2 data-en="Settings">Einstellungen</h2><button id="close-menu" class="close" type="button" aria-label="Schließen" data-en-label="Close">×</button></header>
+    <h3 data-en="Display">Anzeige</h3>
+    <label><span data-en="Language">Sprache</span>
+      <select id="language">
+        <option value="auto" data-en="Automatic">Automatisch</option>
+        <option value="de">Deutsch</option><option value="en">English</option>
+      </select></label>
+    <label><span data-en="Graphics">Grafik</span>
+      <select id="quality">
+        <option value="auto" data-en="Automatic">Automatisch</option><option value="ultra">Ultra</option><option value="high" data-en="High">Hoch</option>
+        <option value="medium" data-en="Medium">Mittel</option><option value="low" data-en="Low">Niedrig</option>
+      </select></label>
+    <button id="fullscreen" type="button"><span data-en="Full screen">Vollbild</span><kbd>F11</kbd></button>
+    <h3 data-en="Sound">Ton</h3>
+    <label><span data-en="Music">Musik</span><input id="music" type="range" min="0" max="100" step="5"></label>
+    <label><span data-en="Sounds">Effekte</span><input id="effects" type="range" min="0" max="100" step="5"></label>
+    <h3 data-en="Game">Spiel</h3>
+    <label><span data-en="I can already program">Ich kann schon programmieren</span><input id="experienced" type="checkbox"></label>
+    <label id="auto-update" hidden><span data-en="Automatic updates">Automatische Updates</span><input type="checkbox"></label>
+    <button id="open-scripts" type="button" data-en="Open script folder">Skript-Ordner öffnen</button>
+    <button id="photo" type="button"><span data-en="Photo mode">Fotomodus</span><kbd>F2</kbd></button>
+    <button id="show-tour" type="button" data-en="Introduction">Einführung</button>
+    <button id="open-feedback" type="button" data-en="Give feedback">Feedback geben</button>
+    <button id="to-start" type="button" data-en="Main menu">Hauptmenü</button>
+    <button id="new-game" type="button" data-en="Reset a game">Spielstand zurücksetzen</button>
+    <small id="version"></small>
+  </section>
+
+  <dialog id="dialog"><form method="dialog">
+    <h2></h2><p></p><input type="text" spellcheck="false" autocomplete="off">
+    <label class="check" hidden><input type="checkbox"><span></span></label>
+    <div class="dialog-buttons"><button value="cancel" type="button" data-cancel>Abbrechen</button><button value="ok" class="primary">OK</button></div>
+  </form></dialog>
+
+  <dialog id="runs"><h2></h2><p></p><ul></ul>
+    <div class="dialog-buttons"><button type="button" data-cancel data-en="Close">Schließen</button></div>
+  </dialog>
+
+  <dialog id="missions" aria-labelledby="missions-title">
+    <div class="missions-head"><h2 id="missions-title" data-en="All missions">Alle Missionen</h2><button class="close" type="button" aria-label="Schließen" data-en-label="Close">×</button></div>
+    <p data-en="You can do any mission you have passed once more. That has no effect on your farm.">Was du hinter dir hast, kannst du jederzeit noch einmal machen. Deine Farm bleibt dabei, wie sie ist.</p>
+    <div class="missions-list" tabindex="-1"></div>
+  </dialog>
+
+  <dialog id="concept" aria-labelledby="concept-title">
+    <div class="concept-head"><small></small><button class="close" type="button" aria-label="Schließen" data-en-label="Close">×</button></div>
+    <div class="concept-body" tabindex="-1">
+      <h2 id="concept-title"></h2><p class="what"></p>
+      <section><h3 data-en="How to write it">So schreibst du es</h3><pre></pre><small data-en="You fill in the highlighted gaps yourself.">Die farbigen Lücken füllst du selbst.</small></section>
+      <p class="how"></p>
+      <div class="words"><h3 data-en="An example in words">Ein Beispiel in Worten</h3><p></p></div>
+    </div>
+    <p class="concept-end" data-en="Now try it yourself. If you get stuck, “Help” gives you hints, and the solution only at the very end.">Versuch es jetzt selbst. Kommst du nicht weiter, gibt dir „Hilfe“ Tipps und erst ganz am Ende die Lösung.</p>
+    <div class="dialog-buttons"><button type="button" data-book data-en="Handbook">Handbuch</button><button type="button" data-back data-en="Back">Zurück</button><button type="button" class="primary"></button></div>
+  </dialog>
+
+  <dialog id="feedback"><form method="dialog">
+    <h2 data-en="Give feedback">Feedback geben</h2>
+    <label><span data-en="What is it about?">Worum geht es?</span>
+      <select><option value="bug" data-en="Something is broken">Etwas funktioniert nicht</option><option value="idea" data-en="I have an idea">Ich habe eine Idee</option>
+        <option value="stuck" data-en="I didn’t understand something">Ich habe etwas nicht verstanden</option><option value="other" data-en="Something else">Etwas anderes</option></select></label>
+    <label class="wide"><span data-en="Your message">Deine Nachricht</span><textarea rows="6" maxlength="4000"></textarea></label>
+    <label class="check"><input type="checkbox" checked><span data-en="Attach technical details">Technische Angaben anhängen</span></label>
+    <pre></pre>
+    <p data-en="Your text is sent through GitHub and can be read by everyone there. You need a free account. Don’t write anything private.">Dein Text wird über GitHub geschickt und ist dort für alle lesbar. Du brauchst ein kostenloses Konto. Schreib nichts Privates hinein.</p>
+    <p class="feedback-note" role="status"></p>
+    <div class="dialog-buttons"><button type="button" data-cancel data-en="Cancel">Abbrechen</button><button class="primary" data-en="Continue on GitHub">Weiter zu GitHub</button></div>
+  </form></dialog>
+
+  <main id="start">
+    <h1>While<br>Submerged</h1>
+    <p class="tagline" data-en="Code your way back to the light">Programmier dich zurück ans Licht</p>
+    <nav aria-label="Hauptmenü" data-en-label="Main menu">
+      <button id="play" type="button" disabled><b data-en="Loading">Wird geladen</b><small data-en="The sea floor is taking shape">Der Meeresgrund entsteht</small></button>
+      <button id="start-new" type="button" hidden data-en="New game">Neues Spiel</button>
+      <button id="start-load" type="button" hidden data-en="Load game">Spiel laden</button>
+      <button id="start-settings" type="button" data-en="Settings">Einstellungen</button>
+      <button id="start-photo" type="button" data-en="Photo mode">Fotomodus</button>
+    </nav>
+  </main>
+  <div id="photo-bar">
+    <span data-en="Drag to turn, scroll to zoom">Ziehen dreht, das Mausrad zoomt</span>
+    <button id="photo-save" type="button" data-en="Save picture">Bild speichern</button>
+    <button id="photo-close" type="button"><span data-en="Back">Zurück</span><kbd>Esc</kbd></button>
+  </div>
+</body>
+</html>

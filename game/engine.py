@@ -1,0 +1,271 @@
+"""Startet den Spielercode als Prozess und taktet die Aktionen aller Drohnen.
+
+Jede Drohne hat ihre eigene Uhr. Es ist immer die Drohne mit der frühesten Zeit dran,
+und zwar erst, wenn von allen laufenden Drohnen die nächste Aktion bekannt ist.
+"""
+import json
+import os
+import subprocess
+import threading
+import time
+from collections import deque
+
+from . import balance as B
+from . import desktop, lang
+from .lang import tr
+from .world import Drone, GameError
+
+ERROR_COST = 0.1  # damit "while True: try/except" die Zeit nicht anhält
+
+
+class Session:
+    def __init__(self, world, script_dir, filename, step=False, realtime=True, max_time=None,
+                 lock=None, bench=None, answers=()):
+        """bench: (Schlüssel der Mission, Fälle) für den Prüfstand. answers: Antworten auf input(), für Tests."""
+        self.world = world
+        self.lock = lock or threading.RLock()
+        self.realtime, self.max_time = realtime, max_time
+        self.output = deque(maxlen=1000)     # (Art, Text)
+        self.error = None
+        self.asking = None                   # Frage von input(), auf die das Programm wartet
+        self.bench, self.answers = bench, list(answers)
+        self.tested = None                   # Ergebnis des Prüfstands: [[Aufruf, soll, ist, richtig], ...]
+        self.line = None                     # (Datei, Zeile) der Hauptdrohne
+        self.paused = None                   # im Einzelschritt: Variablen der Zeile
+        self.running = True
+        self._want_step = False
+        self._stop = threading.Event()
+        self._alive, self._pending, self._parked, self._finished = {0}, {}, {}, set()
+        self._next_id = 1
+        self._target = time.perf_counter()
+        self._anchor = (world.time, self._target, 0.0)
+
+        main = world.drones[0]
+        main.time = world.time
+        world.drones = {0: main}
+
+        env = {k: v for k, v in os.environ.items() if not k.startswith("PYTHON")}
+        env[desktop.CHILD] = "1"
+        self.process = subprocess.Popen(
+            [*desktop.runner_command(), script_dir, filename, "1" if step else "0", lang.current,
+             *([json.dumps(bench[1])] if bench else [])],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            cwd=script_dir, env=env,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        self._job = desktop.contain(self.process)
+        self.thread = threading.Thread(target=self._loop, daemon=True)
+        self.thread.start()
+
+    # ------------------------------------------------- vom Fenster aufgerufen
+    def stop(self):
+        self._stop.set()
+        self.process.kill()
+        self.thread.join(2)
+
+    def step(self):
+        """Pausiert das laufende Programm oder führt eine Zeile aus."""
+        if self.paused is not None:
+            self.paused = None
+            self._reply(0, step=True)
+        else:
+            self._want_step = True
+
+    def resume(self):
+        self._want_step = False
+        if self.paused is not None:
+            self.paused = None
+            self._reply(0)
+
+    def answer(self, text):
+        """Antwort des Spielers auf input()."""
+        with self.lock:
+            if self.asking is None:
+                return
+            (drone, question), self.asking = self.asking, None
+            self.output.append(("info", f"{question}{text}"))
+        self._reply(drone, v=text)
+
+    def view_time(self):
+        """Spielzeit für flüssige Animationen zwischen zwei Aktionen."""
+        sim, wall, span = self._anchor
+        return sim + min(span, max(0.0, time.perf_counter() - wall))
+
+    def silent(self):
+        """Echte Sekunden, in denen das Programm nur rechnet und der Drohne nichts befiehlt."""
+        _, wall, span = self._anchor
+        waiting = self.realtime and self.running and self.paused is None and self.asking is None
+        return max(0.0, time.perf_counter() - wall - span) if waiting else 0.0
+
+    # -------------------------------------------------------------- Ablauf
+    def _reply(self, drone, **data):
+        data["d"] = drone
+        try:
+            self.process.stdin.write(json.dumps(data).encode() + b"\n")
+            self.process.stdin.flush()
+        except (OSError, ValueError):
+            pass  # Prozess wurde gerade beendet
+
+    def _loop(self):
+        try:
+            for raw in self.process.stdout:
+                message = json.loads(raw)
+                if message["op"] == "line":
+                    self.line = (message["f"], message["l"])
+                    self._target = time.perf_counter()
+                    self._want_step = False   # sonst zählt schnelles F10 doppelt
+                    self.paused = message["vars"]
+                    continue
+                self._pending[message["d"]] = message
+                while (self._pending and not self._stop.is_set()
+                       and len(self._pending) + len(self._parked) == len(self._alive)):
+                    self._advance()
+                if self._stop.is_set() or not self._alive:
+                    break
+                if len(self._parked) == len(self._alive):
+                    self._fail(tr("Alle Drohnen warten aufeinander. So geht es nie weiter.",
+                                  "All drones are waiting for each other. This will never end."))
+                    break
+            else:
+                if not self._stop.is_set():
+                    self._fail(tr("Das Programm wurde unerwartet beendet.",
+                                  "The program ended unexpectedly."))
+        except Exception as e:   # nie ohne Meldung stehen bleiben
+            self._fail(tr(f"Damit kann das Spiel nicht umgehen: {e!r}",
+                          f"The game can't handle this: {e!r}"))
+        finally:
+            self._stop.set()
+            self.process.kill()
+            desktop.release(self._job)
+            self.process.wait()
+            for pipe in (self.process.stdin, self.process.stdout):
+                try:
+                    pipe.close()
+                except OSError:
+                    pass
+            with self.lock:
+                # Bei Stopp mitten in einer Aktion die schon gezeigte Zeit behalten
+                if self.realtime:
+                    self.world.time = max(self.world.time, self.view_time())
+                self.world.drones = {0: self.world.drones[0]}
+            self._anchor = (self.world.time, 0.0, 0.0)
+            self.paused = self.asking = None
+            self.running = False
+
+    def _fail(self, text):
+        self.error = {"type": tr("Abbruch", "Aborted"), "msg": text, "file": None, "line": None, "hint": ""}
+
+    def _sleep_until(self, sim_time):
+        if not self.realtime:
+            return
+        delta = max(0.0, sim_time - self.world.time)
+        now = time.perf_counter()
+        # Kleine Verspätungen aufholen, große nicht
+        self._target = max(self._target, now - 0.1)
+        self._anchor = (self.world.time, self._target, delta)
+        self._target += delta
+        if self._target > now:
+            self._stop.wait(self._target - now)
+
+    def _advance(self):
+        world = self.world
+        drone_id = min(self._pending, key=lambda i: (world.drones[i].time, i))
+        message = self._pending[drone_id]
+        drone = world.drones[drone_id]
+        self._sleep_until(drone.time)
+        if self._stop.is_set():
+            return
+        if self.max_time is not None and drone.time > self.max_time:
+            self._stop.set()
+            return
+        del self._pending[drone_id]
+        with self.lock:
+            world.time = max(world.time, drone.time)
+            self._anchor = (world.time, self._target, 0.0)
+            if drone_id == 0 and message.get("l"):
+                self.line = (message["f"], message["l"])
+            reply = self._handle(drone, message["op"], message["a"])
+        if reply is not None:
+            if drone_id == 0 and self._want_step:
+                self._want_step = False
+                reply["step"] = True
+            self._reply(drone_id, **reply)
+
+    def _handle(self, drone, op, args):
+        world, cost = self.world, B.SENSOR_COST / self.world.speed
+        reply = {}
+        try:
+            if op == "print":
+                self.output.append((args[1], args[0]))
+                cost = B.COST["print"] / world.speed
+            elif op == "input":
+                drone.time = world.time + cost
+                if self.answers:
+                    reply["v"] = self.answers.pop(0)
+                else:
+                    self.asking = (drone.id, args[0])
+                    return None
+            elif op == "bench":
+                self._judge(args[0])
+            elif op == "launch":
+                reply["v"] = self._launch(drone)
+                cost = B.COST["launch"] / world.speed
+            elif op == "wait_for":
+                target = args[0]
+                if target == drone.id:
+                    raise GameError(tr("Eine Drohne kann nicht auf sich selbst warten.",
+                                       "A drone can't wait for itself."))
+                if target in self._alive:
+                    self._parked[drone.id] = target
+                    return None
+                if target not in self._finished:
+                    raise GameError(tr(f"Drohne {target} wurde nie gestartet.",
+                                       f"Drone {target} was never launched."))
+            elif op == "finish":
+                self._finish(drone, args[0])
+                return None
+            else:
+                reply["v"], cost = world.act(drone, op, args)
+        except GameError as e:
+            reply, cost = {"err": str(e)}, ERROR_COST
+        drone.time = world.time + cost
+        return reply
+
+    def _judge(self, results):
+        """None: Das Ausprobieren beginnt. Sonst die Ergebnisse."""
+        if results is None:
+            self.output.append(("info", tr("Prüfstand: Das Spiel probiert deinen Befehl aus.", "Test bench: the game tries out your command.")))
+            return
+        self.tested = results
+        for call, wanted, got, right in results:
+            if right:
+                self.output.append(("good", f"✓ {call} → {wanted}"))
+            elif got is not None:
+                self.output.append(("err", tr(f"✗ {call} → {got}, richtig wäre {wanted}", f"✗ {call} → {got}, it should be {wanted}")))
+        if all(right for *_, right in results):
+            self.world.passed.add(self.bench[0])
+
+    def _launch(self, drone):
+        world = self.world
+        world.require("fleet", "launch()")
+        if len(self._alive) >= world.max_drones:
+            return None
+        new = Drone(self._next_id, drone.x, drone.y,
+                    world.time + B.COST["launch"] / world.speed)
+        self._next_id += 1
+        world.drones[new.id] = new
+        self._alive.add(new.id)
+        return new.id
+
+    def _finish(self, drone, error):
+        self._alive.discard(drone.id)
+        self._finished.add(drone.id)
+        if error:
+            self.error = error
+            self._stop.set()
+            return
+        if drone.id != 0:
+            del self.world.drones[drone.id]
+        for waiting in [w for w, t in self._parked.items() if t == drone.id]:
+            del self._parked[waiting]
+            self.world.drones[waiting].time = self.world.time
+            self._reply(waiting, v=None)

@@ -1,0 +1,104 @@
+"""Alle Missionen in ihrer Reihenfolge, dazu Fortschritt und Spielstände.
+
+Die Missionen selbst stehen in route1.py bis route4.py und topics.py, ihr Aufbau in mission.py, die Erkennung im Code in checks.py.
+"""
+from . import route1, route2, route3, route4, topics
+from .checks import FORMS, NEEDS_VALUE, Code, analyse, changed, parse, show, used_files  # noqa: F401
+from .lang import pick
+from .mission import *  # noqa: F401,F403
+from .mission import Mission  # noqa: F401
+
+MISSIONS = [m for mission in (*route1.MISSIONS, *route2.MISSIONS, *route3.MISSIONS, *route4.MISSIONS)
+            for m in (mission, *topics.AFTER.get(mission.key, ()))]
+
+# Abschnitte: Schlüssel der ersten Mission -> Überschrift
+SECTIONS = {
+    "first_run": ("Erste Befehle", "First commands"),
+    "first_move": ("Losfahren", "Getting around"),
+    "ask": ("Mitdenken", "Thinking ahead"),
+    "first_drill": ("Erz fördern", "Mining ore"),
+    "edge": ("Eigene Befehle", "Your own commands"),
+    "first_crystal": ("Kristalle züchten", "Growing crystals"),
+    "counting": ("Das ganze Gebiet", "The whole area"),
+    "first_signal": ("Funkrätsel", "Radio puzzles"),
+    "ping": ("Wracks suchen", "Searching wrecks"),
+    "directions": ("Vorausplanen", "Planning ahead"),
+    "second_drone": ("Die Flotte", "The fleet"),
+    "radio_2": ("Schwere Rätsel", "Harder puzzles"),
+    "cut": ("Texte zerlegen", "Taking texts apart"),
+    "radio_3": ("Noch schwerere Rätsel", "Even harder puzzles"),
+    "places": ("Listen im Griff", "Mastering lists"),
+    "mussel_bed": ("Muscheln", "Mussels"),
+    "own_file": ("Die Werkzeugkiste", "The toolbox"),
+    "trade": ("Handel", "Trading"),
+    "ask_name": ("Dein Programm spricht mit dir", "Your program talks to you"),
+    "workshop": ("Die Werkstatt", "The workshop"),
+    "blueprint": ("Eigene Baupläne", "Your own blueprints"),
+    "station": ("Das große Ziel", "The big goal"),
+}
+
+
+def overview():
+    """Alle Missionen für die Oberfläche. section: [Überschrift, die wievielte darin, wie viele]"""
+    result, section = [], []
+    for mission in MISSIONS:
+        if mission.key in SECTIONS:
+            section = []
+        data = mission.to_dict()
+        title = pick(SECTIONS[mission.key]) if mission.key in SECTIONS else section[0]["section"][0]
+        section.append(data)
+        data["section"] = [title, len(section), 0]
+        for entry in section:
+            entry["section"][2] = len(section)
+        result.append(data)
+    return result
+
+
+def page(name):
+    """Die Seite, die einen Befehl oder eine Form erklärt, oder None."""
+    return next((page for mission in MISSIONS for page in mission.pages if name in page[0]), None)
+
+
+def pattern(name):
+    """Das Muster mit Lücken dazu, für die Hilfe. None, wenn es keins gibt."""
+    found = page(name)
+    return pick(found[3]) if found and found[3] else None
+
+
+def advance(world, code, skip_practice=False):
+    """Hakt alle Missionen ab, die der Reihe nach erledigt sind."""
+    while world.mission < len(MISSIONS):
+        mission = MISSIONS[world.mission]
+        if mission.done(world, code):
+            world.learned(mission.key)
+        elif skip_practice and mission.practice:
+            world.skipped.add(mission.key)
+        else:
+            break
+        world.mission += 1
+
+
+# Reihenfolge in Spielständen, die sich nur die Nummer gemerkt haben. Nicht mehr ändern.
+FIRST_ORDER = (
+    "first_run", "loop", "drive", "move", "drill", "ore", "size", "tour", "resonance", "crystals", "buoy",
+    "puzzle", "sonar", "wreck", "fleet", "second_drone", "surface", "mussel_bed", "sort", "trade", "sell",
+    "workshop", "engine", "station")
+
+
+def finished(index):
+    """Was im Spielstand steht: die Schlüssel aller erledigten Missionen."""
+    return [m.key for m in MISSIONS[:index]]
+
+
+def left_out(data, done, index):
+    """Was auf dem Weg bis hierher übersprungen wurde, auch weil es die Mission damals noch nicht gab."""
+    if "skipped" in data:
+        done = set(done) - set(data["skipped"])
+    else:   # Damals hat sich das Spiel nicht gemerkt, dass die Python-Themen nachträglich dazukamen
+        done = set(done) - {m.key for added in topics.AFTER.values() for m in added}
+    return {m.key for m in MISSIONS[:index] if m.key not in done and not m.upgrade}
+
+
+def resume(keys):
+    """Weiter geht es nach der letzten erledigten Mission, auch wenn neue dazugekommen sind."""
+    return max((i + 1 for i, m in enumerate(MISSIONS) if m.key in keys), default=0)

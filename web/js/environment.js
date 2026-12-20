@@ -1,0 +1,459 @@
+// Die Umgebung rund um das Spielfeld: Landschaft, Riff, Tiere, das gesunkene U-Boot und später die Station.
+import * as T from '../vendor/three.js';
+import { random, weld } from './models.js';
+import { anemone, brain, branching, fish, grass, kelp, manta, portholes, rock, sponge, starfish, station, submarine, table, whale }
+  from './nature.js';
+import { SKY_FRAGMENT, SNOW_FRAGMENT, SNOW_VERTEX, seaMaterial, uniforms } from './shaders.js';
+
+const CLEAR = 5.6;   // Radius, der für das Spielfeld frei bleibt (bei Skalierung 1)
+const WRECK = [-4.4, -11.2], STATION = [5.0, -10.6];
+// Hier wächst nichts: U-Boot, Station, Sicht der Kamera von vorn (x, z, Radius)
+const KEEP = [[...WRECK, 3.4], [...STATION, 3.9], [0, 13, 4.5], [-9.5, -10, 1.6], [-12, -8.4, 1.2], [10.5, -13, 1.8]];
+const dummy = new T.Object3D();
+const smooth = T.MathUtils.smoothstep;
+const standard = (o) => new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, ...o });
+
+function height(x, z) {
+  const r = Math.hypot(x, z), out = smooth(r, CLEAR, CLEAR + 12);
+  const hills = Math.sin(x * 0.23 + 1) * Math.cos(z * 0.19) * 0.9 + Math.sin(x * 0.07 - z * 0.09) * 1.6
+    + Math.sin(x * 0.51 + z * 0.33) * Math.sin(z * 0.47 - x * 0.2) * 0.45;
+  const small = Math.sin(x * 0.9 + Math.sin(z * 0.7)) * Math.sin(z * 0.8) * 0.09 + Math.sin(x * 1.9 - z * 1.3) * 0.025;
+  const ridge = smooth(r, 22, 42) * (2.5 + 5 * Math.max(0, Math.sin(Math.atan2(z, x) * 3 + 0.6) * Math.sin(r * 0.16)));
+  return -0.55 + hills * out + small * smooth(r, 2, 8) + Math.max(0, r - 16) * 0.06 + ridge;
+}
+
+/** Verteilt Instanzen im Ring um das Spielfeld. `clump` bildet Grüppchen. */
+function scatter(mesh, count, near, far, rnd, place, { clump = 0, spread = 1, free = 1 } = {}) {
+  let cx = 0, cz = 0;
+  for (let i = 0; i < count; i++) {
+    let x, z, tries = 0;
+    do {
+      if (!clump || i % clump === 0 || tries > 8) {
+        const a = rnd() * Math.PI * 2, r = near + (far - near) * Math.pow(rnd(), 1.3);
+        cx = x = Math.cos(a) * r; cz = z = Math.sin(a) * r;
+      } else {
+        const a = rnd() * 6.28, r = Math.sqrt(rnd()) * spread;
+        x = cx + Math.cos(a) * r; z = cz + Math.sin(a) * r;
+      }
+    } while (tries++ < 30 && (Math.hypot(x, z) < near || KEEP.some(([kx, kz, r]) => Math.hypot(x - kx, z - kz) < r * free)));
+    dummy.position.set(x, height(x, z), z);
+    dummy.rotation.set(0, rnd() * 6.28, 0);
+    dummy.scale.setScalar(1);
+    place(dummy, i, Math.hypot(x, z));
+    dummy.updateMatrix();
+    mesh.setMatrixAt(i, dummy.matrix);
+  }
+  mesh.frustumCulled = false;
+  return mesh;
+}
+
+/** Zeichnet nur die Instanzen, die im Bild sind. */
+class Crowd {
+  constructor(mesh) {
+    this.mesh = mesh;
+    this.count = mesh.count;
+    this.matrices = mesh.instanceMatrix.array.slice();
+    this.colors = mesh.instanceColor?.array.slice();
+    this.last = new Uint16Array(this.count);
+    this.shown = -1;
+    mesh.geometry.computeBoundingSphere();
+    const { center, radius } = mesh.geometry.boundingSphere, m = new T.Matrix4();
+    this.spheres = Array.from({ length: this.count }, (_, i) => {
+      m.fromArray(this.matrices, i * 16);
+      return new T.Sphere(center.clone().applyMatrix4(m), radius * m.getMaxScaleOnAxis() + 0.5);
+    });
+  }
+
+  update(frustum) {
+    let n = 0, same = true;
+    for (let i = 0; i < this.count; i++) {
+      if (!frustum.intersectsSphere(this.spheres[i])) continue;
+      if (this.last[n] !== i) { this.last[n] = i; same = false; }
+      n++;
+    }
+    if (same && n === this.shown) return;
+    this.shown = this.mesh.count = n;
+    this.mesh.visible = n > 0;
+    const { instanceMatrix, instanceColor } = this.mesh;
+    for (let k = 0; k < n; k++) {
+      const i = this.last[k];
+      for (let j = 0; j < 16; j++) instanceMatrix.array[k * 16 + j] = this.matrices[i * 16 + j];
+      if (instanceColor) for (let j = 0; j < 3; j++) instanceColor.array[k * 3 + j] = this.colors[i * 3 + j];
+    }
+    instanceMatrix.needsUpdate = true;
+    if (instanceColor) instanceColor.needsUpdate = true;
+  }
+}
+const frustum = new T.Frustum(), view = new T.Matrix4();
+
+// Pflanzen wiegen sich in der Strömung; `k` ist die Stärke
+const sway = (k, head = '') => /* glsl */`
+  { float h = position.y; vec3 root = vec3(instanceMatrix[3]);
+    float gust = sin(uTime * 0.7 + root.x * 0.45 + root.z * 0.3) + 0.45 * sin(uTime * 1.9 + root.x * 1.7 + h * 2.0);
+    transformed.x += gust * ${k} * h * h; transformed.z += cos(uTime * 0.6 + root.z * 0.5 + h * 1.1) * ${k} * 0.7 * h * h; }
+  ${head}`;
+const TIP = { vertexHead: 'varying float vTip;', fragmentHead: 'varying float vTip;' };
+
+export class Environment {
+  constructor(scene) {
+    this.group = new T.Group();
+    scene.add(this.group);
+    const rnd = random(11);
+    this.sky(scene);
+    this.ground();
+    this.rocks(rnd);
+    this.plants(rnd);
+    this.reef(rnd);
+    this.crowds = this.group.children.filter((m) => m.isInstancedMesh).map((m) => new Crowd(m));
+    this.vents();
+    this.wreck();
+    this.fish(rnd);
+    this.giants();
+    this.jellies(rnd);
+    this.snow(rnd);
+  }
+
+  sky(scene) {
+    const sky = this.skyMesh = new T.Mesh(new T.SphereGeometry(140, 32, 20), new T.ShaderMaterial({
+      side: T.BackSide, depthWrite: false, fog: false, fragmentShader: SKY_FRAGMENT, uniforms: { uTime: uniforms.uTime, tCaustic: uniforms.tCaustic },
+      vertexShader: 'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    }));
+    sky.renderOrder = -10;
+    scene.add(sky);
+  }
+
+  ground() {
+    const n = 220, g = new T.PlaneGeometry(2, 2, n, n).rotateX(-Math.PI / 2), p = g.attributes.position;
+    const spread = (v) => Math.sign(v) * (Math.abs(v) * 22 + Math.abs(v) ** 3 * 63);   // innen feiner als außen
+    for (let i = 0; i < p.count; i++) {
+      const x = spread(p.getX(i)), z = spread(p.getZ(i));
+      p.setXYZ(i, x, height(x, z), z);
+    }
+    g.computeVertexNormals();
+    const mesh = new T.Mesh(g, seaMaterial(new T.MeshStandardMaterial({ roughness: 0.92 }), { relief: true, caustics: '1.15', fragment: /* glsl */`
+      {
+        vec2 p = vWorld.xz; const mat2 R = mat2(0.6, 0.8, -0.8, 0.6);
+        float wide = texture2D(tSand, p * 0.023 + 0.3).a, soft = texture2D(tSand, p * 0.071).a;
+        vec4 a = texture2D(tSand, p * 0.16), b = texture2D(tSand, R * p * 0.21 + 0.4);
+        float k = smoothstep(0.42, 0.58, wide);
+        vec2 slope = mix(a.rg - 0.5, (b.rg - 0.5) * R, k);
+        float h = mix(a.b, b.b, k), calm = smoothstep(0.25, 0.6, soft);
+        vec3 stone = nw; vec2 rock = rockRelief(vWorld * 0.22, stone, 1.5);
+        float bare = smoothstep(0.86, 0.72, nw.y + (rock.x - 0.5) * 0.18);
+        nw = normalize(nw - vec3(slope.x, 0.0, slope.y) * mix(1.0, 2.6, calm));
+        nw = normalize(mix(nw, stone, bare));
+        vec3 sand = mix(vec3(0.085, 0.074, 0.056), vec3(0.250, 0.212, 0.152), clamp(h * 1.15 + (soft - 0.5) * 0.7, 0.0, 1.0));
+        float algae = smoothstep(0.50, 0.76, wide + (h - 0.4) * 0.25 + (soft - 0.5) * 0.5);
+        sand = mix(sand, vec3(0.030, 0.050, 0.030) * (0.6 + h), algae * 0.8);
+        vec3 cliff = mix(vec3(0.045, 0.055, 0.060), vec3(0.16, 0.15, 0.13), rock.x * rock.x);
+        diffuseColor.rgb = mix(sand, cliff, bare);
+        roughnessFactor = mix(0.9, 0.75, bare);
+        // Feine Quarzkörner blitzen im bewegten Licht
+        float grain = texture2D(tSand, p * 1.9).b;
+        totalEmissiveRadiance += vec3(0.5, 0.75, 0.7) * pow(max(grain, 0.0), 14.0) * (1.0 - bare) * caustic(vWorld).g * 0.5;
+      }` }));
+    mesh.receiveShadow = true;
+    this.group.add(mesh);
+  }
+
+  rocks(rnd) {
+    const material = seaMaterial(new T.MeshStandardMaterial({ roughness: 0.85 }), { relief: true, fragment: /* glsl */`
+      {
+        float up = nw.y;
+        vec2 r = rockRelief(vWorld * 0.31, nw, 1.7), f = rockRelief(vWorld * 1.1, nw, 0.8);
+        float h = r.x * 0.7 + f.x * 0.3;
+        vec3 c = diffuseColor.rgb * mix(0.35, 1.9, h * h) * (0.75 + 0.5 * r.y);
+        // Krusten aus Kalkalgen und Bewuchs, Sand auf den Flächen obenauf
+        float crust = smoothstep(0.56, 0.66, texture2D(tSand, vWorld.xz * 0.19 + vWorld.y * 0.23).a) * smoothstep(-0.2, 0.4, up);
+        vec3 tone = mix(vec3(0.30, 0.085, 0.150), vec3(0.36, 0.17, 0.050), smoothstep(0.4, 0.6, texture2D(tSand, vWorld.zx * 0.06).a));
+        c = mix(c, tone * (0.4 + h), crust * 0.72);
+        float moss = smoothstep(0.50, 0.75, up + (f.x - 0.5) * 0.5) * smoothstep(0.40, 0.60, texture2D(tSand, vWorld.xz * 0.11).a);
+        c = mix(c, vec3(0.060, 0.120, 0.045) * (0.5 + f.x), moss * 0.8);
+        float dust = smoothstep(0.80, 0.97, up + (0.5 - h) * 0.35);
+        c = mix(c, vec3(0.19, 0.165, 0.12), dust * 0.75);
+        diffuseColor.rgb = c;
+        roughnessFactor = 0.95 - 0.35 * crust;
+      }` });
+    const tones = ['#5c5a56', '#6b6252', '#4b5254'].map((c) => new T.Color(c));
+    for (let kind = 0; kind < 5; kind++) {
+      const large = kind < 3, count = large ? 24 : 46;
+      const mesh = new T.InstancedMesh(weld(rock(kind * 4 + 2, large ? 15 : 7)), material, count);
+      scatter(mesh, count, large ? CLEAR + 3.2 : CLEAR + 0.7, large ? 40 : 26, rnd, (o, i, r) => {
+        const s = large ? (0.5 + Math.pow(rnd(), 2) * 2.4) * (r > 13 ? 1.7 : 0.62) : 0.10 + Math.pow(rnd(), 2.5) * 0.55;
+        o.scale.set(s * (0.8 + rnd() * 0.7), s * (0.6 + rnd() * (r > 15 ? 1.5 : 0.5)), s);
+        o.rotation.set(rnd() * 0.5 - 0.25, rnd() * 6.28, rnd() * 0.5 - 0.25);
+        o.position.y -= s * 0.12;
+        mesh.setColorAt(i, tones[Math.floor(rnd() * 3)]);
+      }, large ? {} : { clump: 6, spread: 1.6 });
+      mesh.castShadow = !large;
+      mesh.receiveShadow = true;
+      this.group.add(mesh);
+    }
+    // Kies und Muschelbruch
+    const pebbles = new T.InstancedMesh(weld(rock(9, 2)), material, 900), tint = new T.Color();
+    scatter(pebbles, 900, CLEAR - 1.2, 22, rnd, (o, i) => {
+      const s = 0.02 + Math.pow(rnd(), 3) * 0.11;
+      o.scale.set(s * 1.3, s * 0.7, s);
+      pebbles.setColorAt(i, tint.setHSL(0.08 + rnd() * 0.08, 0.15, 0.12 + rnd() * 0.26));
+    }, { clump: 18, spread: 1.4, free: 0.5 });
+    pebbles.receiveShadow = true;
+    this.group.add(pebbles);
+  }
+
+  plants(rnd) {
+    const tint = new T.Color();
+    for (let kind = 0; kind < 2; kind++) {
+      const meadow = new T.InstancedMesh(weld(grass(kind + 3)), seaMaterial(standard({ side: T.DoubleSide, roughness: 0.6 }),
+        { vertex: sway('0.22'), thin: '0.28' }), 420);
+      scatter(meadow, 420, CLEAR + 0.2, 25, rnd, (o, i) => {
+        const s = 0.55 + rnd() * 0.75;
+        o.scale.set(s, s * (0.8 + rnd() * 0.6), s);
+        o.position.y -= 0.03;
+        meadow.setColorAt(i, tint.setHSL(0.24 + rnd() * 0.10, 0.55, 0.20 + rnd() * 0.10));
+      }, { clump: 30, spread: 1.9, free: 0.75 });
+      this.group.add(meadow);
+      const forest = new T.InstancedMesh(weld(kelp(kind + 1)), seaMaterial(standard({ side: T.DoubleSide, roughness: 0.5 }),
+        { vertex: sway('0.022'), thin: '0.35' }), 34);
+      scatter(forest, 34, CLEAR + 4.2, 25, rnd, (o, i) => {
+        const s = 0.7 + rnd() * 0.65;
+        o.scale.set(s, s * (0.8 + rnd() * 0.6), s);
+        o.position.y -= 0.05;
+        forest.setColorAt(i, tint.setHSL(0.16 + rnd() * 0.07, 0.62, 0.24 + rnd() * 0.08));
+      }, { clump: 6, spread: 1.4 });
+      this.group.add(forest);
+    }
+  }
+
+  reef(rnd) {
+    const porous = /* glsl */`
+      { vec2 r = rockRelief(vWorld * 1.7, nw, 0.7); diffuseColor.rgb *= 0.65 + 0.7 * r.x; }`;
+    const tint = new T.Color();
+    const add = (geometry, count, colors, near, far, scale, { extra = {}, material = {}, group = {}, sink = 0, cast = true } = {}) => {
+      const mesh = new T.InstancedMesh(weld(geometry), seaMaterial(standard({ roughness: 0.72, ...material }), { relief: true, fragment: porous, ...extra }), count);
+      scatter(mesh, count, near, far, rnd, (o, i) => {
+        const s = scale[0] + (scale[1] - scale[0]) * rnd() ** 1.6;
+        o.scale.set(s, s * (0.85 + rnd() * 0.35), s);
+        o.position.y -= sink * s;
+        mesh.setColorAt(i, tint.set(colors[Math.floor(rnd() * colors.length)]).multiplyScalar(0.75 + rnd() * 0.5));
+      }, { clump: 4, spread: 1.5, ...group });
+      mesh.castShadow = cast;
+      mesh.receiveShadow = true;
+      this.group.add(mesh);
+      return mesh;
+    };
+    const near = CLEAR + 0.5;
+    const glow = (k) => ({ ...TIP, vertex: 'vTip = color.r;', relief: true,
+      fragment: `${porous} totalEmissiveRadiance += diffuseColor.rgb * pow(vTip, 6.0) * (${k} + 0.5 * sin(uTime * 1.1 + vWorld.x * 1.7 + vWorld.z));` });
+    add(branching(3), 26, ['#d8643c', '#c98a4a', '#b5486a'], near, 18, [0.7, 1.5], { extra: glow('0.9') });
+    add(branching(8, { depth: 5, ways: 2, spread: 0.6, thick: 0.035, length: 0.26 }), 24, ['#7a5bd0', '#3fa7a0', '#d05a8c'], near, 18, [0.7, 1.4], { extra: glow('1.6') });
+    add(branching(5, { depth: 5, flat: 0.1, ways: 3, spread: 0.62, thick: 0.035, length: 0.27 }), 30, ['#b8304e', '#d9772f', '#8a3fa8'], near, 20, [0.9, 1.9]);
+    add(brain(), 30, ['#8f8a4c', '#a0643c', '#5f8a6a'], near, 18, [0.45, 1.5], { sink: 0.06 });
+    add(table(2), 22, ['#56688a', '#8a6a3c', '#7c4a80', '#3f7a70'], near + 0.6, 20, [0.6, 1.25], { extra: { ...TIP, vertex: 'vTip = length(position.xz);', relief: true,
+      fragment: /* glsl */`{ vec2 r = rockRelief(vWorld * 1.5, nw, 1.1);   // Wuchsringe und Poren
+        float rings = 0.5 + 0.5 * sin(vTip * 95.0 + r.y * 9.0); diffuseColor.rgb *= (0.30 + 0.75 * r.x) * (0.6 + 0.5 * rings);
+        nw = normalize(nw + vec3(0.0, 0.0, cos(vTip * 95.0 + r.y * 9.0) * 0.12)); }` } });
+    add(sponge(4), 26, ['#d0a52e', '#b04a7c', '#4a78c8', '#c8582c'], near, 18, [0.7, 1.5]);
+    add(starfish(), 34, ['#d8552c', '#c83a52', '#d89a3c', '#5a6fc0'], CLEAR - 0.4, 14, [0.6, 1.3], { sink: -0.02, cast: false });
+    const tentacles = (k) => ({ ...TIP, vertex: sway('0.35', 'vTip = color.r;'),
+      fragment: `totalEmissiveRadiance += diffuseColor.rgb * pow(vTip, 5.0) * ${k};` });
+    add(anemone(), 34, ['#39c6b4', '#e26aa4', '#8f7bff', '#e8b24a'], near, 15, [0.7, 1.6], { extra: tentacles('2.2') });
+  }
+
+  /** Schwarze Raucher: glühende Schlote, der Rauch kommt aus dem Partikelsystem. */
+  vents() {
+    this.ventPositions = [];
+    for (const [x, z, s] of [[-9.5, -10, 1.3], [-12, -8.4, 0.85], [10.5, -13, 1.5]]) {
+      const g = new T.CylinderGeometry(0.26, 0.95, 2.6, 40, 40), p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        const a = Math.atan2(p.getZ(i), p.getX(i)), y = p.getY(i);
+        const k = 1 + 0.14 * Math.sin(y * 7 + a * 3) * Math.cos(a * 4 + y * 2) + 0.07 * Math.sin(y * 19 + a * 5) + 0.10 * Math.sin(a * 2 + s * 4);
+        p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k);
+      }
+      g.computeVertexNormals();
+      const mesh = new T.Mesh(g, seaMaterial(new T.MeshStandardMaterial({ color: '#2c2a2c', roughness: 1 }), { ...TIP, relief: true,
+        vertex: 'vTip = position.y;', fragment: /* glsl */`
+          { vec2 r = rockRelief(vWorld * 0.7, nw, 2.2); diffuseColor.rgb *= 0.4 + 1.6 * r.x;
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.28, 0.06), smoothstep(0.55, 0.7, r.y) * 0.7);
+            float crack = pow(max(1.0 - r.x, 0.0), 4.0) * 3.0;
+            totalEmissiveRadiance += vec3(3.2, 0.62, 0.08) * (smoothstep(0.85, 1.35, vTip) * 0.8 + crack * smoothstep(-0.6, 1.2, vTip)) * (0.8 + 0.2 * sin(uTime * 3.0 + vWorld.x)); }` }));
+      mesh.position.set(x, height(x, z) + 1.1 * s, z);
+      mesh.scale.setScalar(s);
+      this.group.add(mesh);
+      this.ventPositions.push(new T.Vector3(x, height(x, z) + 2.45 * s, z));
+    }
+  }
+
+  wreck() {
+    const g = new T.Group(), [x, z] = WRECK;
+    const rust = seaMaterial(standard({ roughness: 0.75, metalness: 0.35 }), { relief: true, fragment: /* glsl */`
+      { float up = nw.y; vec2 r = rockRelief(vWorld * 0.55, nw, 0.65);
+        float worn = smoothstep(0.35, 0.65, r.y + (r.x - 0.5) * 0.5);
+        diffuseColor.rgb = mix(diffuseColor.rgb * vec3(0.55, 0.62, 0.66), vec3(0.20, 0.075, 0.028) * (0.4 + r.x * 1.3), worn * 0.75);
+        float moss = smoothstep(0.35, 0.9, up + (r.x - 0.5) * 0.7);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.085, 0.125, 0.070) * (0.5 + r.x), moss * 0.72);
+        metalnessFactor *= 1.0 - max(worn, moss); roughnessFactor = mix(0.5, 0.95, max(worn, moss)); }` });
+    const boat = new T.Mesh(weld(submarine()), rust), glass = this.portholes = new T.Mesh(portholes(), new T.MeshBasicMaterial({ vertexColors: true }));
+    boat.receiveShadow = true;
+    g.add(boat, glass);
+    g.position.set(x, height(x, z) + 0.62, z);
+    g.rotation.set(-0.16, -0.32, 0.09);
+    this.group.add(g);
+
+    const parts = station(), home = this.station = new T.Group();
+    home.add(new T.Mesh(weld(parts.steel), seaMaterial(standard({ roughness: 0.4, metalness: 0.45 }), { relief: true,
+      fragment: '{ vec2 r = rockRelief(vWorld * 0.8, nw, 0.12); diffuseColor.rgb *= 0.55 + 0.7 * r.x; }' })),
+    new T.Mesh(parts.light, new T.MeshBasicMaterial({ vertexColors: true, color: new T.Color(1.25, 1.15, 1.0) })),
+    new T.Mesh(parts.glass, new T.MeshPhysicalMaterial({ color: '#9fe8ee', roughness: 0.03, metalness: 0.1, transparent: true, opacity: 0.16,
+      envMapIntensity: 5, emissive: '#ffb45a', emissiveIntensity: 0.10, depthWrite: false })));
+    home.position.set(STATION[0], height(...STATION) + 0.15, STATION[1]);
+    home.visible = false;
+    this.group.add(home);
+    this.built = 0;
+  }
+
+  fish(rnd) {
+    const swim = (k) => `transformed.x += sin(uTime * 9.0 + float(gl_InstanceID) * 1.7 - position.z * 9.0) * ${k} * smoothstep(0.12, -0.2, position.z);`;
+    const material = seaMaterial(standard({ metalness: 0.35, roughness: 0.28, envMapIntensity: 2.4, side: T.DoubleSide }), { ...TIP, relief: true,
+      vertex: `vTip = position.z; ${swim('0.035')}`,
+      fragment: '{ float s = sin(vTip * 55.0); diffuseColor.rgb *= 0.62 + 0.38 * smoothstep(-0.3, 0.3, s); }' });
+    this.schools = [[64, '#9fdcea', 0.85], [46, '#ffb24a', 1.15], [54, '#e6f0f2', 0.7], [18, '#4f86ff', 1.5]];
+    this.fishCount = this.schools.reduce((n, [c]) => n + c, 0);
+    this.fishMesh = new T.InstancedMesh(weld(fish()), material, this.fishCount);
+    this.fishMesh.frustumCulled = false;
+    this.fishData = [];
+    this.schools.forEach(([count, tone, scale], school) => {
+      const c = new T.Color(tone), t = new T.Color();
+      for (let i = 0; i < count; i++) {
+        this.fishMesh.setColorAt(this.fishData.length, t.copy(c).multiplyScalar(0.75 + rnd() * 0.5));
+        const r = Math.cbrt(rnd()), a = rnd() * 6.28, b = rnd() * 2 - 1, flat = Math.sqrt(1 - b * b);
+        this.fishData.push({ school, dx: Math.cos(a) * flat * r * 1.5, dy: b * r * 0.75, dz: Math.sin(a) * flat * r * 1.5,
+          lag: rnd() * 0.22, size: scale * (0.7 + rnd() * 0.5), wander: rnd() * 6.28 });
+      }
+    });
+    this.group.add(this.fishMesh);
+  }
+
+  /** Mantas und ein Wal ziehen weit draußen ihre Bahnen. */
+  giants() {
+    const ray = seaMaterial(standard({ roughness: 0.5 }), { vertex: /* glsl */`
+      { float a = abs(position.x); transformed.y += sin(uTime * 1.5 - a * 1.5 + modelMatrix[3].y) * a * a * 0.42;
+        transformed.x *= 1.0 - 0.1 * a * abs(sin(uTime * 1.5 - a * 1.5 + modelMatrix[3].y));
+        transformed.x += sin(uTime * 1.1 + position.z * 2.0) * 0.06 * smoothstep(-0.5, -1.5, position.z); }` });
+    const skin = seaMaterial(standard({ roughness: 0.55 }), { relief: true, vertex: /* glsl */`
+        transformed.y += sin(uTime * 0.8 + position.z * 0.55) * 0.35 * smoothstep(1.0, -3.5, position.z);`,
+    fragment: '{ vec2 r = rockRelief(vWorld * 0.4, nw, 0.3); diffuseColor.rgb *= 0.6 + 0.7 * r.y; }' });
+    const geometry = manta();
+    this.travellers = [
+      { mesh: new T.Mesh(geometry, ray), size: 1.5, speed: 0.085, at: (t) => [Math.cos(t) * 11, 3.1 + Math.sin(t * 2) * 0.7, Math.sin(t) * 6 - 9.5] },
+      { mesh: new T.Mesh(geometry, ray), size: 1.05, speed: 0.1, at: (t) => [Math.cos(t + 2.6) * 9 + 1, 2.2 + Math.sin(t * 2) * 0.5, Math.sin(t + 2.6) * 5 - 11] },
+      { mesh: new T.Mesh(whale(), skin), size: 1.7, speed: -0.028, at: (t) => [Math.cos(t - 1.2) * 27, 9.5 + Math.sin(t * 3) * 1.2, Math.sin(t - 1.2) * 14 - 17] }];
+    for (const t of this.travellers) { t.mesh.frustumCulled = false; t.mesh.scale.setScalar(t.size); this.group.add(t.mesh); }
+  }
+
+  jellies(rnd) {
+    this.jellyList = [];
+    const bell = new T.SphereGeometry(0.5, 40, 24, 0, Math.PI * 2, 0, Math.PI * 0.56), strands = [];
+    for (let i = 0; i < 18; i++) {
+      const a = i * 0.349, arm = i % 3 === 0, r = arm ? 0.12 : 0.4, l = arm ? 1.5 : 1.0 + (i % 4) * 0.25;
+      strands.push(new T.PlaneGeometry(arm ? 0.11 : 0.016, l, 1, 22).rotateY(a).translate(Math.cos(a) * r, -l / 2 + (arm ? 0.2 : -0.04), Math.sin(a) * r));
+    }
+    const strand = T.mergeGeometries(strands);
+    const make = (color, tentacle) => new T.ShaderMaterial({
+      uniforms: { uTime: uniforms.uTime, uColor: { value: new T.Color(color) }, uSeed: { value: 0 } },
+      transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending,
+      vertexShader: /* glsl */`
+        uniform float uTime, uSeed; varying vec3 vN; varying vec3 vV; varying vec3 vP; varying vec2 vUv;
+        void main() {
+          vec3 p = position; float beat = sin(uTime * 1.6 + uSeed);
+          ${tentacle ? 'p.x += sin(p.y * 4.0 + uTime * 1.6 + uSeed) * 0.10 * -p.y; p.z += cos(p.y * 3.0 + uTime * 1.3) * 0.10 * -p.y; p.xz *= 1.0 + beat * 0.08;'
+    : 'float skirt = 1.0 - p.y * 1.4, a = atan(p.z, p.x); p.xz *= 1.0 + beat * 0.15 * skirt; p.y *= 1.0 - beat * 0.10; p.y += sin(a * 16.0) * 0.016 * skirt;'}
+          vec4 mv = modelViewMatrix * vec4(p, 1.0);
+          vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); vP = position; vUv = uv;
+          gl_Position = projectionMatrix * mv;
+        }`,
+      fragmentShader: /* glsl */`
+        uniform vec3 uColor; uniform float uTime, uSeed; varying vec3 vN; varying vec3 vV; varying vec3 vP; varying vec2 vUv;
+        void main() {
+          ${tentacle ? 'float a = 0.42 * smoothstep(-1.6, -0.1, vP.y) * (0.7 + 0.5 * sin(vP.y * 22.0 + uTime * 2.5)); vec3 c = uColor;'
+    : `float rim = pow(clamp(1.0 - abs(dot(normalize(vN), normalize(vV))), 0.0, 1.0), 2.0), t = atan(vP.z, vP.x);
+          float veins = pow(0.5 + 0.5 * cos(t * 16.0), 14.0) * 0.45 * smoothstep(0.5, 0.1, vP.y);
+          float heart = smoothstep(0.30, 0.05, abs(length(vP.xz) - 0.17 - 0.05 * cos(t * 4.0))) * step(0.2, vP.y) * 0.5;
+          float edge = smoothstep(0.06, -0.06, vP.y) * 0.7;
+          float a = 0.10 + 0.7 * rim + veins + heart + edge; vec3 c = mix(uColor, vec3(1.0, 0.85, 0.95), heart * 0.5 + edge * 0.3);`}
+          gl_FragColor = vec4(c * (1.35 + 0.35 * sin(uTime * 1.6 + uSeed)), a);
+        }` });
+    const spots = [[-8, 3.4, -6.5], [8.5, 4.2, -7.5], [-11, 5, 3], [3, 5.2, -14], [-2.5, 4.4, -15.5], [12, 6, 2]];
+    spots.forEach(([x, y, z], i) => {
+      const g = new T.Group(), color = ['#b06bff', '#ff5fa8', '#3fd8ff', '#b06bff', '#ff8a5f', '#5fffd0'][i];
+      for (const [geometry, t] of [[bell, false], [strand, true]]) {
+        const m = make(color, t);
+        m.uniforms.uSeed.value = i * 2;
+        m.depthWrite = !t;   // sonst hält die Tiefenschärfe die Glocke für Hintergrund
+        g.add(new T.Mesh(geometry, m));
+      }
+      g.position.set(x, y, z);
+      g.scale.setScalar(0.8 + rnd() * 0.7);
+      this.group.add(g);
+      this.jellyList.push({ g, y, x, seed: i * 2 });
+    });
+  }
+
+  snow(rnd) {
+    const count = 1500, box = new T.Vector3(34, 13, 30);
+    const position = new Float32Array(count * 3), seed = new Float32Array(count);
+    for (let i = 0; i < count; i++) {
+      position.set([(rnd() - 0.5) * box.x, rnd() * box.y, (rnd() - 0.5) * box.z], i * 3);
+      seed[i] = rnd();
+    }
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.BufferAttribute(position, 3));
+    g.setAttribute('aSeed', new T.BufferAttribute(seed, 1));
+    this.snowMaterial = new T.ShaderMaterial({ uniforms: { uTime: uniforms.uTime, uScale: { value: 800 },
+      uBox: { value: box } }, vertexShader: SNOW_VERTEX, fragmentShader: SNOW_FRAGMENT, transparent: true,
+    depthWrite: false, blending: T.AdditiveBlending });
+    const points = new T.Points(g, this.snowMaterial);
+    points.frustumCulled = false;
+    this.group.add(points);
+  }
+
+  update(time, scale, dt, hasStation, camera) {
+    this.group.scale.setScalar(scale);
+    this.group.updateMatrixWorld();
+    camera.updateMatrixWorld();
+    this.skyMesh.position.copy(camera.position);
+    frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(this.group.matrixWorld));
+    for (const c of this.crowds) c.update(frustum);
+    const at = (t, school) => [Math.cos(t) * (8.5 + school * 2) + Math.sin(t * 2.3) * 1.2,
+      1.2 + school * 0.8 + Math.sin(t * 1.7 + school) * 0.7, Math.sin(t) * 3.4 - 10.5 - school];
+    this.fishData.forEach((f, i) => {
+      const s = f.school % 2 ? -1 : 1, t = (time * 0.11 + f.school * 2.1 - f.lag) * s;
+      const a = at(t, f.school), b = at(t + 0.02 * s, f.school), pulse = 1 + 0.25 * Math.sin(time * 0.5 + f.school * 2), w = Math.sin(time * 0.9 + f.wander) * 0.12;
+      dummy.position.set(a[0] + f.dx * pulse + w, a[1] + f.dy * pulse + Math.sin(time + i) * 0.08, a[2] + f.dz * pulse);
+      dummy.lookAt(b[0] + f.dx * pulse + w * 1.4, b[1] + f.dy * pulse, b[2] + f.dz * pulse);
+      dummy.scale.setScalar(f.size);
+      dummy.updateMatrix();
+      this.fishMesh.setMatrixAt(i, dummy.matrix);
+    });
+    this.fishMesh.instanceMatrix.needsUpdate = true;
+    for (const t of this.travellers) {
+      const k = time * t.speed, a = t.at(k), b = t.at(k + Math.sign(t.speed) * 0.03);
+      t.mesh.position.set(...a);
+      dummy.position.set(...a);
+      dummy.lookAt(...b);
+      t.mesh.quaternion.copy(dummy.quaternion);
+      t.mesh.rotateZ(Math.sin(k * 2) * 0.16);
+    }
+    for (const j of this.jellyList) {
+      j.g.position.y = j.y + Math.sin(time * 0.35 + j.seed) * 0.8 + Math.sin(time * 1.6 + j.seed - 0.8) * 0.07;
+      j.g.position.x = j.x + Math.sin(time * 0.13 + j.seed) * 1.4;
+      j.g.rotation.z = Math.sin(time * 0.3 + j.seed) * 0.16;
+    }
+    // Im Wrack flackert noch Notstrom
+    const flicker = Math.sin(time * 1.7) + Math.sin(time * 4.1) > 1.55 ? 0.25 : 1;
+    this.portholes.material.color.setScalar(1.5 * flicker * (0.94 + 0.06 * Math.sin(time * 37)));
+    this.built = hasStation ? Math.min(1, this.built + dt / 2.5) : 0;
+    this.station.visible = this.built > 0;
+    const ease = 1 - (1 - this.built) ** 3;
+    this.station.scale.set(1, Math.max(0.01, ease), 1);
+  }
+}

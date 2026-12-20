@@ -1,0 +1,248 @@
+// GLSL-Bausteine: Wasser, Licht, Oberflächen, Felder, Partikel. Nachbearbeitung siehe post.js.
+import * as T from '../vendor/three.js';
+
+export const SUN = new T.Vector3(-0.7, 2.4, -0.5).normalize();   // Richtung zur Sonne
+export const uniforms = { uTime: { value: 0 }, uCaustics: { value: 1 }, tCaustic: { value: null },
+  tSand: { value: null }, tRock: { value: null }, uSunDir: { value: SUN } };
+
+// Farbe des offenen Wassers je Blickrichtung. Himmel, Nebel und Spiegelungen benutzen dieselbe Funktion,
+// deshalb lösen sich entfernte Dinge nahtlos im Wasser auf.
+export const WATER = /* glsl */`
+vec3 waterColor(vec3 dir) {
+  float h = dir.y;
+  vec3 c = mix(vec3(0.0010, 0.0085, 0.0165), vec3(0.0022, 0.0260, 0.0430), smoothstep(-0.45, 0.10, h));
+  c = mix(c, vec3(0.0110, 0.1250, 0.1750), smoothstep(0.02, 0.85, h));
+  float s = max(0.0, dot(dir, normalize(vec3(-0.7, 2.4, -0.5))));
+  return c + vec3(0.012, 0.085, 0.105) * pow(s, 4.0) + vec3(0.25, 0.60, 0.58) * pow(s, 40.0);
+}`;
+
+// Nebel ersetzt: Wasser schluckt Rot zuerst und streut Licht passend zur Blickrichtung ein.
+T.ShaderChunk.fog_pars_vertex = '#ifdef USE_FOG\nvarying vec3 vFogView;\n#endif';
+T.ShaderChunk.fog_vertex = '#ifdef USE_FOG\nvFogView = mvPosition.xyz;\n#endif';
+T.ShaderChunk.fog_pars_fragment = `#ifdef USE_FOG
+uniform vec3 fogColor; uniform float fogDensity; varying vec3 vFogView;
+${WATER}
+#endif`;
+T.ShaderChunk.fog_fragment = /* glsl */`#ifdef USE_FOG
+{
+  float d = length(vFogView) * fogDensity;
+  vec3 dir = normalize((vec4(vFogView, 0.0) * viewMatrix).xyz);
+  vec3 through = exp(-d * d * vec3(1.55, 0.95, 0.88) - d * vec3(0.30, 0.03, 0.02));
+  gl_FragColor.rgb = gl_FragColor.rgb * through + waterColor(dir) * (1.0 - through);
+}
+#endif`;
+
+const SEA = /* glsl */`
+uniform float uTime, uCaustics;
+uniform sampler2D tCaustic, tSand, tRock;
+uniform vec3 uSunDir;
+varying vec3 vWorld;
+varying vec3 vWorldNormal;
+// Zwei gegeneinander laufende Netze, das Minimum davon wirkt wie echtes gebrochenes Licht
+vec3 caustic(vec3 w) {
+  vec2 p = w.xz - uSunDir.xz / uSunDir.y * w.y;
+  vec2 a = p * 0.21 + vec2(uTime * 0.012, 0.0), b = mat2(0.8, 0.6, -0.6, 0.8) * p * 0.155 - vec2(0.0, uTime * 0.010);
+  vec2 x = vec2(texture2D(tCaustic, a).r, texture2D(tCaustic, b).r), y = vec2(texture2D(tCaustic, a + 0.005).r, texture2D(tCaustic, b + 0.005).r);
+  float r = min(x.x, x.y) + 0.30 * x.x * x.x, g = min(y.x, y.y) + 0.30 * y.x * y.x;
+  float patches = 0.35 + 1.1 * smoothstep(0.3, 0.7, texture2D(tSand, p * 0.031 + uTime * 0.0022).a);
+  return vec3(r, g, g * 0.75 + r * 0.25) * patches;
+}
+/** Feine Steinstruktur von allen drei Seiten. Gibt Höhe und Farbton zurück, verbiegt die Normale. */
+vec2 rockRelief(vec3 p, inout vec3 n, float strength) {
+  vec3 w = pow(abs(n), vec3(4.0)); w /= w.x + w.y + w.z;
+  vec4 a = texture2D(tRock, p.zy), b = texture2D(tRock, p.xz), c = texture2D(tRock, p.xy);
+  vec3 d = w.x * vec3(0.0, a.y - 0.5, a.x - 0.5) + w.y * vec3(b.x - 0.5, 0.0, b.y - 0.5) + w.z * vec3(c.xy - 0.5, 0.0);
+  n = normalize(n - d * strength);
+  return a.zw * w.x + b.zw * w.y + c.zw * w.z;
+}`;
+
+const WORLD_VERTEX = /* glsl */`{
+  vec4 wp = vec4(transformed, 1.0);
+  vec3 wn = objectNormal;
+  #ifdef USE_INSTANCING
+    mat3 im = mat3(instanceMatrix);
+    wp = instanceMatrix * wp; wn = im * (wn / vec3(dot(im[0], im[0]), dot(im[1], im[1]), dot(im[2], im[2])));
+  #endif
+  vWorld = (modelMatrix * wp).xyz;
+  vWorldNormal = normalize(mat3(modelMatrix) * wn);
+}`;
+
+/**
+ * Erweitert ein Standard-Material um Wasserlicht und eigene GLSL-Teile. `fragment` läuft direkt vor der Beleuchtung
+ * und darf diffuseColor, roughnessFactor, metalnessFactor, totalEmissiveRadiance und die Weltnormale nw ändern.
+ */
+export function seaMaterial(material, extra = {}) {
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, uniforms, extra.uniforms);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>
+        varying vec3 vWorld; varying vec3 vWorldNormal;
+        uniform float uTime;
+        ${extra.vertexHead || ''}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${extra.vertex || ''}\n${WORLD_VERTEX}`);
+    const sun = 'getDirectionalLightInfo( directionalLight, directLight );';
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\n${SEA}\n${extra.fragmentHead || ''}`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        vec3 nw = normalize(vWorldNormal);
+        #ifdef DOUBLE_SIDED
+          nw *= gl_FrontFacing ? 1.0 : -1.0;
+        #endif
+        ${extra.fragment || ''}
+        ${extra.relief ? 'normal = normalize(mat3(viewMatrix) * nw);' : ''}
+        vec3 sunTint = mix(vec3(1.0), 0.15 + caustic(vWorld) * 7.5 * ${extra.caustics ?? '1.0'}, uCaustics);
+        ${extra.thin ? `totalEmissiveRadiance += diffuseColor.rgb * sunTint * ${extra.thin};` : ''}`)
+      .replace('#include <lights_fragment_begin>', T.ShaderChunk.lights_fragment_begin
+        .replace(sun, `${sun} directLight.color *= sunTint;`));
+  };
+  material.customProgramCacheKey = () => JSON.stringify({ ...extra, uniforms: 0 });
+  return material;
+}
+
+// Feld: Leuchtkante, Ringanzeige (Temperatur/Reife) und Punkte für die Frequenz
+export const TILE = {
+  vertexHead: /* glsl */`
+    attribute vec3 aState;   // Licht, Anzeige 0..1 (<0 aus), Punkte
+    attribute vec3 aColor;
+    varying vec3 vState; varying vec3 vRing; varying vec3 vLocal;`,
+  vertex: 'vState = aState; vRing = aColor; vLocal = position;',
+  fragmentHead: 'varying vec3 vState; varying vec3 vRing; varying vec3 vLocal;',
+  caustics: '0.9', relief: true,
+  fragment: /* glsl */`
+    vec2 wear = rockRelief(vWorld * 0.9, nw, 0.16);
+    diffuseColor.rgb *= 0.7 + 0.6 * wear.x;
+    roughnessFactor = 0.36 + 0.4 * wear.y;
+    if (vWorldNormal.y > 0.6) {
+      vec2 q = vLocal.xz;
+      float edge = max(abs(q.x), abs(q.y));
+      // Gefräste Nut, Schrauben in den Ecken, Riffelblech in der Mitte, angewehter Sand
+      vec2 outward = abs(q.x) > abs(q.y) ? vec2(sign(q.x), 0.0) : vec2(0.0, sign(q.y));
+      float groove = smoothstep(0.018, 0.0, abs(edge - 0.405));
+      nw = normalize(nw + vec3(outward.x, 0.0, outward.y) * groove * sign(edge - 0.405) * 0.9);
+      vec2 screw = abs(q) - 0.365; float bolt = length(screw);
+      nw = normalize(nw + vec3(screw.x * sign(q.x), 0.0, screw.y * sign(q.y)) * 30.0 * smoothstep(0.024, 0.016, bolt) * smoothstep(0.008, 0.02, bolt));
+      diffuseColor.rgb *= 1.0 - groove * 0.6 + 1.1 * smoothstep(0.024, 0.018, bolt);
+      vec2 tread = mat2(0.7071, 0.7071, -0.7071, 0.7071) * q * 17.0, cell = fract(tread) - 0.5;
+      bool turn = mod(floor(tread.x) + floor(tread.y), 2.0) > 0.5;
+      vec2 bar = turn ? cell.yx : cell;
+      float stud = smoothstep(0.17, 0.08, abs(bar.y)) * smoothstep(0.44, 0.34, abs(bar.x)) * smoothstep(0.345, 0.325, edge);
+      float tilt = clamp(bar.y * 9.0, -1.0, 1.0) * stud * 0.45;
+      nw = normalize(nw + (turn ? vec3(tilt, 0.0, tilt) : vec3(-tilt, 0.0, tilt)));
+      diffuseColor.rgb *= 1.0 + stud * 0.55;
+      float grit = smoothstep(0.52, 0.78, texture2D(tSand, vWorld.xz * 0.17 + 0.2).a + (texture2D(tSand, vWorld.xz * 0.6).b - 0.4) * 0.35 + groove * 0.12);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.25, 0.225, 0.165), grit * 0.55);
+      metalnessFactor *= 1.0 - grit; roughnessFactor = mix(roughnessFactor, 0.95, grit);
+      float aa = fwidth(edge) * 1.2;
+      float line = smoothstep(0.425 - aa, 0.425, edge) * (1.0 - smoothstep(0.437, 0.437 + aa, edge));
+      float corner = smoothstep(0.25, 0.36, min(abs(q.x), abs(q.y)));
+      totalEmissiveRadiance += vec3(0.10, 0.75, 0.72) * line * (0.10 + corner * 0.5 + vState.x * 1.6);
+      totalEmissiveRadiance += vec3(0.05, 0.28, 0.30) * vState.x * smoothstep(0.5, 0.1, length(q)) * 0.35;
+      float r = length(q), ra = fwidth(r) * 1.2;
+      float band = smoothstep(0.355 - ra, 0.355, r) * (1.0 - smoothstep(0.385, 0.385 + ra, r));
+      if (vState.y >= 0.0) {
+        float angle = atan(q.x, -q.y) / 6.28318; angle = angle < 0.0 ? angle + 1.0 : angle;
+        float on = step(angle, vState.y);
+        totalEmissiveRadiance += band * mix(vec3(0.02, 0.06, 0.07), vRing, on);
+      }
+      for (float k = 0.0; k < 4.0; k++) {
+        if (k >= vState.z - 0.5) break;
+        vec2 c = vec2((k - (vState.z - 1.0) * 0.5) * 0.1, 0.4);
+        float d = length(q - c), da = fwidth(d);
+        totalEmissiveRadiance += vRing * 1.6 * (1.0 - smoothstep(0.028, 0.028 + da, d));
+      }
+    }`,
+};
+
+// Rahmen des Spielfelds: Paneele mit Fugen und ein Lichtband
+export const BASE = { relief: true, caustics: '0.9', fragment: /* glsl */`
+    { vec2 wear = rockRelief(vWorld * 0.6, nw, 0.2); diffuseColor.rgb *= 0.6 + 0.8 * wear.x; roughnessFactor = 0.35 + 0.4 * wear.y;
+      if (abs(vWorldNormal.y) < 0.5) {
+        float along = abs(vWorldNormal.x) > 0.5 ? vWorld.z : vWorld.x, seam = abs(fract(along) - 0.5);
+        diffuseColor.rgb *= 1.0 - 0.75 * smoothstep(0.485, 0.495, seam);
+        float strip = smoothstep(0.022, 0.012, abs(vWorld.y + 0.2)) * smoothstep(0.42, 0.40, seam) * smoothstep(0.03, 0.01, fwidth(vWorld.y));
+        float run = 0.55 + 0.45 * sin(along * 1.4 - uTime * 1.6);
+        totalEmissiveRadiance += vec3(0.08, 1.15, 1.0) * strip * run;
+      } }` };
+
+export const PARTICLE_VERTEX = /* glsl */`
+  attribute vec4 aColor; attribute float aSize; uniform float uScale;
+  varying vec4 vColor;
+  void main() {
+    vColor = aColor;
+    vec4 mv = modelViewMatrix * vec4(position, 1.0);
+    gl_PointSize = aSize * uScale / -mv.z;
+    gl_Position = projectionMatrix * mv;
+  }`;
+export const PARTICLE_FRAGMENT = /* glsl */`
+  varying vec4 vColor;
+  void main() {
+    float d = length(gl_PointCoord - 0.5) * 2.0;
+    if (d > 1.0) discard;
+    float soft = pow(max(1.0 - d, 0.0), 1.8);
+    gl_FragColor = vec4(vColor.rgb, vColor.a * soft);
+  }`;
+
+export const SNOW_VERTEX = /* glsl */`
+  attribute float aSeed; uniform float uTime, uScale; uniform vec3 uBox;
+  varying float vAlpha;
+  void main() {
+    vec3 p = position;
+    p.y = mod(p.y - uTime * (0.05 + aSeed * 0.12), uBox.y);
+    p.x += sin(uTime * 0.2 + aSeed * 40.0) * 0.6;
+    p.z += cos(uTime * 0.17 + aSeed * 70.0) * 0.6;
+    vec4 mv = modelViewMatrix * vec4(p, 1.0);
+    float twinkle = 0.6 + 0.4 * sin(uTime * 0.8 + aSeed * 100.0);
+    vAlpha = (0.12 + 0.4 * fract(aSeed * 7.3)) * twinkle * smoothstep(uBox.y, uBox.y * 0.7, p.y)
+      * smoothstep(1.0, 4.0, -mv.z);
+    gl_PointSize = (0.025 + 0.05 * fract(aSeed * 13.7)) * uScale / -mv.z;
+    gl_Position = projectionMatrix * mv;
+  }`;
+export const SNOW_FRAGMENT = /* glsl */`
+  varying float vAlpha;
+  void main() {
+    float d = length(gl_PointCoord - 0.5) * 2.0;
+    gl_FragColor = vec4(0.62, 0.92, 0.95, vAlpha * smoothstep(1.0, 0.1, d));
+  }`;
+
+export const RAY_VERTEX = /* glsl */`
+  varying vec2 vUv;
+  void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
+// Kegel der Scheinwerfer
+export const CONE_VERTEX = /* glsl */`
+  varying vec2 vUv; varying vec3 vN, vV, vW;
+  void main() {
+    vUv = uv; vec4 mv = modelViewMatrix * vec4(position, 1.0);
+    vN = normalMatrix * normal; vV = -mv.xyz; vW = (modelMatrix * vec4(position, 1.0)).xyz;
+    gl_Position = projectionMatrix * mv;
+  }`;
+export const CONE_FRAGMENT = /* glsl */`
+  varying vec2 vUv; varying vec3 vN, vV, vW; uniform sampler2D tSand; uniform float uTime;
+  void main() {
+    float soft = pow(abs(dot(normalize(vN), normalize(vV))), 1.6);   // an den Rändern weich auslaufen
+    float dust = 0.55 + 0.9 * texture2D(tSand, vW.xz * 0.16 + vW.y * 0.1 + uTime * 0.012).a;
+    float fade = pow(max(vUv.y, 0.0), 2.4);
+    gl_FragColor = vec4(1.0, 0.90, 0.66, fade * soft * dust * 0.34);
+  }`;
+
+export const RING_FRAGMENT = /* glsl */`
+  varying vec2 vUv; uniform vec3 uColor; uniform float uAlpha;
+  void main() {
+    float r = length(vUv - 0.5) * 2.0;
+    float ring = pow(smoothstep(0.8, 0.975, r), 2.0) * (1.0 - smoothstep(0.975, 1.0, r));
+    gl_FragColor = vec4(uColor, ring * uAlpha * 0.8);
+  }`;
+
+// Offenes Wasser mit der Oberfläche darüber
+export const SKY_FRAGMENT = /* glsl */`
+  varying vec3 vDir; uniform float uTime; uniform sampler2D tCaustic;
+  ${WATER}
+  void main() {
+    vec3 dir = normalize(vDir), c = waterColor(dir);
+    if (dir.y > 0.04) {
+      vec2 p = dir.xz / dir.y;
+      float a = texture2D(tCaustic, p * 0.11 + uTime * 0.004).r, b = texture2D(tCaustic, p * 0.19 - uTime * 0.005).r;
+      float window = smoothstep(2.6, 0.3, length(p - vec2(-0.29, -0.21)));
+      c += vec3(0.10, 0.50, 0.52) * (a * b * 2.4 + 0.10 * a) * smoothstep(0.04, 0.5, dir.y) * (0.12 + window);
+    }
+    gl_FragColor = vec4(c, 1.0);
+  }`;
