@@ -1,4 +1,4 @@
-# Next version / Nächste Version
+# 1.0.2
 
 **English:** A mission is only ticked off when your program really does what is asked. Before, the right words in the code were enough.
 If something is still missing, the mission says what.
