@@ -16,7 +16,6 @@ import shutil
 import sys
 import threading
 import time
-import urllib.error
 import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -603,7 +602,7 @@ class Game:
         desktop.open_folder(self.script_folder)
 
     def cmd_feedback(self, kind, text, extra=True, graphics="", preview=False):
-        """Speichert die Nachricht und öffnet sie als Entwurf bei GitHub. Abschicken muss der Spieler dort selbst."""
+        """Speichert die Nachricht und schickt sie an das Formular. Ob sie wirklich ankam, steht in "sent"."""
         world = self.world
         mission = missions.MISSIONS[world.mission].key if world.mission < len(missions.MISSIONS) else "-"
         details = "\n".join((f"Version: {desktop.VERSION}", f"System: {platform.system()} {platform.version()}",
@@ -616,22 +615,18 @@ class Game:
         full = f"{text}\n\n{details}" if extra else text
         folder = os.path.join(DATA, "feedback")
         os.makedirs(folder, exist_ok=True)
-        write_file(os.path.join(folder, time.strftime(TIME) + ".txt"), f"[{kind}]\n{full}\n")
-        project = desktop.FEEDBACK.split("/issues/")[0]
+        write_file(free_path(os.path.join(folder, time.strftime(TIME)), ".txt"), f"[{kind}]\n{full}\n")
+        # Die Antworten liest nur der Entwickler, deshalb auf Deutsch
+        sort = {"bug": "Fehler", "idea": "Idee", "stuck": "Nicht verstanden"}.get(kind, "Anderes")
+        fields = {"kind": sort, "text": text, "details": details if extra else ""}
+        data = urllib.parse.urlencode({desktop.FEEDBACK_FIELDS[name]: value for name, value in fields.items()}).encode()
         try:
-            urllib.request.urlopen(urllib.request.Request(project, method="HEAD"), timeout=6).close()
-        except urllib.error.HTTPError as e:
-            return {"opened": False, "offline": e.code != 404, "text": full}
-        except OSError:
-            return {"opened": False, "offline": True, "text": full}
-        title = text.split("\n")[0][:70]
-        # Sehr lange Adressen lehnen Browser und GitHub ab
-        query = ""
-        for size in (len(full), 3000, 1500, 700):
-            query = urllib.parse.urlencode({"title": f"[{kind}] {title}", "body": full[:size]})
-            if len(query) < 7000:
-                break
-        return {"opened": bool(desktop.open_page(f"{desktop.FEEDBACK}?{query}")), "offline": True, "text": full}
+            with urllib.request.urlopen(desktop.FEEDBACK, data, timeout=12) as answer:
+                # Geschlossene Formulare leiten um, und falsche Adressen melden trotzdem 200
+                sent = answer.url.split("?")[0].endswith("/formResponse") and b"FB_PUBLIC_LOAD_DATA_" in answer.read(2_000_000)
+        except (OSError, http.client.HTTPException):
+            sent = False
+        return {"sent": sent, "text": full}
 
     def cmd_fullscreen(self):
         """Nur im eigenen App-Fenster, im Browser macht das die Oberfläche selbst."""

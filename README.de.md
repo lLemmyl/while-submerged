@@ -108,8 +108,9 @@ Führe fremde Skripte also nur aus, wenn du ihnen vertraust.
 
 ## Feedback
 
-Einen Fehler gefunden oder irgendwo hängen geblieben? Im Menü gibt es „Feedback geben“, oder du schreibst ein
-[Issue](https://github.com/lLemmyl/while-submerged/issues).
+Einen Fehler gefunden oder irgendwo hängen geblieben? Im Menü gibt es „Feedback geben“. Deine Nachricht ist nicht öffentlich, und du brauchst
+kein Konto. Oder du schreibst ein öffentliches [Issue](https://github.com/lLemmyl/while-submerged/issues/new/choose).
+Du willst mitmachen? Siehe [CONTRIBUTING.md](CONTRIBUTING.md).
 
 Inspiriert von „The Farmer Was Replaced“, aber ein eigenständiges Projekt mit eigenem Code, eigener Grafik und eigenem Ton.
 

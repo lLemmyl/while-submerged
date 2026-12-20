@@ -1,0 +1,17 @@
+name: I didn’t understand something / Ich habe etwas nicht verstanden
+description: A mission or an explanation was unclear / Eine Mission oder Erklärung war unklar
+labels: [unclear]
+body:
+  - type: input
+    id: where
+    attributes:
+      label: Which mission or chapter? / Welche Mission oder welches Kapitel?
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What was unclear? / Was war unklar?
+      description: This helps a lot. If you got stuck, others will too. / Das hilft sehr. Wo du hängen bleibst, geht es anderen auch so.
+    validations:
+      required: true

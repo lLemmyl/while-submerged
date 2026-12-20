@@ -1,3 +1,11 @@
+# 1.0.1
+
+**English:** Feedback from the game menu is now private and is sent straight from the game. You no longer need a GitHub account.
+The game updates itself when you close it.
+
+**Deutsch:** Feedback aus dem Spielmenü ist jetzt nicht mehr öffentlich und wird direkt aus dem Spiel verschickt. Ein GitHub-Konto brauchst du
+dafür nicht mehr. Das Spiel aktualisiert sich beim Schließen von selbst.
+
 # 1.0.0
 
 First public version. / Erste öffentliche Version.
