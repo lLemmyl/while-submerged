@@ -7,7 +7,8 @@
 - **Questions and your own farms** belong in the [discussions](https://github.com/lLemmyl/while-submerged/discussions).
 - **Want to change something yourself?** For bigger changes open an issue first, so we can talk about it. Then fork the project,
   change it on a branch of your own and open a pull request. The tests run automatically: the game rules, every mission and
-  button in the real interface, and the setup. Screenshots are attached to each run. Locally: `python tests/test_game.py`.
+  button in the real interface, and the setup. Screenshots are attached to each run. Locally: `python tests/test_game.py`,
+  and `python tests/laptop.py` for what the test machines cannot check (graphics card, sound, app as a normal user).
 - The game is for people who have never programmed: explain every new term, one small new thing per mission, all texts in
   German and English. `game/` only uses the Python standard library.
 - There is no open-source license. By opening a pull request you agree that your change may become part of the game and may be
