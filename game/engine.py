@@ -34,6 +34,7 @@ class Session:
         self.line = None                     # (Datei, Zeile) der Hauptdrohne
         self.paused = None                   # im Einzelschritt: Variablen der Zeile
         self.running = True
+        self.stopped = False                 # vom Spieler angehalten, nicht von selbst zu Ende
         self._want_step = False
         self._stop = threading.Event()
         self._alive, self._pending, self._parked, self._finished = {0}, {}, {}, set()
@@ -61,6 +62,7 @@ class Session:
 
     # ------------------------------------------------- vom Fenster aufgerufen
     def stop(self):
+        self.stopped = True
         self._stop.set()
         self.process.kill()
         self.thread.join(2 if self.realtime else 20)

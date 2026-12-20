@@ -393,9 +393,16 @@ class Game:
         if found is None:
             self.examiner.forget()
             world.proven.discard(mission.key)
+            world.shown.discard(mission.key)
             return
         name, files = found
-        self.examiner.look(world, mission, files, name, bool(slot.ran) and slot.used[:1] == [name] and all(slot.ran.get(n) == text for n, text in files.items()))
+        started = bool(slot.ran) and slot.used[:1] == [name] and all(slot.ran.get(n) == text for n, text in files.items())
+        self.examiner.look(world, mission, files, name, started)
+        # Abgehakt wird erst, wenn der Spieler genau diesen Code gestartet und arbeiten gesehen hat
+        if started and trials.watched(slot, (self.lab_world if slot is self.lab else self.world).time):
+            world.shown.add(mission.key)
+        else:
+            world.shown.discard(mission.key)
 
     def _look_again(self):
         """Es gehört jetzt eine andere Übungsdatei zur Aufgabe."""
@@ -813,6 +820,7 @@ class Game:
             code = min(codes, key=lambda c: len(focus.missing(c))) if focus and codes else self.code
             offer = None if self.training or self.experienced else practice.refresh(world)
             name = practice.file_name(self.focus) if self.focus else None
+            tried = self.lab_world if self.training else world   # dort stehen Probelauf und Zusehen
             state = {
                 "reset": f"{self.reset}{f':{self.training.key}' if self.on_field else ''}", "update": self.updater.found,
                 "time": round(slot.session.view_time() if slot.running else shown.time, 4),
@@ -824,6 +832,8 @@ class Game:
                 "goals": focus.goals(self.lab_world if self.training else world) if focus else [],
                 "missing": focus.missing(code) if focus else [],
                 "broken": code.broken, "practice": name, "almost": self.examiner.verdict if focus and focus.trial else None,
+                # Richtig getippt, aber noch nicht gestartet und zugesehen
+                "ready": bool(focus and focus.trial and focus.key in tried.proven and focus.key not in tried.shown),
                 "training": {"index": numbers[self.training.key], "done": self.trained, "field": self.on_field} if self.training else None,
                 "refresh": numbers[offer.key] if offer else None, "skipped": sorted(numbers[k] for k in world.skipped if k in numbers),
                 "drones": [[d.id, d.x, d.y] for d in shown.drones.values()],

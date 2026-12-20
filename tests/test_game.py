@@ -405,6 +405,10 @@ class MissionTests(CodeCase):
                 missions.advance(world, code)
                 self.assertEqual(world.mission, index, mission.key)   # Die richtigen Wörter allein reichen nicht
                 world.proven.add(mission.key)
+                if mission.trial:
+                    missions.advance(world, code)
+                    self.assertEqual(world.mission, index, mission.key)   # richtig, aber noch nicht gestartet
+                    world.shown.add(mission.key)
                 if mission.bench is not None:
                     missions.advance(world, code)
                     self.assertEqual(world.mission, index, mission.key)   # Tippen allein reicht nicht
@@ -626,6 +630,7 @@ class CoachTests(CodeCase):
                     self.assertIn(False, [done for _, done in coach.checklist(s)])
             world = World(seed=1)
             world.passed.add(mission.key)
+            world.shown.add(mission.key)   # gestartet und zugesehen
             solution = {"main.py": mission.solution, **dict(mission.files)}
             self.assertTrue(all(done for _, done in coach.checklist(self.look(mission.key, solution, world, proven=True))), mission.key)
         for key, source, title in (("tested", "", "noch kein double"), ("tested", "def dubble(n):\n    return n * 2", "noch kein double"),
@@ -1154,11 +1159,12 @@ class ServerTests(unittest.TestCase):
         """Der erste Zustand, für den die Bedingung gilt. Der Probelauf braucht einen Moment."""
         end = time.time() + 20
         while not condition(state := self.game.snapshot()):
-            self.assertLess(time.time(), end, (state["mission"], state["almost"], state["missing"]))
+            world = self.game.world
+            self.assertLess(time.time(), end, (state["mission"], state["almost"], state["missing"], world.proven, world.shown, self.game.examiner.verdict))
             time.sleep(0.05)
         return state
 
-    def test_mission_is_ticked_while_typing(self):
+    def test_mission_is_ticked_after_running(self):
         self.call("reset_game")
         self.game.world.total["nodule"] = 1
         self.call("save_script", name="main.py", content="collect()\n")
@@ -1171,10 +1177,15 @@ class ServerTests(unittest.TestCase):
         for index, mission in enumerate(("pause", "sequence", "say", "stock", "echo", "repeat", "loop"), 2):
             code = next(m.solution for m in missions.MISSIONS if m.key == mission)
             self.call("save_script", name="main.py", content=code)
+            self.until(lambda s: mission in self.game.world.proven)    # richtig getippt ...
+            time.sleep(0.3)
+            self.assertEqual(self.game.snapshot()["mission"], index - 1, mission)   # ... aber noch nicht gestartet
+            self.call("run", name="main.py")
             state = self.until(lambda s: s["mission"] == index)
             self.assertIsNone(state["almost"])
             self.assertEqual(missions.MISSIONS[state["mission"] - 1].key, mission)
-        self.assertEqual((state["mission"], state["goals"]), (8, [["nodule", 0, 8]]))
+            self.call("stop")
+        self.assertEqual((state["mission"], [(item, need) for item, _, need in state["goals"]]), (8, [("nodule", 8)]))
         self.call("save_script", name="main.py", content="")   # bleibt abgehakt
         time.sleep(0.3)
         self.assertEqual(self.game.snapshot()["mission"], 8)
@@ -1293,6 +1304,7 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(self.current_key(), "pause")
         self.call("save_script", name="main.py", content=solution)
         before = self.game.snapshot()["mission"]
+        self.call("run", name="main.py")
         self.until(lambda s: s["mission"] > before)
         self.call("reset_game", scripts=True)
 
@@ -1319,7 +1331,9 @@ class ServerTests(unittest.TestCase):
             self.assertIsNone(self.look_again()["training"])
             self.assertEqual(self.call("practice", key="loop")[1]["content"], "x = 1")   # angefangen bleibt erhalten
             self.call("save_script", name=name, content=practice.by_key("loop").solution)
+            self.call("run", name=name)
             self.until(lambda s: s["training"]["done"])
+            self.call("stop", name=name)
             self.assertNotIn("loop", world.skipped)
             self.call("end_practice")
             self.assertEqual((world.items["nodule"], self.game.snapshot()["items"]["nodule"]), (5, 5))
@@ -1370,7 +1384,10 @@ class ServerTests(unittest.TestCase):
         self.look_again()
         if practice.by_key(key).bench is not None:
             self.finish(name)
+        else:
+            self.call("run", name=name)
         self.until(lambda s: s["training"]["done"])
+        self.call("stop", name=name)
         self.call("end_practice")
         self.assertIsNone(self.game.snapshot()["refresh"])
         self.game.world.refreshed = 0

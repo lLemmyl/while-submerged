@@ -110,6 +110,8 @@ class Mission:
             return False
         if self.trial and self.key not in world.proven:   # Die richtigen Wörter allein reichen nicht
             return False
+        if self.trial and self.key not in world.shown:    # und abgehakt wird erst, wenn man es hat laufen sehen
+            return False
         if self.wants_code or self.bench is not None:
             return not self.missing(code)
         return bool(self.proof and self.proof(world))
@@ -136,7 +138,7 @@ class Mission:
     def to_dict(self):
         return {"title": pick(self.title), "text": pick(self.text), "key": self.key, "concepts": self.concepts(),
                 "starter": bool(self.starter), "bench": self.bench is not None, "book": self.book,
-                "upgrade": self.upgrade, "solution": "\n\n".join([*(f"# {name}\n{code}" for name, code in self.files),
+                "upgrade": self.upgrade, "goal": bool(self.rate or self.record), "solution": "\n\n".join([*(f"# {name}\n{code}" for name, code in self.files),
                                                                    *([tr("# Übungsdatei", "# Exercise file")] if self.files else []), self.solution]),
                 # Was „Lösung kopieren“ kopiert: je Datei ein eigener Knopf, sonst landet alles in einer
                 "copies": [*([name, code] for name, code in self.files),

@@ -360,8 +360,11 @@ function drawMission() {
       return row;
     }));
   }
-  const almost = $('#mission-almost'), hint = state.missing.length || again?.done ? '' : state.almost ?? '';
+  const almost = $('#mission-almost'), go = !state.missing.length && !again?.done && state.ready && !program().running;
+  const hint = state.missing.length || again?.done ? ''
+    : state.almost ?? (go ? tr('Sieht richtig aus! Klick auf Start und sieh zu, was dein Programm macht.', 'Looks right! Click Start and watch what your program does.') : '');
   almost.hidden = !hint;
+  almost.classList.toggle('ready', go && !state.almost);
   if (almost.textContent !== hint) almost.textContent = hint;
   drawAsk();
   drawPractice();
@@ -369,7 +372,7 @@ function drawMission() {
   $('#mission-buy').classList.toggle('call', buy);
   $('#mission-buy').textContent = buy ? tr('Jetzt kaufen', 'Buy now') : tr('Upgrades öffnen', 'Open upgrades');
   const task = game.missions[index], ready = task?.bench && !state.missing.length && !state.broken && state.practice === current;
-  $('#run').classList.toggle('call', !program().running && !again?.done && (again ? ready : mission === 0 || ready || (goals.length > 0 && !buy)));
+  $('#run').classList.toggle('call', !program().running && !again?.done && (again ? ready || state.ready : mission === 0 || ready || state.ready || (goals.length > 0 && !buy)));
   drawHelpButton();
   offerNews();
 }

@@ -55,6 +55,7 @@ class World:
         self.solved = 0
         self.passed = set()       # Missionen, deren Prüfstand gerade bestanden wurde (wird nicht gespeichert)
         self.proven = set()       # Missionen, deren Probelauf gerade bestanden wurde (wird nicht gespeichert)
+        self.shown = set()        # Missionen, deren Programm der Spieler gestartet und arbeiten gesehen hat (wird nicht gespeichert)
         self.kinds = set()        # welche Rätselarten schon gelöst sind
         self.mission = 0                  # Nummer der aktuellen Mission
         self.skipped = set()              # Schlüssel übersprungener Missionen, zum Nachholen

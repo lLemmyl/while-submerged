@@ -1124,6 +1124,7 @@ def checklist(s):
         steps += [[text, text not in left] for text in everything]
     if m.trial:
         steps.append([tr("Das Programm tut, was die Aufgabe verlangt", "The program does what the task asks for"), s.proven])
+        steps.append([tr("Gestartet und zugesehen, was es macht", "Started it and watched what it does"), m.key in s.world.shown])
     if m.bench is not None:
         steps.append([tr("Der Prüfstand ist zufrieden", "The test bench is happy") if m.bench
                       else tr("Das Programm ist bis zum Ende gelaufen", "The program has run to the end"), m.key in s.world.passed])
