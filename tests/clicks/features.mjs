@@ -157,8 +157,9 @@ if (PART === 1) {
   T('Hinweis altes Programm', await vis('#outdated'));
   await shot('outdated');
   await click('#outdated button');
-  await sleep(800);
-  T('Neustart', !(await vis('#outdated')) && /läuft|running/.test(await st()));
+  // Beim Neustart ist der Zustand kurz leer, auf einem langsamen Rechner auch länger
+  await until(async () => !(await vis('#outdated')) && /läuft|running/.test(await st()), 10000);
+  T('Neustart', !(await vis('#outdated')) && /läuft|running/.test(await st()), await st());
   await key('F5', 8);
   await until(async () => /bereit|ready/.test(await st()), 10000);
   T('Shift+F5 stoppt', /bereit|ready/.test(await st()), await st());

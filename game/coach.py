@@ -618,6 +618,24 @@ def explain_error(s):
                               text + tr(" Bis dahin setz ein # vor die Zeile, dann überspringt Python sie.",
                                         " Until then put a # in front of the line, so that Python skips it."))
         return result(tr("Das geht im Spiel gerade nicht", "The game can't do that right now"), text)
+    if "NoneType" in text and wrong and "receive(" in wrong and 0 in s.world.drones:
+        # Genauer sagen, woran es liegt: keine Boje unter der Drohne, oder sie hat noch kein Signal
+        drone = s.world.drones[0]
+        cell = s.world.cells[drone.y][drone.x]
+        if cell.kind != "beacon":
+            return result(tr("Unter der Drohne steht keine Funkboje", "There is no radio buoy below the drone"),
+                          tr(f"receive() hat mit None geantwortet, weil auf dem Feld der Drohne ({drone.x}, {drone.y}) keine Boje steht. "
+                             "Fahr die Drohne zu deiner Boje oder bau hier eine mit build(Thing.BEACON). Steht dort schon etwas anderes, "
+                             "mach das Feld vorher mit collect() oder remove() frei. Danach braucht die Boje 6 Sekunden für ihr erstes Signal.",
+                             f"receive() answered None because there is no buoy on the drone's tile ({drone.x}, {drone.y}). "
+                             "Move the drone to your buoy or build one here with build(Thing.BEACON). If something else is already there, "
+                             "clear the tile first with collect() or remove(). After that the buoy needs 6 seconds for its first signal."),
+                          right="build(Thing.BEACON)\nwait(6)", book=missions.LISTS)
+        return result(tr("Die Boje hat noch kein Signal", "The buoy has no signal yet"),
+                      tr("receive() hat mit None geantwortet: Die Boje unter der Drohne ist noch nicht so weit. Warte ein paar Sekunden "
+                         "und starte dann noch einmal. In einem Programm hilft wait(6) vor dem Abholen.",
+                         "receive() answered None: the buoy below the drone is not ready yet. Wait a few seconds and then start again. "
+                         "In a program, wait(6) before fetching helps."), book=missions.LISTS)
     if "NoneType" in text:
         return result(tr("Hier ist gerade nichts: None", "There is nothing here right now: None"),
                       tr("Ein Befehl hat mit None geantwortet, das heißt „nichts da“. Damit kann Python nicht weiterarbeiten. "
@@ -833,7 +851,8 @@ def explain_habits(s):
                               "At 100 degrees all the ore is lost. Your drone comes back too late. Only wait until about 70 degrees, "
                               "set up fewer drills and never two right next to each other."), right="while measure() < 70:\n    wait(0.5)\ncollect()",
                            book=missions.DRILLS)
-        if what in ("poor", "full") and times >= 4 and not seen["built", name]:
+        # Eine Boje baut man nur einmal: Dann muss ein einziger Fehlschlag reichen
+        if what in ("poor", "full") and times >= (1 if name == "beacon" else 4) and not seen["built", name]:
             thing = f"Thing.{name.upper()}"
             if what == "full":
                 return finding(tr(f"build({thing}) klappt nicht: Das Feld ist besetzt", f"build({thing}) fails: the tile is taken"),
@@ -1124,6 +1143,7 @@ def checklist(s):
         steps += [[text, text not in left] for text in everything]
     if m.trial:
         steps.append([tr("Das Programm tut, was die Aufgabe verlangt", "The program does what the task asks for"), s.proven])
+        steps.append([tr("Gestartet und zugesehen, was es macht", "Started it and watched what it does"), m.key in s.world.shown])
     if m.bench is not None:
         steps.append([tr("Der Prüfstand ist zufrieden", "The test bench is happy") if m.bench
                       else tr("Das Programm ist bis zum Ende gelaufen", "The program has run to the end"), m.key in s.world.passed])

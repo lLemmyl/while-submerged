@@ -1,12 +1,16 @@
-# Next version / Nächste Version
+# 1.0.2
 
-**English:** A mission is only ticked off when your program really does what is asked. Before, the right words in the code were enough.
-If something is still missing, the mission says what.
+**English:** A mission is only ticked off when your program really does what is asked and you have started it and watched it work.
+Before, the right words in the code were enough. If something is still missing, the mission says what. If everything is right,
+it tells you to click Start, and Start lights up.
 Help no longer briefly shows the hints of the previous mission.
+If receive() gets no signal, help now says why: no buoy below the drone (for example because a crystal was in the way) or the buoy is not ready yet.
 
-**Deutsch:** Eine Mission wird erst abgehakt, wenn dein Programm wirklich tut, was verlangt ist. Vorher reichten schon die richtigen Wörter im Code.
-Fehlt noch etwas, sagt dir die Mission, was.
+**Deutsch:** Eine Mission wird erst abgehakt, wenn dein Programm wirklich tut, was verlangt ist und du es gestartet und arbeiten gesehen hast.
+Vorher reichten schon die richtigen Wörter im Code. Fehlt noch etwas, sagt dir die Mission, was. Ist alles richtig, sagt sie dir, dass du
+auf Start klicken sollst, und Start leuchtet auf.
 Die Hilfe zeigt nicht mehr kurz die Tipps der vorherigen Mission.
+Bekommt receive() kein Signal, sagt die Hilfe jetzt, warum: keine Boje unter der Drohne (etwa weil ein Kristall im Weg war) oder die Boje ist noch nicht so weit.
 
 # 1.0.1
 

@@ -25,6 +25,8 @@ jobs:
         with:
           python-version: "3.13"
       - run: python tests/test_game.py
+        env:
+          TESTS_LIMIT: 900   # sonst normal 2 bis 4 Minuten; hängt etwas, steht nach 15 Minuten im Protokoll, wo
       - run: node tests/governor.mjs
 
   missions:

@@ -85,8 +85,20 @@ for (const end = Math.min(total, i + Number(count)); i < end; i++) {
     if (!/4/.test(hint ?? '') || (await api('peek')).mission !== i) bad(i + 1, key, 'unfertiges Programm', hint);
     await shot(i + 1 + '_fast');
   }
-  await type(p.solution);
+  // Wie in der Erklärung von first_signal: Steht unter der Drohne schon etwas, erst frei machen (nach den Kristall-Missionen oft der Fall)
+  await type(key === 'first_signal' ? 'remove()\n' + p.solution : p.solution);
   await sleep(900);
+  if (key === 'pause' || key === 'say') {
+    // Richtig getippt hakt noch nicht ab: Erst muss man es starten und zusehen
+    const ready = await until(
+      () => ev(`(n => !n.hidden && n.classList.contains('ready') && n.innerText)(document.querySelector('#mission-almost'))`),
+      15000,
+    );
+    const glow = await ev(`document.querySelector('#run').classList.contains('call')`);
+    if (!ready || !glow || (await api('peek')).mission !== i)
+      bad(i + 1, key, 'vor dem Start schon abgehakt oder kein Hinweis zum Starten', ready, glow);
+    await shot(i + 1 + '_bereit');
+  }
   let did = 'getippt';
   if ((await api('peek')).mission === i) {
     did = 'gestartet';
@@ -96,8 +108,21 @@ for (const end = Math.min(total, i + Number(count)); i < end; i++) {
       await click('#run');
     }
     const limit = Date.now() + (p.goals.length && !p.upgrade ? 90000 : p.upgrade ? 9000 : 90000);
-    let guess = 0;
+    let guess = 0,
+      again = 0;
     while (Date.now() < limit && (await api('peek')).mission === i) {
+      // Mit Fehler beendet: Ein Spieler liest die Meldung und startet noch einmal (unpack: das Signal kam noch nicht)
+      if (again < 3 && (await ev(`document.querySelector('#stop').disabled && !!document.querySelector('.console:not([hidden]) .error')`))) {
+        again++;
+        say(
+          i + 1,
+          key,
+          'mit Fehler beendet, noch einmal gestartet:',
+          (await ev(`document.querySelector('.console:not([hidden]) .error').textContent`)).slice(0, 120),
+        );
+        await sleep(1500);
+        await click('#run');
+      }
       if (await ev(`!document.querySelector('#ask').hidden`)) {
         guess++;
         await ev(`document.querySelector('#ask-field').focus()`);
@@ -108,9 +133,9 @@ for (const end = Math.min(total, i + Number(count)); i < end; i++) {
       await sleep(250);
     }
     const err = await ev(`[...document.querySelectorAll('.console .error')].map(n=>n.textContent).join(' / ')`);
-    // Kommt das Signal noch nicht, meldet Python None. Die Erklärung von unpack sagt genau das: dann war es zu früh.
-    if (err && key === 'unpack' && /NoneType/.test(err)) say(i + 1, key, 'zu früh gestartet, wie in der Erklärung beschrieben');
-    else if (err) bad(i + 1, key, 'Fehler in der Ausgabe', err.slice(0, 300));
+    if (err && (await api('peek')).mission === i) bad(i + 1, key, 'Fehler in der Ausgabe', err.slice(0, 300));
+    // Nur bei unpack darf der erste Start scheitern: Die Erklärung sagt, dass das Signal vielleicht noch nicht da ist
+    if (again && key !== 'unpack') bad(i + 1, key, 'brauchte', again + 1, 'Starts');
     if (p.upgrade && (await api('peek')).mission === i) {
       did = 'gekauft';
       await sleep(500);
@@ -160,10 +185,11 @@ for (const end = Math.min(total, i + Number(count)); i < end; i++) {
     );
     break;
   }
-  // Ein Programm, das weiterläuft, darf ein Upgrade der nächsten Mission selbst kaufen (shop -> drill). Anderes Überspringen ist ein Fehler.
+  // Ein Programm, das weiterläuft, darf Kauf- und Sammelziele der nächsten Mission ehrlich miterledigen (shop -> drill, briefing -> crew).
+  // Anderes Überspringen ist ein Fehler.
   for (let k = i + 1; k < ok; k++) {
     const skipped = (await api('init')).missions[k];
-    if (skipped?.upgrade) say(k + 1, skipped.key, 'vom laufenden Programm mit erledigt');
+    if (skipped?.upgrade || skipped?.goal) say(k + 1, skipped.key, 'vom laufenden Programm mit erledigt');
     else bad(i + 1, key, 'springt auf Mission', ok + 1);
   }
   if (i % 9 === 7) await shot(i + 1 + '_z');

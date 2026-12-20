@@ -227,6 +227,22 @@ def attempt(mission, sources, name, cancelled=lambda: False):
     return None
 
 
+SHOW = 3.0   # Sekunden Spielzeit, die ein gestartetes Programm läuft, bevor die Mission abgehakt wird
+
+
+def watched(slot, now):
+    """Hat der Spieler sein Programm arbeiten sehen? Ja, wenn es ohne Fehler fertig ist oder schon SHOW Sekunden läuft."""
+    session = slot.session
+    if session is None:
+        return False
+    long_enough = now - slot.started >= SHOW
+    if slot.running:
+        return session.paused is None and long_enough
+    if session.error or slot.failed:   # mit Fehler beendet: noch einmal starten
+        return False
+    return long_enough or not session.stopped   # von selbst fertig, oder erst nach einer Weile angehalten
+
+
 class Examiner:
     """Macht im Hintergrund den Probelauf, sobald der Spieler mit Tippen fertig ist."""
 
