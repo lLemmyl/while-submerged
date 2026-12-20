@@ -108,7 +108,9 @@ for (const end = Math.min(total, i + Number(count)); i < end; i++) {
       await sleep(250);
     }
     const err = await ev(`[...document.querySelectorAll('.console .error')].map(n=>n.textContent).join(' / ')`);
-    if (err) bad(i + 1, key, 'Fehler in der Ausgabe', err.slice(0, 300));
+    // Kommt das Signal noch nicht, meldet Python None. Die Erklärung von unpack sagt genau das: dann war es zu früh.
+    if (err && key === 'unpack' && /NoneType/.test(err)) say(i + 1, key, 'zu früh gestartet, wie in der Erklärung beschrieben');
+    else if (err) bad(i + 1, key, 'Fehler in der Ausgabe', err.slice(0, 300));
     if (p.upgrade && (await api('peek')).mission === i) {
       did = 'gekauft';
       await sleep(500);
@@ -118,10 +120,12 @@ for (const end = Math.min(total, i + Number(count)); i < end; i++) {
         // Der Knopf wechselt erst, wenn das Spiel die Rohstoffe gemeldet hat
         const label =
           (await until(
-            () =>
+            async () =>
+              (await api('peek')).mission !== i ||
               ev(`(b => /Jetzt kaufen|Buy now/.test(b.textContent) && b.textContent + ' ' + b.className)(document.querySelector('#mission-buy'))`),
             15000,
           )) ?? (await ev(`document.querySelector('#mission-buy').textContent+' '+document.querySelector('#mission-buy').className`));
+        if ((await api('peek')).mission !== i) break; // das laufende Programm hat schon gekauft
         if (!/(Jetzt kaufen|Buy now).*call/.test(label)) bad(i + 1, key, 'Kaufknopf', label);
         await click('#mission-buy');
         await sleep(900);
@@ -165,15 +169,16 @@ for (const end = Math.min(total, i + Number(count)); i < end; i++) {
   if (i % 9 === 7) await shot(i + 1 + '_z');
   // Was endlos laeuft, erst nach zwei Sekunden beenden, wie ein Mensch
   await sleep(400);
-  // Ist schon die Erklärung der nächsten Mission offen, stoppt das Spiel unten über api('stop')
-  if (await ev(`!document.querySelector('#stop').disabled && !document.querySelector('#concept').open`)) await click('#stop');
+  // Stopp über die Schnittstelle: Der Knopf kann schon hinter der nächsten Erklärung liegen. Geklickt wird er in features.mjs.
   await api('stop');
+  let shown = false;
   if (await ev(`document.querySelector('#dialog').open`)) {
+    shown = true;
     await shot(i + 1 + '_dialog');
     say(i + 1, key, 'Fenster:', await ev(`document.querySelector('#dialog').innerText.replace(/\\n+/g,' ')`));
     await click('#dialog .primary');
   }
-  if (key === 'surface' || key === 'station') {
+  if ((key === 'surface' || key === 'station') && !shown) {
     if (await until(() => ev(`document.querySelector('#dialog').open`), 30000)) {
       await shot(i + 1 + '_dialog');
       say(i + 1, key, 'Fenster:', await ev(`document.querySelector('#dialog').innerText.replace(/\\n+/g,' ')`));
