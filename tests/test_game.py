@@ -41,6 +41,9 @@ def rich_world(size_level=2, **levels):
 
 
 class CodeCase(unittest.TestCase):
+    def setUp(self):
+        lang.use("de")   # ein anderer Test kann die Sprache umgestellt haben
+
     def run_code(self, code, world=None, max_time=1000, timeout=30, until=None, bench=None, answers=(), **extra_files):
         """until: Bedingung, bei der das Programm vorzeitig angehalten wird."""
         world = world or rich_world()
