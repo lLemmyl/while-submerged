@@ -115,8 +115,13 @@ for (const end = Math.min(total, i + Number(count)); i < end; i++) {
       for (let k = 0; k < 5 && (await api('peek')).mission === i; k++) {
         const q = await api('peek');
         await api('grant', { keys: q.goals.map(g => g[0]) });
-        await sleep(600);
-        const label = await ev(`document.querySelector('#mission-buy').textContent+' '+document.querySelector('#mission-buy').className`);
+        // Der Knopf wechselt erst, wenn das Spiel die Rohstoffe gemeldet hat
+        const label =
+          (await until(
+            () =>
+              ev(`(b => /Jetzt kaufen|Buy now/.test(b.textContent) && b.textContent + ' ' + b.className)(document.querySelector('#mission-buy'))`),
+            15000,
+          )) ?? (await ev(`document.querySelector('#mission-buy').textContent+' '+document.querySelector('#mission-buy').className`));
         if (!/(Jetzt kaufen|Buy now).*call/.test(label)) bad(i + 1, key, 'Kaufknopf', label);
         await click('#mission-buy');
         await sleep(900);
@@ -151,11 +156,17 @@ for (const end = Math.min(total, i + Number(count)); i < end; i++) {
     );
     break;
   }
-  if (ok > i + 1) bad(i + 1, key, 'springt auf Mission', ok + 1);
+  // Ein Programm, das weiterläuft, darf ein Upgrade der nächsten Mission selbst kaufen (shop -> drill). Anderes Überspringen ist ein Fehler.
+  for (let k = i + 1; k < ok; k++) {
+    const skipped = (await api('init')).missions[k];
+    if (skipped?.upgrade) say(k + 1, skipped.key, 'vom laufenden Programm mit erledigt');
+    else bad(i + 1, key, 'springt auf Mission', ok + 1);
+  }
   if (i % 9 === 7) await shot(i + 1 + '_z');
   // Was endlos laeuft, erst nach zwei Sekunden beenden, wie ein Mensch
   await sleep(400);
-  if (await ev(`!document.querySelector('#stop').disabled`)) await click('#stop');
+  // Ist schon die Erklärung der nächsten Mission offen, stoppt das Spiel unten über api('stop')
+  if (await ev(`!document.querySelector('#stop').disabled && !document.querySelector('#concept').open`)) await click('#stop');
   await api('stop');
   if (await ev(`document.querySelector('#dialog').open`)) {
     await shot(i + 1 + '_dialog');
@@ -163,12 +174,12 @@ for (const end = Math.min(total, i + Number(count)); i < end; i++) {
     await click('#dialog .primary');
   }
   if (key === 'surface' || key === 'station') {
-    await sleep(8000);
-    if (await ev(`document.querySelector('#dialog').open`)) {
+    if (await until(() => ev(`document.querySelector('#dialog').open`), 30000)) {
       await shot(i + 1 + '_dialog');
       say(i + 1, key, 'Fenster:', await ev(`document.querySelector('#dialog').innerText.replace(/\\n+/g,' ')`));
       await click('#dialog .primary');
     } else bad(i + 1, key, 'kein Glückwunsch-Fenster');
   }
+  if (ok > i + 1) i = ok - 1;
 }
 await close();

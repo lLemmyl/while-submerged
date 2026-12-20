@@ -160,6 +160,7 @@ if (PART === 1) {
   await sleep(800);
   T('Neustart', !(await vis('#outdated')) && /läuft|running/.test(await st()));
   await key('F5', 8);
+  await until(async () => /bereit|ready/.test(await st()), 10000);
   T('Shift+F5 stoppt', /bereit|ready/.test(await st()), await st());
   await key('F1');
   T('F1 Hilfe', await vis('#coach'));
