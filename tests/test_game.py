@@ -1741,4 +1741,8 @@ class PlaythroughTest(CodeCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    # Hängt ein Test, steht nach TESTS_LIMIT Sekunden im Protokoll, wo, statt dass der Lauf still weiterwartet
+    if os.environ.get("TESTS_LIMIT"):
+        import faulthandler
+        faulthandler.dump_traceback_later(int(os.environ["TESTS_LIMIT"]), exit=True)
+    unittest.main(verbosity=2 if os.environ.get("TESTS_LIMIT") else 1)
