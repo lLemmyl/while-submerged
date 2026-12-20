@@ -61,6 +61,8 @@ class Situation:
     asking: bool = False                            # wartet auf eine Antwort bei input()
     tested: list = None                             # letzter Prüfstand: [[Aufruf, soll, ist, richtig], ...]
     practising: bool = True                         # offen ist die Übungsdatei der Mission
+    almost: str = None                              # was beim Probelauf noch nicht gestimmt hat
+    proven: bool = False                            # Probelauf bestanden
 
 
 def finding(title, text, kind="problem", file=None, line=None, wrong=None, right=None, book=None, buy=False, form=None):
@@ -1097,6 +1099,9 @@ def diagnose(s):
         missing = explain_missing(s)
         if missing:
             return missing
+    if s.almost and s.mission and s.mission.trial:
+        return finding(tr("Fast fertig: Dein Programm tut noch nicht ganz, was verlangt ist", "Almost done: your program does not quite do what is asked yet"),
+                       s.almost, "todo", book=s.mission.book)
     if s.mission and s.mission.key == "first_run" and "collect" not in s.code.names:
         return finding(tr("Es fehlt der Befehl collect()", "The command collect() is missing"),
                        tr("Schreib ihn in eine eigene Zeile, mit beiden Klammern am Ende.",
@@ -1117,6 +1122,8 @@ def checklist(s):
         everything = m.missing(missions.Code())
         left = m.missing(s.code)
         steps += [[text, text not in left] for text in everything]
+    if m.trial:
+        steps.append([tr("Das Programm tut, was die Aufgabe verlangt", "The program does what the task asks for"), s.proven])
     if m.bench is not None:
         steps.append([tr("Der Prüfstand ist zufrieden", "The test bench is happy") if m.bench
                       else tr("Das Programm ist bis zum Ende gelaufen", "The program has run to the end"), m.key in s.world.passed])

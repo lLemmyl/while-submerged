@@ -20,15 +20,16 @@ ERROR_COST = 0.1  # damit "while True: try/except" die Zeit nicht anhält
 
 class Session:
     def __init__(self, world, script_dir, filename, step=False, realtime=True, max_time=None,
-                 lock=None, bench=None, answers=()):
-        """bench: (Schlüssel der Mission, Fälle) für den Prüfstand. answers: Antworten auf input(), für Tests."""
+                 lock=None, bench=None, answers=(), trace=None):
+        """bench: (Schlüssel der Mission, Fälle) für den Prüfstand. answers: Antworten auf input().
+        trace: Liste, in der jede Aktion mitgeschrieben wird, siehe trials.py"""
         self.world = world
         self.lock = lock or threading.RLock()
         self.realtime, self.max_time = realtime, max_time
         self.output = deque(maxlen=1000)     # (Art, Text)
         self.error = None
         self.asking = None                   # Frage von input(), auf die das Programm wartet
-        self.bench, self.answers = bench, list(answers)
+        self.bench, self.answers, self.trace = bench, list(answers), trace
         self.tested = None                   # Ergebnis des Prüfstands: [[Aufruf, soll, ist, richtig], ...]
         self.line = None                     # (Datei, Zeile) der Hauptdrohne
         self.paused = None                   # im Einzelschritt: Variablen der Zeile
@@ -183,12 +184,23 @@ class Session:
             self._anchor = (world.time, self._target, 0.0)
             if drone_id == 0 and message.get("l"):
                 self.line = (message["f"], message["l"])
-            reply = self._handle(drone, message["op"], message["a"])
+            handle = self._handle if self.trace is None else self._record
+            reply = handle(drone, message["op"], message["a"])
         if reply is not None:
             if drone_id == 0 and self._want_step:
                 self._want_step = False
                 reply["step"] = True
             self._reply(drone_id, **reply)
+
+    def _record(self, drone, op, args):
+        world, before = self.world, dict(self.world.items)
+        entry = {"drone": drone.id, "time": world.time, "op": op, "args": args, "x": drone.x, "y": drone.y,
+                 "kind": world.cells[drone.y][drone.x].kind, "value": None, "gain": {}}
+        self.trace.append(entry)
+        reply = self._handle(drone, op, args)
+        entry["value"] = reply.get("v") if reply else None
+        entry["gain"] = {k: n - before[k] for k, n in world.items.items() if n > before[k]}
+        return reply
 
     def _handle(self, drone, op, args):
         world, cost = self.world, B.SENSOR_COST / self.world.speed

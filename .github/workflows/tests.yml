@@ -13,6 +13,7 @@ concurrency:
 env:
   PYTHON: python
   PYTHONUTF8: "1"
+  NO_GPU: "1"   # die Rechner dort haben keine Grafikkarte
 jobs:
   rules:
     name: Game rules

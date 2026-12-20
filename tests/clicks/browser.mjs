@@ -52,9 +52,7 @@ export async function open({ name, lang, mission, speed, size = '1400x850', minu
     EDGE,
     [
       '--headless=new',
-      '--use-angle=d3d11',
-      '--enable-gpu',
-      '--enable-unsafe-swiftshader',
+      ...(process.env.NO_GPU ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--use-angle=d3d11', '--enable-gpu']),
       '--remote-debugging-port=0',
       `--user-data-dir=${path.join(data, 'edge')}`,
       `--window-size=${width},${height}`,
@@ -114,7 +112,8 @@ export async function open({ name, lang, mission, speed, size = '1400x850', minu
     const m = JSON.parse(event.data);
     if (m.id) waiting[m.id]?.(m.result ?? {});
     else if (m.method === 'Runtime.exceptionThrown') bad('JavaScript', JSON.stringify(m.params.exceptionDetails).slice(0, 400));
-    else if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error' && !/status of 400/.test(m.params.entry.text)) bad('Konsole', m.params.entry.text, m.params.entry.url);
+    else if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error' && !/status of 400/.test(m.params.entry.text))
+      bad('Konsole', m.params.entry.text, m.params.entry.url);
   };
 
   const command = (method, params = {}) =>

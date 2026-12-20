@@ -1,3 +1,11 @@
+# Next version / Nächste Version
+
+**English:** A mission is only ticked off when your program really does what is asked. Before, the right words in the code were enough.
+If something is still missing, the mission says what.
+
+**Deutsch:** Eine Mission wird erst abgehakt, wenn dein Programm wirklich tut, was verlangt ist. Vorher reichten schon die richtigen Wörter im Code.
+Fehlt noch etwas, sagt dir die Mission, was.
+
 # 1.0.1
 
 **English:** Feedback from the game menu is now private and is sent straight from the game. You no longer need a GitHub account.

@@ -1,0 +1,1216 @@
+"""Probelauf: Tut das Programm wirklich, was die Mission verlangt?
+
+Das Programm läuft unsichtbar auf eigenen Testfeldern, in einer Kopie der Skripte und ohne Wartezeiten. Dabei wird
+mitgeschrieben, was die Drohne tut und was das Programm anzeigt. CHECKS beurteilt das für jede Mission. Die Farm des
+Spielers bleibt unberührt. Vorher muss schon alles im Code stehen, was Mission.missing verlangt.
+"""
+import ast
+import os
+import re
+import shutil
+import tempfile
+import threading
+import time
+from collections import Counter
+
+from . import balance as B
+from . import practice, puzzles
+from .engine import Session
+from .lang import tr
+from .world import Cell
+
+LETTERS = {"North": "N", "East": "E", "South": "S", "West": "W"}
+SECONDS = 8.0      # so lange darf ein einzelner Probelauf höchstens rechnen
+PAUSE = 1.5        # so lange muss der Code unverändert sein: Wer noch tippt, ist noch nicht fertig
+CHECKS = {}        # Schlüssel der Mission -> Check
+
+
+class Unmet(Exception):
+    """Eine Forderung der Aufgabe ist noch nicht erfüllt."""
+
+
+def want(okay, german, english):
+    if not okay:
+        raise Unmet(tr(german, english))
+
+
+class Run:
+    """Was bei einem Probelauf passiert ist."""
+
+    def __init__(self, session, world, folder):
+        self.world, self.error, self.tested = world, session.error, session.tested
+        self.events = session.trace
+        for index, event in enumerate(self.events):
+            if event["op"] == "bench":   # danach probiert das Spiel etwas aus, nicht der Spieler
+                self.events = self.events[:index]
+                break
+        self.ended = any(e["op"] == "finish" and e["drone"] == 0 for e in session.trace)
+        self.lines = [line for e in self.events if e["op"] == "print" for line in e["args"][0].split("\n") if line.strip()]
+        self.text = "\n".join(self.lines)
+        self.files = {}
+        for name in os.listdir(folder):
+            if not name.endswith(".py") and os.path.isfile(os.path.join(folder, name)):
+                with open(os.path.join(folder, name), encoding="utf-8", errors="replace") as f:
+                    self.files[name] = f.read()
+
+    def all(self, *ops, drone=0):
+        return [e for e in self.events if e["op"] in ops and e["drone"] == drone]
+
+    def values(self, op):
+        return [e["value"] for e in self.all(op)]
+
+    def path(self, drone=0):
+        """Fahrten und Sammeln als Text, etwa NcNcEc. Was am Rand scheitert, fehlt."""
+        return "".join("c" if e["op"] == "collect" else LETTERS[e["args"][0]] for e in self.all("collect", "move", drone=drone)
+                       if e["op"] == "collect" or e["value"])
+
+    def rhythm(self):
+        """Sammeln und Warten der Reihe nach, etwa ['c', 4, 'c']. Wartezeiten hintereinander zählen zusammen."""
+        result = []
+        for e in self.all("collect", "wait"):
+            if e["op"] == "collect":
+                result.append("c")
+            elif result and result[-1] != "c":
+                result[-1] = tidy(result[-1] + e["args"][0])
+            else:
+                result.append(tidy(e["args"][0]))
+        return result
+
+    def waits(self, start=0.0, end=float("inf")):
+        return tidy(sum(e["args"][0] for e in self.all("wait") if start <= e["time"] < end))
+
+    def shows(self, value):
+        return any(shown_in(line, value) for line in self.lines)
+
+    def gained(self, item):
+        return [e for e in self.events if e["gain"].get(item)]
+
+    def tiles(self, drone=0):
+        return {(e["x"], e["y"]) for e in self.all("collect", drone=drone)}
+
+    @property
+    def spot(self):
+        drone = self.world.drones[0]
+        return drone.x, drone.y
+
+
+def tidy(number):
+    return int(round(number)) if abs(number - round(number)) < 1e-6 else round(number, 6)
+
+
+def shown_in(line, value):
+    text = re.escape(str(value))
+    return bool(re.search(rf"(?<![\w.-]){text}(?!\w|[.,]\d)" if str(value)[:1].isalnum() else text, line))
+
+
+class Source:
+    """Feste Werte und eigene Befehle aus dem Programmtext."""
+
+    def __init__(self, sources):
+        self.nodes = [n for text in sources.values() for n in ast.walk(ast.parse(text))]
+
+    def literals(self, kind):
+        nodes = {str: ast.Constant, list: (ast.List, ast.Tuple), dict: ast.Dict}[kind]
+        result = []
+        for node in self.nodes:
+            if isinstance(node, nodes):
+                try:
+                    value = ast.literal_eval(node)
+                except (ValueError, TypeError, SyntaxError):
+                    continue
+                if isinstance(value, (list, tuple) if kind is list else kind):
+                    result.append(list(value) if kind is list else value)
+        return result
+
+    def numbers(self, least):
+        return [v for v in self.literals(list) if len(v) >= least and all(type(n) in (int, float) for n in v)]
+
+    def words(self, least):
+        return [v for v in self.literals(list) if len(v) >= least and all(type(n) is str for n in v)]
+
+    def rounds(self):
+        """Wie viele Runden die Schleifen mit range() drehen, soweit es feste Zahlen sind."""
+        result = []
+        for n in self.nodes:
+            if isinstance(n, ast.Call) and getattr(n.func, "id", None) == "range":
+                try:
+                    result.append(len(range(*[ast.literal_eval(a) for a in n.args])))
+                except (ValueError, TypeError):
+                    pass
+        return result
+
+
+def command(sources, answers):
+    """Fälle für den Prüfstand: der zuletzt geschriebene eigene Befehl mit einer Angabe, der etwas zurückgibt."""
+    found = [n for n in Source(sources).nodes if isinstance(n, ast.FunctionDef)
+             and len(n.args.args) - len(n.args.defaults) <= 1 <= len(n.args.args)
+             and any(isinstance(x, ast.Return) and x.value is not None for x in ast.walk(n))]
+    return [f"{found[-1].name}({value}) -> {answer}" for value, answer in answers.items()] if found else None
+
+
+class Check:
+    def __init__(self, judge, scenes=(None,), limit=60, cases=None, answers=("21",) * 40, files=None, starts=1, either=False):
+        """scenes: Testfelder, None = wie im Spiel. limit: Spielzeit. starts: so oft nacheinander im selben Ordner.
+        answers: was auf input() geantwortet wird, oder eine Funktion dafür (Nummer des Testfelds).
+        either: Nicht jedes Testfeld muss zum Programm passen, auch ein Fehler darauf ist erst einmal erlaubt."""
+        self.judge, self.scenes, self.limit, self.cases = judge, scenes, limit, cases
+        self.answers, self.files, self.starts, self.either = answers, files or {}, starts, either
+
+
+def check(*keys, **options):
+    def register(judge):
+        for key in keys:
+            CHECKS[key] = Check(judge, **options)
+        return judge
+    return register
+
+
+def broken_off(run):
+    line = run.error["line"]
+    return tr(f"Dein Programm bricht {f'in Zeile {line} ' if line else ''}mit einem Fehler ab. Starte es, dann siehst du, mit welchem.",
+              f"Your program stops with an error{f' in line {line}' if line else ''}. Run it to see which one.")
+
+
+def attempt(mission, sources, name, cancelled=lambda: False):
+    """Probiert das Programm aus. None: alles erfüllt. Sonst ein Satz, was noch nicht stimmt."""
+    plan, runs = CHECKS[mission.key], []
+    for number, scene in enumerate(plan.scenes):
+        world = practice.field(mission, seed=number + 1)
+        ripen(world)
+        if scene:
+            scene(world)
+        world.total.update(world.items)
+        folder = tempfile.mkdtemp(prefix="submerged-")
+        try:
+            for file, text in {**sources, **plan.files}.items():
+                with open(os.path.join(folder, file), "w", encoding="utf-8") as f:
+                    f.write(text)
+            for _ in range(plan.starts):
+                bench = plan.cases and plan.cases(sources)
+                session = Session(world, folder, name, realtime=False, max_time=world.time + plan.limit, trace=[],
+                                  bench=(mission.key, bench) if bench else None,
+                                  answers=plan.answers(number) if callable(plan.answers) else plan.answers)
+                end = time.monotonic() + SECONDS
+                while session.thread.is_alive() and time.monotonic() < end and not cancelled():
+                    session.thread.join(0.02)
+                session.stop()
+                if cancelled():
+                    return ""
+                run = Run(session, world, folder)
+                if run.error and not plan.either:
+                    return broken_off(run)
+                runs.append(run)
+        finally:
+            shutil.rmtree(folder, ignore_errors=True)
+    try:
+        plan.judge(runs, Source(sources))
+    except Unmet as e:
+        failed = next((r for r in runs if r.error), None)
+        return broken_off(failed) if failed and all(r.error for r in runs) else str(e)
+    return None
+
+
+class Examiner:
+    """Macht im Hintergrund den Probelauf, sobald der Spieler mit Tippen fertig ist."""
+
+    def __init__(self, lock):
+        self.lock = lock
+        self.task = self.thread = None
+        self.since = 0.0
+        self.verdict = None   # Satz, was noch fehlt. None: noch nicht geprüft oder alles gut
+
+    def forget(self):
+        with self.lock:
+            self.task = self.thread = self.verdict = None
+
+    def look(self, world, mission, sources, name, ready=False):
+        """Regelmäßig aufrufen. world: wo „geschafft“ vermerkt wird. ready: Das Programm wurde so schon gestartet."""
+        task = (id(world), mission.key, name, tuple(sorted(sources.items())))
+        with self.lock:
+            if task != self.task:
+                world.proven.discard(mission.key)
+                self.task, self.since, self.thread, self.verdict = task, time.monotonic(), None, None
+            if self.thread is None and (ready or time.monotonic() - self.since >= PAUSE):
+                self.thread = threading.Thread(target=self._examine, args=(self.task, world, mission, sources, name), daemon=True)
+                self.thread.start()
+
+    def _examine(self, task, world, mission, sources, name):
+        for attempts in (2, 1, 0):
+            try:
+                verdict = attempt(mission, sources, name, lambda: self.task is not task)
+                break
+            except OSError:   # zum Beispiel hält ein Virenscanner den Testordner fest
+                if not attempts:
+                    verdict = tr("Das Spiel konnte dein Programm gerade nicht prüfen. Ändere etwas daran, dann versucht es das noch einmal.",
+                                 "The game could not check your program just now. Change something in it and it will try again.")
+                time.sleep(0.5)
+        with self.lock:
+            if self.task is task:
+                self.verdict = verdict
+                if verdict is None:
+                    world.proven.add(mission.key)
+
+
+# ------------------------------------------------------------- Testfelder
+def ripen(world):
+    for row in world.cells:
+        for cell in row:
+            cell.t0 = -100.0
+
+
+def unripe(world):
+    """Nichts ist reif, und in der Zeit des Probelaufs wird es das auch nicht."""
+    for row in world.cells:
+        for cell in row:
+            cell.t0 = 10.0 ** 6
+
+
+def items(**amounts):
+    return lambda world: world.items.update(amounts)
+
+
+def poor(world):
+    world.items.update(dict.fromkeys(world.items, 0))
+
+
+def at(x, y):
+    """Negative Zahlen zählen vom anderen Rand aus."""
+    def scene(world):
+        drone = world.drones[0]
+        drone.x, drone.y = x % world.size, y % world.size
+    return scene
+
+
+def level(**levels):
+    return lambda world: world.levels.update(levels)
+
+
+def size(step):
+    def scene(world):
+        world.cells = [row[:1] for row in world.cells[:1]]
+        world._resize(B.SIZES[step])
+        ripen(world)
+    return scene
+
+
+def device(kind, x=0, freq=0, t0=-100.0, signal=None):
+    def scene(world):
+        cell = world.cells[0][x] = Cell(kind, t0)
+        cell.freq, cell.signal = freq, signal and list(signal)
+    return scene
+
+
+def relic(x, y):
+    def scene(world):
+        world.relic = (x, y)
+    return scene
+
+
+def both(*scenes):
+    def scene(world):
+        for part in scenes:
+            part(world)
+    return scene
+
+
+SIGNALS = (("sum", [3, 14, 5], 22, 1), ("max", [3, 14, 5], 14, 1), ("reverse", "pearl", "lraep", 1))
+AROUND = tuple(both(at(1, 1), relic(*spot)) for spot in ((1, 2), (2, 1), (1, 0), (0, 1)))
+
+
+# ------------------------------------------------------------- wiederkehrende Forderungen
+def ends(*runs):
+    want(all(r.ended for r in runs), "Dein Programm hört nicht von selbst auf.", "Your program does not stop by itself.")
+
+
+def speaks(*runs):
+    want(all(r.lines for r in runs), "Dein Programm zeigt nicht in jedem Fall etwas an.", "Your program does not show something in every case.")
+
+
+def prints(run):
+    want(run.lines, "Dein Programm zeigt noch nichts an.", "Your program does not show anything yet.")
+
+
+def differ(some, others, german, english):
+    want(not {r.text for r in some} & {r.text for r in others}, german, english)
+
+
+def shown(run, value, german, english):
+    prints(run)
+    want(run.shows(value), german, english)
+
+
+def waited(number, right):
+    german, english = f"{right} Sekunden" if right != 1 else "1 Sekunde", f"{right} seconds" if right != 1 else "1 second"
+    want(number == right, f"Die Drohne soll {german} warten. Bei dir sind es {number}.", f"The drone should wait for {english}. In your program it is {number}.")
+
+
+def counted(run):
+    """Alle ganzen Zahlen aus der Ausgabe, der Reihe nach."""
+    prints(run)
+    return [int(n) for n in re.findall(r"(?<![\w.])\d+(?![\w.]*\d)", run.text)]
+
+
+# ------------------------------------------------------------- Erste Befehle
+@check("pause")
+def pause(runs, _):
+    rhythm = runs[0].rhythm()
+    want("c" in rhythm, "Zuerst soll die Drohne einsammeln.", "First the drone should collect.")
+    waits = [n for n in rhythm[rhythm.index("c"):] if n != "c"]
+    want(waits, "Nach dem Einsammeln wartet deine Drohne noch nicht.", "Your drone does not wait after collecting yet.")
+    waited(4 if 4 in waits else waits[0], 4)
+
+
+@check("sequence")
+def sequence(runs, _):
+    rhythm = runs[0].rhythm()
+    want(rhythm.count("c") > 1, "Die Drohne soll zweimal einsammeln.", "The drone should collect twice.")
+    between = rhythm[rhythm.index("c") + 1]
+    want(between != "c", "Zwischen den beiden collect() muss die Drohne warten.", "The drone has to wait between the two collect().")
+    waited(between, 4)
+
+
+@check("say")
+def say(runs, _):
+    prints(runs[0])
+    want(re.search(r"\w\w", runs[0].text), "Schreib eine Begrüßung zwischen die Anführungszeichen.", "Write a greeting between the quotation marks.")
+
+
+@check("stock", "name_it", scenes=(items(nodule=37),))
+def stock(runs, _):
+    shown(runs[0], 37, "In der Ausgabe steht noch nicht, wie viele Knollen du hast.", "The output does not show yet how many nodules you have.")
+
+
+@check("echo")
+def echo(runs, _):
+    prints(runs[0])
+    often = Counter(runs[0].lines).most_common(1)[0][1]
+    want(often == 3, f"Der Satz soll dreimal erscheinen. Bei dir erscheint er {often}-mal.", f"The sentence should appear 3 times. Yours appears {often}×.")
+
+
+@check("repeat")
+def repeat(runs, _):
+    rhythm = runs[0].rhythm()
+    count = rhythm.count("c")
+    want(count == 3, f"Es sollen 3 Runden sein. Deine Drohne sammelt {count}-mal ein.", f"It should be 3 rounds. Your drone collects {count}×.")
+    waits = [n for n in rhythm if n != "c"]
+    want(rhythm[0] == "c" and len(waits) == 3, "In jeder Runde soll die Drohne erst einsammeln und dann warten.",
+         "In every round the drone should collect first and then wait.")
+    for number in waits:
+        waited(number, 4)
+
+
+@check("loop")
+def loop(runs, _):
+    want(len(runs[0].all("collect")) > 3 and not runs[0].ended, "Deine Drohne sammelt noch nicht ohne Ende.", "Your drone does not collect forever yet.")
+
+
+# ------------------------------------------------------------- Losfahren
+@check("first_move")
+def first_move(runs, _):
+    way = runs[0].path()
+    want("N" in way, "Die Drohne soll nach Norden fahren.", "The drone should go north.")
+    want(re.fullmatch("c*Nc*", way), "Die Drohne soll nur ein einziges Feld nach Norden fahren.", "The drone should only go one tile north.")
+    want(way[-1] == "c", "Sammle auch nach der Fahrt ein.", "Collect after the move as well.")
+
+
+@check("path")
+def path(runs, _):
+    way = runs[0].path()
+    want(way.replace("c", "") == "NNE", "Die Drohne soll zwei Felder nach oben und dann eins nach rechts fahren.",
+         "The drone should go two tiles up and then one to the right.")
+    want(re.fullmatch("c*Nc+Nc+Ec+", way), "Sammle nach jedem einzelnen Schritt ein.", "Collect after every single step.")
+
+
+@check("move")
+def move(runs, _):
+    way = runs[0].path()
+    want("NNSSNNSS" in way.replace("c", ""), "Die Drohne soll immer wieder zwei Felder nach oben und zwei nach unten fahren.",
+         "The drone should keep going two tiles up and two tiles down.")
+    want(not re.search("[NS][NS]", way), "Sammle auf jedem Feld ein, also zwischen allen Fahrten.", "Collect on every tile, so between all moves.")
+
+
+# ------------------------------------------------------------- Mitdenken
+@check("ask", scenes=(None, unripe))
+def ask(runs, _):
+    speaks(*runs)
+    differ(runs[:1], runs[1:], "Die Ausgabe ist immer gleich, egal ob etwas da ist.", "The output is always the same, whether there is something or not.")
+
+
+@check("decide", scenes=(None, unripe))
+def decide(runs, _):
+    want(runs[0].gained("nodule"), "Ist etwas da, soll die Drohne einsammeln.", "If there is something, the drone should collect.")
+    want(not runs[1].all("collect"), "Die Drohne sammelt auch dann, wenn nichts da ist.", "The drone collects even when there is nothing.")
+
+
+@check("otherwise", scenes=(None, unripe))
+def otherwise(runs, source):
+    decide(runs, source)
+    want(runs[1].lines, "Ist nichts da, soll dein Programm einen Satz anzeigen.", "If there is nothing, your program should show a sentence.")
+    want(runs[0].text != runs[1].text, "Der Satz soll nur erscheinen, wenn nichts da ist.", "The sentence should only appear when there is nothing.")
+
+
+@check("keep_asking", limit=30)
+def keep_asking(runs, _):
+    run = runs[0]
+    collects, waits = run.all("collect"), run.all("wait")
+    want(len(collects) > 2 and not run.ended, "Die Drohne soll ohne Ende weiter nachsehen und sammeln.", "The drone should keep checking and collecting forever.")
+    want(all(e["value"] for e in collects), "Die Drohne sammelt auch dann, wenn nichts da ist.", "The drone collects even when there is nothing.")
+    want(waits, "Ist nichts da, soll die Drohne warten.", "If there is nothing, the drone should wait.")
+    for e in waits:
+        waited(tidy(e["args"][0]), 1)
+
+
+@check("sentence", scenes=(items(nodule=37),))
+def sentence(runs, source):
+    stock(runs, source)
+    want(any(shown_in(line, 37) and len(re.findall(r"[^\W\d]+", line)) > 1 for line in runs[0].lines),
+         "Die Zahl soll mitten in einem ganzen Satz stehen.", "The number should be in the middle of a whole sentence.")
+
+
+@check("calculate", scenes=(items(nodule=37),))
+def calculate(runs, _):
+    shown(runs[0], 23, "In der Ausgabe steht noch nicht, wie viele Knollen bis 60 fehlen.", "The output does not show yet how many nodules are missing to reach 60.")
+
+
+@check("remember", scenes=(both(items(nodule=37), level(nodules=2)),))
+def remember(runs, _):
+    run = runs[0]
+    want(len(run.all("count")) > 1 and run.gained("nodule"), "Zähl vor und nach dem Einsammeln.", "Count before and after collecting.")
+    shown(run, run.gained("nodule")[0]["gain"]["nodule"], "In der Ausgabe steht noch nicht der Unterschied zwischen vorher und nachher.",
+          "The output does not show the difference between before and after yet.")
+
+
+@check("shop", limit=400)
+def shop(runs, _):
+    run = runs[0]
+    tries = run.all("unlock")
+    want(tries and all(e["args"][0] == "drills" for e in tries), "Gekauft werden soll der Bohrer, also Upgrade.DRILLS.", "It should buy the drill, so Upgrade.DRILLS.")
+    want(len(run.all("collect")) > 2 and len(tries) > 2, "Das soll ohne Ende so gehen: sammeln, dann versuchen zu kaufen.", "This should go on forever: collect, then try to buy.")
+
+
+# ------------------------------------------------------------- Erz
+def drilled(run):
+    builds = [e for e in run.all("build") if e["args"][0] == "drill" and e["value"]]
+    want(builds, "Dein Programm baut noch keinen Bohrer.", "Your program does not build a drill yet.")
+    return builds
+
+
+@check("first_drill", scenes=(items(nodule=100),))
+def first_drill(runs, _):
+    run = runs[0]
+    waited(run.waits(drilled(run)[0]["time"]), 10)
+    want(run.gained("ore"), "Leere den Bohrer nach dem Warten mit collect().", "Empty the drill with collect() after waiting.")
+
+
+@check("check_build", scenes=(items(nodule=100), poor))
+def check_build(runs, _):
+    drilled(runs[0])
+    speaks(*runs)
+    differ(runs[:1], runs[1:], "Es erscheint immer derselbe Satz, egal ob das Bauen klappt.", "The same sentence always appears, whether building works or not.")
+
+
+@check("thermometer", scenes=(items(nodule=100),))
+def thermometer(runs, _):
+    run = runs[0]
+    drilled(run)
+    measured = [e for e in run.all("measure") if e["value"] is not None]
+    want(len(measured) == 5, f"Es sollen 5 Messungen sein. Dein Programm misst {len(measured)}-mal.", f"It should be 5 measurements. Your program measures {len(measured)}×.")
+    want(all(run.shows(e["value"]) for e in measured), "Zeig jede gemessene Temperatur an.", "Show every temperature you measure.")
+    for a, b in zip(measured, measured[1:]):
+        waited(run.waits(a["time"], b["time"]), 2)
+    want(run.gained("ore") and run.gained("ore")[0]["time"] > measured[-1]["time"], "Leere den Bohrer am Ende, nach der letzten Messung.",
+         "Empty the drill at the end, after the last measurement.")
+
+
+@check("compare", scenes=(items(nodule=21), items(nodule=90), items(nodule=20), items(nodule=3)))
+def compare(runs, _):
+    speaks(*runs)
+    differ(runs[:2], runs[2:], "Der Satz passt noch nicht immer. Der eine gehört zu mehr als 20 Knollen, der andere zu 20 oder weniger.",
+           "The sentence is not always right yet. One belongs to more than 20 nodules, the other to 20 or fewer.")
+
+
+@check("both", scenes=(items(nodule=100), items(nodule=499), items(nodule=500), both(items(nodule=100), unripe)))
+def both_true(runs, _):
+    want(runs[0].gained("nodule") and runs[1].gained("nodule"), "Ist eine Knolle reif und das Lager noch nicht bei 500, soll die Drohne sammeln.",
+         "If a nodule is ripe and the store is below 500, the drone should collect.")
+    want(not runs[2].all("collect"), "Ab 500 Knollen im Lager soll die Drohne nicht mehr sammeln.", "From 500 nodules on the drone should stop collecting.")
+    want(not runs[3].all("collect"), "Ist keine Knolle reif, soll die Drohne nicht sammeln.", "If no nodule is ripe, the drone should not collect.")
+
+
+@check("either", scenes=(items(nodule=5, ore=90), items(nodule=90, ore=5), items(nodule=5, ore=5), items(nodule=90, ore=90), items(nodule=20, ore=20)))
+def either(runs, _):
+    speaks(*runs[:3])
+    differ(runs[:3], runs[3:], "Der Alarm stimmt noch nicht immer. Er soll kommen, wenn Knollen oder Erz unter 20 liegen, sonst nicht.",
+           "The alarm is not always right yet. It should come when nodules or ore are below 20, otherwise not.")
+
+
+def hot_harvests(run):
+    """Wie heiß der Bohrer bei jeder Ernte laut der letzten Messung war, und wie viel Erz es gab."""
+    heat, result = 0, []
+    for e in run.all("measure", "collect"):
+        if e["op"] == "measure":
+            heat = e["value"] or 0
+        elif e["kind"] == "drill":
+            result.append((heat, e["gain"].get("ore", 0)))
+            heat = 0
+    return result
+
+
+def hot(harvests, degrees):
+    want(all(heat >= degrees for heat, _ in harvests), "Deine Drohne leert den Bohrer, bevor er heiß genug ist.", "Your drone empties the drill before it is hot enough.")
+    want(all(amount for _, amount in harvests), "Deine Drohne wartet zu lange, der Bohrer brennt durch.", "Your drone waits too long, the drill burns out.")
+
+
+@check("wait_until", scenes=(items(nodule=100),))
+def wait_until(runs, _):
+    drilled(runs[0])
+    harvests = hot_harvests(runs[0])
+    want(harvests, "Leere den Bohrer, sobald er 80 Grad heiß ist.", "Empty the drill as soon as it reaches 80 degrees.")
+    hot(harvests, 80)
+
+
+@check("ore", limit=400, scenes=(items(nodule=0),))
+def ore(runs, _):
+    drilled(runs[0])
+    harvests = hot_harvests(runs[0])
+    want(len(harvests) > 1 and not runs[0].ended, "Das Bohren soll ohne Ende weitergehen: sammeln, bauen, warten, leeren.", "Drilling should go on forever: collect, build, wait, empty.")
+    hot(harvests, 60)
+
+
+# ------------------------------------------------------------- Eigene Befehle
+@check("edge", scenes=(size(1), size(3)))
+def edge(runs, _):
+    for run in runs:
+        top = run.world.size - 1
+        want(run.spot[1] == top, "Die Drohne kommt noch nicht bis ganz nach oben. Das soll auch in einem größeren Gebiet klappen.",
+             "The drone does not reach the very top yet. This should work in a larger area as well.")
+        want({y for _, y in run.tiles()} >= set(range(1, top + 1)), "Sammle auf jedem Feld unterwegs ein.", "Collect on every tile along the way.")
+
+
+@check("own_command")
+def own_command(runs, _):
+    rhythm = runs[0].rhythm()
+    count = rhythm.count("c")
+    want(count == 2, f"Benutz deinen Befehl genau zweimal. Deine Drohne sammelt {count}-mal ein.", f"Use your command exactly twice. Your drone collects {count}×.")
+    want(len(rhythm) == 4 and rhythm[0] == "c", "Dein Befehl soll erst einsammeln und dann warten.", "Your command should collect first and then wait.")
+    waited(rhythm[1], 4)
+    waited(rhythm[3], 4)
+
+
+@check("column", scenes=(size(1), size(3)), limit=120)
+def column(runs, _):
+    for run in runs:
+        steps = run.world.size - 1
+        moves = run.path().replace("c", "")
+        want("N" * steps in moves, "Die Drohne soll bis ganz nach oben fahren.", "The drone should go to the very top.")
+        want("N" * steps + "S" * steps in moves, "Danach soll die Drohne wieder bis ganz nach unten fahren.", "After that the drone should go all the way down again.")
+        want({y for _, y in run.tiles()} >= set(range(1, steps + 1)), "Sammle überall in der Spalte ein.", "Collect everywhere in the column.")
+        want(not re.search("[NS][NS]", run.path()), "Sammle auf dem Hinweg und auf dem Rückweg ein.", "Collect on the way there and on the way back.")
+
+
+@check("at_edge", scenes=(at(0, 0), at(-1, 0)))
+def at_edge(runs, _):
+    want(runs[0].spot == (1, 0), "Ist rechts noch Platz, soll die Drohne genau ein Feld nach rechts fahren.", "If there is room on the right, the drone should go exactly one tile right.")
+    want(runs[1].spot == (0, 0), "Steht die Drohne am rechten Rand, soll sie bis ganz nach links zurückfahren.", "At the right edge the drone should go all the way back left.")
+
+
+@check("tour", limit=500, scenes=(size(1), size(2)))
+def tour(runs, _):
+    for run in runs:
+        want({(x, y) for x in range(run.world.size) for y in range(1, run.world.size)} <= run.tiles() and not run.ended,
+             "Deine Drohne sammelt noch nicht ohne Ende in jeder Spalte des Gebiets.", "Your drone does not collect in every column of the area forever yet.")
+        want(len([e for e in run.all("move") if e["args"][0] == "West" and e["value"]]) >= run.world.size - 1,
+             "Am rechten Rand soll es links von vorn losgehen.", "At the right edge it should start again on the left.")
+
+
+@check("limit", scenes=tuple(both(level(speed=n), items(nodule=10 ** 7, ore=10 ** 7, crystal=10 ** 7)) for n in (1, 2, 3)))
+def limit(runs, _):
+    want(all(any(e["args"][0] == "speed" for e in r.all("unlock")) for r in runs[:2]), "Unter Stufe 3 soll dein Programm „Tempo“ kaufen.", "Below level 3 your program should buy “Speed”.")
+    want(not runs[2].all("unlock"), "Ab Stufe 3 soll dein Programm nicht mehr kaufen.", "From level 3 on your program should not buy any more.")
+
+
+@check("stop_when", limit=900, scenes=(items(nodule=90), items(nodule=99)))
+def stop_when(runs, _):
+    ends(*runs)
+    for run in runs:
+        want(run.world.items["nodule"] > 100, "Deine Drohne hört zu früh auf. Erst wenn es mehr als 100 Knollen sind, ist sie fertig.",
+             "Your drone stops too early. It is only done when there are more than 100 nodules.")
+        want(all(n <= 100 for n in run.values("count")[:-1]), "Deine Drohne soll aufhören, sobald es mehr als 100 Knollen sind.",
+             "Your drone should stop as soon as there are more than 100 nodules.")
+        want(run.all("collect", "print")[-1]["op"] == "print", "Melde am Ende, dass die Drohne fertig ist.", "Report at the end that the drone is done.")
+
+
+@check("look", scenes=(device("drill"), None))
+def look(runs, _):
+    speaks(*runs)
+    differ(runs[:1], runs[1:], "Es erscheint immer derselbe Satz, egal ob dort ein Bohrer steht.", "The same sentence always appears, whether there is a drill or not.")
+
+
+# ------------------------------------------------------------- Kristalle
+def grown(run):
+    want(any(e["args"][0] == "crystal" and e["value"] for e in run.all("build")), "Dein Programm baut noch keinen Kristall.", "Your program does not build a crystal yet.")
+
+
+@check("first_crystal")
+def first_crystal(runs, _):
+    grown(runs[0])
+    want(runs[0].gained("crystal"), "Beim Ernten ist der Kristall noch nicht reif. Er braucht 5 Sekunden.", "The crystal is not ripe yet when you harvest. It needs 5 seconds.")
+
+
+@check("frequency")
+def frequency(runs, _):
+    run = runs[0]
+    grown(run)
+    steps = [e for e in run.all("measure", "tune") if e["kind"] == "crystal"]
+    want(re.fullmatch("m+tm+", "".join(e["op"][0] for e in steps)), "Die Reihenfolge ist: messen, einmal weiterschalten, noch einmal messen.",
+         "The order is: measure, tune once, measure again.")
+    want(all(run.shows(e["value"]) for e in steps if e["op"] == "measure"), "Zeig beide Frequenzen an.", "Show both frequencies.")
+
+
+@check("tune_to", scenes=(None,) * 4)
+def tune_to(runs, _):
+    for run in runs:
+        grown(run)
+        want(run.ended and run.values("measure")[-1:] == [1], "Am Ende soll die Frequenz immer 1 sein.", "At the end the frequency should always be 1.")
+
+
+@check("crystal_column", limit=200)
+def crystal_column(runs, _):
+    run = runs[0]
+    grown(run)
+    want(len({e["y"] for e in run.all("build") if e["value"]}) == run.world.size, "Bau auf jedem Feld der Spalte einen Kristall.", "Build a crystal on every tile of the column.")
+    want(run.values("measure")[-1:] == [1], "Alle Kristalle sollen Frequenz 1 haben.", "All crystals should be on frequency 1.")
+    want(any(e["gain"]["crystal"] >= run.world.size ** 2 for e in run.gained("crystal")),
+         "Am Ende soll eine einzige Ernte alle Kristalle bringen. Dafür müssen alle reif sein und Frequenz 1 haben.",
+         "At the end a single harvest should bring in all crystals. For that all of them have to be ripe and on frequency 1.")
+
+
+@check("way_back", scenes=(both(size(1), at(0, -1)), both(size(3), at(0, -1))))
+def way_back(runs, _):
+    ends(*runs)
+    want(all(r.spot[1] == 0 for r in runs), "Die Drohne kommt noch nicht bis ganz nach unten.", "The drone does not reach the very bottom yet.")
+    want(not any(r.all("collect") for r in runs), "Unterwegs soll die Drohne nichts einsammeln.", "The drone should not collect anything on the way.")
+
+
+# ------------------------------------------------------------- Das ganze Gebiet
+@check("counting")
+def counting(runs, _):
+    want(counted(runs[0]) in ([0, 1, 2, 3, 4], [1, 2, 3, 4, 5]), "Es sollen genau fünf Runden sein, jede mit ihrer Nummer.", "It should be exactly five rounds, each with its number.")
+
+
+@check("count_from")
+def count_from(runs, _):
+    want(counted(runs[0]) == [1, 2, 3, 4, 5], "Angezeigt werden sollen genau die Zahlen 1, 2, 3, 4 und 5.", "It should show exactly the numbers 1, 2, 3, 4 and 5.")
+
+
+@check("tally_up", limit=120)
+def tally_up(runs, _):
+    run = runs[0]
+    rounds = len(run.all("can_collect"))
+    want(rounds == 10, f"Die Drohne soll 10-mal nachsehen. Bei dir sind es {rounds}-mal.", f"The drone should check 10 times. Yours checks {rounds}×.")
+    want(run.all("collect") and all(run.values("collect")), "Sammle nur dann, wenn etwas reif ist.", "Only collect when something is ripe.")
+    shown(run, len(run.all("collect")), "Die angezeigte Zahl stimmt noch nicht. Sie soll sagen, wie oft das Einsammeln geklappt hat.",
+          "The number shown is not right yet. It should say how often collecting worked.")
+
+
+@check("position", scenes=(at(2, 1), at(1, 2)))
+def position(runs, _):
+    for run in runs:
+        prints(run)
+        want(run.shows(run.spot[0]) and run.shows(run.spot[1]), "Zeig beides an: die Spalte und die Zeile.", "Show both: the column and the row.")
+
+
+@check("go_east", scenes=(at(0, 0), at(1, 1)))
+def go_east(runs, _):
+    want(all(r.ended and r.spot[0] == 2 for r in runs), "Die Drohne steht am Ende noch nicht immer in Spalte 2.", "The drone is not always in column 2 at the end yet.")
+
+
+@check("with_value")
+def with_value(runs, _):
+    rhythm = runs[0].rhythm()
+    want(rhythm.count("c") == 2 and len(rhythm) == 4 and rhythm[-1] == "c", "Dein Befehl soll erst warten und dann ernten. Benutz ihn zweimal.",
+         "Your command should wait first and then harvest. Use it twice.")
+    want(rhythm[0] != rhythm[2], "Gib deinem Befehl zwei verschiedene Zahlen.", "Give your command two different numbers.")
+
+
+@check("go", scenes=(at(0, 0), at(-1, -1), at(0, -1)), limit=90)
+def go(runs, _):
+    want(all(r.ended for r in runs) and len({r.spot for r in runs}) == 1 and any(r.all("move") for r in runs),
+         "Dein Befehl findet das Feld noch nicht von überall aus. Die Drohne muss in alle vier Richtungen fahren können.",
+         "Your command does not find the tile from everywhere yet. The drone has to be able to go in all four directions.")
+
+
+@check("every_row", scenes=(size(1), both(size(2), at(1, 1))), limit=200)
+def every_row(runs, _):
+    for run in runs:
+        want(run.tiles() >= {(0, y) for y in range(run.world.size)}, "Deine Drohne sammelt noch nicht auf jedem Feld der ersten Spalte.",
+             "Your drone does not collect on every tile of the first column yet.")
+
+
+@check("all_tiles", scenes=(size(1), both(size(2), at(-1, -1))), limit=600)
+def all_tiles(runs, _):
+    for run in runs:
+        want(len(run.tiles()) == run.world.size ** 2, "Deine Drohne sammelt noch nicht auf jedem Feld des Gebiets.", "Your drone does not collect on every tile of the area yet.")
+
+
+@check("every_second")
+def every_second(runs, _):
+    want(counted(runs[0]) == [0, 2, 4, 6, 8], "Angezeigt werden sollen genau 0, 2, 4, 6 und 8.", "It should show exactly 0, 2, 4, 6 and 8.")
+
+
+@check("skip")
+def skip(runs, _):
+    want(counted(runs[0]) == [1, 2, 4, 5, 7, 8], "Von 0 bis 9 sollen alle Zahlen erscheinen, außer denen, die sich durch 3 teilen lassen.",
+         "All numbers from 0 to 9 should appear, except those that can be divided by 3.")
+
+
+@check("clear", scenes=(None, device("crystal", t0=10.0 ** 6)))
+def clear(runs, _):
+    want(runs[0].gained("nodule"), "Zuerst soll dein Befehl einsammeln.", "Your command should collect first.")
+    want(not runs[0].all("remove"), "Hat das Einsammeln geklappt, muss nichts mehr abgebaut werden.", "If collecting worked, nothing has to be removed any more.")
+    want(any(runs[1].values("remove")), "Klappt das Einsammeln nicht, soll dein Befehl abbauen, was dort steht.", "If collecting fails, your command should remove what is there.")
+
+
+@check("choose", scenes=(items(nodule=99, ore=900), items(nodule=5, ore=5), items(nodule=100, ore=99), items(nodule=900, ore=5),
+                         items(nodule=100, ore=100), items(nodule=900, ore=900)))
+def choose(runs, _):
+    speaks(*runs)
+    want(all(runs[i].text == runs[i + 1].text for i in (0, 2, 4)) and len({r.text for r in runs}) == 3,
+         "Es erscheint noch nicht immer das Richtige: unter 100 Knollen das Erste, sonst bei unter 100 Erz das Zweite, sonst das Dritte.",
+         "The right thing does not always appear yet: below 100 nodules the first, otherwise below 100 ore the second, otherwise the third.")
+
+
+# ------------------------------------------------------------- Funkrätsel
+@check("first_signal")
+def first_signal(runs, _):
+    run = runs[0]
+    want(any(e["args"][0] == "beacon" and e["value"] for e in run.all("build")), "Dein Programm baut noch keine Boje.", "Your program does not build a buoy yet.")
+    signals = [v for v in run.values("receive") if v]
+    want(signals, "Beim Abholen ist noch kein Signal da. Die Boje braucht etwas Zeit, warte 7 Sekunden.", "There is no signal yet when you fetch it. The buoy needs some time, wait for 7 seconds.")
+    shown(run, signals[0][0], "Zeig das Signal an.", "Show the signal.")
+
+
+@check("unpack", scenes=(device("beacon", signal=SIGNALS[0]),))
+def unpack(runs, _):
+    prints(runs[0])
+    want(runs[0].shows("sum") and runs[0].shows("[3, 14, 5]") and len(runs[0].lines) > 1, "Zeig beide Teile einzeln an: den Namen der Aufgabe und die Daten.",
+         "Show both parts separately: the name of the task and the data.")
+
+
+@check("numbers")
+def numbers(runs, source):
+    prints(runs[0])
+    lists = source.numbers(3)
+    want(lists, "In deiner Liste sollen drei Zahlen stehen.", "Your list should contain three numbers.")
+    want(any(runs[0].shows(sum(v)) and runs[0].shows(max(v)) for v in lists), "Zeig beides an: die Summe und die größte Zahl deiner Liste.", "Show both: the sum and the largest number of your list.")
+
+
+@check("backwards")
+def backwards(runs, source):
+    prints(runs[0])
+    want(any(len(w) > 1 and w[::-1] in runs[0].text for w in source.literals(str)), "In der Ausgabe steht noch kein Wort rückwärts.", "The output does not show a word backwards yet.")
+
+
+@check("puzzle", scenes=tuple(device("beacon", signal=s) for s in SIGNALS))
+def puzzle(runs, _):
+    for run, (name, *_) in zip(runs, SIGNALS):
+        want(run.values("send")[:1] == [True], f"Bei der Aufgabe „{name}“ kommt noch keine richtige Antwort an.", f"The task “{name}” does not get the right answer yet.")
+
+
+@check("nothing", scenes=(device("beacon", signal=SIGNALS[0]), poor))
+def nothing(runs, _):
+    speaks(*runs)
+    differ(runs[:1], runs[1:], "Die Ausgabe ist immer gleich, egal ob ein Signal da ist.", "The output is always the same, whether there is a signal or not.")
+
+
+def probed(runs):
+    want(runs[0].tested, "Dein Befehl braucht eine Angabe und muss eine Antwort zurückgeben.", "Your command needs a value and has to return an answer.")
+    for call, wanted, got, right in runs[0].tested:
+        want(right, f"{call} antwortet mit {got}, richtig wäre {wanted}.", f"{call} answers {got}, it should be {wanted}.")
+
+
+@check("return", cases=lambda sources: command(sources, {"4": "8", "15": "30"}))
+def returned(runs, _):
+    prints(runs[0])
+    probed(runs)
+
+
+@check("solve", scenes=tuple(device("beacon", signal=s) for s in SIGNALS), limit=90)
+def solve(runs, _):
+    puzzle(runs, None)
+    want(all(len(r.all("send")) > 2 and all(r.values("send")) for r in runs), "Dein Programm soll immer weiter Rätsel lösen, jedes richtig.",
+         "Your program should keep solving puzzles, every one correctly.")
+
+
+# ------------------------------------------------------------- Wracks
+@check("ping")
+def ping(runs, _):
+    shown(runs[0], runs[0].values("sonar")[0] if runs[0].all("sonar") else "?", "Zeig die Entfernung an, die das Sonar meldet.", "Show the distance that the sonar reports.")
+
+
+@check("warmer", scenes=AROUND)
+def warmer(runs, _):
+    closer, further = [], []
+    for run in runs:
+        steps = [e for e in run.all("sonar", "move") if e["op"] == "sonar" or e["value"]]
+        want(re.fullmatch("s+ms+", "".join(e["op"][0] for e in steps)), "Die Reihenfolge ist: Entfernung merken, ein Feld fahren, noch einmal fragen.",
+             "The order is: remember the distance, go one tile, ask again.")
+        (closer if steps[-1]["value"] < steps[0]["value"] else further).append(run)
+    speaks(*closer)
+    differ(closer, further, "Die Ausgabe passt noch nicht dazu, ob die Drohne näher gekommen ist.", "The output does not match yet whether the drone came closer.")
+
+
+@check("wreck", scenes=(relic(2, 1), both(relic(1, 3), at(-1, -1))), limit=600)
+def wreck(runs, _):
+    want(all(r.gained("relic") for r in runs), "Deine Drohne findet das Wrack noch nicht überall im Gebiet.", "Your drone does not find the wreck everywhere in the area yet.")
+    want(all(all(r.values("salvage")) for r in runs), "Die Drohne soll nur bergen, wenn sie genau über dem Wrack steht.", "The drone should only salvage when it is exactly above the wreck.")
+
+
+@check("stop_early", scenes=AROUND)
+def stop_early(runs, _):
+    ends(*runs)
+    want(all(r.all("move") for r in runs), "Benutz deinen neuen Befehl auch.", "Use your new command as well.")
+    for run in runs:
+        x, y = run.world.relic
+        now = abs(run.spot[0] - x) + abs(run.spot[1] - y)
+        want(now <= min(run.values("sonar"), default=0), "Wird es kälter, soll die Drohne genau einen Schritt zurückfahren und dann aufhören.",
+             "If it gets colder, the drone should go exactly one step back and then stop.")
+
+
+# ------------------------------------------------------------- Vorausplanen
+@check("directions")
+def directions(runs, _):
+    want(runs[0].path().replace("c", "") == "NESW", "Die Drohne soll hoch, rechts, runter und links fahren, in dieser Reihenfolge.", "The drone should go up, right, down and left, in this order.")
+
+
+@check("pairs")
+def pairs(runs, _):
+    entries = [line for line in runs[0].lines if "Upgrade." in line and re.search(r"\d", line)]
+    want(len(entries) > 1, "Zeig beide Einträge an, jeden mit Upgrade und Stufe.", "Show both entries, each with upgrade and level.")
+
+
+def amounts(run, table):
+    prints(run)
+    want(all(any(f"Item.{item.upper()}" in line and shown_in(line, n) for line in run.lines) for item, n in table.items()),
+         "Zeig alles an: jedes Teil und wie viel davon.", "Show everything: each part and how many of it.")
+
+
+@check("cost")
+def cost(runs, _):
+    found = [e["value"] for e in runs[0].all("get_cost") if e["args"] == ["upgrade", "fleet"]]
+    want(found, "Nachschlagen sollst du die Flotte, also Upgrade.FLEET.", "You should look up the fleet, so Upgrade.FLEET.")
+    amounts(runs[0], found[0])
+
+
+@check("table")
+def table(runs, source):
+    prints(runs[0])
+    tables = [t for t in source.literals(dict) if len(t) > 2]
+    want(tables, "In deiner Tabelle sollen drei Dinge stehen.", "Your table should contain three things.")
+    want(any(runs[0].shows(v) for t in tables for v in t.values()), "Zeig die Zahl an, die zu einem deiner Dinge gehört.", "Show the number that belongs to one of your things.")
+
+
+@check("entry")
+def entry(runs, source):
+    prints(runs[0])
+    last = None
+    for line in runs[0].lines:
+        if "{" in line and "}" in line:
+            try:
+                found = ast.literal_eval(line[line.index("{"):line.rindex("}") + 1])
+            except (ValueError, SyntaxError):
+                continue
+            last = found if isinstance(found, dict) else last
+    want(last, "Zeig am Ende die ganze Tabelle an.", "Show the whole table at the end.")
+    starts = [t for t in source.literals(dict) if t and set(t) <= set(last)]
+    want(any(len(last) > len(t) for t in starts), "Trag noch etwas Neues in die Tabelle ein.", "Add something new to the table.")
+    want(any(last[k] != v for t in starts for k, v in t.items()), "Der alte Eintrag ist noch unverändert.", "The old entry has not changed yet.")
+
+
+@check("supply", scenes=(items(nodule=0),), limit=3000)
+def supply(runs, _):
+    run = runs[0]
+    want(run.gained("nodule"), "Deine Drohne sammelt dabei noch nichts ein.", "Your drone does not collect anything yet.")
+    want(run.ended or len(run.gained("nodule")) > 50, "Dein Befehl hört nicht auf, obwohl genug da ist.", "Your command does not stop although there is enough.")
+
+
+@check("countdown")
+def countdown(runs, _):
+    numbers = counted(runs[0])
+    want(numbers[-1:] == [0], "Der Countdown soll bei 0 enden.", "The countdown should end at 0.")
+    want(len(numbers) > 1 and numbers == list(range(numbers[0], -1, -1)), "Jede Zahl soll um 1 kleiner sein als die davor.", "Every number should be 1 less than the one before.")
+
+
+@check("outside")
+def outside(runs, _):
+    number = len(runs[0].all("collect"))
+    want(number == 3, f"Dein Befehl soll 3-mal sammeln. Bei dir sind es {number}-mal.", f"Your command should collect 3 times. Yours does it {number}×.")
+    shown(runs[0], 3, "Zeig am Ende den Zähler an. Er sollte bei 3 stehen.", "Show the counter at the end. It should be at 3.")
+
+
+# ------------------------------------------------------------- Flotte
+def two_columns(run):
+    drones = {e["drone"] for e in run.events}
+    want(len(drones) > 1, "Es arbeitet noch keine zweite Drohne mit.", "There is no second drone working yet.")
+    places = {d: Counter(e["x"] for e in run.all("collect", drone=d)) for d in drones}
+    want(all(places.values()), "Beide Drohnen sollen sammeln.", "Both drones should collect.")
+    homes = {d: c.most_common(1)[0][0] for d, c in places.items()}
+    want(len(set(homes.values())) > 1, "Beide Drohnen arbeiten in derselben Spalte.", "Both drones work in the same column.")
+    for drone, x in homes.items():
+        way = run.path(drone).replace("c", "").lstrip("EW")
+        want("NS" in way and "SN" in way, "Jede Drohne soll immer wieder hoch und runter fahren.", "Each drone should keep going up and down.")
+        want(not re.search("[NS][NS]", run.path(drone)[-30:]), "Die Drohnen sollen auf jedem Feld sammeln, beim Hochfahren und beim Runterfahren.",
+             "The drones should collect on every tile, on the way up and on the way down.")
+        want(len({y for a, y in run.tiles(drone) if a == x}) >= run.world.size - 1, "Jede Drohne soll ihre ganze Spalte abfahren.", "Each drone should cover its whole column.")
+    want(not any(e["op"] == "finish" for e in run.events), "Beide Drohnen sollen ohne Ende weiterarbeiten.", "Both drones should keep working forever.")
+    return homes
+
+
+@check("second_drone")
+def second_drone(runs, _):
+    two_columns(runs[0])
+
+
+@check("briefing", scenes=(None, at(-1, -1)), limit=90)
+def briefing(runs, _):
+    homes = [two_columns(run) for run in runs]
+    want(all(h[0] == 2 and 1 in h.values() for h in homes), "Die zweite Drohne soll in Spalte 1 arbeiten und deine eigene in Spalte 2.", "The second drone should work in column 1 and your own in column 2.")
+
+
+# ------------------------------------------------------------- Texte und Listen
+@check("sorting")
+def sorting(runs, source):
+    prints(runs[0])
+    lists = [v for v in source.numbers(3) if v != sorted(v)]
+    want(lists, "Schreib mindestens drei Zahlen durcheinander in deine Liste.", "Write at least three numbers in mixed order into your list.")
+    want(any(str(sorted(v, reverse=down)) in runs[0].text for v in lists for down in (False, True)), "Zeig die sortierte Liste an.", "Show the sorted list.")
+
+
+@check("letters")
+def letters(runs, source):
+    prints(runs[0])
+    words = source.literals(str)
+    want(any(runs[0].shows(word.count(letter)) for word in words if len(word) > 1 for letter in words if len(letter) == 1),
+         "In der Ausgabe steht noch nicht, wie oft der Buchstabe in deinem Wort vorkommt.", "The output does not show yet how often the letter occurs in your word.")
+
+
+@check("alphabet")
+def alphabet(runs, source):
+    prints(runs[0])
+    want(puzzles.ALPHABET in source.literals(str), "Das Alphabet ist noch nicht vollständig: a bis z, klein und ohne Lücken.", "The alphabet is not complete yet: a to z, lower case and without gaps.")
+    want(runs[0].shows(2), "Zeig an, an welcher Stelle das c steht.", "Show at which place the c stands.")
+    want(runs[0].shows("f"), "Zeig an, welcher Buchstabe an Stelle 5 steht.", "Show which letter stands at place 5.")
+
+
+@check("each_letter")
+def each_letter(runs, source):
+    prints(runs[0])
+    want(any(len(w) > 1 and "\n".join(w.replace(" ", "")) in runs[0].text for w in source.literals(str)), "Jeder Buchstabe deines Wortes soll in einer eigenen Zeile stehen.",
+         "Every letter of your word should be on a line of its own.")
+
+
+@check("glue")
+def glue(runs, source):
+    prints(runs[0])
+    want(3 in source.rounds(), "Häng genau dreimal etwas an.", "Add something exactly three times.")
+    want(len(runs[0].lines[-1].strip()) > 2, "Zeig am Ende den fertigen Text an.", "Show the finished text at the end.")
+
+
+@check("contains", "own_file")
+def something(runs, _):
+    prints(runs[0])
+
+
+@check("cut")
+def cut(runs, source):
+    prints(runs[0])
+    want(any(len(w) > 3 and line.strip().endswith(w[:3]) for w in source.literals(str) for line in runs[0].lines), "Angezeigt werden sollen nur die ersten drei Buchstaben deines Wortes.",
+         "It should show only the first three letters of your word.")
+
+
+@check("split")
+def split(runs, source):
+    prints(runs[0])
+    rows = [[w.strip() for w in text.split(",")] for text in source.literals(str) if text.count(",") == 2]
+    rows = [r for r in rows if all(r)]
+    want(rows, "Schreib drei Wörter mit zwei Kommas dazwischen in eine Zeile.", "Write three words with two commas between them on one line.")
+    want(any(runs[0].shows(r[1]) and not runs[0].shows(r[0]) for r in rows), "Angezeigt werden soll nur das mittlere Wort.", "It should show only the middle word.")
+
+
+@check("join")
+def join(runs, source):
+    prints(runs[0])
+    want(any(len(w) == 3 and re.search(r"\s*\+\s*".join(map(re.escape, w)), runs[0].text) for w in source.words(3)),
+         "Zwischen allen drei Wörtern soll ein Pluszeichen stehen.", "There should be a plus sign between all three words.")
+
+
+@check("is_prime", cases=lambda sources: command(sources, {"7": "True", "4": "False", "2": "True", "9": "False"}))
+def is_prime(runs, _):
+    want(runs[0].shows("True"), "Probier deinen Befehl mit der 7 aus und zeig die Antwort an.", "Try your command with 7 and show the answer.")
+    probed(runs)
+
+
+@check("gather")
+def gather(runs, _):
+    prints(runs[0])
+    last = runs[0].lines[-1]
+    want("[" in last and "]" in last, "Zeig am Ende die ganze Liste an.", "Show the whole list at the end.")
+    number = len([part for part in last[last.index("[") + 1:last.rindex("]")].split(",") if part.strip()])
+    want(number == 5, f"In der Liste sollen 5 Zahlen stehen. Bei dir sind es {number}.", f"The list should contain 5 numbers. Yours has {number}.")
+
+
+@check("replace")
+def replace(runs, source):
+    prints(runs[0])
+    texts = source.literals(str)
+    want(any("." in t.strip(".") and t.replace(".", "") in runs[0].text for t in texts), "Zeig deinen Text ganz ohne Punkte an.", "Show your text without any dots.")
+    want(any(runs[0].shows(len(t)) for t in texts if len(t) > 1), "Zeig auch an, wie viele Zeichen das Wort hat.", "Also show how many characters the word has.")
+
+
+@check("places")
+def places(runs, source):
+    prints(runs[0])
+    want(any(len(v) == 3 and runs[0].shows(v[-1]) for v in source.numbers(3)), "Zeig die letzte Zahl deiner Liste mit drei Zahlen an.", "Show the last number of your list of three numbers.")
+    spots = {ast.unparse(n.slice) for n in source.nodes if isinstance(n, ast.Subscript) and isinstance(n.ctx, ast.Store)}
+    want({"1", "-2"} & spots, "Ersetzt werden soll die mittlere Zahl. Denk daran, dass ab 0 gezählt wird.", "The middle number should be replaced. Remember that counting starts at 0.")
+
+
+@check("numbered")
+def numbered(runs, source):
+    want(any(all(any(shown_in(line, i + first) and word in line for line in runs[0].lines) for i, word in enumerate(w))
+             for w in source.words(2) for first in (0, 1)), "Zeig jedes Wort der Liste mit seiner Nummer davor an.", "Show every word of the list with its number in front.")
+
+
+# ------------------------------------------------------------- Muscheln
+def mussels(run, number):
+    built = {(e["x"], e["y"]) for e in run.all("build") if e["args"][0] == "mussel" and e["value"]}
+    want(len(built) >= number, "Es fehlt noch eine Muschel.", "There is still a mussel missing.")
+
+
+@check("first_mussel")
+def first_mussel(runs, _):
+    mussels(runs[0], 1)
+    sizes = [v for v in runs[0].values("measure") if v is not None]
+    want(sizes, "Miss die Muschel erst, wenn sie gebaut ist.", "Only measure the mussel once it is built.")
+    shown(runs[0], sizes[0], "Zeig an, wie groß die Muschel ist.", "Show how big the mussel is.")
+
+
+@check("swap")
+def swap(runs, _):
+    mussels(runs[0], 2)
+    want(any(runs[0].values("swap")), "Das Tauschen klappt noch nicht. Die Drohne muss auf der einen Muschel stehen und zur anderen hin tauschen.",
+         "Swapping does not work yet. The drone has to stand on one mussel and swap towards the other.")
+
+
+def two_mussels(left, right, start):
+    return both(device("mussel", 0, freq=left), device("mussel", 1, freq=right), at(start, 0))
+
+
+# Die Drohne steht nach der Mission davor auf der rechten Muschel. Wer links anfängt, hat aber auch recht.
+@check("swap_if", scenes=(two_mussels(3, 7, 1), two_mussels(7, 3, 1), two_mussels(3, 7, 0), two_mussels(7, 3, 0)), either=True)
+def swap_if(runs, _):
+    right = [not run.error and [run.world.cells[0][x].freq for x in (0, 1)] == [3, 7] and any(v is not None for v in run.values("measure")) for run in runs]
+    want(all(right[:2]) or all(right[2:]), "Am Ende liegt die größere Muschel noch nicht immer rechts.", "The bigger mussel is not always on the right at the end yet.")
+
+
+def bed(world):
+    for x, freq in enumerate((9, 3, 5, 2, 8, 1, 7, 4, 6, 2, 3, 1)[:world.size]):
+        device("mussel", x, freq=freq)(world)
+
+
+# Die Muschelreihe baut das Programm entweder selbst, oder sie steht schon da
+@check("sort_round", scenes=(None, None, None, bed), limit=300, either=True)
+def sort_round(runs, _):
+    def biggest_is_last(run):
+        row = run.world.cells[0]
+        return not run.error and all(c.kind == "mussel" for c in row) and row[-1].freq == max(c.freq for c in row)
+    want(all(map(biggest_is_last, runs[:3])) or biggest_is_last(runs[3]), "Am Ende liegt die größte Muschel noch nicht ganz rechts.", "The biggest mussel is not at the far right at the end yet.")
+
+
+# ------------------------------------------------------------- Handel
+@check("price", limit=120)
+def price(runs, _):
+    run = runs[0]
+    asked = run.all("get_price")
+    want(asked and all(e["args"][0] == "ore" for e in asked), "Gefragt ist der Preis von Erz.", "The price of ore is wanted.")
+    want(len(asked) == 10, f"Der Preis soll 10-mal erscheinen. Bei dir sind es {len(asked)}-mal.", f"The price should appear 10 times. Yours appears {len(asked)}×.")
+    want(all(run.shows(e["value"]) for e in asked), "Zeig jeden Preis an.", "Show every price.")
+    for a, b in zip(asked, asked[1:]):
+        waited(run.waits(a["time"], b["time"]), 5)
+
+
+@check("first_sale")
+def first_sale(runs, _):
+    sales = runs[0].all("sell")
+    want(sales and sales[0]["args"] == ["ore", 1000], "Verkauft werden sollen 1.000 Erz.", "It should sell 1,000 ore.")
+    shown(runs[0], sales[0]["value"], "Zeig an, wie viele Münzen du bekommen hast.", "Show how many coins you got.")
+
+
+@check("sell", limit=900)
+def sell(runs, _):
+    run, last = runs[0], 0
+    want(not run.ended, "Dein Programm soll ohne Ende weiterlaufen.", "Your program should keep running forever.")
+    want(run.all("sell"), "Dein Programm verkauft nie etwas.", "Your program never sells anything.")
+    for e in run.all("get_price", "sell"):
+        if e["op"] == "get_price":
+            last = e["value"]
+        else:
+            want(e["args"] == ["ore", 1000], "Verkauft werden sollen immer 1.000 Erz.", "It should always sell 1,000 ore.")
+            want(last > 0.01, "Dein Programm verkauft auch dann, wenn der Preis nicht über 0.01 liegt.", "Your program also sells when the price is not above 0.01.")
+
+
+# ------------------------------------------------------------- Fertige Werkzeuge, Eingaben, Dateien
+@check("dice")
+def dice(runs, _):
+    found = counted(runs[0])
+    want(len(found) == 5, f"Dein Programm soll 5-mal würfeln. Bei dir erscheinen {len(found)} Zahlen.", f"Your program should roll 5 times. Yours shows {len(found)} numbers.")
+    want(all(1 <= n <= 6 for n in found), "Ein Würfel zeigt nur die Zahlen 1 bis 6.", "A die only shows the numbers 1 to 6.")
+
+
+@check("ask_name", answers=("Nixe Qwert",))
+def ask_name(runs, _):
+    want(runs[0].shows("Nixe Qwert"), "In der Begrüßung steht der eingetippte Name noch nicht.", "The greeting does not contain the typed name yet.")
+
+
+@check("ask_number")
+def ask_number(runs, _):
+    shown(runs[0], 42, "Auf 21 soll dein Programm mit 42 antworten, dem Doppelten.", "For 21 your program should answer 42, which is double.")
+
+
+@check("guess", answers=lambda number: [str(n) for n in (range(20, 0, -1) if number % 2 else range(1, 21))], scenes=(None,) * 6)
+def guess(runs, _):
+    ends(*runs)
+    want(all(len(r.lines) >= len(r.all("input")) for r in runs), "Nach jedem Versuch soll dein Programm etwas dazu sagen.", "Your program should say something after every try.")
+    want(len({len(r.all("input")) for r in runs}) > 1, "Die gesuchte Zahl soll jedes Mal eine andere sein.", "The number to guess should be different each time.")
+    low, high = ({line for r in runs[start::2] for line in r.lines[:-1] if len(r.all("input")) > 1} for start in (0, 1))
+    want(not low & high, "Dein Programm sagt dasselbe, egal ob die Zahl zu klein oder zu groß war.", "Your program says the same, whether the number was too small or too big.")
+
+
+@check("write_file")
+def write_file(runs, _):
+    want("log.txt" in runs[0].files, "Die Datei soll log.txt heißen.", "The file should be called log.txt.")
+    want(re.search(r"\w\w", runs[0].files["log.txt"]), "In der Datei steht noch kein Satz.", "There is no sentence in the file yet.")
+
+
+@check("read_file", files={"log.txt": "Tag 7: alles ruhig"})
+def read_file(runs, _):
+    shown(runs[0], "Tag 7: alles ruhig", "Angezeigt werden soll, was in log.txt steht.", "It should show what log.txt contains.")
+
+
+@check("start_count", starts=3)
+def start_count(runs, _):
+    for number, run in enumerate(runs, 1):
+        shown(run, number, f"Beim {number}. Start soll auch {number} in der Ausgabe stehen.", f"At start number {number} the output should say {number}.")
+
+
+# ------------------------------------------------------------- Werkstatt
+@check("first_part")
+def first_part(runs, _):
+    want(runs[0].gained("alloy"), "Die Werkstatt stellt noch keine Legierung her.", "The workshop does not make an alloy yet.")
+
+
+@check("recipe")
+def recipe(runs, _):
+    found = [e["value"] for e in runs[0].all("get_recipe") if e["args"][0] == "engine"]
+    want(found, "Gefragt ist der Bauplan für den Motor, also Item.ENGINE.", "The recipe for the engine is wanted, so Item.ENGINE.")
+    amounts(runs[0], found[0])

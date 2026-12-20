@@ -102,7 +102,8 @@ def play(work, dist):
     web = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=dist))
     threading.Thread(target=web.serve_forever, daemon=True).start()
     env = dict(os.environ, LOCALAPPDATA=local, WHILE_SUBMERGED_UPDATES=f"http://127.0.0.1:{web.server_port}",
-               WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=f"--remote-debugging-port={PORT}")
+               WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=f"--remote-debugging-port={PORT}"
+               + (" --use-angle=swiftshader --enable-unsafe-swiftshader" if os.environ.get("NO_GPU") else ""))
     env.pop("SUBMERGED_DATA", None)
 
     def start():
@@ -113,6 +114,8 @@ def play(work, dist):
                               capture_output=True, text=True, encoding="utf-8", timeout=180)
         if done.returncode:
             check(f"Blick in die App ({picture})", False, done.stderr[-500:])
+            print(subprocess.run(["powershell", "-Command", "Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'Submerged|msedge' } | "
+                                  "Select-Object -First 6 -ExpandProperty CommandLine"], capture_output=True, text=True).stdout, flush=True)
             return None
         return json.loads(done.stdout)
 

@@ -66,6 +66,7 @@ svg.solid { fill: currentColor; stroke: none; }
 @keyframes toast { 0% { opacity: 0; transform: translateX(-50%) scale(.85); } 6%, 90% { opacity: 1; transform: translateX(-50%); } 100% { opacity: 0; transform: translateX(-50%); } }
 #toast small, #toast span { display: block; } #toast small { color: var(--sun); font-size: 14px; font-weight: 600; }
 #toast strong { display: block; font: 600 27px/1.25 var(--display); margin: 2px 0 6px; } #toast span { color: #b9d3db; }
+#mission-almost { display: block; margin-top: 8px; color: #ffd48a; } #mission-almost[hidden] { display: none; }
 #mission-note { display: block; margin-top: 8px; color: #b9d3db; } #mission-note[hidden] { display: none; }
 #refresh { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 12px; padding-top: 8px; border-top: 1px solid rgba(255, 183, 28, .28); font-size: 13.5px; } #refresh[hidden] { display: none; }
 #refresh span { flex: 1 1 180px; color: #b9d3db; } #refresh button { padding: 5px 11px; border-radius: 8px; color: var(--muted); font-weight: 600; } #refresh [data-yes] { background: var(--raised); color: var(--text); } #refresh button:hover { color: var(--text); background: rgba(70, 150, 175, .45); }

@@ -39,8 +39,8 @@ for (const end = Math.min(total, i + Number(count)); i < end; i++) {
   }
   let pages = 0;
   for (; pages < 9; pages++) {
-    const bad = await ev(over);
-    if (bad) bad(i + 1, key, 'Erklärung zu breit', bad);
+    const wide = await ev(over);
+    if (wide) bad(i + 1, key, 'Erklärung zu breit', wide);
     const head = await ev(
       `[...document.querySelectorAll('#concept h2,#concept .what,#concept .how,#concept .words p')].map(n=>n.textContent.length).join()`,
     );
@@ -64,8 +64,8 @@ for (const end = Math.min(total, i + Number(count)); i < end; i++) {
   }
   const sol = await ev(`[...document.querySelectorAll('.coach-code pre')].map(n=>n.textContent).join('\\n')`);
   if (!sol || !sol.includes(p.solution.split('\n')[0])) bad(i + 1, key, 'Lösung fehlt in der Hilfe', String(sol).slice(0, 60));
-  const bad1 = await ev(over);
-  if (bad1) bad(i + 1, key, 'Hilfe zu breit', bad1);
+  const broad = await ev(over);
+  if (broad) bad(i + 1, key, 'Hilfe zu breit', broad);
   const find = await ev(`document.querySelector('.coach-now h2').textContent+' | '+document.querySelector('.coach-now').className`);
   if (i % 9 === 4) await shot(i + 1 + '_h');
   await click('#open-coach');
@@ -73,6 +73,16 @@ for (const end = Math.min(total, i + Number(count)); i < end; i++) {
   for (const [name, text] of p.files || []) await api('save_script', { name, content: text });
   if (key === 'swap_if') {
     await api('save_script', { name: 'main.py', content: '' });
+  }
+  if (key === 'pause') {
+    // Die richtigen Wörter allein reichen nicht, und das Spiel sagt, was noch fehlt
+    await type('collect()\nwait()');
+    const hint = await until(
+      () => ev(`document.querySelector('#mission-almost').hidden ? '' : document.querySelector('#mission-almost').innerText`),
+      15000,
+    );
+    if (!/4/.test(hint ?? '') || (await api('peek')).mission !== i) bad(i + 1, key, 'unfertiges Programm', hint);
+    await shot(i + 1 + '_fast');
   }
   await type(p.solution);
   await sleep(900);
