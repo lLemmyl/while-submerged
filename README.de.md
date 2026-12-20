@@ -22,6 +22,10 @@ in Kapitel 2 zurück in die Tiefe, um eine Tiefseestation zu bauen.
 Lade `While-Submerged-…-Windows-Setup.exe` aus der [neuesten Version](https://github.com/lLemmyl/while-submerged/releases/latest),
 öffne sie und klick auf „Installieren“. Python und Administratorrechte sind nicht nötig, nur Windows 10 oder 11 mit 64 Bit.
 
+**Herunterladen musst du es nur einmal.** Das Spiel aktualisiert sich selbst: Beim Start sucht es nach einer neuen Version und
+installiert sie, wenn du es schließt. Dein Spielstand und deine Programme bleiben erhalten. Du musst dir also nicht für jede
+neue Version wieder ein neues Setup herunterladen.
+
 Das Setup hat kein gekauftes Zertifikat. Deshalb zeigt Windows vielleicht ein blaues Fenster „Der Computer wurde durch
 Windows geschützt“. Klick dort auf „Weitere Informationen“ und dann auf „Trotzdem ausführen“. Wer das nicht möchte, startet
 das Spiel aus dem Quelltext.
