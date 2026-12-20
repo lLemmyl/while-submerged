@@ -33,8 +33,10 @@ MISSIONS = [
            ("Die Funkboje baust du einmal, und sie bleibt stehen. Nach 6 Sekunden hat sie eine Aufgabe für dich. receive() holt sie ab.",
             "You build the radio buoy once and it stays. After 6 seconds it has a task for you. receive() fetches it."),
            "receive()",
-           ("Die Drohne muss dabei über der Boje stehen. Wie bei jeder Frage siehst du die Antwort nur, wenn du sie anzeigen lässt.",
-            "The drone has to be above the buoy for this. As with every question, you only see the answer if you have it shown."),
+           ("Bauen geht nur auf einem freien Feld: Steht unter der Drohne schon ein Kristall oder Bohrer, ernte ihn vorher oder fahr woandershin. "
+            "Zum Abholen muss die Drohne über der Boje stehen. Wie bei jeder Frage siehst du die Antwort nur, wenn du sie anzeigen lässt.",
+            "You can only build on a free tile: if there is already a crystal or drill below the drone, harvest it first or move somewhere else. "
+            "To fetch, the drone has to be above the buoy. As with every question, you only see the answer if you have it shown."),
            ("Schau in den Briefkasten und lies mir vor, was darin liegt.", "Look in the letterbox and read out what is inside."))],
         [("build(Thing.BEACON)", "Kostet 200 Erz und 100 Kristalle, aber nur einmal.", "Costs 200 ore and 100 crystals, but only once."),
          ("wait(7)", "Das Signal braucht 6 Sekunden.", "The signal takes 6 seconds."), ("print(receive())", "Du siehst zwei Dinge in eckigen Klammern: den Namen der Aufgabe und ihre Daten.",

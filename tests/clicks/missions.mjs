@@ -85,7 +85,8 @@ for (const end = Math.min(total, i + Number(count)); i < end; i++) {
     if (!/4/.test(hint ?? '') || (await api('peek')).mission !== i) bad(i + 1, key, 'unfertiges Programm', hint);
     await shot(i + 1 + '_fast');
   }
-  await type(p.solution);
+  // Wie in der Erklärung von first_signal: Steht unter der Drohne schon etwas, erst frei machen (nach den Kristall-Missionen oft der Fall)
+  await type(key === 'first_signal' ? 'remove()\n' + p.solution : p.solution);
   await sleep(900);
   if (key === 'pause' || key === 'say') {
     // Richtig getippt hakt noch nicht ab: Erst muss man es starten und zusehen

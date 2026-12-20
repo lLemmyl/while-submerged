@@ -642,6 +642,25 @@ class CoachTests(CodeCase):
         self.assertIn("nicht in der Schleife", coach.diagnose(
             self.look("loop", "for i in range(3):\n    wait(1)\ncollect()"))["title"])
 
+    def test_receive_without_signal(self):
+        source = "task, data = receive()\nprint(task)"
+        error = {"type": "TypeError", "msg": "cannot unpack non-iterable NoneType object", "file": "main.py", "line": 1, "hint": ""}
+        world = World(seed=1)
+        world.levels.update(drills=1, crystals=1, beacons=1)
+        drone = world.drones[0]
+        world.cells[drone.y][drone.x].kind = "crystal"                    # Boje konnte hier nicht gebaut werden
+        found = coach.diagnose(self.look("unpack", source, world, ran={"main.py": source}, error=error))
+        self.assertIn("keine Funkboje", found["title"])
+        self.assertIn("remove()", found["text"])
+        world.cells[drone.y][drone.x].kind = "beacon"                     # Boje da, aber noch zu früh
+        found = coach.diagnose(self.look("unpack", source, world, ran={"main.py": source}, error=error))
+        self.assertIn("noch kein Signal", found["title"])
+        # Eine Boje baut man nur einmal: Schon der erste Fehlschlag auf besetztem Feld wird erklärt
+        world.habits.append((world.time, ("full", "beacon")))
+        code = "build(Thing.BEACON)\nwait(7)\nprint(receive())"
+        found = coach.diagnose(self.look("first_signal", code, world, ran={"main.py": code}))
+        self.assertIn("besetzt", found["title"])
+
     def test_running_programs(self):
         code = "while True:\n    collect()"
         same, world = {"main.py": code}, World(seed=1)
