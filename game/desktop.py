@@ -11,11 +11,13 @@ import webbrowser
 from .lang import tr
 
 NAME = "While Submerged"
-VERSION = "1.0.0"
+VERSION = "1.0.1"
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # Ordner mit update.json. Nie ändern: Schon installierte Spiele suchen nur hier.
 UPDATES = "https://github.com/lLemmyl/while-submerged/releases/latest/download"
-FEEDBACK = "https://github.com/lLemmyl/while-submerged/issues/new"   # bis es das Projekt gibt, wird nur gespeichert
+# Google-Formular, dessen Antworten nur der Entwickler lesen kann, und die Nummern seiner drei Felder
+FEEDBACK = "https://docs.google.com/forms/d/e/1FAIpQLSe_tBpChVfOZH0ECrvpHUlObDG1X1aBjjk1TKTrdWJq2Ov_DQ/formResponse"
+FEEDBACK_FIELDS = {"kind": "entry.888217499", "text": "entry.894797843", "details": "entry.1958922588"}
 FROZEN = getattr(sys, "frozen", False)   # als fertige App gepackt?
 RUNNER_FLAG = "--runner"
 CHILD = "WHILE_SUBMERGED_CHILD"          # gesetzt für alles, was der Spielercode selbst startet

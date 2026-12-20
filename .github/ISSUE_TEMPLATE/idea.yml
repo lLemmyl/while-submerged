@@ -1,0 +1,14 @@
+name: I have an idea / Ich habe eine Idee
+description: Suggest an improvement / Schlag eine Verbesserung vor
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea / Deine Idee
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: What would it make better? / Was wäre damit besser?

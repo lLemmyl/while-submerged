@@ -105,7 +105,8 @@ Only run other people's scripts if you trust them.
 
 ## Feedback
 
-Found a bug or got stuck? Choose “Give feedback” in the game menu or open an [issue](https://github.com/lLemmyl/while-submerged/issues).
+Found a bug or got stuck? Choose “Give feedback” in the game menu. Your message is not public, and you don’t need an account. Or open a
+public [issue](https://github.com/lLemmyl/while-submerged/issues/new/choose). Want to help? See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 Inspired by “The Farmer Was Replaced”, but an independent project with its own code, graphics and sounds.
 

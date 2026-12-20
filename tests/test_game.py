@@ -1442,25 +1442,31 @@ class ServerTests(unittest.TestCase):
         for private in (os.path.expanduser("~"), os.path.basename(os.path.expanduser("~"))):
             self.assertNotIn(private.lower(), details.lower())
         self.assertEqual(self.call("feedback", kind="idea", text="  ")[0], 400)
-        missing = urllib.error.HTTPError("x", 404, "", None, None)
-        ours = urllib.request.urlopen
+        ours, sent = urllib.request.urlopen, []
 
-        def answer(result):   # nur GitHub nachstellen, nicht die Verbindung zum Spiel
-            def urlopen(request, **options):
-                if "github.com" not in getattr(request, "full_url", request):
-                    return ours(request, **options)
+        def answer(result):   # nur das Formular nachstellen, nicht die Verbindung zum Spiel
+            def urlopen(request, data=None, **options):
+                if request != desktop.FEEDBACK:
+                    return ours(request, data, **options)
                 if isinstance(result, Exception):
                     raise result
-                return unittest.mock.MagicMock()
+                sent.append(urllib.parse.parse_qs(data.decode()))
+                reply = unittest.mock.MagicMock()
+                reply.__enter__.return_value.url, reply.__enter__.return_value.read.return_value = result
+                return reply
             return unittest.mock.patch("urllib.request.urlopen", urlopen)
-        for result, expected in ((missing, (False, False)), (OSError(), (False, True)), (None, (True, True))):
-            with answer(result), unittest.mock.patch.object(desktop, "open_page", return_value=True) as page:
+        page, closed = b"... FB_PUBLIC_LOAD_DATA_ = ...", desktop.FEEDBACK.replace("formResponse", "closedform")
+        for result, expected in ((OSError(), False), (urllib.error.HTTPError("x", 400, "", None, None), False), ((closed, page), False),
+                                 ((desktop.FEEDBACK, b"Seite gibt es nicht"), False), ((desktop.FEEDBACK, page), True)):
+            with answer(result):
                 reply = self.call("feedback", kind="bug", text="Größe & ü?\n" + "ä" * 3900)[1]
-            self.assertEqual((reply["opened"], reply["offline"]), expected)
-            self.assertEqual(page.call_count, int(result is None))
-        url = page.call_args[0][0]
-        self.assertTrue(url.startswith(desktop.FEEDBACK + "?title=%5Bbug%5D+Gr%C3%B6%C3%9Fe+%26+%C3%BC%3F&body="), url[:120])
-        self.assertLess(len(url), 8000)
+            self.assertEqual(reply["sent"], expected, result)
+        kind, text, extra = (sent[-1][desktop.FEEDBACK_FIELDS[name]][0] for name in ("kind", "text", "details"))
+        self.assertEqual((kind, text), ("Fehler", "Größe & ü?\n" + "ä" * 3900))
+        self.assertIn(desktop.VERSION, extra)
+        with answer((desktop.FEEDBACK, page)):
+            self.call("feedback", kind="idea", text="ohne Angaben", extra=False)
+        self.assertNotIn(desktop.FEEDBACK_FIELDS["details"], sent[-1])
         with open(os.path.join(server.DATA, "feedback", sorted(os.listdir(os.path.join(server.DATA, "feedback")))[0]),
                   encoding="utf-8") as f:
             self.assertIn("ä" * 3900, f.read())

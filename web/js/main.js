@@ -1045,16 +1045,14 @@ function buildFeedback() {
     note.textContent = tr('Einen Moment …', 'One moment …');
     try {
       const result = await api('feedback', body(false));
-      if (result.opened) {
+      if (result.sent) {
         box.close();
         text.value = '';
-        notify('Feedback', tr('Danke!', 'Thank you!'), tr('Dein Browser öffnet sich. Klick dort noch auf „Create“.', 'Your browser is opening. Click “Create” there to finish.'));
+        notify('Feedback', tr('Danke!', 'Thank you!'), tr('Deine Nachricht ist angekommen.', 'Your message has arrived.'));
         return;
       }
       await navigator.clipboard.writeText(result.text).catch(() => {});
-      note.textContent = result.offline
-        ? tr('GitHub ist gerade nicht erreichbar. Dein Text ist gespeichert und kopiert. Versuch es später noch einmal.', 'GitHub can’t be reached right now. Your text has been saved and copied. Try again later.')
-        : tr('Online wird noch kein Feedback angenommen. Dein Text ist gespeichert und kopiert, du kannst ihn also selbst verschicken.', 'Online feedback is not open yet. Your text has been saved and copied, so you can send it yourself.');
+      note.textContent = tr('Das Senden hat gerade nicht geklappt. Hast du Internet? Dein Text ist gespeichert und kopiert. Versuch es später noch einmal.', 'Sending didn’t work just now. Are you online? Your text has been saved and copied. Try again later.');
     } catch (error) { note.textContent = error.message; }
     send.disabled = !text.value.trim();
   };

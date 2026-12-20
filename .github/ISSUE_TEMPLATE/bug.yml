@@ -1,0 +1,31 @@
+name: Something is broken / Etwas funktioniert nicht
+description: Report a bug in the game / Melde einen Fehler im Spiel
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Everything here is public. For a private message use “Give feedback” in the game menu.
+        Hier ist alles öffentlich. Für eine private Nachricht gibt es im Spielmenü „Feedback geben“.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect? / Was ist passiert, und was hast du erwartet?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can it be repeated? / Wie lässt es sich wiederholen?
+      placeholder: "1. …"
+  - type: textarea
+    id: code
+    attributes:
+      label: Your program, if it matters / Dein Programm, falls es damit zu tun hat
+      render: python
+  - type: input
+    id: version
+    attributes:
+      label: Version and mission / Version und Mission
+      description: The version is at the bottom of the game menu. / Die Version steht unten im Spielmenü.
+      placeholder: 1.0.1, Build your first drill
