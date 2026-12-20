@@ -20,7 +20,7 @@ from .lang import tr
 from .world import Cell
 
 LETTERS = {"North": "N", "East": "E", "South": "S", "West": "W"}
-SECONDS = 8.0      # so lange darf ein einzelner Probelauf höchstens rechnen
+START, SILENT, LONGEST = 60.0, 8.0, 40.0   # Höchstens so viele Sekunden: bis zum ersten Befehl, ohne neuen Befehl, insgesamt
 PAUSE = 1.5        # so lange muss der Code unverändert sein: Wer noch tippt, ist noch nicht fertig
 CHECKS = {}        # Schlüssel der Mission -> Check
 
@@ -171,6 +171,22 @@ def broken_off(run):
               f"Your program stops with an error{f' in line {line}' if line else ''}. Run it to see which one.")
 
 
+def follow(session, cancelled):
+    """Wartet, bis der Probelauf fertig ist. Auf einem langsamen Rechner darf er dauern, nur Stillstand beendet ihn. Rückgabe: ob er vorankam"""
+    begin = last = time.monotonic()
+    seen = 0
+    while session.thread.is_alive() and not cancelled():
+        session.thread.join(0.02)
+        now = time.monotonic()
+        if len(session.trace) != seen:
+            begin, last, seen = begin if seen else now, now, len(session.trace)
+        if now - last > (SILENT if seen else START):
+            return False
+        if seen and now - begin > LONGEST:
+            break
+    return True
+
+
 def attempt(mission, sources, name, cancelled=lambda: False):
     """Probiert das Programm aus. None: alles erfüllt. Sonst ein Satz, was noch nicht stimmt."""
     plan, runs = CHECKS[mission.key], []
@@ -190,12 +206,13 @@ def attempt(mission, sources, name, cancelled=lambda: False):
                 session = Session(world, folder, name, realtime=False, max_time=world.time + plan.limit, trace=[],
                                   bench=(mission.key, bench) if bench else None,
                                   answers=plan.answers(number) if callable(plan.answers) else plan.answers)
-                end = time.monotonic() + SECONDS
-                while session.thread.is_alive() and time.monotonic() < end and not cancelled():
-                    session.thread.join(0.02)
+                stuck = not follow(session, cancelled)
                 session.stop()
                 if cancelled():
                     return ""
+                if stuck:
+                    return tr("Dein Programm bleibt in einer Schleife hängen, in der die Drohne nichts tut.",
+                              "Your program gets stuck in a loop in which the drone does nothing.")
                 run = Run(session, world, folder)
                 if run.error and not plan.either:
                     return broken_off(run)
@@ -239,7 +256,7 @@ class Examiner:
             try:
                 verdict = attempt(mission, sources, name, lambda: self.task is not task)
                 break
-            except OSError:   # zum Beispiel hält ein Virenscanner den Testordner fest
+            except Exception:   # zum Beispiel hält ein Virenscanner den Testordner fest
                 if not attempts:
                     verdict = tr("Das Spiel konnte dein Programm gerade nicht prüfen. Ändere etwas daran, dann versucht es das noch einmal.",
                                  "The game could not check your program just now. Change something in it and it will try again.")

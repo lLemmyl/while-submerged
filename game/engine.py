@@ -47,6 +47,8 @@ class Session:
 
         env = {k: v for k, v in os.environ.items() if not k.startswith("PYTHON")}
         env[desktop.CHILD] = "1"
+        if trace is not None:
+            env["WHILE_SUBMERGED_TRIAL"] = "1"
         self.process = subprocess.Popen(
             [*desktop.runner_command(), script_dir, filename, "1" if step else "0", lang.current,
              *([json.dumps(bench[1])] if bench else [])],
@@ -61,7 +63,7 @@ class Session:
     def stop(self):
         self._stop.set()
         self.process.kill()
-        self.thread.join(2)
+        self.thread.join(2 if self.realtime else 20)
 
     def step(self):
         """Pausiert das laufende Programm oder führt eine Zeile aus."""
@@ -216,6 +218,8 @@ class Session:
                 else:
                     self.asking = (drone.id, args[0])
                     return None
+            elif op == "begin":
+                cost = 0.0
             elif op == "bench":
                 self._judge(args[0])
             elif op == "launch":

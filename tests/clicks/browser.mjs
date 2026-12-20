@@ -107,12 +107,16 @@ export async function open({ name, lang, mission, speed, size = '1400x850', minu
   }
   socket = new WebSocket(target.webSocketDebuggerUrl);
   await new Promise(done => (socket.onopen = done));
-  // 400 ist die normale Antwort auf falsche Eingaben, etwa einen doppelten Dateinamen
+  // 400 ist die normale Antwort auf falsche Eingaben, etwa einen doppelten Dateinamen. Testrechner haben oft keine Soundkarte.
   socket.onmessage = event => {
     const m = JSON.parse(event.data);
     if (m.id) waiting[m.id]?.(m.result ?? {});
     else if (m.method === 'Runtime.exceptionThrown') bad('JavaScript', JSON.stringify(m.params.exceptionDetails).slice(0, 400));
-    else if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error' && !/status of 400/.test(m.params.entry.text))
+    else if (
+      m.method === 'Log.entryAdded' &&
+      m.params.entry.level === 'error' &&
+      !/status of 400|AudioContext encountered an error/.test(m.params.entry.text)
+    )
       bad('Konsole', m.params.entry.text, m.params.entry.url);
   };
 
@@ -160,7 +164,12 @@ export async function open({ name, lang, mission, speed, size = '1400x850', minu
     await command('Input.insertText', { text });
   };
   const shot = async title => {
+    if (process.env.NO_GPU)
+      await ev(
+        `new Promise(done => { window.drawing = true; let left = 3; const next = () => (left-- ? requestAnimationFrame(next) : done()); next(); })`,
+      );
     const { data: picture } = await command('Page.captureScreenshot', { format: 'jpeg', quality: 70 });
+    if (process.env.NO_GPU) await ev('window.drawing = false');
     if (picture) fs.writeFileSync(path.join(results, `${title}.jpg`), Buffer.from(picture, 'base64'));
   };
   const ready = () => until(() => ev(`document.querySelector('#play')?.disabled === false`), 60000);
@@ -172,6 +181,17 @@ export async function open({ name, lang, mission, speed, size = '1400x850', minu
 
   for (const area of ['Runtime', 'Log', 'Page']) await command(`${area}.enable`);
   await command('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+  // Ohne Grafikkarte rechnet der Prozessor jedes 3D-Bild und bremst alles aus. Deshalb zeichnet er nur für Bilder (shot).
+  if (process.env.NO_GPU) {
+    const source = `(() => {
+      const kinds = WebGL2RenderingContext.prototype;
+      for (const name of ['drawArrays', 'drawElements', 'drawRangeElements', 'drawArraysInstanced', 'drawElementsInstanced']) {
+        const draw = kinds[name];
+        kinds[name] = function (...values) { if (window.drawing) draw.apply(this, values); };
+      }
+    })()`;
+    await command('Page.addScriptToEvaluateOnNewDocument', { source });
+  }
   await command('Page.navigate', { url: url.trim() });
   if (!(await ready())) bad('Hauptmenü wird nicht fertig');
   say(

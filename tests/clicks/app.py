@@ -4,6 +4,8 @@ Gebaut wird eine Kopie des Projekts mit einem Wegwerf-Schlüssel, einmal als jet
 So lässt sich ein echtes, unterschriebenes Update einspielen, ohne dass der richtige Schlüssel hier sein muss.
 Die Setups aus diesem Test sind deshalb nicht zum Weitergeben.
 """
+import ctypes
+import contextlib
 import functools
 import http.server
 import json
@@ -55,6 +57,29 @@ def installed():
         return None
 
 
+@contextlib.contextmanager
+def arguments(text):
+    """Zusätzliche Einstellungen für das App-Fenster (WebView2), etwa der Port zum Fernsteuern.
+
+    Normal reicht eine Umgebungsvariable. Läuft der Test mit Administratorrechten wie auf GitHub, beachtet WebView2
+    die aus Sicherheitsgründen nicht, dann nur eine Richtlinie für den ganzen Rechner. Die gibt es hier nur für die
+    Dauer des Tests, und nur auf einem Testrechner (CI)."""
+    env = {"WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS": text}
+    if not ctypes.windll.shell32.IsUserAnAdmin():
+        yield env
+        return
+    if not os.environ.get("CI"):
+        raise SystemExit("Mit Administratorrechten läuft dieser Test nur auf einem Testrechner (CI).")
+    path = r"Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
+    with winreg.CreateKeyEx(winreg.HKEY_LOCAL_MACHINE, path, 0, winreg.KEY_SET_VALUE) as key:
+        winreg.SetValueEx(key, NAME + ".exe", 0, winreg.REG_SZ, text)
+    try:
+        yield env
+    finally:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, path, 0, winreg.KEY_SET_VALUE) as key:
+            winreg.DeleteValue(key, NAME + ".exe")
+
+
 def change(path, pattern, text):
     with open(path, encoding="utf-8") as f:
         content, count = re.subn(pattern, text, f.read(), count=1)
@@ -101,9 +126,9 @@ def play(work, dist):
         before = json.load(f)
     web = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=dist))
     threading.Thread(target=web.serve_forever, daemon=True).start()
-    env = dict(os.environ, LOCALAPPDATA=local, WHILE_SUBMERGED_UPDATES=f"http://127.0.0.1:{web.server_port}",
-               WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=f"--remote-debugging-port={PORT}"
-               + (" --use-angle=swiftshader --enable-unsafe-swiftshader" if os.environ.get("NO_GPU") else ""))
+    window = arguments(f"--remote-debugging-port={PORT} --autoplay-policy=no-user-gesture-required"
+                       + (" --use-angle=swiftshader --enable-unsafe-swiftshader" if os.environ.get("NO_GPU") else ""))
+    env = dict(os.environ, **window.__enter__(), LOCALAPPDATA=local, WHILE_SUBMERGED_UPDATES=f"http://127.0.0.1:{web.server_port}")
     env.pop("SUBMERGED_DATA", None)
 
     def start():
@@ -167,6 +192,7 @@ def play(work, dist):
         check("Spielstand bleibt beim Entfernen", os.path.exists(saved))
     finally:
         web.shutdown()
+        window.__exit__(None, None, None)
 
 
 def main():

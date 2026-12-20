@@ -32,7 +32,7 @@ for (const end = Math.min(total, i + Number(count)); i < end; i++) {
   const key = p.key;
   await ev(`document.querySelector('#missions').close?.()`);
   // Erklärung geht von selbst auf
-  const auto = await until(() => ev(`document.querySelector('#concept').open`), 9000);
+  const auto = await until(() => ev(`document.querySelector('#concept').open`), 40000);
   if (!auto) {
     bad(i + 1, key, 'Erklärung ging nicht auf');
     await click('#mission-news');
@@ -55,7 +55,8 @@ for (const end = Math.min(total, i + Number(count)); i < end; i++) {
   if (p.practice !== /Übung|Exercise/.test(tab)) bad(i + 1, key, 'falscher Reiter', tab, p.practice);
   // Hilfe: Befund, alle Tipps, am Ende die Lösung
   await click('#open-coach');
-  await sleep(900);
+  await until(() => ev(`!!document.querySelector('.coach-more .primary')`), 20000);
+  await sleep(300);
   let tips = 0;
   while (tips < 8 && (await ev(`!!document.querySelector('.coach-more .primary')&&document.querySelector('.coach-more .primary').textContent`))) {
     await click('.coach-more .primary');
@@ -94,7 +95,7 @@ for (const end = Math.min(total, i + Number(count)); i < end; i++) {
       await sleep(500);
       await click('#run');
     }
-    const limit = Date.now() + (p.goals.length && !p.upgrade ? 60000 : p.upgrade ? 9000 : 40000);
+    const limit = Date.now() + (p.goals.length && !p.upgrade ? 90000 : p.upgrade ? 9000 : 90000);
     let guess = 0;
     while (Date.now() < limit && (await api('peek')).mission === i) {
       if (await ev(`!document.querySelector('#ask').hidden`)) {
@@ -142,7 +143,12 @@ for (const end = Math.min(total, i + Number(count)); i < end; i++) {
   );
   if (ok <= i) {
     await shot(i + 1 + '_x');
-    say('   ', await ev(`document.querySelector('.console:not([hidden])').innerText.slice(-500)`), JSON.stringify((await api('peek')).goals));
+    say(
+      '   ',
+      await ev(`document.querySelector('.console:not([hidden])').innerText.slice(-500)`),
+      JSON.stringify((await api('peek')).goals),
+      await ev(`document.querySelector('#mission-almost').innerText`),
+    );
     break;
   }
   if (ok > i + 1) bad(i + 1, key, 'springt auf Mission', ok + 1);
