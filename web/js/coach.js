@@ -55,6 +55,13 @@ export class Coach {
     this.root = root;
   }
 
+  /** Inhalt einer anderen Mission sofort wegnehmen, damit niemand noch kurz die alten Tipps liest. */
+  forget(mission) {
+    if (this.mission === undefined || this.mission === mission) return;
+    for (const part of [this.now, this.todo, this.lesson, this.more]) part.replaceChildren();
+    this.drawn = {};
+  }
+
   async refresh() {
     if (this.busy) return;
     this.busy = true;

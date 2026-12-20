@@ -504,7 +504,7 @@ const helpOpen = () => !$('#coach').hidden;
 function toggleHelp(open = !helpOpen()) {
   if (!state) return;
   sheet('#coach', open);
-  if (open) { failed = false; progress.at = performance.now(); guard(() => coach.refresh())(); }
+  if (open) { failed = false; progress.at = performance.now(); coach.forget(taskNumber()); guard(() => coach.refresh())(); }
 }
 
 setInterval(() => {
