@@ -54,8 +54,13 @@ for (const end = Math.min(total, i + Number(count)); i < end; i++) {
   const tab = await ev(`document.querySelector('#files [aria-selected=true]')?.textContent`);
   if (p.practice !== /Übung|Exercise/.test(tab)) bad(i + 1, key, 'falscher Reiter', tab, p.practice);
   // Hilfe: Befund, alle Tipps, am Ende die Lösung
-  await click('#open-coach');
-  await until(() => ev(`!!document.querySelector('.coach-more .primary')`), 20000);
+  // Wie ein Mensch: öffnen, wenn sie zu ist, und warten, bis sie zur aktuellen Mission passt (langsame Rechner brauchen dafür)
+  if (await ev(`document.querySelector('#coach').hidden`)) await click('#open-coach');
+  const fits = await until(
+    () => ev(`document.querySelector('.coach-body').dataset.mission === '${i}' && !!document.querySelector('.coach-more .primary')`),
+    30000,
+  );
+  if (!fits) bad(i + 1, key, 'Hilfe zeigt nicht die aktuelle Mission', await ev(`document.querySelector('.coach-body').dataset.mission`));
   await sleep(300);
   let tips = 0;
   while (tips < 8 && (await ev(`!!document.querySelector('.coach-more .primary')&&document.querySelector('.coach-more .primary').textContent`))) {
@@ -69,7 +74,7 @@ for (const end = Math.min(total, i + Number(count)); i < end; i++) {
   if (broad) bad(i + 1, key, 'Hilfe zu breit', broad);
   const find = await ev(`document.querySelector('.coach-now h2').textContent+' | '+document.querySelector('.coach-now').className`);
   if (i % 9 === 4) await shot(i + 1 + '_h');
-  await click('#open-coach');
+  if (!(await ev(`document.querySelector('#coach').hidden`))) await click('#open-coach');
   await sleep(150);
   for (const [name, text] of p.files || []) await api('save_script', { name, content: text });
   if (key === 'swap_if') {

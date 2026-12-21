@@ -22,12 +22,12 @@ import winreg
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, ROOT)
-from game import news  # noqa: E402
 from game.desktop import NAME, VERSION  # noqa: E402
 
 RESULTS = os.path.join(ROOT, "tests", "results", "app")
 ENTRY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\WhileSubmerged"
 PORT, NEXT = 9571, "99.0.0"
+NEWS_TEXT = "Testneuheit aus dem Update"
 problems = []
 
 
@@ -105,6 +105,8 @@ def build(work):
     change(os.path.join(copy, "game", "update.py"), r"KEY = int\([^)]*\)", key)
     subprocess.run([sys.executable, script], env=env, check=True)
     change(os.path.join(copy, "game", "desktop.py"), r'VERSION = "[^"]*"', f'VERSION = "{NEXT}"')
+    # Die Testversion bringt eine eigene Neuigkeit mit, die nach dem Update im Fenster „Das ist neu“ stehen muss
+    change(os.path.join(copy, "game", "news.py"), r"NEWS = \{", f'NEWS = {{\n    "{NEXT}": [("{NEWS_TEXT}", "{NEWS_TEXT}")],')
     subprocess.run([sys.executable, script], env=env, check=True)
     return os.path.join(copy, "dist")
 
@@ -178,12 +180,9 @@ def play(work, dist):
         time.sleep(2)
         check("Programmordner sauber", os.listdir(programs) == [NAME], os.listdir(programs))
         app = start()
-        shown = look("4_neue_version", f"[{version}, document.querySelector('#news').open, document.querySelector('#news h2').textContent]")
+        shown = look("4_neue_version", f"[{version}, document.querySelector('#news').open, document.querySelector('#news').innerText]")
         check("Neue Version startet", bool(shown) and NEXT in shown[0], shown)
-        # Das Fenster kommt genau dann, wenn news.py für die Versionen dazwischen etwas Neues kennt
-        expected = bool(news.since(VERSION, NEXT))
-        check(f"Fenster „Das ist neu“ nach dem Update {'da' if expected else 'nicht da'}",
-              bool(shown) and shown[1] == expected and (not expected or "neu" in shown[2]), shown)
+        check("Fenster „Das ist neu“ nach dem Update", bool(shown) and shown[1] and NEWS_TEXT in shown[2], shown)
         check("App schließt wieder", close(app))
         with open(saved, encoding="utf-8") as f:
             after = json.load(f)
