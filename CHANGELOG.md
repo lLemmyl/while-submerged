@@ -1,3 +1,12 @@
+# 1.0.6
+
+**English:** Missions are recognised reliably again when you start the right program. Version 1.0.5 checked your program in the background
+with lower priority. On busy computers the check could then take too long, and sometimes the whole game paused. The check works as before again.
+
+**Deutsch:** Missionen werden wieder zuverlässig erkannt, wenn du das richtige Programm startest. Version 1.0.5 hat dein Programm im Hintergrund
+mit niedrigerer Priorität geprüft. Auf ausgelasteten Rechnern dauerte die Prüfung dann zu lange, und manchmal stand das ganze Spiel kurz still.
+Die Prüfung arbeitet wieder wie vorher.
+
 # 1.0.5
 
 **English:** Smoother on older laptops. Short pauses of the processor, for example when you start your program, no longer make the
