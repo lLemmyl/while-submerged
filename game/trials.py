@@ -5,11 +5,9 @@ mitgeschrieben, was die Drohne tut und was das Programm anzeigt. CHECKS beurteil
 Spielers bleibt unberührt. Vorher muss schon alles im Code stehen, was Mission.missing verlangt.
 """
 import ast
-import ctypes
 import os
 import re
 import shutil
-import sys
 import tempfile
 import threading
 import time
@@ -24,7 +22,6 @@ from .world import Cell
 LETTERS = {"North": "N", "East": "E", "South": "S", "West": "W"}
 START, SILENT, LONGEST = 60.0, 8.0, 40.0   # Höchstens so viele Sekunden: bis zum ersten Befehl, ohne neuen Befehl, insgesamt
 PAUSE = 1.5        # so lange muss der Code unverändert sein: Wer noch tippt, ist noch nicht fertig
-STAGGER = 0.8      # Sekunden Abstand zum Start des Programms, wenn dafür sofort geprüft wird
 CHECKS = {}        # Schlüssel der Mission -> Check
 
 
@@ -246,14 +243,6 @@ def watched(slot, now):
     return long_enough or not session.stopped   # von selbst fertig, oder erst nach einer Weile angehalten
 
 
-def below_normal():
-    """Dieser Thread rechnet nachrangig: Auf alten Zweikern-Rechnern stocken sonst Bild und Ton."""
-    if sys.platform == "win32":
-        kernel = ctypes.windll.kernel32
-        kernel.GetCurrentThread.restype = ctypes.c_void_p
-        kernel.SetThreadPriority(ctypes.c_void_p(kernel.GetCurrentThread()), -1)   # THREAD_PRIORITY_BELOW_NORMAL
-
-
 class Examiner:
     """Macht im Hintergrund den Probelauf, sobald der Spieler mit Tippen fertig ist."""
 
@@ -275,14 +264,10 @@ class Examiner:
                 world.proven.discard(mission.key)
                 self.task, self.since, self.thread, self.verdict = task, time.monotonic(), None, None
             if self.thread is None and (ready or time.monotonic() - self.since >= PAUSE):
-                # Gerade gestartet: erst das Programm des Spielers in Ruhe anlaufen lassen, nicht beides auf einmal
-                delay = 0.0 if time.monotonic() - self.since >= PAUSE else STAGGER
-                self.thread = threading.Thread(target=self._examine, args=(self.task, world, mission, sources, name, delay), daemon=True)
+                self.thread = threading.Thread(target=self._examine, args=(self.task, world, mission, sources, name), daemon=True)
                 self.thread.start()
 
-    def _examine(self, task, world, mission, sources, name, delay=0.0):
-        below_normal()
-        time.sleep(delay)
+    def _examine(self, task, world, mission, sources, name):
         for attempts in (2, 1, 0):
             try:
                 verdict = attempt(mission, sources, name, lambda: self.task is not task)
@@ -423,9 +408,17 @@ def say(runs, _):
     want(re.search(r"\w\w", runs[0].text), "Schreib eine Begrüßung zwischen die Anführungszeichen.", "Write a greeting between the quotation marks.")
 
 
+def stocked(run):
+    """Wie viele Knollen im Lager sein können, wenn das Programm sie zeigt: 37 am Anfang, oder was count() gerade
+    gemeldet hat. Wer vorher noch einsammelt, hat ja mehr, und zeigt trotzdem das Richtige."""
+    return {37, *(v for v in run.values("count") if isinstance(v, int))}
+
+
 @check("stock", "name_it", scenes=(items(nodule=37),))
 def stock(runs, _):
-    shown(runs[0], 37, "In der Ausgabe steht noch nicht, wie viele Knollen du hast.", "The output does not show yet how many nodules you have.")
+    prints(runs[0])
+    want(any(runs[0].shows(n) for n in stocked(runs[0])),
+         "In der Ausgabe steht noch nicht, wie viele Knollen du hast.", "The output does not show yet how many nodules you have.")
 
 
 @check("echo")
@@ -511,13 +504,15 @@ def keep_asking(runs, _):
 @check("sentence", scenes=(items(nodule=37),))
 def sentence(runs, source):
     stock(runs, source)
-    want(any(shown_in(line, 37) and len(re.findall(r"[^\W\d]+", line)) > 1 for line in runs[0].lines),
+    want(any(shown_in(line, n) and len(re.findall(r"[^\W\d]+", line)) > 1 for line in runs[0].lines for n in stocked(runs[0])),
          "Die Zahl soll mitten in einem ganzen Satz stehen.", "The number should be in the middle of a whole sentence.")
 
 
 @check("calculate", scenes=(items(nodule=37),))
 def calculate(runs, _):
-    shown(runs[0], 23, "In der Ausgabe steht noch nicht, wie viele Knollen bis 60 fehlen.", "The output does not show yet how many nodules are missing to reach 60.")
+    prints(runs[0])
+    want(any(runs[0].shows(60 - n) for n in stocked(runs[0])),
+         "In der Ausgabe steht noch nicht, wie viele Knollen bis 60 fehlen.", "The output does not show yet how many nodules are missing to reach 60.")
 
 
 @check("remember", scenes=(both(items(nodule=37), level(nodules=2)),))

@@ -992,13 +992,17 @@ class TrialTests(CodeCase):
     FINISHED = {
         "pause": ["collect()\nwait(1)\nwait(3)", "collect()\nwait(2 * 2)"],
         "say": ["print('Hallo, ich bin die Drohne')", "name = 'Ada'\nprint(f'Moin {name}')"],
-        "stock": ["print('Knollen:', count(Item.NODULE))", "n = count(Item.NODULE)\nprint(f'Du hast {n}.')"],
+        "stock": ["print('Knollen:', count(Item.NODULE))", "n = count(Item.NODULE)\nprint(f'Du hast {n}.')",
+                  "collect()\nwait(4)\ncollect()\nprint(count(Item.NODULE))"],
         "repeat": ["for x in range(1, 4):\n    collect()\n    wait(4)"],
         "ask": ["print('Ja' if can_collect() else 'Nein')"],
         "decide": ["if can_collect() == True:\n    collect()\nprint('Ende')"],
         "ore": ["while True:\n    collect()\n    build(Thing.DRILL)\n    if look() == Thing.DRILL:\n        while measure() < 70:\n            wait(1)\n        collect()"],
         "edge": ["collect()\nwhile move(North):\n    collect()\nprint('oben')"],
         "counting": ["for i in range(5):\n    print('Runde', i + 1)"],
+        # Wer vor der Ausgabe noch einsammelt, hat mehr Knollen und zeigt trotzdem das Richtige (Meldung vom 21.12.2026)
+        "sentence": ["collect()\nprint('Ich habe', count(Item.NODULE), 'Knollen.')"],
+        "calculate": ["collect()\nprint(60 - count(Item.NODULE))"],
         "swap_if": ["links = measure()\nmove(East)\nif links > measure():\n    swap(West)"],
         "ask_number": ["zahl = int(input())\nprint(f'Das Doppelte ist {zahl + zahl}.')"],
     }
