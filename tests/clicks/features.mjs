@@ -137,9 +137,11 @@ if (PART === 1) {
   await sleep(800);
   await key('F5');
   await sleep(700);
+  await until(async () => /läuft|running/.test(await st()), 10000); // der Zustand wechselt auf langsamen Rechnern verzögert
   T('F5 startet', /läuft|running/.test(await st()), await st());
   await click('#step');
   await until(async () => /x = \d/.test((await $t('#variables')) || ''), 6000);
+  await until(async () => /pausiert|paused/.test(await st()), 10000); // der Zustand wechselt auf langsamen Rechnern verzögert
   T('Pause', /pausiert|paused/.test(await st()), await st());
   T('Variablen sichtbar', /x = \d/.test((await $t('#variables')) || ''), await $t('#variables'));
   const v1 = await $t('#variables');
@@ -149,7 +151,8 @@ if (PART === 1) {
   await shot('step');
   await key('F5');
   await sleep(400);
-  T('F5 = Weiter', /läuft|running/.test(await st()));
+  await until(async () => /läuft|running/.test(await st()), 10000); // der Zustand wechselt auf langsamen Rechnern verzögert
+  T('F5 = Weiter', /läuft|running/.test(await st()), await st());
   await c('Input.insertText', { text: ' ' });
   await ev(`document.querySelector('.cm-content').focus()`);
   await c('Input.insertText', { text: '\nx = 5' });
@@ -194,6 +197,7 @@ if (PART === 2) {
     if (!line) {
       T('Endlosschleife ohne Aktion lässt sich stoppen', (await click('#stop')) !== false);
       await sleep(900);
+      await until(async () => /bereit|ready/.test(await st()), 10000); // der Zustand wechselt auf langsamen Rechnern verzögert
       T('  danach bereit', /bereit|ready/.test(await st()), await st());
       continue;
     }

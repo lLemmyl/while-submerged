@@ -556,6 +556,19 @@ function notify(kind, title, text) {
   toastTimer = setTimeout(() => { toast.hidden = true; }, 5000);
 }
 
+/** Nach einem Update mit neuen Funktionen: einmal zeigen, was neu ist. news: [[Version, [Text, ...]], ...], die neueste zuerst. */
+function showNews(news) {
+  const box = $('#news');
+  box.querySelector('small').textContent = tr(`Update auf Version ${game.version}`, `Updated to version ${game.version}`);
+  box.querySelector('h2').textContent = tr('Das ist neu', 'What’s new');
+  box.querySelector('.news-list').replaceChildren(...news.flatMap(([version, items]) => [
+    ...(news.length > 1 ? [el('h3', { textContent: `Version ${version}` })] : []),
+    el('ul', {}, ...items.map((text) => el('li', { textContent: text })))]),
+  el('p', { textContent: tr('Dein Fortschritt und deine Programme sind noch da.', 'Your progress and your programs are still here.') }));
+  box.querySelector('.primary').onclick = () => box.close();
+  box.showModal();
+}
+
 function missionDone(done, next) {
   sound.mission();
   const box = $('#mission');
@@ -1219,7 +1232,8 @@ async function start() {
   $('#new-game').onclick = guard(() => { $('#menu').hidden = true; return showRuns(true); });
   $('#runs [data-cancel]').onclick = () => $('#runs').close();
   $('#version').textContent = `Version ${game.version}`;
-  if (game.updated) notify('Update', tr(`Jetzt Version ${game.version}`, `Now version ${game.version}`), tr('Dein Fortschritt ist noch da.', 'Your progress is still here.'));
+  if (game.news?.length) showNews(game.news);
+  else if (game.updated) notify('Update', tr(`Jetzt Version ${game.version}`, `Now version ${game.version}`), tr('Dein Fortschritt ist noch da.', 'Your progress is still here.'));
   const updates = $('#auto-update input');
   $('#auto-update').hidden = game.updates === null;
   updates.checked = game.updates;

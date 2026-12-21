@@ -1,8 +1,10 @@
-# Next version / Nächste Version
+# 1.0.3
 
-**English:** On slow computers, help no longer shows the previous mission's hints after a mission is done.
+**English:** After an update with new features, the game shows once what is new.
+On slow computers, help no longer shows the previous mission's hints after a mission is done.
 
-**Deutsch:** Auf langsamen Rechnern zeigt die Hilfe nach einer geschafften Mission nicht mehr die Tipps der vorherigen.
+**Deutsch:** Nach einem Update mit neuen Funktionen zeigt das Spiel einmal, was neu ist.
+Auf langsamen Rechnern zeigt die Hilfe nach einer geschafften Mission nicht mehr die Tipps der vorherigen.
 
 # 1.0.2
 

@@ -21,7 +21,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import balance as B
-from . import coach, course, desktop, docs, docs_en, lang, missions, practice, trials
+from . import coach, course, desktop, docs, docs_en, lang, missions, news, practice, trials
 from .engine import Session
 from .lang import pick, tr
 from .runner import API
@@ -207,7 +207,7 @@ class Game:
         return os.path.join(run_folder(self.run), "save.json")
 
     def _open(self, run):
-        """Wechselt zu diesem Spielstand. Gibt zurück, ob ihn zuletzt eine andere Version gespielt hat."""
+        """Wechselt zu diesem Spielstand. Gibt die Version zurück, die ihn zuletzt gespielt hat, wenn es eine andere war, sonst None."""
         with self.saving, self.lock:
             before, self.run = self.run, run
             try:
@@ -265,7 +265,7 @@ class Game:
                 shutil.rmtree(os.path.join(backups, old), ignore_errors=True)
         except (OSError, shutil.Error):
             pass   # z. B. Platte voll: lieber ohne Kopie spielen als gar nicht
-        return before is not None
+        return before   # die Version, die den Spielstand zuletzt hatte, oder None
 
     def _load(self):
         if not os.path.exists(self.save_file):
@@ -510,7 +510,7 @@ class Game:
             "missions": missions.overview(),
             "api": api, "scripts": self.scripts(), "notice": notice,
             "runs": len(run_ids()), "run": run_name(self.run, {"name": self.name}), "run_id": self.run,
-            "version": desktop.VERSION, "updated": self.updated,
+            "version": desktop.VERSION, "updated": self.updated, "news": news.since(self.updated) if self.updated else [],
             "updates": load_settings()["updates"] if source() else None, "window": desktop.window is not None}
 
     def cmd_scripts(self):
