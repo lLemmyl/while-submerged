@@ -11,6 +11,7 @@ const SLOW = 50, SMOOTH = 55;     // Bilder pro Sekunde
 const SPARE = 9.5;                // So viele Millisekunden darf die Grafikkarte höchstens brauchen, bevor es hochgeht
 const PATIENCE = 6;               // Sekunden, die alles flüssig laufen muss
 const WARMUP = 2;                 // Sekunden nach einem Wechsel, die nicht zählen
+const BUSY = 12;                  // Millisekunden: Braucht die Grafikkarte weniger, liegt Langsamkeit am Prozessor, nicht an ihr
 const STUCK = 0.25;               // Sekunden: So lange Bilder hintereinander heißen, der Rechner kommt gar nicht mehr mit
 
 /**
@@ -54,8 +55,11 @@ export class Governor {
   step(dt, gpu = null) {
     // Ein einzelnes langes Bild ist ein Ausreißer, etwa beim Verschieben des Fensters. Mehrere hintereinander nicht:
     // Dann sofort weit herunter, statt auf ganze Sekunden zu warten, die bei diesem Tempo ewig dauern.
+    // Weiß die Messung, dass die Grafikkarte Luft hat, bremst etwas anderes, etwa der Prozessor beim Start eines
+    // Programms. Weniger Grafik würde dann nur schlechter aussehen und nichts bringen.
+    const blameless = gpu !== null && gpu < BUSY;
     if (dt > STUCK && dt < 5) {
-      if (++this.stuck < 2) return false;
+      if (blameless || ++this.stuck < 2) return false;
       if (!this.index) { this.tired = true; return false; }
       this.stuck = 0;
       this.before = null;
@@ -73,7 +77,7 @@ export class Governor {
     if (!this.index && fps < 20) this.tired = true;
     if (this.before !== null && this.judge(fps)) return this.go(this.origin);
     if (this.held > this.clock) return false;
-    if (fps < SLOW) { this.bad += 1; this.good = 0; } else { this.bad = 0; this.good = fps > SMOOTH ? this.good + 1 : 0; }
+    if (fps < SLOW && blameless) { this.bad = this.good = 0; } else if (fps < SLOW) { this.bad += 1; this.good = 0; } else { this.bad = 0; this.good = fps > SMOOTH ? this.good + 1 : 0; }
     if (this.bad >= (fps < 24 ? 1 : 2)) return this.lower(fps);   // Sehr langsam: nicht noch eine Sekunde warten
     if (this.good >= PATIENCE && this.index < this.steps.length - 1 && (gpu === null || gpu < SPARE)
       && !(this.blocked.get(this.index + 1)?.[0] > this.clock)) {
