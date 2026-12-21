@@ -908,6 +908,7 @@ function show(next) {
 }
 
 function drawStart() {
+  if (!scene.ready) return;   // „Wird geladen“ bleibt stehen, bis die Grafik bereit ist, sonst taucht man in ein leeres Bild
   const begun = state.mission !== 0 || state.known.some((k) => state.items[k] > 0), total = game.missions.length;
   $('#play b').textContent = begun ? tr('Weiterspielen', 'Continue') : tr('Abtauchen', 'Dive in');
   $('#play small').textContent = begun ? (state.mission == null ? tr('Alle Missionen erfüllt', 'All missions completed')
@@ -1097,6 +1098,18 @@ async function start() {
   scene.setQuality(quality, store.get('quality-auto', undefined));
   scene.onQuality = showQuality;
   showQuality(scene.governor);
+  scene.warm().then(() => {
+    if (!state || view !== 'menu') return;
+    drawStart();
+    if (document.activeElement === document.body) $('#play').focus();
+  });
+  // Setzt Windows die Grafikkarte zurück, weil sie zu lange gebraucht hat: mit deutlich weniger Grafik neu laden
+  $('#world').addEventListener('webglcontextlost', (e) => {
+    e.preventDefault();
+    if (scene.governor.auto) store.set('quality-auto', scene.governor.fallback);
+    clearTimeout(saveTimer);
+    Promise.race([save().catch(() => {}), new Promise((done) => { setTimeout(done, 1500); })]).then(() => { if (view === 'play') reload(); else location.reload(); });
+  });
   Object.assign(scripts, game.scripts);
   Object.assign(disk, game.scripts);
   editor = new Editor($('#editor'), game.api, () => {

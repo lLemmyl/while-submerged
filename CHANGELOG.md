@@ -1,3 +1,15 @@
+# 1.0.4
+
+**English:** The game needs less from your computer and no longer freezes on older PCs. On the first start, weaker graphics begin with
+simpler settings and improve step by step. If the computer cannot keep up, the graphics adjust at once instead of after a long freeze.
+Changing the graphics level no longer stops the game for a moment. If the graphics crash, the game reloads with simpler graphics.
+On computers that can handle it, everything looks exactly as before.
+
+**Deutsch:** Das Spiel braucht weniger von deinem Rechner und hängt auf älteren PCs nicht mehr. Beim ersten Start beginnt schwächere Grafik
+mit einfacheren Einstellungen und verbessert sich Schritt für Schritt. Kommt der Rechner nicht mit, passt sich die Grafik sofort an statt erst
+nach langem Hängen. Ein Wechsel der Grafikstufe hält das Spiel nicht mehr kurz an. Stürzt die Grafik ab, lädt das Spiel mit einfacherer Grafik neu.
+Auf Rechnern, die es schaffen, sieht alles genauso aus wie vorher.
+
 # 1.0.3
 
 **English:** After an update with new features, the game shows once what is new.

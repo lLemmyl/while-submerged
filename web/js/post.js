@@ -196,7 +196,13 @@ export class Post {
       uniforms: { ...this.shared, ...Object.fromEntries(Object.entries(values).map(([k, value]) => [k, { value }])) },
       depthTest: false, depthWrite: false, ...extra });
     this.caustic = material(CAUSTIC);
-    this.light = material(LIGHT, { uTexel: new T.Vector2(), uReach: 1 }, { defines: { SAMPLES: 9, STEPS: 12 } });
+    // Je Grafikstufe ein eigener Lichtschacht-Shader: Ein Wechsel muss dann nichts neu übersetzen
+    this.lighting = new Map();
+    this.lightFor = (light) => {
+      const defines = { SAMPLES: light || 1, STEPS: light > 10 ? 20 : 12 }, key = JSON.stringify(defines);
+      if (!this.lighting.has(key)) this.lighting.set(key, material(LIGHT, { uTexel: new T.Vector2(), uReach: 1 }, { defines }));
+      return this.lighting.get(key);
+    };
     this.blur = material(BLUR, { tSource: null, uStep: new T.Vector2() });
     this.compose = material(HALF);
     this.lens = material(LENS, { tSource: null, uTexel: new T.Vector2(), uSize: 8 });
@@ -223,10 +229,21 @@ export class Post {
     this.half = bloom || lens ? make(1)[0] : null;
     this.lensTarget = lens ? make(1)[0] : null;
     this.chain = make(bloom ? LEVELS : 0);
-    Object.assign(this.light.defines, { SAMPLES: light || 1, STEPS: light > 10 ? 20 : 12 });
-    this.light.needsUpdate = true;
+    this.light = this.lightFor(light);
     this.final.uniforms.uSharpen.value = sharpen;
     if (this.w) this.setSize(this.w, this.h);
+  }
+
+  /** Alle Materialien, die render() mit diesen Einstellungen braucht */
+  materials({ light }) {
+    return [this.caustic, this.lightFor(light), this.blur, this.compose, this.lens, this.down, this.up, this.final];
+  }
+
+  /** Legt den Shader eines Materials an, siehe Scene.compile */
+  prepare(material) {
+    const before = this.quad.material;
+    this.quad.material = material;
+    try { return this.renderer.compile(this.quad, this.camera); } finally { this.quad.material = before; }
   }
 
   dispose() {

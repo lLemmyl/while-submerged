@@ -1,5 +1,5 @@
 // Spielfeld, Drohnen, Effekte, Kamera und Rendering.
-import { Governor } from './governor.js';
+import { Governor, guess } from './governor.js';
 import { tr } from './lang.js';
 import * as T from '../vendor/three.js';
 import { Environment } from './environment.js';
@@ -150,6 +150,11 @@ export class Scene {
 
     const r = this.renderer = new T.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     this.canvas = canvas;
+    this.ready = false;          // erst zeichnen, wenn die Shader fertig übersetzt sind, siehe warm()
+    this.owed = this.resume = this.quick = 0;
+    this.drew = false;
+    const gl = r.getContext(), info = gl.getExtension('WEBGL_debug_renderer_info');
+    this.gpu = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER) ?? '');
     this.post = new Post(r);
     this.timer = new Stopwatch(r.getContext());
     r.shadowMap.type = T.PCFShadowMap;
@@ -167,7 +172,7 @@ export class Scene {
     this.setQuality('auto');
     this.controls(canvas);
     // Gleich neu zeichnen, sonst blitzt ein leeres Bild auf
-    new ResizeObserver(() => { this.resize(); if (this.state) this.post.render(this.scene, this.camera); }).observe(canvas);
+    new ResizeObserver(() => { this.resize(); if (this.state && this.ready) this.post.render(this.scene, this.camera); }).observe(canvas);
   }
 
   /** Was sich in Metall und Glas spiegelt: das Wasser mit heller Oberfläche und ein paar Lichtbändern. */
@@ -255,8 +260,51 @@ export class Scene {
   // --------------------------------------------------------------- Qualität
   /** "auto" sucht selbst die beste Stufe, saved ist die vom letzten Mal. */
   setQuality(name, saved) {
-    this.governor = new Governor(name, devicePixelRatio || 1, saved);
+    this.governor = new Governor(name, devicePixelRatio || 1, saved ?? guess(this.gpu));
     this.applyQuality();
+  }
+
+  /**
+   * Übersetzt die Shader aller Grafikstufen im Hintergrund, die gerade gebrauchte zuerst. Sonst steht das Spiel beim
+   * ersten Bild und bei jedem Stufenwechsel still, auf alten Rechnern viele Sekunden. Erfüllt sich, sobald gezeichnet werden kann.
+   */
+  warm() {
+    // Was erst später auftaucht, braucht dieselben Shader: ein Ring für Signale, eine Drohne (siehe compile)
+    if (!this.rings.length) {
+      this.ring(0, 0, 0, color, 0.01, 0.01);
+      this.rings[0].active = this.rings[0].mesh.visible = false;
+    }
+    const first = this.compile(this.level).then(() => { this.ready = true; });
+    // Die anderen Stufen erst, wenn das Bild schon läuft: Gleichzeitig übersetzt, würden sie es aufhalten
+    first.then(() => new Promise((done) => { setTimeout(done, 4000); })).then(async () => {
+      for (const level of Object.keys(QUALITY)) if (level !== this.level) await this.compile(level);
+    });
+    return first;
+  }
+
+  /**
+   * Legt die Shader einer Stufe in kleinen Portionen an, damit kein Bild hängt, und wartet, bis der Browser sie
+   * nebenbei übersetzt hat. Die Stufe gilt dafür nur kurz, danach wird wieder mit der aktuellen gezeichnet.
+   */
+  async compile(level) {
+    const r = this.renderer, q = QUALITY[level], programs = new Set(), objects = [], post = this.post.materials(q);
+    const sample = this.sample ??= createDrone(0).group;   // Drohnen kommen erst später dazu
+    for (const root of [this.scene, sample]) root.traverse((o) => { if (o.material) objects.push(o); });
+    const add = (materials) => { for (const m of materials) programs.add(r.properties.get(m).currentProgram); };
+    for (let i = 0, k = 0; i < objects.length || k < post.length;) {
+      const shadows = r.shadowMap.enabled, end = performance.now() + 6;
+      r.shadowMap.enabled = this.sun.castShadow = q.shadow > 0;
+      try {
+        while (i < objects.length && performance.now() < end) add(r.compile(objects[i++], this.camera, this.scene));
+        while (k < post.length && performance.now() < end) add(this.post.prepare(post[k++]));
+      } finally {
+        r.shadowMap.enabled = this.sun.castShadow = shadows;
+      }
+      await new Promise((done) => { setTimeout(done); });
+    }
+    // Ohne diese Erweiterung kann der Browser nicht nebenbei übersetzen. Dann geschieht es eben beim ersten Bild.
+    if (!r.extensions.get('KHR_parallel_shader_compile')) return;
+    while (![...programs].every((p) => !p || p.isReady())) await new Promise((done) => { setTimeout(done, 25); });
   }
 
   applyQuality() {
@@ -480,6 +528,20 @@ export class Scene {
 
   // ------------------------------------------------------------------- Bild
   frame(dt, now) {
+    if (!this.ready) return;
+    // Schafft die Grafikkarte nicht einmal die unterste Stufe, bekommt sie nach jedem Bild eine Pause, so lang wie das Bild
+    // gedauert hat. Sonst wartet alles andere auf sie, auch Editor und Knöpfe. Am Bild selbst ändert das nichts.
+    this.owed += dt;
+    if (this.drew) {
+      this.drew = false;
+      this.resume = now + dt;
+      if (this.governor.tired && dt < 0.03 && ++this.quick > 90) this.governor.tired = false;
+      else if (dt >= 0.03) this.quick = 0;
+    }
+    if (this.governor.tired && now < this.resume) return;
+    dt = this.owed;
+    this.owed = 0;
+    this.drew = true;
     this.adapt(dt);
     const step = Math.min(dt, 0.05);
     uniforms.uTime.value += step;

@@ -3,6 +3,7 @@
 Die Rechner von GitHub haben keine Grafikkarte, keine Soundkarte und laufen mit Administratorrechten. Alles andere
 testet GitHub bei jedem Pull Request. Hier deshalb nur:
   1. Einstellungen, Grafik und Fotomodus mit echter Grafikkarte und echtem Ton
+     Start und Wechsel der Grafikstufe ohne Hänger, Neustart nach einem Absturz der Grafik
   2. Die ersten Missionen mit echter Grafikkarte, also mit allen 3D-Bildern
   3. Die gebaute App (dist/) als normaler Benutzer: Fenster und Grafikkarte
 Die Installation auf diesem Rechner und der Spielstand werden nicht angefasst.
@@ -77,6 +78,8 @@ def main():
     okay, gpu, errors = node(os.path.join(CLICKS, "features.mjs"), "de", "1")
     check("Einstellungen, Grafik, Fotomodus", okay, errors)
     check("Browser nutzt die Grafikkarte", real(gpu), gpu)
+    okay, gpu, errors = node(os.path.join(CLICKS, "slowpc.mjs"))
+    check("Start und Wechsel der Grafikstufe ohne Hänger", okay, errors)
     okay, gpu, errors = node(os.path.join(CLICKS, "missions.mjs"), "de", "0", "6")
     check("Missionen 1 bis 6 mit 3D", okay, errors)
     app()
