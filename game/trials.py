@@ -408,9 +408,17 @@ def say(runs, _):
     want(re.search(r"\w\w", runs[0].text), "Schreib eine Begrüßung zwischen die Anführungszeichen.", "Write a greeting between the quotation marks.")
 
 
+def stocked(run):
+    """Wie viele Knollen im Lager sein können, wenn das Programm sie zeigt: 37 am Anfang, oder was count() gerade
+    gemeldet hat. Wer vorher noch einsammelt, hat ja mehr, und zeigt trotzdem das Richtige."""
+    return {37, *(v for v in run.values("count") if isinstance(v, int))}
+
+
 @check("stock", "name_it", scenes=(items(nodule=37),))
 def stock(runs, _):
-    shown(runs[0], 37, "In der Ausgabe steht noch nicht, wie viele Knollen du hast.", "The output does not show yet how many nodules you have.")
+    prints(runs[0])
+    want(any(runs[0].shows(n) for n in stocked(runs[0])),
+         "In der Ausgabe steht noch nicht, wie viele Knollen du hast.", "The output does not show yet how many nodules you have.")
 
 
 @check("echo")
@@ -496,13 +504,15 @@ def keep_asking(runs, _):
 @check("sentence", scenes=(items(nodule=37),))
 def sentence(runs, source):
     stock(runs, source)
-    want(any(shown_in(line, 37) and len(re.findall(r"[^\W\d]+", line)) > 1 for line in runs[0].lines),
+    want(any(shown_in(line, n) and len(re.findall(r"[^\W\d]+", line)) > 1 for line in runs[0].lines for n in stocked(runs[0])),
          "Die Zahl soll mitten in einem ganzen Satz stehen.", "The number should be in the middle of a whole sentence.")
 
 
 @check("calculate", scenes=(items(nodule=37),))
 def calculate(runs, _):
-    shown(runs[0], 23, "In der Ausgabe steht noch nicht, wie viele Knollen bis 60 fehlen.", "The output does not show yet how many nodules are missing to reach 60.")
+    prints(runs[0])
+    want(any(runs[0].shows(60 - n) for n in stocked(runs[0])),
+         "In der Ausgabe steht noch nicht, wie viele Knollen bis 60 fehlen.", "The output does not show yet how many nodules are missing to reach 60.")
 
 
 @check("remember", scenes=(both(items(nodule=37), level(nodules=2)),))

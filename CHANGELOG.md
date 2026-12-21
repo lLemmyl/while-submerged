@@ -1,3 +1,11 @@
+# 1.0.7
+
+**English:** Missions that ask you to show how many nodules you have are now also recognised if your program collects more before printing.
+Before, the check expected the number from the start and missed the right answer.
+
+**Deutsch:** Missionen, in denen du anzeigen sollst, wie viele Knollen du hast, werden jetzt auch erkannt, wenn dein Programm vorher noch einsammelt.
+Vorher erwartete die Prüfung die Zahl vom Anfang und übersah die richtige Antwort.
+
 # 1.0.6
 
 **English:** Missions are recognised reliably again when you start the right program. Version 1.0.5 checked your program in the background
