@@ -25,7 +25,8 @@ def save(folder, lang, number=None):
     world.mission = int(number)
     os.makedirs(os.path.join(folder, "scripts"), exist_ok=True)
     with open(os.path.join(folder, "save.json"), "w", encoding="utf-8") as f:
-        json.dump({"app": desktop.VERSION, "name": "Test", **world.to_dict()}, f)
+        # SAVED_BY: als hätte eine ältere Version zuletzt gespielt, dann zeigt das Spiel „Das ist neu“
+        json.dump({"app": os.environ.get("SAVED_BY", desktop.VERSION), "name": "Test", **world.to_dict()}, f)
     with open(os.path.join(folder, "scripts", "main.py"), "w", encoding="utf-8") as f:
         f.write("# leer\n")
 

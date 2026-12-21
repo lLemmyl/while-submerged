@@ -228,6 +228,9 @@ dialog::backdrop { background: rgba(0, 10, 16, .66); }
 dialog p { color: #b9d3db; white-space: pre-line; overflow-wrap: anywhere; } dialog input { width: 100%; margin-bottom: 16px; padding: 9px 12px; font-family: var(--mono); }
 .check { display: flex; gap: 10px; align-items: baseline; margin-bottom: 18px; cursor: pointer; } dialog .check input { width: auto; margin: 0; accent-color: var(--sun); }
 .dialog-buttons { display: flex; justify-content: flex-end; gap: 8px; }
+#news { width: min(520px, 94vw); } #news > small { color: var(--sun); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; font-size: 12.5px; }
+#news h2 { margin-top: 4px; } #news h3 { margin: 14px 0 6px; font-size: 14px; color: var(--muted); } #news ul { margin: 0 0 18px; padding-left: 20px; display: grid; gap: 8px; }
+#news li { color: #d6e8ee; line-height: 1.45; } .news-list { max-height: 55vh; overflow-y: auto; }
 #runs { width: min(620px, 94vw); } #runs ul { list-style: none; margin: 0 0 18px; padding: 0; display: grid; gap: 8px; max-height: 50vh; overflow-y: auto; }
 #runs li { display: flex; align-items: center; gap: 8px; padding: 11px 12px 11px 16px; border-radius: 11px; border: 1px solid var(--edge); background: #041822; } #runs li.active { border-color: var(--glow); }
 #runs li div { flex: 1; min-width: 0; } #runs b { display: block; font-size: 16px; overflow-wrap: anywhere; } #runs small { display: block; color: var(--muted); }

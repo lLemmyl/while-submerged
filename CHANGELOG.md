@@ -1,3 +1,9 @@
+# Next version / Nächste Version
+
+**English:** After an update with new features, the game shows once what is new.
+
+**Deutsch:** Nach einem Update mit neuen Funktionen zeigt das Spiel einmal, was neu ist.
+
 # 1.0.2
 
 **English:** A mission is only ticked off when your program really does what is asked and you have started it and watched it work.

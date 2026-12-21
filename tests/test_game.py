@@ -933,6 +933,32 @@ class LanguageSettingTests(CodeCase):
         self.assertIn("expects a number", self.run_code("wait('a')")[0].error["msg"])
 
 
+class NewsTests(unittest.TestCase):
+    def test_only_new_features_since_the_old_version(self):
+        from game import news
+        with unittest.mock.patch.dict(news.NEWS, {"8.0.0": [("Alt", "Old")], "8.1.0": [("Mitte", "Middle")], "9.0.0": [("Neu", "New")],
+                                                  "9.1.0": [("Später", "Later")]}, clear=True):
+            with unittest.mock.patch.object(lang, "current", "de"):
+                self.assertEqual(news.since("8.0.0", "9.0.0"), [["9.0.0", ["Neu"]], ["8.1.0", ["Mitte"]]])   # neueste zuerst, nichts aus der Zukunft
+                self.assertEqual(news.since("8.1.0", "9.0.0"), [["9.0.0", ["Neu"]]])
+                self.assertEqual(news.since("9.0.0", "9.0.0"), [])                                  # gleiche Version: nichts
+                self.assertEqual(news.since("9.5.0", "9.0.0"), [])                                  # ältere Version installiert
+                self.assertEqual(news.since("kaputt", "9.0.0"), [["9.0.0", ["Neu"]]])               # unbekannt: nur die jetzige
+            with unittest.mock.patch.object(lang, "current", "en"):
+                self.assertEqual(news.since("8.1.0", "9.0.0"), [["9.0.0", ["New"]]])
+            self.assertEqual(news.since("9.0.0", "9.0.1"), [])      # nur Fehlerbehebungen: kein Fenster
+
+    def test_entries_are_written_for_players(self):
+        from game import news
+        versions = list(news.NEWS)
+        self.assertEqual(versions, sorted(versions, key=news.number))
+        for version, texts in news.NEWS.items():
+            self.assertEqual(len(news.number(version)), 3, version)
+            for german, english in texts:
+                self.assertTrue(german and english and german != english, version)
+                self.assertLess(len(german), 220, german)   # kurz, es ist ein Fenster und kein Handbuch
+
+
 class TrialTests(CodeCase):
     """Der unsichtbare Probelauf: Eine Mission ist erst geschafft, wenn das Programm wirklich tut, was verlangt ist."""
     # Alles Verlangte steht schon im Code, fertig ist es trotzdem nicht
@@ -1155,9 +1181,10 @@ class ServerTests(unittest.TestCase):
             os.makedirs(os.path.join(backups, "eigener Ordner"))
             for day in range(1, 8):
                 os.makedirs(os.path.join(backups, f"2020-01-0{day}_00-00-00"))
+            before = desktop.VERSION
             with unittest.mock.patch.object(desktop, "VERSION", "9.0.0"):
                 game = server.Game()
-                self.assertTrue(game.updated)
+                self.assertEqual(game.updated, before)                  # welche Version vorher spielte
                 self.assertEqual(game.world.items["nodule"], 5)
                 self.assertFalse(server.Game().updated)
             names = sorted(os.listdir(backups))

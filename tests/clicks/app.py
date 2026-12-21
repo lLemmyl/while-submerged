@@ -22,6 +22,7 @@ import winreg
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, ROOT)
+from game import news  # noqa: E402
 from game.desktop import NAME, VERSION  # noqa: E402
 
 RESULTS = os.path.join(ROOT, "tests", "results", "app")
@@ -177,8 +178,12 @@ def play(work, dist):
         time.sleep(2)
         check("Programmordner sauber", os.listdir(programs) == [NAME], os.listdir(programs))
         app = start()
-        shown = look("4_neue_version", version)
-        check("Neue Version startet", NEXT in (shown or ""), shown)
+        shown = look("4_neue_version", f"[{version}, document.querySelector('#news').open, document.querySelector('#news h2').textContent]")
+        check("Neue Version startet", bool(shown) and NEXT in shown[0], shown)
+        # Das Fenster kommt genau dann, wenn news.py für die Versionen dazwischen etwas Neues kennt
+        expected = bool(news.since(VERSION, NEXT))
+        check(f"Fenster „Das ist neu“ nach dem Update {'da' if expected else 'nicht da'}",
+              bool(shown) and shown[1] == expected and (not expected or "neu" in shown[2]), shown)
         check("App schließt wieder", close(app))
         with open(saved, encoding="utf-8") as f:
             after = json.load(f)
