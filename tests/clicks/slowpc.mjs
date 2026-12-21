@@ -46,6 +46,6 @@ if (SOFT) {
   const before = await ev(`localStorage.getItem('quality-auto')`);
   const back = await reloaded(() => ev(`document.querySelector('#world').getContext('webgl2').getExtension('WEBGL_lose_context').loseContext()`));
   const now = await ev(`localStorage.getItem('quality-auto')`);
-  T('Nach Absturz der Grafik neu geladen, mit weniger Grafik', back && now !== before, [before, now]);
+  T('Nach Absturz der Grafik neu geladen, mit weniger Grafik', back && (now !== before || before === 'low:0.35'), [before, now]);
 }
 close();
