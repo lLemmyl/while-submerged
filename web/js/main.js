@@ -329,6 +329,7 @@ function drawMission() {
     if (mission !== undefined) missionDone(game.missions[mission], game.missions[state.mission]);
     mission = state.mission;
     missionSince = performance.now();
+    coach?.forget(taskNumber());   // keine Tipps der alten Mission stehen lassen, auch wenn die Hilfe gerade offen ist
     drawMission.card = null;
   }
   const again = state.training, index = taskNumber(), card = `${index} ${Boolean(again)}`;
