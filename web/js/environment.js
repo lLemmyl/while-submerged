@@ -118,7 +118,9 @@ export class Environment {
       side: T.BackSide, depthWrite: false, fog: false, fragmentShader: SKY_FRAGMENT, uniforms: { uTime: uniforms.uTime, tCaustic: uniforms.tCaustic },
       vertexShader: 'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     }));
-    sky.renderOrder = -10;
+    // Zuletzt von allem Undurchsichtigen: Dann rechnet es nur die Pixel, die nichts anderes verdeckt. Es schreibt keine
+    // Tiefe und liegt hinter allem, das Bild bleibt also gleich, nur viel Arbeit fällt weg.
+    sky.renderOrder = 2;
     scene.add(sky);
   }
 
@@ -153,6 +155,7 @@ export class Environment {
         totalEmissiveRadiance += vec3(0.5, 0.75, 0.7) * pow(max(grain, 0.0), 14.0) * (1.0 - bare) * caustic(vWorld).g * 0.5;
       }` }));
     mesh.receiveShadow = true;
+    mesh.renderOrder = 1;   // nach Steinen, Pflanzen und Spielfeld: Was davor steht, muss der Boden nicht mehr ausrechnen
     this.group.add(mesh);
   }
 

@@ -23,7 +23,7 @@ export async function until(check, ms, step = 150) {
   }
 }
 
-export async function open({ name, lang, mission, speed, size = '1400x850', minutes }) {
+export async function open({ name, lang, mission, speed, size = '1400x850', minutes, before }) {
   const [width, height] = size.split('x').map(Number);
   const results = path.join(HERE, '../results', name),
     data = fs.mkdtempSync(path.join(os.tmpdir(), 'submerged-'));
@@ -52,7 +52,7 @@ export async function open({ name, lang, mission, speed, size = '1400x850', minu
     EDGE,
     [
       '--headless=new',
-      ...(process.env.NO_GPU ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--use-angle=d3d11', '--enable-gpu']),
+      ...(process.env.NO_GPU || process.env.SOFT_GPU ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--use-angle=d3d11', '--enable-gpu']),
       '--remote-debugging-port=0',
       `--user-data-dir=${path.join(data, 'edge')}`,
       `--window-size=${width},${height}`,
@@ -192,6 +192,7 @@ export async function open({ name, lang, mission, speed, size = '1400x850', minu
     })()`;
     await command('Page.addScriptToEvaluateOnNewDocument', { source });
   }
+  if (before) await command('Page.addScriptToEvaluateOnNewDocument', { source: before });
   await command('Page.navigate', { url: url.trim() });
   if (!(await ready())) bad('Hauptmenü wird nicht fertig');
   say(
