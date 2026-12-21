@@ -47,6 +47,12 @@ for (const power of [0.004, 0.02, 0.05]) {
   assert.ok(frozen.bottom < 6, 'zu langsam heruntergeregelt');
 }
 assert.ok(play({ power: 0.004, seconds: 60 }).tired);
+// Hakt nur der Prozessor (lange Bilder, die Grafikkarte hat aber Luft), bleibt die Grafik, wie sie ist
+{
+  const g = new Governor('auto', 1, 'high:1');
+  for (let i = 0; i < 600; i++) g.step(i % 40 < 2 ? 0.4 : i % 7 ? 1 / 60 : 0.03, 6);
+  assert.equal(g.id, 'high:1');
+}
 assert.ok(!play({ power: 1, seconds: 60 }).tired);
 // Erster Start: schwache Grafik fängt unten an, starke wie bisher
 assert.equal(guess('ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)'), 'low:0.6');

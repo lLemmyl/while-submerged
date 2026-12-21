@@ -1,3 +1,13 @@
+# 1.0.5
+
+**English:** Smoother on older laptops. Short pauses of the processor, for example when you start your program, no longer make the
+graphics blurrier, because the game now checks whether the graphics card is really the problem. On computers with few processor cores,
+the sound gets a bigger buffer and no longer stutters. Checking your program in the background now gives way to the picture and sound.
+
+**Deutsch:** Flüssiger auf älteren Laptops. Kurze Aussetzer des Prozessors, etwa beim Start deines Programms, machen die Grafik nicht mehr
+unschärfer, denn das Spiel prüft jetzt, ob wirklich die Grafikkarte zu langsam ist. Auf Rechnern mit wenigen Prozessorkernen bekommt der Ton
+einen größeren Puffer und stottert nicht mehr. Die Prüfung deines Programms im Hintergrund lässt Bild und Ton jetzt den Vortritt.
+
 # 1.0.4
 
 **English:** The game needs less from your computer and no longer freezes on older PCs. On the first start, weaker graphics begin with

@@ -17,7 +17,9 @@ export class Sound {
 
   start() {
     if (this.ctx) return;
-    const c = this.ctx = new AudioContext({ latencyHint: 'interactive' });
+    // Wenige Prozessorkerne: größerer Puffer. Sonst reißt der Ton ab, sobald Bild oder Spiel kurz viel rechnen.
+    // Klingt gleich, Geräusche kommen nur einen Hauch später.
+    const c = this.ctx = new AudioContext({ latencyHint: (navigator.hardwareConcurrency || 2) <= 4 ? 'playback' : 'interactive' });
     const limiter = c.createDynamicsCompressor();
     limiter.threshold.value = -14;
     limiter.ratio.value = 6;

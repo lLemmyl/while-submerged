@@ -55,7 +55,9 @@ class Session:
              *([json.dumps(bench[1])] if bench else [])],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
             cwd=script_dir, env=env,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            # Probeläufe mit niedrigerer Priorität: Bild, Ton und das gestartete Programm des Spielers gehen vor
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            | (getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0) if trace is not None else 0))
         self._job = desktop.contain(self.process)
         self.thread = threading.Thread(target=self._loop, daemon=True)
         self.thread.start()
