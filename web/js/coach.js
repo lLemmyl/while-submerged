@@ -60,6 +60,7 @@ export class Coach {
     if (this.mission === undefined || this.mission === mission) return;
     for (const part of [this.now, this.todo, this.lesson, this.more]) part.replaceChildren();
     this.drawn = {};
+    delete this.root.dataset.mission;
   }
 
   async refresh() {
@@ -81,6 +82,7 @@ export class Coach {
       this.step = 0;
       this.root.scrollTop = 0;
     }
+    this.root.dataset.mission = mission;   // zu welcher Mission der Inhalt gehört
     if (this.changed('now', finding)) this.drawNow(finding);
     if (this.changed('todo', steps)) {
       this.todo.replaceChildren(...steps.map(([text, done]) => el('li', { className: done ? 'done' : '' }, text,

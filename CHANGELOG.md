@@ -1,3 +1,9 @@
+# Next version / Nächste Version
+
+**English:** On slow computers, help no longer shows the previous mission's hints after a mission is done.
+
+**Deutsch:** Auf langsamen Rechnern zeigt die Hilfe nach einer geschafften Mission nicht mehr die Tipps der vorherigen.
+
 # 1.0.2
 
 **English:** A mission is only ticked off when your program really does what is asked and you have started it and watched it work.
