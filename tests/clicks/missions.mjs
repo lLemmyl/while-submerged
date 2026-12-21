@@ -25,6 +25,14 @@ let i = Number(first);
 for (const end = Math.min(total, i + Number(count)); i < end; i++) {
   const start = Date.now();
   let p = await api('peek');
+  // Bis zum Stopp kann das Programm noch ein Kauf- oder Sammelziel ehrlich miterledigt haben, siehe unten
+  if (p.mission > i) {
+    const all = (await api('init')).missions;
+    if (all.slice(i, p.mission).every(m => m.upgrade || m.goal)) {
+      for (; i < p.mission; i++) say(i + 1, all[i].key, 'vom laufenden Programm mit erledigt');
+      if (i >= end) break;
+    }
+  }
   if (p.mission !== i) {
     bad('falsche Mission', i + 1, p.mission + 1, p.key);
     break;
