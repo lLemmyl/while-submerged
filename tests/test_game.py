@@ -141,6 +141,31 @@ class LanguageTests(CodeCase):
             self.assertEqual(session.paused["b"], "2")
             session.stop()
 
+    def test_fast_forward(self):
+        """Der Zeitraffer wirkt sofort, auch mitten in einer langen Pause, und die Spielzeit springt dabei nicht."""
+        world = World()
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            with open(os.path.join(folder, "main.py"), "w", encoding="utf-8") as f:
+                f.write("wait(8)\nprint('da')")
+            session = Session(world, folder, "main.py", pace=2)
+            self.wait(lambda: session.view_time() > 0.2)
+            begin = time.time()
+            before = session.view_time()
+            session.set_pace(8)
+            self.assertAlmostEqual(session.view_time(), before, delta=0.6)
+            self.wait(lambda: not session.running)
+            self.assertLess(time.time() - begin, 2.5)          # ohne Umschalten wären es fast 4 Sekunden
+            self.assertGreater(time.time() - begin, 0.7)
+            self.assertIsNone(session.error)
+            self.assertAlmostEqual(world.time, 8, delta=0.1)   # in der Welt vergeht genau so viel wie sonst
+            session.thread.join(5)
+
+    def test_fast_forward_is_earned(self):
+        world, order = World(), [m.key for m in missions.MISSIONS]
+        for key, pace in (("first_run", 1), ("longer", 1), ("resonance", 2), ("drill_field", 2), ("choose", 4), ("station", 4)):
+            world.mission = order.index(key)
+            self.assertEqual(missions.fastest(world), pace, key)
+
     def test_fast_steps_do_not_pause_again(self):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             with open(os.path.join(folder, "main.py"), "w", encoding="utf-8") as f:
@@ -591,7 +616,7 @@ class MissionTests(CodeCase):
         code = {m.key: m.solution for m in missions.MISSIONS}
         for mission, world in self.worlds():
             self.assertTrue(mission.solution, mission.key)
-            if mission.key in solutions.SOLUTIONS:   # die großen prüft BigSolutionsTest
+            if mission.key in solutions.SOLUTIONS and not mission.trial:   # die großen prüft BigSolutionsTest
                 continue
             with self.subTest(mission.key):
                 goal = {item: need for item, _, need in mission.goals(world)}
@@ -1077,7 +1102,7 @@ class BigSolutionsTest(CodeCase):
         """Wer immer die Lösung nimmt, kommt bis zur Station. Danach hat die Hilfe nichts zu meckern."""
         world = World(seed=4)
         for mission in missions.MISSIONS:
-            if mission.key not in solutions.SOLUTIONS:
+            if mission.key not in solutions.SOLUTIONS or mission.trial:
                 if mission.upgrade:
                     world.levels[mission.upgrade] = max(world.levels[mission.upgrade], mission.level)
                     if mission.upgrade == "size":
@@ -1217,8 +1242,8 @@ class TrialTests(CodeCase):
 
     def test_ticked_only_after_a_whole_run(self):
         """Erst zusehen, dann abhaken: Sonst kommt die nächste Erklärung, während das Programm noch arbeitet."""
-        def watched(seconds, ends, running=True, passes=0, stopped=False, paused=None, error=None):
-            session = SimpleNamespace(paused=paused, passes=passes, stopped=stopped, error=error)
+        def watched(seconds, ends, running=True, passes=0, stopped=False, paused=None, error=None, pace=1):
+            session = SimpleNamespace(paused=paused, passes=passes, stopped=stopped, error=error, pace=pace)
             return trials.watched(SimpleNamespace(session=session, running=running, started=100.0, failed=None), 100.0 + seconds, ends)
         self.assertFalse(watched(9, True))                                   # dauert 10 Sekunden und ist noch nicht fertig
         self.assertTrue(watched(10, True, running=False))
@@ -1229,6 +1254,8 @@ class TrialTests(CodeCase):
         self.assertFalse(watched(1, False, passes=2))                        # sehr kurze Runden
         self.assertFalse(watched(29, False))
         self.assertTrue(watched(30, False))
+        self.assertFalse(watched(11, False, passes=2, pace=4))                # im Zeitraffer sind das keine 3 Sekunden zum Zusehen
+        self.assertTrue(watched(12, False, passes=2, pace=4))
         for ends in (True, False):
             self.assertTrue(watched(3, ends, running=False, stopped=True))   # von Hand gestoppt
             self.assertFalse(watched(2, ends, running=False, stopped=True))
@@ -1265,6 +1292,28 @@ class TrialTests(CodeCase):
             for code in codes:
                 with self.subTest(key, code=code):
                     self.assertIsNone(self.examine(practice.by_key(key), code))
+
+    def test_parts_of_the_big_programs(self):
+        """Zwischenschritte (steps.py): halb fertig zählt nicht, ein bisschen anders gelöst schon."""
+        for key, change, okay in (
+                ("part_nodules", ("range(1, get_size())", "range(1, 3)"), False), ("part_nodules", ("range(1, get_size())", "range(get_size())"), True),
+                ("part_nodules", ("clear()\n\nnodules", "collect()\n\nnodules"), False),
+                ("part_ore", ("mine()\nmine()", "mine()"), False), ("part_ore", ("mine()\nmine()", "nodules()\nfor i in range(3):\n    mine()"), True),
+                ("part_ore", ("range(1, 5)", "range(1, 3)"), False),
+                ("part_crystals", ("    wait(5)\n", ""), False), ("part_crystals", ("!= 1:", "!= 2:"), True),
+                ("part_get", ("            mine()", "            wait(1)"), False), ("part_get", ("count(Item.CRYSTAL) + 300", "300"), True),
+                ("part_cipher", ("abc.index(letter) - shift", "abc.index(letter) + shift"), False),
+                ("part_answers", ('return text == ""', "return True"), None),        # zufällig richtig: darf beides sein, nur nicht abstürzen
+                ("part_relics", ("+ 20", "+ 5"), False), ("part_pearls", ("if measure() < biggest", "if measure() < 0"), None),
+                ("part_make", ("make(item)\n\n", "wait(1)\n\n"), False)):
+            mission = practice.by_key(key)
+            old, new = change
+            code = mission.solution.replace(old, new)
+            with self.subTest(key, new=new):
+                self.assertNotEqual(code, mission.solution)
+                verdict = self.examine(mission, code)
+                if okay is not None:
+                    self.assertEqual(verdict is None, okay, verdict)
 
     def test_files_of_the_player_stay_untouched(self):
         """Der Probelauf arbeitet in einer Kopie."""

@@ -8,7 +8,7 @@ takes you back down to build a deep-sea station.
 
 ![The seabed with a working farm, next to it the program that runs it](docs/farm-en.jpg)
 
-- **Made for people who have never programmed.** 162 small missions, each with at most one new thing, all explained first.
+- **Made for people who have never programmed.** 172 small missions, each with at most one new thing, all explained first.
 - **Real Python**, not a made-up language. What you learn works everywhere else, too.
 - **Help that reads your code**, says what is wrong and only shows the solution at the very end.
 - **Runs offline**, no account, no ads. English and German.
@@ -74,7 +74,7 @@ additionally installed packages (such as numpy).
 | Trading (chapter 2) | following prices, finding peaks |
 | Workshop (chapter 2) | recursion, nested recipes |
 
-Every completed mission rewards you with resources. Exercises run next to your farm, which keeps working. Any earlier mission can be repeated, and the game offers a small refresher at most once a day.
+Every completed mission rewards you with resources. Big programs grow in small steps, and once your program is right, fast-forward shortens the wait. Exercises run next to your farm, which keeps working. Any earlier mission can be repeated, and the game offers a small refresher at most once a day.
 
 All functions are explained in the in-game **handbook**.
 

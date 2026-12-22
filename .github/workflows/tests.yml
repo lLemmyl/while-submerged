@@ -42,7 +42,7 @@ jobs:
       fail-fast: false
       matrix:
         lang: [de, en]
-        first: [0, 27, 54, 81, 108, 135]   # ab 0 gezählt, der letzte Teil spielt bis zum Ende
+        first: [0, 29, 58, 87, 116, 145]   # ab 0 gezählt, der letzte Teil spielt bis zum Ende
         include:
           - {lang: de, size: 1400x850}
           - {lang: en, size: 960x600}
@@ -51,7 +51,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
-      - run: node tests/clicks/missions.mjs ${{ matrix.lang }} ${{ matrix.first }} ${{ matrix.first == 135 && 999 || 27 }} ${{ matrix.size }}
+      - run: node tests/clicks/missions.mjs ${{ matrix.lang }} ${{ matrix.first }} ${{ matrix.first == 145 && 999 || 29 }} ${{ matrix.size }}
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -84,6 +84,8 @@ jobs:
       - run: node tests/clicks/hints.mjs ${{ matrix.lang }} 2
         if: "!cancelled()"
       - run: node tests/clicks/hints.mjs ${{ matrix.lang }} 3
+        if: "!cancelled()"
+      - run: node tests/clicks/hints.mjs ${{ matrix.lang }} 4
         if: "!cancelled()"
       - uses: actions/upload-artifact@v7
         if: always()

@@ -1,13 +1,13 @@
 // Hinweise und Namen: Code-Namen, gesperrte Befehle, Hilfe nur zur offenen Datei, Cursor bleibt im Bild.
 // node tests/clicks/hints.mjs SPRACHE TEIL      TEIL 1: „Eins von beiden reicht“, TEIL 2: „Schau auf das Thermometer“,
-// TEIL 3: „Zwei Dinge müssen stimmen“, direkt nach der Ernte
+// TEIL 3: „Zwei Dinge müssen stimmen“, direkt nach der Ernte, TEIL 4: Zeitraffer, direkt nachdem er verdient ist
 import fs from 'node:fs';
 import { open, sleep, until } from './browser.mjs';
 const [, , lang = 'de', part = '1'] = process.argv;
 const { data, say, bad, command, ev, api, click, type, shot, close } = await open({
   name: `hints_${lang}_${part}`,
   lang,
-  mission: { 1: 29, 2: 26, 3: 28 }[part],
+  mission: { 1: 29, 2: 26, 3: 28, 4: 44 }[part],
   speed: '4',
   size: '1366x768',
   minutes: 5,
@@ -29,7 +29,7 @@ const suggestions = async code => {
 };
 
 await click('#play');
-await until(() => ev(`document.querySelector('#concept').open`), 15000);
+if (part !== '4') await until(() => ev(`document.querySelector('#concept').open`), 15000);
 if (part === '1') {
   while ((await ev(`document.querySelector('#concept .names').hidden`)) && (await click('#concept .primary'))) await sleep(200);
   T('Erklärung nennt den Code-Namen', /(Erz|Ore) = Item\.ORE/.test(await text('#concept .names')), await text('#concept .names'));
@@ -148,6 +148,55 @@ if (part === '1') {
   await ev(`document.querySelector('#menu').hidden = true`);
   await start(both);
   T('Wieder eingeschaltet', (await notes()).length === 1 && (await ev(`document.querySelector('.console .why') !== null`)), await text('.console'));
+} else if (part === '4') {
+  T('Zeitraffer wird erklärt', await shows('#tour h2', L(/Zeitraffer/, /Fast-forward/)));
+  await sleep(600);
+  const off = await ev(`(([a, b]) => Math.hypot(a.x + a.width / 2 - b.x - b.width / 2, a.y + a.height / 2 - b.y - b.height / 2))(['#pace', '#tour-light'].map(s => document.querySelector(s).getBoundingClientRect()))`);
+  T('Rahmen sitzt auf dem Knopf', off < 12, off);
+  await shot('tip');
+  await click('#tour .primary');
+  T('danach die Mission', await until(() => ev(`document.querySelector('#concept').open`), 15000));
+  await ev(`document.querySelector('#concept').close()`);
+  await sleep(300);
+  T('Knopf steht auf 1×', /^1×$/.test((await text('#pace'))?.trim()), await text('#pace'));
+  await type('while True:\n    wait(0.5)');
+  await sleep(700);
+  await click('#run');
+  await until(() => ev(`!document.querySelector('#stop').disabled`), 10000);
+  await until(async () => (await text('#status')) && (await api('peek')).time > 3, 20000);   // das Programm braucht einen Moment zum Starten
+  // Spielzeit je echter Sekunde, der Testserver läuft selbst schon viermal so schnell
+  const tempo = async () => {
+    let best = 0;   // das beste von vier Fenstern: Ist der Rechner kurz ausgelastet, hinkt die Farm hinterher, schneller als erlaubt wird sie nie
+    for (let i = 0; i < 4; i++) {
+      await sleep(400);
+      const [begin, from] = [Date.now(), (await api('peek')).time];
+      await sleep(2500);
+      best = Math.max(best, ((await api('peek')).time - from) / ((Date.now() - begin) / 1000) / 4);
+    }
+    return best;
+  };
+  const normal = await tempo();
+  await click('#pace');
+  T('Knopf zeigt 2×', await shows('#pace', /2×/));
+  T('und leuchtet', await ev(`document.querySelector('#pace').classList.contains('on')`));
+  const fast = await tempo();
+  T('Farm läuft doppelt so schnell', normal > 0.85 && normal < 1.15 && fast / normal > 1.6 && fast / normal < 2.4, [normal, fast]);
+  await shot('fast');
+  // Auch im kleinsten Fenster mit der größten Schrift
+  for (const [width, height, type] of [[1366, 768, 1], [960, 600, 1], [960, 600, 1.3]]) {
+    await command('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+    await ev(`document.documentElement.style.setProperty('--type', ${type})`);
+    await sleep(400);
+    const over = await ev(`(n => n.scrollWidth - n.clientWidth)(document.querySelector('.controls'))`);
+    T(`Alle Knöpfe passen in die Leiste (${width}, ${type})`, over <= 0, over);
+    await shot(`bar_${width}_${type}`);
+  }
+  await click('#pace');
+  T('Wieder normal', await shows('#pace', /1×/));
+  await click('#stop');
+  await until(() => ev(`document.querySelector('#stop').disabled`), 5000);
+  await sleep(1500);
+  T('Erklärung kommt nur einmal', !(await ev(`!document.querySelector('#tour').hidden`)));
 } else {
   await ev(`document.querySelector('#concept').close()`);
   const lines = ['build(Thing.DRILL)', ...Array.from({ length: 24 }, (_, i) => `# ${i}`)];

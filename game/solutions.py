@@ -276,7 +276,7 @@ MAKE = ("make", """def make(item):
 def get(*kinds):
     branches = [("NODULE", "nodules()", ()), ("ORE", "mine()", (("NODULE", 100),)),
                 ("CRYSTAL", "grow()", (("NODULE", 250), ("ORE", 500))),
-                ("DATA", "signals()", (("CRYSTAL", 1000), ("ORE", 2000))),
+                ("DATA", "signals()", (("CRYSTAL", 600), ("ORE", 800))),
                 ("RELIC", "find_wreck()", ()), ("PEARL", "pearls()", (("CRYSTAL", 12000), ("NODULE", 600))), ("COIN", "coins()", ())]
     code, word = "def get(item, amount):\n    while count(item) < amount:\n", "if"
     for name, action, before in branches:
@@ -316,7 +316,7 @@ for upgrade, level in PLAN:
 
 def manager(target, crystals, last, *extras, spare=None):
     """Hauptprogramm, das in jeder Runde nachsieht, was am nötigsten fehlt. spare: erst ab so viel Erz kaufen."""
-    ore = 1000 if last == "signals()" else 500
+    ore = 400 if last == "signals()" else 500
     code = f"""while True:
     if count(Item.NODULE) < 100:
         nodules()
@@ -347,37 +347,54 @@ def main(code, *notes):
     return ("main", code, ("", ""), list(notes))
 
 
+def more(item, amount):
+    """Zum Ausprobieren: so viel mehr besorgen, als gerade da ist."""
+    line = f"get(Item.{item}, count(Item.{item}) + {amount})"
+    return main(line + "\n", (line, f"Zum Ausprobieren: {amount} mehr, als jetzt da {'ist' if amount == 1 else 'sind'}.", f"To try it out: {amount} more than there {'is' if amount == 1 else 'are'} now."))
+
+
+GOODS = coins(("ORE", 0.01, 20000), ("CRYSTAL", 0.002, 100000), ("DATA", 0.3, 700))
 BASE = (GO, CLEAR, NODULES, DRILL, MINE, PLANT, GROW)
 RADIO = (solve(1), ANSWER, SIGNALS)
 HARD = (DECODE, PRIMES, PAIRS, solve(4), ANSWER, SIGNALS, SEARCH, WRECK)
 PARTS = {
     "drill_field": (GO, CLEAR, DRILL, MINE, main("while True:\n    mine()\n", (
         "while True:", "Runde für Runde. In der ersten wird nur gebaut.", "Round after round. The first one only builds."))),
-    "buoy": (GO, CLEAR, NODULES, DRILL, MINE, PLANT, GROW, manager("BEACONS", 2600, "mine()", ("SPEED", 3), ("DRILLS", 2), spare=3500)),
+    # Zwischenschritte (steps.py): Jeder endet mit einer Zeile zum Ausprobieren
+    "part_nodules": (GO, CLEAR, NODULES, main("nodules()\n", ("nodules()", "Eine Runde zum Ausprobieren.", "One round to try it out."))),
+    "part_ore": (GO, CLEAR, NODULES, DRILL, MINE, main("mine()\nmine()\n", (
+        "mine()", "Die erste Runde baut auf, die zweite erntet.", "The first round sets up, the second one harvests."))),
+    "part_crystals": (*BASE, main("grow()\n", ("grow()", "Einmal pflanzen, warten und ernten.", "Plant, wait and harvest once."))),
+    "buoy": (GO, CLEAR, NODULES, DRILL, MINE, PLANT, GROW, manager("BEACONS", 900, "mine()", ("SPEED", 3), ("DRILLS", 2), spare=1300)),
     "buoy_row": (GO, CLEAR, *RADIO, main("while True:\n    signals()\n", (
         "while True:", "Immer wieder die Reihe entlang. Bis die Drohne zurück ist, hat die erste Boje wieder ein Signal.",
         "Along the row again and again. By the time the drone is back, the first buoy has a new signal."))),
-    "sonar": (*BASE, *RADIO, manager("SONAR", 5000, "signals()", ("SPEED", 4), ("CRYSTALS", 2))),
+    "sonar": (*BASE, *RADIO, manager("SONAR", 2000, "signals()", ("SPEED", 4), ("CRYSTALS", 2))),
     "hunt": (SEARCH, WRECK, main("while True:\n    find_wreck()\n", (
         "while True:", "Ist ein Wrack geborgen, taucht woanders ein neues auf.", "Once a wreck is recovered, a new one appears somewhere else."))),
+    "part_get": (*BASE, *RADIO, get(), more("CRYSTAL", 300)),
     "fleet": (*BASE, *RADIO, get(), plan(("SPEED", 4), ("CRYSTALS", 2), ("FLEET", 1))),
     "radio_2": (*BASE, *RADIO, get(), plan(("SPEED", 5), ("BEACONS", 2))),
     "caesar": (GO, CLEAR, DECODE, solve(2), ANSWER, SIGNALS, main("while True:\n    signals()\n")),
+    "part_cipher": (*BASE, DECODE, solve(2), ANSWER, SIGNALS, get(), more("DATA", 100)),
     "radio_3": (*BASE, DECODE, solve(2), ANSWER, SIGNALS, get(),
                 plan(("SIZE", 3), ("NODULES", 3), ("DRILLS", 3), ("CRYSTALS", 3), ("BEACONS", 3))),
     "primes": (GO, CLEAR, DECODE, PRIMES, solve(3), ANSWER, SIGNALS, main("while True:\n    signals()\n")),
     "brackets": (GO, CLEAR, DECODE, PRIMES, PAIRS, solve(4), ANSWER, SIGNALS, main("while True:\n    signals()\n")),
+    "part_answers": (*BASE, DECODE, PRIMES, PAIRS, solve(4), ANSWER, SIGNALS, get(), more("DATA", 100)),
+    "part_relics": (*BASE, *HARD, get("RELIC"), more("RELIC", 20)),
     "surface": (*BASE, *HARD, get("RELIC"), plan(
         ("SIZE", 4), ("DRILLS", 4), ("SPEED", 6), ("SONAR", 2), ("SIZE", 5), ("SPEED", 7), ("NODULES", 4), ("CRYSTALS", 4), ("SURFACE", 1))),
     "mussel_bed": (*BASE, *HARD, get("RELIC"), plan(("SPEED", 7), ("MUSSELS", 1))),
     "trade": (*BASE, *HARD, get("RELIC"), plan(("SPEED", 7), ("DRILLS", 4), ("MARKET", 1))),
-    "workshop": (*BASE, *HARD, SORT, PEARLS, coins(("ORE", 0.01, 20000), ("CRYSTAL", 0.002, 100000), ("DATA", 0.3, 700)),
+    "part_pearls": (*BASE, *HARD, SORT, PEARLS, get("RELIC", "PEARL"), more("PEARL", 100)),
+    "part_coins": (*BASE, *HARD, SORT, PEARLS, GOODS, get("RELIC", "PEARL", "COIN"), more("COIN", 200)),
+    "workshop": (*BASE, *HARD, SORT, PEARLS, GOODS,
                  get("RELIC", "PEARL", "COIN"), plan(("MUSSELS", 2), ("WORKSHOP", 1))),
-    "station": (*BASE, DECODE, PRIMES, PAIRS, solve(4), ANSWER, SIGNALS, SEARCH, WRECK, SORT, PEARLS, MAKE,
-                coins(("ORE", 0.01, 50000), ("CRYSTAL", 0.002, 250000), ("DATA", 0.3, 1700), ("PEARL", 0.5, 1000)),
+    "part_make": (*BASE, *HARD, SORT, PEARLS, MAKE, GOODS, get("RELIC", "PEARL", "COIN", "MAKE"), more("ENGINE", 1)),
+    "station": (*BASE, DECODE, PRIMES, PAIRS, solve(4), ANSWER, SIGNALS, SEARCH, WRECK, SORT, PEARLS, MAKE, GOODS,
                 get("RELIC", "PEARL", "COIN", "MAKE"),
-                plan(("SPEED", 8), ("DRILLS", 5), ("SIZE", 6), ("MARKET", 2), ("BEACONS", 4), ("WORKSHOP", 2), ("MUSSELS", 3),
-                     ("CRYSTALS", 5), ("MARKET", 3), ("SPEED", 9), ("SONAR", 3), ("STATION", 1))),
+                plan(("SPEED", 8), ("DRILLS", 5), ("SIZE", 6), ("MARKET", 2), ("WORKSHOP", 2), ("STATION", 1))),
 }
 KNOWN = ("Kennst du schon: ", "You already know this: ")
 

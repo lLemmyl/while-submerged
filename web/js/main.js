@@ -634,6 +634,30 @@ function tip(name) {
   tour.tip(name);
 }
 
+/** Zeitraffer: Der Knopf erscheint, sobald eine Mission ihn freigeschaltet hat. Übungen laufen immer normal schnell. */
+function drawPace() {
+  const [pace, best] = state.fast, button = $('#pace'), key = `${pace} ${best} ${isPractice(current)}`;
+  if (drawPace.key !== key) {
+    drawPace.key = key;
+    button.hidden = best === 1 || isPractice(current);
+    button.classList.toggle('on', pace > 1);
+    button.querySelector('span').textContent = `${pace}×`;
+    button.ariaLabel = button.title = tr(`Zeitraffer, jetzt ${pace}×`, `Fast-forward, now ${pace}×`);
+  }
+  // Beim ersten Mal erklären, bei einer höheren Stufe reicht eine kurze Einblendung
+  const seen = Number(store.get('pace', 1));
+  if (best <= seen || button.hidden || $('#panel').getAnimations().length || !$('#toast').hidden || view !== 'play' || tour.active || document.querySelector('dialog[open]')) return;
+  if (['#upgrades', '#handbook', '#menu', '#coach'].some((id) => !$(id).hidden)) return;
+  store.set('pace', best);
+  if (seen === 1) tour.tip('fast');
+  else notify(tr('Zeitraffer', 'Fast-forward'), tr(`Jetzt auch ${best}× so schnell`, `Now up to ${best}× as fast`), tr('Der Knopf ist unten neben „Stopp“.', 'The button is at the bottom next to “Stop”.'));
+}
+
+const nextPace = guard(() => {
+  const steps = [1, 2, 4].filter((n) => n <= state.fast[1]);
+  return api('set_pace', { pace: steps[(steps.indexOf(state.fast[0]) + 1) % steps.length] });
+});
+
 /** full: die ganze Einführung aus dem Menü. Beim ersten Start kommt nur das Nötigste. */
 function startTour(full = false) {
   if (!full) store.set('tips', 'help,step,book');
@@ -1316,6 +1340,7 @@ async function start() {
     if (active.running && active.paused === null) for (const d of scene.drones.values()) moving += d.tilt > 0.3 ? 1 : 0;
     sound.moving(moving);
     drawControls();
+    drawPace();
     drawOutdated();
     drawResources(dt);
     drawFloaters(dt);
@@ -1328,6 +1353,7 @@ async function start() {
   $('#outdated .close').onclick = () => { drawOutdated.closed = $('#outdated').dataset.key; };
   $('#step').onclick = step;
   $('#stop').onclick = stop;
+  $('#pace').onclick = nextPace;
   $('#open-upgrades').onclick = () => sheet('#upgrades');
   $('#mission-buy').onclick = () => sheet('#upgrades', true);
   $('#open-coach').onclick = () => toggleHelp();

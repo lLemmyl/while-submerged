@@ -68,6 +68,8 @@ Was du hier schreibst, ist das echte Python, wie es überall benutzt wird, ohne 
 # Zeit
 Zeit vergeht im Meer nur, solange ein Programm läuft. Nur Spielfunktionen kosten Zeit. Reines Python (rechnen, Listen, Dictionaries) ist kostenlos, also denk lieber einmal mehr nach, bevor du fährst.
 
+Dein Programm stimmt, aber das Sammeln dauert? Nach „Dein erstes langes Programm“ bekommst du den Zeitraffer: Der Knopf neben „Stopp“ lässt deine Farm doppelt so schnell laufen, nach „Viele Bohrer auf einmal“ sogar viermal so schnell. An deinem Programm ändert sich dadurch nichts. Übungen laufen immer in normalem Tempo.
+
 # Dateien
 Deine Skripte liegen als .py-Dateien im Ordner „scripts“. Das Menü oben rechts öffnet ihn. Du kannst sie auch mit einem anderen Programm bearbeiten, zum Beispiel mit VS Code. Das ist kostenlos, und viele Leute programmieren damit. Das Spiel lädt die Dateien neu, sobald du zurückkommst. Mit „import name“ nutzt du Funktionen aus einer anderen Datei.
 
@@ -233,7 +235,7 @@ collect() erntet alle zusammenhängenden reifen Kristalle mit derselben Frequenz
 Welche Zielfrequenz braucht am wenigsten tune()? Merk dir die Frequenzen beim Bauen in einem Dictionary. Dann musst du nicht jedes Feld noch einmal besuchen.
 """),
     ("Funkbojen", """# build(Thing.BEACON)
-Kostet 200 Erz und 100 Kristalle und bleibt stehen. Nach 6 Sekunden empfängt sie ein Signal.
+Kostet 60 Erz und 40 Kristalle und bleibt stehen. Nach 6 Sekunden empfängt sie ein Signal.
 
 # receive() und send(antwort)
 receive() gibt ein Tupel (aufgabe, inhalt) zurück, oder None, wenn noch nichts da ist. send() gibt True zurück, wenn die Antwort stimmt. Danach lädt die Boje neu, auch bei einer falschen Antwort.

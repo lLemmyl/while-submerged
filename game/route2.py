@@ -20,7 +20,7 @@ BUSY = """while True:
         move(West)
     collect()"""
 BUILD = "    build(Thing.DRILL)\n"
-SAVING = "    if count(Item.ORE) < 500:\n        build(Thing.DRILL)\n"
+SAVING = "    if count(Item.ORE) < 200:\n        build(Thing.DRILL)\n"
 FARM = """def harvest():
     if look() == Thing.DRILL:
         while measure() < 75:
@@ -461,8 +461,8 @@ MISSIONS = [
         ("Damit züchtest du Kristalle. Große Gruppen bringen besonders viel.", "It lets you grow crystals. Large groups are worth a lot more."),
         [("Dein langes Programm bringt schon Erz und Knollen. Lass es laufen und schau in dein Lager: Was davon kommt zu langsam?",
           "Your long program already gets ore and nodules. Let it run and look at your stock: which of them comes in too slowly?"),
-         ("Es sind die Knollen, weil jeder Bohrer 4 davon kostet. Bau deshalb nur noch Bohrer, solange dir Erz fehlt: ein if vor dem Bauen, mit weniger als 500 Erz als Frage.",
-          "It is the nodules, because every drill costs 4 of them. So only build drills as long as you are short of ore: an if before building, asking for less than 500 ore."),
+         ("Es sind die Knollen, weil jeder Bohrer 4 davon kostet. Bau deshalb nur noch Bohrer, solange dir Erz fehlt: ein if vor dem Bauen, mit weniger als 200 Erz als Frage.",
+          "It is the nodules, because every drill costs 4 of them. So only build drills as long as you are short of ore: an if before building, asking for less than 200 ore."),
          ("Häng ans Ende der Runde Zeilen zum Einkaufen. Tempo bis Stufe 3 macht alles schneller, aber mit einer Grenze, sonst reicht es nie für die Resonanz (Upgrade.CRYSTALS).",
           "Add shopping lines at the end of the round. Speed up to level 3 makes everything faster, but use a limit, or you will never be able to afford resonance (Upgrade.CRYSTALS).")],
         f"{FARM.replace(BUILD, SAVING)}\n    if get_level(Upgrade.SPEED) < 3:\n        unlock(Upgrade.SPEED)\n    unlock(Upgrade.CRYSTALS)",
@@ -474,7 +474,7 @@ MISSIONS = [
             "holding you back."),
            ("Ein Haus bekommt erst einen Balkon und später einen Wintergarten.", "A house first gets a balcony and later a conservatory."))],
         [("def harvest():", "Dein langes Programm, mit einer Änderung.", "Your long program, with one change."),
-         ("if count(Item.ORE) < 500:", "Genug Erz? Dann keine Knollen mehr für Bohrer ausgeben.", "Enough ore? Then stop spending nodules on drills."), ("if get_level(Upgrade.SPEED) < 3:", "Nebenbei Tempo, aber nur bis Stufe 3.", "Speed along the way, but only up to level 3."),
+         ("if count(Item.ORE) < 200:", "Genug Erz? Dann keine Knollen mehr für Bohrer ausgeben.", "Enough ore? Then stop spending nodules on drills."), ("if get_level(Upgrade.SPEED) < 3:", "Nebenbei Tempo, aber nur bis Stufe 3.", "Speed along the way, but only up to level 3."),
          ("unlock(Upgrade.CRYSTALS)", "Danach wird für die Resonanz gespart.", "After that it saves up for resonance.")],
         DRILLS, upgrade="crystals"),
     # --------------------------------------------------------------------- Kristalle
@@ -824,29 +824,21 @@ MISSIONS = [
         "buoy",
         ("Kaufe die Funkboje", "Buy the radio buoy"),
         ("Sie empfängt verschlüsselte Signale, die du mit Python löst. Dafür brauchst du viel Erz und viele Kristalle.", "It receives coded signals that you solve with Python. For that you need lots of ore and crystals."),
-        [("Du hast schon alle Teile: Knollen sammeln, Erz mit zehn Bohrern, ein Feld voller Kristalle. Mach aus jedem einen eigenen Befehl und probier jeden einzeln aus.",
-          "You already have all the parts: collecting nodules, ore with ten drills, an area full of crystals. Turn each into a command of its own and try each one separately."),
+        [("Du hast schon alle Bausteine: einen Befehl für Knollen, einen für Erz, einen für Kristalle. Lass sie stehen und lösch nur die letzte Zeile, mit der du ausprobiert hast.",
+          "You already have all the parts: one command for nodules, one for ore, one for crystals. Keep them and only delete the last line that you used for trying things out."),
          ("Das Hauptprogramm ist dann kurz: while True:, darin dein „Was fehlt am meisten?“ mit if, elif und else. Statt etwas anzuzeigen, rufst du den passenden Befehl auf.",
           "The main program is then short: while True:, and inside it your “What is needed most?” with if, elif and else. Instead of showing something, call the right command."),
          ("Als letzte Zeile der Runde: versuchen, Upgrade.BEACONS zu kaufen. „Tempo“ bis Stufe 3 und „Bohrer“ bis Stufe 2 machen es deutlich schneller.",
           "As the last line of the round: try to buy Upgrade.BEACONS. “Speed” up to level 3 and “Drill” up to level 2 make it a lot faster.")],
         SOLUTIONS["buoy"],
         [P("", ("Das Programm entscheidet selbst", "The program decides by itself"),
-           ("Bisher hast du zwischen deinen Programmen gewechselt. Jetzt übernimmt das der Code: Er schaut in jeder Runde nach, was fehlt, und ruft den passenden Befehl auf.",
-            "So far you have switched between your programs. Now the code takes over: in every round it checks what is missing and calls the right command."),
+           ("Bisher hast du deine Bausteine einzeln aufgerufen. Jetzt übernimmt das der Code: Er schaut in jeder Runde nach, was fehlt, und ruft den passenden Befehl auf.",
+            "So far you have called your parts one by one. Now the code takes over: in every round it checks what is missing and calls the right command."),
            ("def ‹arbeit›():\n    ‹schon ausprobiert›\n\ndef ‹andere_arbeit›():\n    ‹auch schon ausprobiert›\n\nwhile True:\n    if ‹fehlt das Wichtigste?›:\n        ‹arbeit›()\n    else:\n        ‹andere_arbeit›()\n    ‹versuchen zu kaufen›",
             "def ‹job›():\n    ‹already tested›\n\ndef ‹other_job›():\n    ‹also tested›\n\nwhile True:\n    if ‹is the most important thing missing?›:\n        ‹job›()\n    else:\n        ‹other_job›()\n    ‹try to buy›"),
            ("Wichtig: In den Befehlen darf kein while True: stehen. Sie sollen eine Runde arbeiten und dann fertig sein, damit das Hauptprogramm neu entscheiden kann.",
             "Important: there must not be a while True: inside the commands. They should work for one round and then be done, so that the main program can decide again."),
-           ("Eine Chefin macht nicht alles selbst. Sie sieht nach, was fehlt, und sagt, wer dran ist.", "A boss doesn't do everything herself. She checks what is missing and says whose turn it is.")),
-         P("", ("Schritt für Schritt zusammenbauen", "Putting it together step by step"),
-           ("Das wird dein längstes Programm bisher. Schreib es nicht in einem Rutsch.", "This will be your longest program so far. Don't write it in one go."),
-           None,
-           ("Kopiere erst go und clear hinein. Dann den Befehl für Knollen, und ruf nur ihn auf. Läuft er? Dann den für Erz, wieder einzeln testen. Dann Kristalle. Erst ganz am Ende "
-            "kommt das Hauptprogramm. Steht irgendwo ein altes Gerät im Weg, hilft clear.",
-            "First copy go and clear into it. Then the command for nodules, and call only that one. Does it work? Then the one for ore, test it on its own again. Then crystals. "
-            "The main program comes at the very end. If an old device is in the way somewhere, clear helps."),
-           ("Ein Regal: erst ein Brett gerade anschrauben, dann das nächste.", "A shelf: screw on one board straight, then the next."))],
+           ("Eine Chefin macht nicht alles selbst. Sie sieht nach, was fehlt, und sagt, wer dran ist.", "A boss doesn't do everything herself. She checks what is missing and says whose turn it is."))],
         NOTES["buoy"],
         PLANNING, upgrade="beacons"),
 ]

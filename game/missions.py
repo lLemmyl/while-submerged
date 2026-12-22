@@ -1,18 +1,18 @@
 """Alle Missionen in ihrer Reihenfolge, dazu Fortschritt und Spielstände.
 
-Die Missionen selbst stehen in route1.py bis route4.py und topics.py, ihr Aufbau in mission.py, die Erkennung im Code in checks.py.
+Die Missionen selbst stehen in route1.py bis route4.py, steps.py und topics.py, ihr Aufbau in mission.py, die Erkennung im Code in checks.py.
 """
 import math
 
 from . import balance as B
-from . import names, route1, route2, route3, route4, topics
+from . import names, route1, route2, route3, route4, steps, topics
 from .checks import FORMS, NEEDS_VALUE, Code, analyse, changed, parse, program, show, spelled_out, used_files  # noqa: F401
 from .lang import pick
 from .mission import *  # noqa: F401,F403
 from .mission import Mission  # noqa: F401
 
 MISSIONS = [m for mission in (*route1.MISSIONS, *route2.MISSIONS, *route3.MISSIONS, *route4.MISSIONS)
-            for m in (mission, *topics.AFTER.get(mission.key, ()))]
+            for m in (*steps.BEFORE.get(mission.key, ()), mission, *topics.AFTER.get(mission.key, ()))]
 
 # Abschnitte: Schlüssel der ersten Mission -> Überschrift
 SECTIONS = {
@@ -23,6 +23,7 @@ SECTIONS = {
     "edge": ("Eigene Befehle", "Your own commands"),
     "first_crystal": ("Kristalle züchten", "Growing crystals"),
     "counting": ("Das ganze Gebiet", "The whole area"),
+    "part_nodules": ("Dein großes Programm", "Your big program"),
     "first_signal": ("Funkrätsel", "Radio puzzles"),
     "ping": ("Wracks suchen", "Searching wrecks"),
     "directions": ("Vorausplanen", "Planning ahead"),
@@ -35,13 +36,24 @@ SECTIONS = {
     "own_file": ("Die Werkzeugkiste", "The toolbox"),
     "trade": ("Handel", "Trading"),
     "ask_name": ("Dein Programm spricht mit dir", "Your program talks to you"),
-    "workshop": ("Die Werkstatt", "The workshop"),
+    "part_pearls": ("Alles auf Bestellung", "Everything on demand"),
+    "first_part": ("Die Werkstatt", "The workshop"),
     "blueprint": ("Eigene Baupläne", "Your own blueprints"),
-    "station": ("Das große Ziel", "The big goal"),
+    "part_make": ("Das große Ziel", "The big goal"),
 }
 
 
 REWARD_SHARE = 0.4   # so viel vom Preis der nächsten Kauf-Mission bringen die Missionen davor zusammen ein
+
+
+# Zeitraffer: so viel schneller darf die Farm laufen, sobald diese Mission geschafft ist (beides Köpfchen-Aufgaben vor langen Käufen)
+FAST = {2: "longer", 4: "drill_field"}
+
+
+def fastest(world):
+    """Das höchste Tempo des Zeitraffers, das sich der Spieler schon verdient hat. 1: noch keins"""
+    order = [m.key for m in MISSIONS]
+    return max((pace for pace, key in FAST.items() if order.index(key) < world.mission), default=1)
 
 
 def _nice(amount):
