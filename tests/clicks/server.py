@@ -63,7 +63,7 @@ def run(speed):
         m = missions.MISSIONS[world.mission] if world.mission < len(missions.MISSIONS) else None
         return {"mission": world.mission, "count": len(missions.MISSIONS), "key": m and m.key, "upgrade": m and m.upgrade,
                 "practice": bool(m and m.bench is not None), "solution": m and m.solution, "files": m and m.files,
-                "goals": m.goals(world) if m else []}
+                "goals": m.goals(world) if m else [], "running": game.running}
 
     engine.time, engine.threading = Time(), Threads()
     server.Game.cmd_grant, server.Game.cmd_peek = grant, peek

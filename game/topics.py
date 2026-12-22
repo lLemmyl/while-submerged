@@ -34,8 +34,10 @@ AFTER = {
     "compare": [Mission(
         "both",
         ("Zwei Dinge müssen stimmen", "Two things have to be true"),
-        ("Deine Drohne soll nur dann sammeln, wenn eine Knolle reif ist und du gleichzeitig weniger als 500 Knollen im Lager hast.",
-         "Your drone should only collect if a nodule is ripe and you have fewer than 500 nodules in stock at the same time."),
+        ("Deine Drohne soll nur dann sammeln, wenn eine Knolle reif ist und du gleichzeitig weniger als 500 Knollen im Lager hast. "
+         "Willst du ihr dabei zusehen, lass dein Programm vorher 5 Sekunden warten, damit etwas wächst.",
+         "Your drone should only collect if a nodule is ripe and you have fewer than 500 nodules in stock at the same time. "
+         "If you want to see it happen, let your program wait 5 seconds first so that something grows."),
         [("Das ist ein einziges if. Dahinter stehen zwei Fragen.", "This is a single if. Two questions follow it."),
          ("Die Fragen kennst du: Kann ich sammeln? Ist die Zahl der Knollen kleiner als 500? Dazwischen steht and.",
           "You know the questions: can I collect? Is the number of nodules less than 500? Put and between them.")],

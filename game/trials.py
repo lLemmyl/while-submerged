@@ -188,9 +188,9 @@ def follow(session, cancelled):
     return True
 
 
-def attempt(mission, sources, name, cancelled=lambda: False):
-    """Probiert das Programm aus. None: alles erfüllt. Sonst ein Satz, was noch nicht stimmt."""
-    plan, runs = CHECKS[mission.key], []
+def attempt(mission, sources, name, cancelled=lambda: False, runs=None):
+    """Probiert das Programm aus. None: alles erfüllt. Sonst ein Satz, was noch nicht stimmt. runs: Liste für die Probeläufe"""
+    plan, runs = CHECKS[mission.key], [] if runs is None else runs
     for number, scene in enumerate(plan.scenes):
         world = practice.field(mission, seed=number + 1)
         if scene:
@@ -227,17 +227,22 @@ def attempt(mission, sources, name, cancelled=lambda: False):
     return None
 
 
-SHOW = 3.0   # Sekunden Spielzeit, die ein gestartetes Programm läuft, bevor die Mission abgehakt wird
+# Abgehakt wird erst, wenn der Spieler sein Programm hat arbeiten sehen, sonst platzt die nächste Erklärung mitten hinein.
+SHOW = 3.0       # So viele Sekunden Spielzeit muss es laufen, wenn es nicht vorher von selbst fertig ist
+ROUND = 30.0     # So lange höchstens auf den ersten ganzen Durchgang einer Schleife ohne Ende warten
+FINISH = 120.0   # und so lange auf das Ende eines Programms, das im Probelauf von selbst fertig wurde
 
 
-def watched(slot, now):
-    """Hat der Spieler sein Programm arbeiten sehen? Ja, wenn es ohne Fehler fertig ist oder schon SHOW Sekunden läuft."""
+def watched(slot, now, ends=False):
+    """Hat der Spieler sein Programm arbeiten sehen? ends: Im Probelauf wurde es von selbst fertig."""
     session = slot.session
     if session is None:
         return False
-    long_enough = now - slot.started >= SHOW
+    seconds = now - slot.started
+    long_enough = seconds >= SHOW
     if slot.running:
-        return session.paused is None and long_enough
+        enough = seconds >= FINISH if ends else long_enough and session.passes > 1 or seconds >= ROUND
+        return session.paused is None and enough
     if session.error or slot.failed:   # mit Fehler beendet: noch einmal starten
         return False
     return long_enough or not session.stopped   # von selbst fertig, oder erst nach einer Weile angehalten
@@ -250,6 +255,7 @@ class Examiner:
         self.lock = lock
         self.task = self.thread = None
         self.since = 0.0
+        self.ends = False     # Wird das Programm von selbst fertig?
         self.verdict = None   # Satz, was noch fehlt. None: noch nicht geprüft oder alles gut
 
     def forget(self):
@@ -269,8 +275,9 @@ class Examiner:
 
     def _examine(self, task, world, mission, sources, name):
         for attempts in (2, 1, 0):
+            runs = []
             try:
-                verdict = attempt(mission, sources, name, lambda: self.task is not task)
+                verdict = attempt(mission, sources, name, lambda: self.task is not task, runs)
                 break
             except Exception:   # zum Beispiel hält ein Virenscanner den Testordner fest
                 if not attempts:
@@ -279,7 +286,7 @@ class Examiner:
                 time.sleep(0.5)
         with self.lock:
             if self.task is task:
-                self.verdict = verdict
+                self.verdict, self.ends = verdict, all(run.ended for run in runs)
                 if verdict is None:
                     world.proven.add(mission.key)
 

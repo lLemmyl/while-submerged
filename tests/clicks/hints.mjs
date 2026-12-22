@@ -1,12 +1,13 @@
 // Hinweise und Namen: Code-Namen, gesperrte Befehle, Hilfe nur zur offenen Datei, Cursor bleibt im Bild.
-// node tests/clicks/hints.mjs SPRACHE TEIL      TEIL 1: „Eins von beiden reicht“, TEIL 2: „Schau auf das Thermometer“
+// node tests/clicks/hints.mjs SPRACHE TEIL      TEIL 1: „Eins von beiden reicht“, TEIL 2: „Schau auf das Thermometer“,
+// TEIL 3: „Zwei Dinge müssen stimmen“, direkt nach der Ernte
 import fs from 'node:fs';
 import { open, sleep, until } from './browser.mjs';
 const [, , lang = 'de', part = '1'] = process.argv;
 const { data, say, bad, command, ev, api, click, type, shot, close } = await open({
   name: `hints_${lang}_${part}`,
   lang,
-  mission: part === '1' ? 29 : 26,
+  mission: { 1: 29, 2: 26, 3: 28 }[part],
   speed: '4',
   size: '1366x768',
   minutes: 5,
@@ -65,6 +66,88 @@ if (part === '1') {
   T('Hilfe hakt nichts aus anderen Dateien ab', steps.filter(([name]) => /count|\bor\b/.test(name)).every(([, done]) => !done) && finding, steps);
   const other = await api('help', { name: 'other.py' });
   T('Hilfe zur richtigen Datei', other.steps.filter(([name]) => /count|\bor\b/.test(name)).every(([, done]) => done), other.steps);
+} else if (part === '3') {
+  await ev(`document.querySelector('#concept').close()`);
+  const idle = () => until(() => ev(`document.querySelector('#stop').disabled`), 30000);
+  const notes = () => ev(`[...document.querySelectorAll('.cm-line.answer')].map(n => [n.textContent, n.dataset.answer, n.classList.contains('below')])`);
+  const start = async (code, done = idle) => {
+    await type(code);
+    await sleep(700);
+    await click('#run');
+    await sleep(600);
+    await done();
+    await sleep(500);
+  };
+  const both = 'if can_collect() and count(Item.NODULE) < 500:\n    collect()';
+  await start('wait(5)\ncollect()');
+  T('Nach einer Ernte keine Erklärung', !(await ev(`document.querySelector('.console .why, .console .mute') !== null`)));
+  // Ein Programm mit zehn Sekunden: Die nächste Erklärung wartet, bis es fertig ist
+  await type(`wait(10)\nwait(10)\nwait(10)\nwait(10)\n${both}`);
+  T('Sieht richtig aus', await shows('#mission-almost', L(/Sieht richtig aus/, /Looks right/), 20000));   // der Probelauf ist fertig
+  await click('#run');
+  await until(() => ev(`!document.querySelector('#stop').disabled`), 5000);
+  let early = false,
+    calm = false;
+  while (!(await ev(`document.querySelector('#stop').disabled`))) {
+    const at = await api('peek');
+    early ||= at.mission !== 28 && at.running;   // das Spiel selbst fragen, die Anzeige hinkt auf langsamen Rechnern hinterher
+    calm ||= L(/Läuft!/, /Running!/).test((await text('#mission-almost')) ?? '');
+    await sleep(120);
+  }
+  T('Nicht abgehakt, solange es läuft', !early);
+  T('Mission sagt: in Ruhe zusehen', calm);
+  T('Danach abgehakt', await until(async () => (await api('peek')).mission === 29, 5000));
+  await sleep(500);
+  const found = await notes();
+  T('Notiz neben dem if', found.length === 1 && /← (Ja|Yes)$/.test(found[0][1]), found);
+  await until(() => ev(`document.querySelector('#concept').open`), 8000);
+  await ev(`document.querySelector('#concept').close()`);
+
+  await start(both);
+  const [first] = await notes();
+  T('Notiz nennt den Grund', L(/← Nein: can_collect\(\) war Nein/, /← No: can_collect\(\) was No/).test(first?.[1]), first);
+  T('Erklärung in der Ausgabe', L(/kein Fehler.*Zeile 1.*wait\(5\)/s, /not a mistake.*line 1.*wait\(5\)/s).test(await text('.console .why')), await text('.console'));
+  T('Nichts ragt aus dem Codefenster', await ev(`(() => { const s = document.querySelector('.cm-scroller'); return s.scrollWidth <= s.clientWidth + 1; })()`));
+  await shot('nothing');
+  // Eine geänderte Zeile verliert ihre Notiz, die anderen behalten sie
+  const two = 'if count(Item.ORE) < 0:\n    print(1)\nif not can_collect():\n    print(2)';
+  await start(two);
+  T('Zwei Notizen', (await notes()).length === 2, await notes());
+  await ev(`document.querySelector('.cm-content').focus()`);
+  await command('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'End', code: 'End', windowsVirtualKeyCode: 35, modifiers: 2 });
+  await command('Input.insertText', { text: '\nx = 1' });
+  await sleep(900);
+  T('Notizen bleiben beim Weiterschreiben', (await notes()).length === 2, await notes());
+  await type('x = 1');
+  await sleep(300);
+  T('Neuer Text, keine Notizen', (await notes()).length === 0, await notes());
+  // Endlosschleife: Notizen erst nach dem Anhalten
+  await type('while True:\n    if can_collect():\n        collect()\n    wait(1)');
+  await sleep(700);
+  await click('#run');
+  await until(() => ev(`!document.querySelector('#stop').disabled`), 10000);
+  await sleep(2500);
+  T('Beim Laufen keine Notizen', (await notes()).length === 0, await notes());
+  await click('#stop');
+  T('Nach dem Stopp schon', await until(async () => L(/\(zuletzt\)/, /\(last time\)/).test((await notes())[0]?.[1]), 5000), await notes());
+  // Abschalten direkt an der Erklärung, wieder einschalten in den Einstellungen
+  await start(both);
+  T('Knopf zum Abschalten', await click('.console .mute'));
+  await sleep(500);
+  T('Abgeschaltet', (await notes()).length === 0 && !(await ev(`document.querySelector('.console .why') !== null`)), await notes());
+  T('Sagt, wo man es wieder einschaltet', L(/Einstellungen/, /Settings/).test(await text('.console')), await text('.console'));
+  T('Gespeichert', JSON.parse(fs.readFileSync(data + '/settings.json')).explain === false);
+  await start(both);
+  T('Bleibt abgeschaltet', (await notes()).length === 0 && !(await ev(`document.querySelector('.console .why, .console .mute') !== null`)), await text('.console'));
+  await click('#open-menu');
+  await sleep(300);
+  T('Schalter ist aus', !(await ev(`document.querySelector('#explain').checked`)));
+  await shot('setting');
+  await click('#explain');
+  await sleep(300);
+  await ev(`document.querySelector('#menu').hidden = true`);
+  await start(both);
+  T('Wieder eingeschaltet', (await notes()).length === 1 && (await ev(`document.querySelector('.console .why') !== null`)), await text('.console'));
 } else {
   await ev(`document.querySelector('#concept').close()`);
   const lines = ['build(Thing.DRILL)', ...Array.from({ length: 24 }, (_, i) => `# ${i}`)];

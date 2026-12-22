@@ -101,8 +101,8 @@ MISSIONS = [
     Mission(
         "thermometer",
         ("Schau auf das Thermometer", "Look at the thermometer"),
-        ("Baue einen Bohrer und lass dir mit einer Schleife fünfmal seine Temperatur anzeigen, immer mit 2 Sekunden Pause. Leere ihn am Ende.",
-         "Build a drill and use a loop to show its temperature five times, with a 2 second break each time. Empty it at the end."),
+        ("Baue einen Bohrer und lass dir mit einer Schleife fünfmal seine Temperatur anzeigen, immer mit 2 Sekunden Pause. Leere ihn am Ende. Steht dort noch ein alter Bohrer, leere ihn zuerst.",
+         "Build a drill and use a loop to show its temperature five times, with a 2 second break each time. Empty it at the end. If there is still an old drill there, empty it first."),
         [("Der Ablauf: bauen. Dann fünfmal: warten und messen. Dann einsammeln.", "The steps: build. Then five times: wait and measure. Then collect."),
          ("Warten und Anzeigen stehen eingerückt in der for-Schleife. Das Einsammeln steht darunter ohne Einrückung, weil es nur einmal passieren soll.",
           "Waiting and showing are indented inside the for loop. Collecting goes below without indentation, because it should happen only once.")],
@@ -149,8 +149,8 @@ MISSIONS = [
     Mission(
         "wait_until",
         ("Warte, bis er heiß ist", "Wait until it is hot"),
-        ("Baue einen Bohrer und warte genau so lange, bis er 80 Grad heiß ist. Leere ihn dann.",
-         "Build a drill and wait exactly until it is 80 degrees hot. Then empty it."),
+        ("Baue einen Bohrer und warte genau so lange, bis er 80 Grad heiß ist. Leere ihn dann. Steht dort noch ein alter Bohrer, leere ihn zuerst.",
+         "Build a drill and wait exactly until it is 80 degrees hot. Then empty it. If there is still an old drill there, empty it first."),
         [("Sag es andersherum: Solange er noch kühler als 80 ist, warte ein bisschen.", "Say it the other way round: as long as it is still cooler than 80, wait a little."),
          ("Hinter while kommt der Vergleich: messen, dann < und die 80. Eingerückt darunter wartest du eine halbe Sekunde, also 0.5.",
           "After while comes the comparison: measure, then < and the 80. Indented below, wait for half a second, which is 0.5.")],

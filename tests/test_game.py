@@ -6,6 +6,7 @@ import os
 import random
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -15,6 +16,7 @@ import unittest
 import unittest.mock
 import urllib.error
 import urllib.request
+from types import SimpleNamespace
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -157,6 +159,123 @@ class LanguageTests(CodeCase):
         session, output = self.run_code("print(sell(Item.ORE, 10 ** 400))\nsell(Item.ORE, 10 ** 400000)", world)
         self.assertEqual(output[0], "0")
         self.assertIsNotNone(session.error)
+
+
+class AnswerTests(CodeCase):
+    """Neben if und while steht, wie die Frage ausging, und passiert nichts, wird erklärt, warum."""
+
+    def look(self, code, files=None, items=None, ripe=False, limit=30, **levels):
+        world = World(seed=1)
+        world.items.update({"nodule": 175, "ore": 30, **(items or {})})
+        world.levels.update(levels)
+        for row in world.cells:
+            for cell in row:
+                cell.t0 = -100.0 if ripe else 0.0
+        with tempfile.TemporaryDirectory() as folder:
+            for name, text in {"main.py": code, **(files or {})}.items():
+                with open(os.path.join(folder, name), "w", encoding="utf-8") as f:
+                    f.write(text)
+            session = Session(world, folder, "main.py", realtime=False, max_time=limit)
+            session.thread.join(20)
+            session.stop()
+        self.world = world
+        return session
+
+    def asked(self, code, **rest):
+        return [(line, yes, reason) for _, line, yes, reason, _ in self.look(code, **rest).asked]
+
+    def test_what_decided(self):
+        N, O = "count(Item.NODULE)", "count(Item.ORE)"
+        for question, yes, reason in (
+                ("can_collect()", False, ""),
+                ("not can_collect()", True, "can_collect() war Nein"),
+                (f"{N} < 20", False, f"{N} war 175"),
+                (f"{N} > {O}", True, f"{N} war 175, {O} war 30"),
+                (f"can_collect() and {N} < 500", False, "can_collect() war Nein"),
+                (f"{N} < 500 and {O} < 20", False, f"{O} < 20 war Nein (30)"),
+                (f"{N} < 500 and {O} < 50", True, ""),
+                (f"{N} < 20 or {O} < 20", False, f"{N} < 20 war Nein (175), {O} < 20 war Nein (30)"),
+                (f"{N} < 20 or {O} < 50", True, f"{O} < 50 war Ja (30)"),
+                (f"{N} > 20 and not {O} > 20", False, f"{O} > 20 war Ja (30)"),
+                (f"{N} > 500 and (can_collect() or {O} > 1)", False, f"{N} > 500 war Nein (175)"),
+                ("1 < get_x() < 3", False, ""), ("[1, 2]", True, ""), ("(n := 5) > 3", True, "n := 5 war 5"),
+                ("look() == Thing.NODULE", True, "look() war Thing.NODULE")):
+            with self.subTest(question):
+                self.assertEqual(self.asked(f"if {question}:\n    pass"), [(1, yes, reason)])
+
+    def test_loops_functions_and_files(self):
+        self.assertEqual(self.asked("n = 0\nwhile n < 3:\n    n += 1\n    if n == 9:\n        pass\nwhile True:\n    wait(1)"),
+                         [(2, False, "n war 3"), (4, False, "n war 3")])
+        self.assertEqual(self.asked("if False:\n    pass\nelif get_x() == 1:\n    pass\nelse:\n    wait(1)"), [(3, False, "get_x() war 0")])
+        self.assertEqual(self.asked("def f():\n    if get_x() > 1:\n        pass"), [])   # nie benutzt, also nie gefragt
+        session = self.look("import other\nother.Tank(3)", {"other.py": 'class Tank:\n    """Tank"""\n    def __init__(self, n):\n        """Neu"""\n'
+                                                                       "        if n > 2 and self.__init__.__doc__ == 'Neu':\n            print(Tank.__doc__)\n"})
+        self.assertEqual((session.asked, session.output[0]), ([["other.py", 5, True, "", True]], ("out", "Tank")))
+
+    def test_programs_behave_as_before(self):
+        """Die versteckten Variablen dürfen an Python nichts ändern."""
+        code = ("import dis\ntodo = [3, 2, 1]\ndef walk(n):\n    'doc'\n    total = 0\n    while n and n % 7:\n        n -= 1\n        total += 1\n"
+                "    return total\nwhile todo:\n    if (last := todo.pop()) > 1 and last != 3:\n        continue\n    print(last, walk(last), walk.__doc__)\n"
+                "else:\n    print('leer')\n")
+        self.assertEqual("\n".join(text for _, text in self.look(code).output), "1 1 doc\n3 3 doc\nleer")
+        error = self.look("def f(n):\n    if n > 1:\n        return n / 0\nif f(5) and 1:\n    pass").error
+        self.assertEqual((error["type"], error["line"], error["calls"]), ("ZeroDivisionError", 3, [["main.py", 4, "<module>"]]))
+
+    def test_rounds_of_the_main_loop(self):
+        for code, passes in (("while True:\n    wait(20)\n    wait(20)", 1), ("while True:\n    wait(6)", 2),
+                             ("for i in range(9):\n    wait(1)\nwhile True:\n    wait(50)", 1),
+                             ("def tour():\n    while move(North):\n        pass\n    while move(South):\n        pass\n    wait(50)\nwhile True:\n    tour()", 1),
+                             ("def main():\n    while True:\n        wait(3)\nmain()", 2), ("wait(9)", 0)):
+            with self.subTest(code):
+                self.assertEqual(self.look(code, drive=1).passes, passes)
+
+    def why(self, code, **rest):
+        session = self.look(code, **rest)
+        self.assertIsNone(session.error)
+        return coach.why_nothing(self.world, session)
+
+    def test_why_nothing_happened(self):
+        both = "if can_collect() and count(Item.NODULE) < 500:\n    collect()"
+        for code, rest, parts in (
+                (both, {}, ("kein Fehler", "Zeile 1", "can_collect() war Nein", "wait(5)", "solange ein Programm läuft")),
+                (both, {"ripe": True, "items": {"nodule": 612}}, ("count(Item.NODULE) < 500 war Nein (612)",)),
+                ("if can_collect():\n    collect()", {}, ("Zeile 1", "wait(5)")),
+                ("collect()", {}, ("noch nichts reif", "wait(5)")),
+                ("if count(Item.NODULE) < 20:\n    print('!')", {}, ("count(Item.NODULE) war 175",)),
+                ("move(South)", {"drive": 1}, ("Rand",)),
+                ("build(Thing.DRILL)\nbuild(Thing.DRILL)", {"drills": 1, "items": {"nodule": 1}}, ("4 Knollen",)),
+                ("x = 5", {}, ("print()",))):
+            with self.subTest(code):
+                text = self.why(code, **rest)
+                for part in parts:
+                    self.assertIn(part, text)
+                lang.use("en")
+                try:
+                    self.assertNotRegex(self.why(code, **rest), r"\b(war|ist|Nein|und)\b")
+                finally:
+                    lang.use("de")
+        self.assertNotIn("wait(", self.why(both, ripe=True, items={"nodule": 612}))
+        for code, rest in (("collect()", {"ripe": True}), ("print(1)", {}), ("wait(5)\n" + both, {}), ("build(Thing.DRILL)", {"drills": 1}),
+                           ("collect()\nmove(North)", {"drive": 1})):
+            with self.subTest(code):
+                self.assertIsNone(self.why(code, **rest))
+
+    def test_an_old_drill_is_in_the_way(self):
+        """„Warte, bis es heiß ist“: Der Bohrer der letzten Mission steht noch da und ist längst durchgebrannt."""
+        world = World(seed=1)
+        world.items["nodule"] = 100
+        world.levels["drills"] = 1
+        drone = world.drones[0]
+        world.act(drone, "build", ["drill"])
+        world.time += 60
+        with tempfile.TemporaryDirectory() as folder:
+            with open(os.path.join(folder, "main.py"), "w", encoding="utf-8") as f:
+                f.write("build(Thing.DRILL)\nwhile measure() < 80:\n    wait(1)\ncollect()")
+            session = Session(world, folder, "main.py", realtime=False)
+            session.thread.join(20)
+        text = coach.why_nothing(world, session)
+        self.assertIn("noch von vorhin", text)
+        self.assertIn("collect()", text)
 
 
 class FleetTests(CodeCase):
@@ -682,6 +801,13 @@ class CoachTests(CodeCase):
         code = "build(Thing.BEACON)\nwait(7)\nprint(receive())"
         found = coach.diagnose(self.look("first_signal", code, world, ran={"main.py": code}))
         self.assertIn("besetzt", found["title"])
+        # Ist das Programm fertig, gilt das auch für einen Bohrer. Läuft es noch, klappt es vielleicht in der nächsten Runde
+        world.habits.clear()
+        world.habits.append((world.time, ("full", "drill")))
+        code = "build(Thing.DRILL)\nwhile measure() < 80:\n    wait(1)\ncollect()"
+        for running in (False, True):
+            found = coach.diagnose(self.look("wait_until", code, world, ran={"main.py": code}, running=running))
+            self.assertEqual("besetzt" in found["title"], not running, found)
 
     def test_running_programs(self):
         code = "while True:\n    collect()"
@@ -1039,7 +1165,10 @@ class TrialTests(CodeCase):
                   "collect()\nwait(4)\ncollect()\nprint(count(Item.NODULE))"],
         "repeat": ["for x in range(1, 4):\n    collect()\n    wait(4)"],
         "ask": ["print('Ja' if can_collect() else 'Nein')"],
-        "decide": ["if can_collect() == True:\n    collect()\nprint('Ende')"],
+        "both": ["wait(5)\nif can_collect() and count(Item.NODULE) < 500:\n    collect()"],
+        "thermometer": ["collect()\nbuild(Thing.DRILL)\nfor i in range(5):\n    print(measure())\n    wait(2)\ncollect()"],
+        "wait_until": ["collect()\nbuild(Thing.DRILL)\nwhile measure() < 80:\n    wait(1)\ncollect()"],
+        "decide": ["wait(5)\nif can_collect():\n    collect()", "if can_collect() == True:\n    collect()\nprint('Ende')"],
         "ore": ["while True:\n    collect()\n    build(Thing.DRILL)\n    if look() == Thing.DRILL:\n        while measure() < 70:\n            wait(1)\n        collect()"],
         "edge": ["collect()\nwhile move(North):\n    collect()\nprint('oben')"],
         "counting": ["for i in range(5):\n    print('Runde', i + 1)"],
@@ -1049,6 +1178,26 @@ class TrialTests(CodeCase):
         "swap_if": ["links = measure()\nmove(East)\nif links > measure():\n    swap(West)"],
         "ask_number": ["zahl = int(input())\nprint(f'Das Doppelte ist {zahl + zahl}.')"],
     }
+
+    def test_ticked_only_after_a_whole_run(self):
+        """Erst zusehen, dann abhaken: Sonst kommt die nächste Erklärung, während das Programm noch arbeitet."""
+        def watched(seconds, ends, running=True, passes=0, stopped=False, paused=None, error=None):
+            session = SimpleNamespace(paused=paused, passes=passes, stopped=stopped, error=error)
+            return trials.watched(SimpleNamespace(session=session, running=running, started=100.0, failed=None), 100.0 + seconds, ends)
+        self.assertFalse(watched(9, True))                                   # dauert 10 Sekunden und ist noch nicht fertig
+        self.assertTrue(watched(10, True, running=False))
+        self.assertTrue(watched(0.5, True, running=False))
+        self.assertTrue(watched(121, True))                                  # auf der Farm dauert es viel länger als im Probelauf
+        self.assertFalse(watched(5, False, passes=1))                        # eine Runde dauert 6 Sekunden
+        self.assertTrue(watched(6, False, passes=2))
+        self.assertFalse(watched(1, False, passes=2))                        # sehr kurze Runden
+        self.assertFalse(watched(29, False))
+        self.assertTrue(watched(30, False))
+        for ends in (True, False):
+            self.assertTrue(watched(3, ends, running=False, stopped=True))   # von Hand gestoppt
+            self.assertFalse(watched(2, ends, running=False, stopped=True))
+            self.assertFalse(watched(200, ends, passes=2, paused={}))
+            self.assertFalse(watched(9, ends, running=False, error={"type": "NameError"}))
 
     def test_calculated_the_other_way_round(self):
         for key, code in (("calculate", "n = count(Item.NODULE)\nprint(n - 60)"),
@@ -1124,6 +1273,18 @@ class ServerTests(unittest.TestCase):
     def call(self, command, **body):
         status, data = self.request("api/" + command, body, self.token)
         return status, json.loads(data)
+
+    def test_a_busy_computer_refuses_nobody(self):
+        """Beim Laden fragt die Seite viele Dateien auf einmal an. Auch wenn gerade niemand annimmt, darf keine abgelehnt werden."""
+        from game import server
+        waiting, callers = server.Server(("127.0.0.1", 0), server.Handler), []
+        try:
+            for _ in range(30):
+                callers.append(socket.create_connection(waiting.server_address, timeout=5))
+        finally:
+            for caller in callers:
+                caller.close()
+            waiting.server_close()
 
     def test_only_the_game_window_has_access(self):
         self.assertEqual(self.request("api/init", {})[0], 403)
@@ -1344,6 +1505,44 @@ class ServerTests(unittest.TestCase):
             said += "".join(text for _, text in self.look_again()["log"])
             self.assertNotEqual(self.current_key(), "remember")
             self.assertEqual("wait(5)" in said, not ripe, said)
+
+    def test_nothing_happened_is_explained(self):
+        """„Zwei Dinge müssen stimmen“ gleich nach der Ernte. Mit der Einstellung lässt sich das abschalten."""
+        code = "if can_collect() and count(Item.NODULE) < 500:\n    collect()"
+        for on in (True, False):
+            self.at("both")
+            self.game.world.items["nodule"] = 50
+            for row in self.game.world.cells:
+                for cell in row:
+                    cell.t0 = self.game.world.time
+            self.assertEqual(self.call("set_explain", on=on)[0], 200)
+            self.assertEqual(self.call("init")[1]["explain"], on)
+            self.call("save_script", name="main.py", content=code)
+            self.call("run", name="main.py")
+            self.game.session.thread.join(10)
+            state = self.game.snapshot()
+            said = [text for kind, text in state["log"] if kind == "why"]
+            self.assertEqual(len(said), on, state["log"])
+            self.assertEqual([entry[:4] for entry in state["asked"]], [["main.py", 1, False, "can_collect() war Nein"]] if on else [])
+            self.assertFalse(self.game.snapshot()["log"])   # nur einmal
+        self.call("set_explain", on=True)
+
+    def test_a_running_program_is_not_interrupted(self):
+        """Dauert das Programm 5 Sekunden, ist die Mission erst danach abgehakt."""
+        self.at("sequence")
+        self.call("save_script", name="main.py", content="collect()\nwait(4)\ncollect()")
+        self.until(lambda s: "sequence" in self.game.world.proven)
+        self.call("run", name="main.py")
+        seen = False
+        while self.game.running:
+            state = self.game.snapshot()
+            if self.game.running:
+                seen |= self.game.world.time - self.game.farm.started > trials.SHOW + 0.5
+                self.assertEqual(self.current_key(), "sequence")
+                self.assertEqual(state["asked"], [])
+            time.sleep(0.05)
+        self.assertTrue(seen)
+        self.until(lambda s: self.current_key() != "sequence")
 
     def test_experienced_players_skip_the_exercises(self):
         keys = [m.key for m in missions.MISSIONS]

@@ -67,8 +67,9 @@ def read_file(path, encoding="utf-8", errors="strict", attempts=20):
 
 def load_settings():
     """language: "auto", "de" oder "en", updates: automatisch aktualisieren? experienced: kann schon programmieren?
+    explain: neben if und while zeigen, wie die Frage ausging, und erklären, warum nichts passiert ist?
     run: welcher Spielstand gerade gespielt wird"""
-    settings = {"language": "auto", "updates": True, "experienced": False, "run": FIRST_RUN}
+    settings = {"language": "auto", "updates": True, "experienced": False, "explain": True, "run": FIRST_RUN}
     try:
         settings.update(json.loads(read_file(os.path.join(DATA, "settings.json"))))
     except (OSError, ValueError, TypeError):
@@ -161,12 +162,19 @@ class Slot:
         if self.running:
             self.session.stop()
 
-    def state(self, drain):
-        """Was die Oberfläche über dieses Programm wissen muss."""
+    def state(self, drain, world, explain):
+        """Was die Oberfläche über dieses Programm wissen muss. explain: siehe load_settings"""
         session, running = self.session, self.running
+        if session and not running and not session.explained:
+            session.explained = True
+            if explain and not session.stopped and not session.error and (why := coach.why_nothing(world, session)):
+                session.output.append(("why", why))
         asking = session.asking if running else None
         state = {"running": running, "paused": session.paused if running else None, "ask": asking[1] if asking else None,
                  "line": session.line if running else None, "log": drain(session.output) if session else [], "error": None,
+                 "start": session.number if session else 0,
+                 # Wie die Fragen von if und while ausgingen: im Einzelschritt und sobald das Programm fertig ist
+                 "asked": session.asked if session and explain and (not running or session.paused is not None) else [],
                  # Für den Hinweis, dass noch die alte Fassung läuft
                  "used": self.used if running else [], "edited": self.edited if running else []}
         if session and not running and session.error and not state["log"]:
@@ -191,6 +199,7 @@ class Game:
         self.offered = None                 # heute angebotene Auffrischung
         self.run = None                     # Kennung des Spielstands, siehe run_folder
         self.experienced = load_settings()["experienced"]
+        self.explain = bool(load_settings()["explain"])
         runs, last = run_ids(), load_settings()["run"]
         self.updated = self._open(last if last in runs else runs[0] if runs else FIRST_RUN)
         self.updater = Updater(DATA)
@@ -431,7 +440,7 @@ class Game:
         started = bool(slot.ran) and slot.used[:1] == [name] and all(slot.ran.get(n) == text for n, text in files.items())
         self.examiner.look(world, mission, files, name, started)
         # Abgehakt wird erst, wenn der Spieler genau diesen Code gestartet und arbeiten gesehen hat
-        if started and trials.watched(slot, (self.lab_world if slot is self.lab else self.world).time):
+        if started and trials.watched(slot, (self.lab_world if slot is self.lab else self.world).time, self.examiner.ends):
             world.shown.add(mission.key)
         else:
             world.shown.discard(mission.key)
@@ -539,7 +548,7 @@ class Game:
             "times": {"nodule": B.NODULE_TIME, "crystal": B.CRYSTAL_TIME,
                       "beacon": B.BEACON_TIME, "mussel": B.MUSSEL_TIME, "drill": B.DRILL_HEAT_TIME},
             "lang": lang.current, "language": load_settings()["language"],
-            "experienced": self.experienced, "trouble": missions.TROUBLE, "handbook": texts().HANDBOOK, "groups": {i: pick(t) for i, t in course.GROUPS.items()},
+            "experienced": self.experienced, "explain": self.explain, "trouble": missions.TROUBLE, "handbook": texts().HANDBOOK, "groups": {i: pick(t) for i, t in course.GROUPS.items()},
             "missions": missions.overview(),
             "api": api, "scripts": self.scripts(), "notice": notice,
             "runs": len(run_ids()), "run": run_name(self.run, {"name": self.name}), "run_id": self.run,
@@ -667,6 +676,11 @@ class Game:
         """Wer schon programmieren kann, überspringt die Übungen."""
         store_setting(experienced=bool(on))
         self.experienced = bool(on)
+
+    def cmd_set_explain(self, on):
+        """Zeigen, wie die Fragen von if und while ausgingen, und warum nichts passiert ist."""
+        store_setting(explain=bool(on))
+        self.explain = bool(on)
 
     def cmd_set_updates(self, on):
         store_setting(updates=bool(on))
@@ -879,7 +893,7 @@ class Game:
                 "cells": [[c.kind[0], round(c.t0, 3), round(c.heat, 2), round(c.heat_t, 3),
                            round(c.rate, 4), c.freq] for row in shown.cells for c in row],
                 "moves": self._drain(shown.moves), "events": self._drain(shown.events)}
-        return {**state, **self.farm.state(self._drain), "lab": self.lab.state(self._drain)}
+        return {**state, **self.farm.state(self._drain, world, self.explain), "lab": self.lab.state(self._drain, self.lab_world, self.explain)}
 
     @staticmethod
     def _drain(queue):
@@ -991,6 +1005,7 @@ class Handler(BaseHTTPRequestHandler):
 
 class Server(ThreadingHTTPServer):
     daemon_threads = True
+    request_queue_size = 64      # mit den üblichen 5 lehnt ein ausgelasteter PC beim Laden Dateien ab, und das Hauptmenü bleibt hängen
     allow_reuse_address = False  # sonst könnten unter Windows zwei Spiele denselben Port teilen
 
     def handle_error(self, request, client_address):

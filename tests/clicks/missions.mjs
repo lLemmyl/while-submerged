@@ -170,7 +170,8 @@ for (const end = Math.min(total, i + Number(count)); i < end; i++) {
         if (i % 3 === 0) await shot(i + 1 + '_u');
         if ((await api('peek')).mission === i) await click('.node.goal button');
         await sleep(700);
-        if (await ev(`!document.querySelector('#upgrades').hidden`)) await click('#upgrades .close');
+        // Das Glückwunsch-Fenster kann schon davor liegen, dann wird unten erst dieses geschlossen
+        if (await ev(`!document.querySelector('#upgrades').hidden && !document.querySelector('#dialog').open`)) await click('#upgrades .close');
         await sleep(300);
       }
     }
@@ -224,6 +225,8 @@ for (const end = Math.min(total, i + Number(count)); i < end; i++) {
       await click('#dialog .primary');
     } else bad(i + 1, key, 'kein Glückwunsch-Fenster');
   }
+  await sleep(300);
+  if (await ev(`!document.querySelector('#upgrades').hidden`)) await click('#upgrades .close');
   if (ok > i + 1) i = ok - 1;
 }
 await close();

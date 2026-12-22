@@ -156,8 +156,7 @@ if (PART === 1) {
   await c('Input.insertText', { text: ' ' });
   await ev(`document.querySelector('.cm-content').focus()`);
   await c('Input.insertText', { text: '\nx = 5' });
-  await sleep(2200);
-  T('Hinweis altes Programm', await vis('#outdated'));
+  T('Hinweis altes Programm', await until(() => vis('#outdated'), 10000));
   await shot('outdated');
   await click('#outdated button');
   // Beim Neustart ist der Zustand kurz leer, auf einem langsamen Rechner auch länger
@@ -357,6 +356,18 @@ if (PART === 3) {
   await click('#experienced');
   await sleep(500);
   T('Könner-Schalter', JSON.parse(fs.readFileSync(d + '/settings.json')).experienced === true);
+  T('Könner werden einmal nach den Erklärungen gefragt', await vis('#dialog'));
+  await shot('explain');
+  await click('#dialog [data-cancel]');
+  const explains = on => until(async () => JSON.parse(fs.readFileSync(d + '/settings.json')).explain === on && (await ev(`document.querySelector('#explain').checked`)) === on, 10000);
+  T('Erklärungen aus', await explains(false));
+  await click('#explain');
+  T('Erklärungen wieder an', await explains(true));
+  await click('#experienced');
+  await sleep(300);
+  await click('#experienced');
+  await sleep(500);
+  T('Nur einmal gefragt', !(await vis('#dialog')) && JSON.parse(fs.readFileSync(d + '/settings.json')).explain === true);
   await click('#experienced');
   await sleep(300);
   await key('Escape');

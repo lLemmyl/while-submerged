@@ -154,6 +154,7 @@ function openScript(name) {
   labOutput.hidden = !isPractice(name);
   editor.open(name, scripts[name]);
   drawFiles();
+  drawAnswers(true);
 }
 
 function drawFiles() {
@@ -241,13 +242,14 @@ const run = guard(async () => {
   }
   outputOf(current).replaceChildren();
   editor.mark({ failed: null });
+  forgetAnswers();
   await save();
   await api('run', { name: current });
   sound.launch();
 });
 const step = guard(async () => {
   if (!state) return;
-  if (!program().running) { outputOf(current).replaceChildren(); editor.mark({ failed: null }); await save(); }
+  if (!program().running) { outputOf(current).replaceChildren(); editor.mark({ failed: null }); forgetAnswers(); await save(); }
   await api('step', { name: current });
 });
 const stop = guard(async () => { if (state && program().running) { await api('stop', { name: current }); sound.halt(); log(tr('Gestoppt.', 'Stopped.'), 'info'); } });
@@ -366,9 +368,10 @@ function drawMission() {
       return row;
     }));
   }
-  const almost = $('#mission-almost'), go = !state.missing.length && !again?.done && state.ready && !program().running;
+  const almost = $('#mission-almost'), right = !state.missing.length && !again?.done && state.ready, go = right && !program().running;
   const hint = again?.done ? '' : state.missing.length ? state.long ?? ''
-    : state.almost ?? (go ? tr('Sieht richtig aus! Klick auf Start und sieh zu, was dein Programm macht.', 'Looks right! Click Start and watch what your program does.') : '');
+    : state.almost ?? (go ? tr('Sieht richtig aus! Klick auf Start und sieh zu, was dein Programm macht.', 'Looks right! Click Start and watch what your program does.')
+      : right && program().paused === null ? tr('Läuft! Sieh in Ruhe zu. Weiter geht es, sobald du alles einmal gesehen hast.', 'Running! Take your time and watch. It goes on once you have seen everything once.') : '');
   almost.hidden = !hint;
   almost.classList.toggle('ready', go && !state.almost);
   if (almost.textContent !== hint) almost.textContent = hint;
@@ -503,6 +506,7 @@ function offerNews() {
   if (m.key === 'first_run' && !store.get('tour')) return;   // gleich beginnt die Einführung
   if (now - missionSince < 2600 || now - typed < 1500 || document.querySelector('dialog[open]')) return;
   if (!$('#upgrades').hidden || !$('#handbook').hidden || !$('#menu').hidden) return;
+  if (program().paused !== null) return;   // wer gerade Schritt für Schritt zusieht, wird nicht unterbrochen
   openNews();
 }
 
@@ -543,7 +547,58 @@ function showBook(chapter) {
 const setExperienced = guard(async (on) => {
   await api('set_experienced', { on });
   game.experienced = $('#experienced').checked = on;
+  // Alle anderen brauchen die Erklärungen, sie werden deshalb gar nicht erst gefragt
+  if (!on || !game.explain || store.get('asked-explain')) return;
+  store.set('asked-explain', '1');
+  const keep = await dialog({ title: tr('Erklärungen anzeigen?', 'Show explanations?'), ok: tr('Ja, zeigen', 'Yes, show them'), cancel: tr('Nein danke', 'No thanks'),
+    text: tr('Neben if und while zeigt das Spiel, wie die Frage ausging, und es erklärt, warum nichts passiert ist. Das lässt sich in den Einstellungen jederzeit ändern.',
+      'Next to if and while the game shows how the question was answered, and it explains why nothing happened. You can change this in the settings at any time.') });
+  if (!keep && $('#dialog').returnValue === 'cancel') await setExplain(false);   // Esc ist kein Nein
 });
+
+const setExplain = guard(async (on) => {
+  await api('set_explain', { on });
+  game.explain = $('#explain').checked = on;
+  if (on) return;
+  document.querySelectorAll('.console .mute, .console .why').forEach((n) => n.remove());
+  forgetAnswers();
+});
+
+/** Der Knopf unter der Erklärung oder zu den grauen Notizen im Code. Er sagt auch, wo man sie wieder einschaltet. */
+function offerMute(output) {
+  output.querySelector('.mute')?.remove();
+  const text = output.querySelector('.why') ? tr('Nicht mehr zeigen', 'Don’t show again') : tr('Graue Notizen im Code nicht mehr zeigen', 'Don’t show grey notes in the code again');
+  output.append(el('button', { type: 'button', className: 'mute', textContent: text, onclick: async () => {
+    await setExplain(false);
+    if (!game.explain) log(tr('Gut, das Spiel erklärt das nicht mehr. Wieder einschalten: Einstellungen, „Erklären, warum nichts passiert ist“.', 'Okay, the game will no longer explain this. To switch it back on: Settings, “Explain why nothing happened”.'), 'info', output);
+  } }));
+  output.scrollTop = output.scrollHeight;
+}
+
+// Wie die Fragen von if und while beim letzten Lauf ausgingen. Sie gelten nur für den Text, der dabei lief
+let answered = {}, over = [];   // over: Starts, deren Notizen nicht mehr gelten
+function forgetAnswers() {
+  answered = {};
+  over = [state.start, state.lab.start];
+  editor.answer([]);
+}
+
+function drawAnswers(opened = false) {
+  if (!state || !editor) return;
+  const { asked, running, paused, start } = program(), key = JSON.stringify([start, asked]);
+  if (over.includes(start) || !opened && drawAnswers.key === key) return;
+  if (drawAnswers.key !== key && asked.length && !(running && paused === null)) {
+    answered = {};
+    for (const [file, line, yes, reason, again] of asked) {
+      const text = `← ${yes ? tr('Ja', 'Yes') : tr('Nein', 'No')}${again ? tr(' (zuletzt)', ' (last time)') : ''}${reason ? `: ${reason}` : ''}`;
+      (answered[file] ??= { source: file === current ? editor.text : scripts[file], lines: [] }).lines.push([line, text]);
+    }
+  }
+  if (drawAnswers.key !== key && asked.length && !running) offerMute(outputOf(current));
+  drawAnswers.key = key;
+  const mine = answered[current];
+  if (mine && mine.source === editor.text) editor.answer(mine.lines);
+}
 
 function startTour() {
   store.set('tour', '1');
@@ -587,6 +642,7 @@ const restartProgram = guard(async () => {
   const name = drawOutdated.file;
   outputOf(name).replaceChildren();
   editor.mark({ failed: null });
+  forgetAnswers();
   await save();
   await api('run', { name, restart: true });
   drawOutdated.file = null;
@@ -635,6 +691,7 @@ function drawControls() {
     drawControls.place = place;
     if (paused && line[0] in scripts && isPractice(line[0]) === practising) openScript(line[0]);
   }
+  drawAnswers();
   editor.running(line && line[0] === current ? line[1] : null, paused);
   const variables = paused ? JSON.stringify(values) : '';
   if (drawControls.variables !== variables) {
@@ -861,8 +918,12 @@ function receive(next) {
     else if (e[3].startsWith('+')) sound.gain(Object.keys(resources).find((k) => resources[k].color === e[4]));
     else sound.error();
   });
-  for (const [kind, text] of next.log) log(text, kind, farmOutput);
-  for (const [kind, text] of next.lab.log) log(text, kind, labOutput);
+  for (const [output, list] of [[farmOutput, next.log], [labOutput, next.lab.log]]) {
+    for (const [kind, text] of list) {
+      log(text, kind, output);
+      if (kind === 'why') offerMute(output);
+    }
+  }
   if (next.error) showError(next.error);
   if (next.lab.error) showError(next.lab.error, labOutput);
   // Einführung: Die erste Knolle ist da, also geht es weiter
@@ -1143,6 +1204,8 @@ async function start() {
   });
   $('#experienced').checked = game.experienced;
   $('#experienced').onchange = (e) => setExperienced(e.target.checked);
+  $('#explain').checked = game.explain;
+  $('#explain').onchange = (e) => setExplain(e.target.checked);
   const last = store.get('script', 'main.py');
   openScript(last in scripts ? last : Object.keys(scripts)[0]);
   if (store.get('panel')) setPanel(Number(store.get('panel')));
@@ -1262,7 +1325,7 @@ async function start() {
     await api('set_language', { language: e.target.value });
     restart();
   });
-  addEventListener('pointerdown', (e) => { if (!e.target.closest('#menu, #open-menu, #start-settings')) $('#menu').hidden = true; });
+  addEventListener('pointerdown', (e) => { if (!e.target.closest('#menu, #open-menu, #start-settings, #dialog')) $('#menu').hidden = true; });
   addEventListener('resize', () => { if (!$('#upgrades').hidden) { drawLinks(); centerTree(); } });
   addEventListener('focus', guard(syncScripts));
   // Vor dem Schließen des Fensters soll kein gerade getippter Buchstabe verloren gehen
