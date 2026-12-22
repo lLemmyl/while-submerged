@@ -360,9 +360,10 @@ if (PART === 3) {
   T('Könner werden einmal nach den Erklärungen gefragt', await vis('#dialog'));
   await shot('explain');
   await click('#dialog [data-cancel]');
-  await sleep(500);
-  T('Erklärungen aus', JSON.parse(fs.readFileSync(d + '/settings.json')).explain === false && !(await ev(`document.querySelector('#explain').checked`)));
+  const explains = on => until(async () => JSON.parse(fs.readFileSync(d + '/settings.json')).explain === on && (await ev(`document.querySelector('#explain').checked`)) === on, 10000);
+  T('Erklärungen aus', await explains(false));
   await click('#explain');
+  T('Erklärungen wieder an', await explains(true));
   await click('#experienced');
   await sleep(300);
   await click('#experienced');

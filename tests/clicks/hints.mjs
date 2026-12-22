@@ -83,14 +83,14 @@ if (part === '1') {
   T('Nach einer Ernte keine Erklärung', !(await ev(`document.querySelector('.console .why, .console .mute') !== null`)));
   // Ein Programm mit zehn Sekunden: Die nächste Erklärung wartet, bis es fertig ist
   await type(`wait(10)\nwait(10)\nwait(10)\nwait(10)\n${both}`);
-  await sleep(700);
+  T('Sieht richtig aus', await shows('#mission-almost', L(/Sieht richtig aus/, /Looks right/), 20000));   // der Probelauf ist fertig
   await click('#run');
   await until(() => ev(`!document.querySelector('#stop').disabled`), 5000);
   let early = false,
     calm = false;
   while (!(await ev(`document.querySelector('#stop').disabled`))) {
     const at = await api('peek');
-    early ||= at.mission !== 28 && !(await ev(`document.querySelector('#stop').disabled`));
+    early ||= at.mission !== 28 && at.running;   // das Spiel selbst fragen, die Anzeige hinkt auf langsamen Rechnern hinterher
     calm ||= L(/Läuft!/, /Running!/).test((await text('#mission-almost')) ?? '');
     await sleep(120);
   }
@@ -125,6 +125,7 @@ if (part === '1') {
   await type('while True:\n    if can_collect():\n        collect()\n    wait(1)');
   await sleep(700);
   await click('#run');
+  await until(() => ev(`!document.querySelector('#stop').disabled`), 10000);
   await sleep(2500);
   T('Beim Laufen keine Notizen', (await notes()).length === 0, await notes());
   await click('#stop');
