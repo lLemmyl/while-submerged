@@ -99,7 +99,8 @@ def overview():
     for mission in MISSIONS:
         if mission.key in SECTIONS:
             section = []
-        data = {**mission.to_dict(), "names": fresh[mission.key], "reward": list(REWARDS.get(mission.key, {}).items()), "story": story.entry(mission.key)}
+        data = {**mission.to_dict(), "names": fresh[mission.key], "reward": list(REWARDS.get(mission.key, {}).items()), "story": story.entry(mission.key),
+                "teaches": " ".join([*(name for page in mission.pages for name in page[0]), *mission.names, *mission.looped])}
         title = pick(SECTIONS[mission.key]) if mission.key in SECTIONS else section[0]["section"][0]
         section.append(data)
         data["section"] = [title, len(section), 0]

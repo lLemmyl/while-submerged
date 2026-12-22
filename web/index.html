@@ -100,6 +100,11 @@
         <option value="0.88" data-en="Small">Klein</option><option value="1">Normal</option><option value="1.2" data-en="Large">Groß</option>
         <option value="1.45" data-en="Very large">Sehr groß</option><option value="1.8" data-en="Huge">Riesig</option>
       </select></label>
+    <label><span data-en="Frames per second">Bilder pro Sekunde</span>
+      <select id="limit">
+        <option value="0" data-en="No limit">Ohne Grenze</option><option value="60" data-en="At most 60">Höchstens 60</option><option value="30" data-en="At most 30, saves power">Höchstens 30, spart Strom</option>
+      </select></label>
+    <label><span data-en="Less motion">Weniger Bewegung</span><input id="still" type="checkbox"></label>
     <button id="fullscreen" type="button"><span data-en="Full screen">Vollbild</span><kbd>F11</kbd></button>
     <h3 data-en="Sound">Ton</h3>
     <label><span data-en="Music">Musik</span><input id="music" type="range" min="0" max="100" step="5"></label>
@@ -111,6 +116,7 @@
     <label id="auto-update" hidden><span data-en="Automatic updates">Automatische Updates</span><input type="checkbox"></label>
     <button id="open-scripts" type="button" data-en="Open script folder">Skript-Ordner öffnen</button>
     <button id="photo" type="button"><span data-en="Photo mode">Fotomodus</span><kbd>F2</kbd></button>
+    <button id="open-keys" type="button" data-en="Keys and mouse">Tasten und Maus</button>
     <button id="show-tour" type="button" data-en="Introduction">Einführung</button>
     <button id="open-feedback" type="button" data-en="Give feedback">Feedback geben</button>
     <button id="to-start" type="button" data-en="Main menu">Hauptmenü</button>
@@ -132,6 +138,11 @@
     <div class="dialog-buttons"><button type="button" data-cancel data-en="Close">Schließen</button></div>
   </dialog>
 
+  <dialog id="keys" aria-labelledby="keys-title">
+    <div class="missions-head"><h2 id="keys-title" data-en="Keys and mouse">Tasten und Maus</h2><button class="close" type="button" aria-label="Schließen" data-en-label="Close">×</button></div>
+    <div class="keys-list" tabindex="-1"></div>
+  </dialog>
+
   <dialog id="versions" aria-labelledby="versions-title">
     <div class="missions-head"><h2 id="versions-title"></h2><button class="close" type="button" aria-label="Schließen" data-en-label="Close">×</button></div>
     <p></p>
@@ -143,6 +154,8 @@
     <div class="missions-head"><h2 id="missions-title" data-en="All missions">Alle Missionen</h2><button class="close" type="button" aria-label="Schließen" data-en-label="Close">×</button></div>
     <div id="missions-total"><span></span><i></i></div>
     <p data-en="You can do any mission you have passed once more. That has no effect on your farm.">Was du hinter dir hast, kannst du jederzeit noch einmal machen. Deine Farm bleibt dabei, wie sie ist.</p>
+    <div id="missions-find"><input type="search" spellcheck="false" autocomplete="off" placeholder="Suchen, zum Beispiel range" aria-label="Missionen suchen" data-en-label="Search, for example range">
+      <div role="group"><button type="button" data-en="All">Alle</button><button type="button" data-en="Think smart">Köpfchen</button><button type="button" data-en="Skipped">Übersprungen</button></div></div>
     <div id="refresh" hidden><span></span><button type="button" data-yes data-en="Practise">Üben</button><button type="button" data-no data-en="Not today">Heute nicht</button></div>
     <div class="missions-list" tabindex="-1"></div>
   </dialog>
@@ -180,6 +193,7 @@
         <option value="stuck" data-en="I didn’t understand something">Ich habe etwas nicht verstanden</option><option value="other" data-en="Something else">Etwas anderes</option></select></label>
     <label class="wide"><span data-en="Your message">Deine Nachricht</span><textarea rows="6" maxlength="4000"></textarea></label>
     <label class="check"><input type="checkbox" checked><span data-en="Attach technical details">Technische Angaben anhängen</span></label>
+    <label class="check"><input type="checkbox"><span data-en="Attach my program, so that the problem can be tried out">Mein Programm anhängen, damit man das Problem nachstellen kann</span></label>
     <pre></pre>
     <p data-en="Your text goes to the maker of this game through a Google form. It is not public, and you don’t need an account. Still, don’t write anything private.">Dein Text geht über ein Google-Formular direkt an die Person, die dieses Spiel gemacht hat. Er ist nicht öffentlich, und du brauchst kein Konto. Schreib trotzdem nichts Privates hinein.</p>
     <p class="feedback-note" role="status"></p>

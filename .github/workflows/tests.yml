@@ -121,6 +121,10 @@ jobs:
         if: "!cancelled() && matrix.part == 'safety'"
       - run: node tests/clicks/safety.mjs ${{ matrix.lang }} 700x560
         if: "!cancelled() && matrix.part == 'safety'"
+      - run: node tests/clicks/comfort.mjs ${{ matrix.lang }} 1400x850
+        if: "!cancelled() && matrix.part == 'safety'"
+      - run: node tests/clicks/comfort.mjs ${{ matrix.lang }} 700x560
+        if: "!cancelled() && matrix.part == 'safety'"
       - run: node tests/clicks/story.mjs ${{ matrix.lang }} 1
         if: "!cancelled() && matrix.part == 'story'"
       - run: node tests/clicks/story.mjs ${{ matrix.lang }} 2 960x600

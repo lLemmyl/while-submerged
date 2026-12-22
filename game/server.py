@@ -745,24 +745,26 @@ class Game:
     def cmd_open_scripts(self):
         desktop.open_folder(self.script_folder)
 
-    def cmd_feedback(self, kind, text, extra=True, graphics="", preview=False):
+    def cmd_feedback(self, kind, text, extra=True, graphics="", preview=False, script=None):
         """Speichert die Nachricht und schickt sie an das Formular. Ob sie wirklich ankam, steht in "sent"."""
         world = self.world
         mission = missions.MISSIONS[world.mission].key if world.mission < len(missions.MISSIONS) else "-"
         details = "\n".join((f"Version: {desktop.VERSION}", f"System: {platform.system()} {platform.version()}",
-                             f"Sprache/Language: {lang.current}", f"Mission: {mission}", f"Grafik/Graphics: {graphics[:80]}"))
+                             f"Sprache/Language: {lang.current}", f"Mission: {mission}", f"Grafik/Graphics: {graphics[:80]}")) if extra else ""
+        if script:   # nur auf Wunsch
+            details = f"{details}\n\n{script}:\n{read_file(self._path(script))[:8000]}".strip()
         if preview:
             return {"details": details}
         text = str(text).strip()[:4000]
         if not text:
             raise UserError(tr("Schreib erst etwas hinein.", "Write something first."))
-        full = f"{text}\n\n{details}" if extra else text
+        full = f"{text}\n\n{details}".strip()
         folder = os.path.join(DATA, "feedback")
         os.makedirs(folder, exist_ok=True)
         write_file(free_path(os.path.join(folder, time.strftime(TIME)), ".txt"), f"[{kind}]\n{full}\n")
         # Die Antworten liest nur der Entwickler, deshalb auf Deutsch
         sort = {"bug": "Fehler", "idea": "Idee", "stuck": "Nicht verstanden"}.get(kind, "Anderes")
-        fields = {"kind": sort, "text": text, "details": details if extra else ""}
+        fields = {"kind": sort, "text": text, "details": details}
         data = urllib.parse.urlencode({desktop.FEEDBACK_FIELDS[name]: value for name, value in fields.items()}).encode()
         try:
             with urllib.request.urlopen(desktop.FEEDBACK, data, timeout=12) as answer:
@@ -938,7 +940,7 @@ class Game:
                 "speed": shown.speed, "size": shown.size, "items": dict(shown.items),
                 "rates": shown.rates(), "levels": dict(shown.levels), "won": world.won_at,
                 "station": world.station_at, "stands": shown.station_at, "grow": shown.nodule_time,
-                "known": [k for i, k in enumerate(B.ITEMS) if i < 5 or shown.total[k] or shown.items[k]],
+                "known": self._known(shown),
                 "mission": world.mission if mission else None,
                 "goals": focus.goals(self.lab_world if self.training else world) if focus else [],
                 "missing": focus.missing(code) if focus else [],
@@ -952,6 +954,11 @@ class Game:
                            round(c.rate, 4), c.freq] for row in shown.cells for c in row],
                 "moves": self._drain(shown.moves), "events": self._drain(shown.events)}
         return {**state, **self.farm.state(self._drain, world, self.explain), "lab": self.lab.state(self._drain, self.lab_world, self.explain)}
+
+    def _known(self, shown):
+        """Rohstoffe für die Leiste: jeder erst, wenn man ihn zum ersten Mal hatte oder das Upgrade dafür gekauft hat."""
+        source = {"nodule": True, "ore": "drills", "crystal": "crystals", "data": "beacons", "relic": "sonar"}
+        return [k for k in B.ITEMS if source.get(k) is True or any(w.total[k] or w.items[k] or w.levels.get(source.get(k)) for w in (shown, self.world))]
 
     @staticmethod
     def _drain(queue):
