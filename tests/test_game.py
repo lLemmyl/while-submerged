@@ -444,6 +444,15 @@ class RuleTests(CodeCase):
         with unittest.mock.patch.object(missions, "MISSIONS", longer):
             self.assertIs(longer[World.from_dict(saved).mission], extra[2])
         self.assertEqual(len(set(missions.FIRST_ORDER) & {m.key for m in old}), 24)
+        # repair_1 stand bis 1.1.1 vor solve: Wer sie schon hat, bekommt solve trotzdem, aber sie nicht noch einmal
+        order = [m.key for m in old]
+        saved["missions"] = [*order[:order.index("solve")], "repair_1"]
+        saved["practised"] = {"repair_1": [1, 0]}
+        world = World.from_dict(saved)
+        self.assertEqual(order[world.mission], "solve")
+        world.mission += 1
+        missions.advance(world, missions.analyse({}))
+        self.assertEqual(order[world.mission], "default")
 
     def test_save_and_load(self):
         world = rich_world()
@@ -628,7 +637,7 @@ class MissionTests(CodeCase):
                 if mission.bench is not None:
                     self.assertEqual(self.try_out(mission, "\n".join(before), world, answers), [])
                     continue
-                session, _ = self.run_code(mission.solution, world, max_time=world.time + 3600 if mission.upgrade else world.time + 400, timeout=60,
+                session, _ = self.run_code(mission.solution, world, max_time=world.time + 3600 if mission.upgrade else world.time + 400, timeout=60, answers=answers,
                                            until=owned and (lambda: owned() or mission.done(world, None)))
                 self.assertIsNone(session.error)
                 if mission.upgrade:
@@ -659,7 +668,7 @@ class MissionTests(CodeCase):
                 ("count_all", "def count_all(words):\n    t = {}\n    for w in words:\n        t[w] = 1\n    return t"),
                 ("add_texts", "def add_texts(a, b):\n    return a + b"), ("safe_number", "def to_number(t):\n    return int(t)"),
                 ("read_list", "def read_list(line):\n    return dict(e.split(':') for e in line.split(','))"),
-                ("keep", "def heavy(n):\n    return [x for x in n if x >= 10]"), ("kinds", "def kinds(t):\n    return len(t)"),
+                ("keep", "def heavy(n):\n    return [x for x in n if x >= 10]"),
                 ("average", "def average(n):\n    return sum(n) / len(n)"), ("by_amount", "def by_amount(p):\n    return sorted(p)"),
                 ("method", "class Tank:\n    level = 0\n    def __init__(self, r):\n        pass\n    def fill(self, a):\n        Tank.level += a\n        return Tank.level"),
                 ("full_tank", by_key["method"].solution), ("store", "class Store:\n    things = {}\n    def put(self, n, a):\n        self.things[n] = a"),
@@ -970,6 +979,15 @@ class ConceptTests(CodeCase):
                     self.assertEqual(new, set())   # dort geht es ums Vorgehen
                 self.assertTrue(mission.pages)
 
+    def test_the_drone_is_never_away_for_long(self):
+        """Höchstens drei Missionen hintereinander, in denen die Drohne nichts zu tun hat (Issue 29)."""
+        busy = {"collect", "move", "build", "remove", "measure", "tune", "wait", "look", "sonar", "salvage", "receive", "send", "swap", "sell",
+                "craft", "launch", "can_collect", "unlock", "get_x", "get_price"}
+        away = []
+        for mission in missions.MISSIONS:
+            away = [] if MissionTests.read(mission).names & busy else [*away, mission.key]
+            self.assertLessEqual(len(away), 3, away)
+
     def test_names_in_code(self):
         """Was zum ersten Mal gebraucht wird, steht in der Erklärung, und jeder Name steht im Wörterbuch."""
         fresh = {m["key"]: m["names"] for m in missions.overview()}
@@ -1189,6 +1207,9 @@ class NewsTests(unittest.TestCase):
                 self.assertLess(len(german), 220, german)   # kurz, es ist ein Fenster und kein Handbuch
 
 
+CARGO = practice.by_key("cargo").solution
+
+
 class TrialTests(CodeCase):
     """Der unsichtbare Probelauf: Eine Mission ist erst geschafft, wenn das Programm wirklich tut, was verlangt ist."""
     # Alles Verlangte steht schon im Code, fertig ist es trotzdem nicht
@@ -1212,9 +1233,20 @@ class TrialTests(CodeCase):
         "go": ["def go(x, y):\n    while get_x() < x:\n        move(East)\n    get_y()\ngo(2, 1)"],
         "backwards": ["'Wort'[::-1]\nprint('Hallo')"],
         "return": ["def f(n):\n    return n + 4\nprint(f(4))"],
-        "sorting": ["sorted([3, 1, 2])\nprint('fertig')"],
+        "sorting": ["sonar()\nmove(East)\nprint(sorted([3, 1, 2]))", "a = sonar()\nb = sonar()\nc = sonar()\nmove(East)\nprint(sorted([a, b, c]))",
+                    "a = sonar()\nmove(East)\nb = sonar()\nmove(East)\nc = sonar()\nsorted([a, b, c])\nprint([a, b, c])"],
+        "entry": ["m = {}\nfor x in range(3):\n    m[x] = look()\nmove(East)\nprint(m)", "m = {}\nfor x in range(3):\n    m[1] = look()\n    move(East)\nprint(m)"],
+        "each_letter": ["for b in 'nnee':\n    move(North)", "for b in 'nnee':\n    if b == 'e':\n        move(North)\n    else:\n        move(East)"],
+        "split": ["r = 'north,east,north'\nfor w in r.split(','):\n    if w == 'n':\n        move(North)\n    else:\n        move(East)"],
+        "coordinates": ["x, y = '3,2'.split(',')\nfor i in range(int(x)):\n    move(East)\nfor i in range(int(y)):\n    move(North)"],
+        "gather": ["f = []\nfor i in range(5):\n    f.append(sonar())\nmove(East)\nprint(f)", "f = []\nfor i in range(5):\n    f.append(i)\n    move(East)\n    sonar()\nprint(f)"],
+        "places": ["d = [0, 0, 0]\nfor i in range(3):\n    d[0] = sonar()\n    move(East)\nprint(d[-1])"],
+        "numbered": ["for n, r in enumerate([North, East, South, West]):\n    move(North)\n    print(n)"],
+        "kinds": ["t = []\nfor x in range(get_size()):\n    t.append(look())\n    move(East)\nset(t)\nprint(len(t))", "t = []\nfor x in range(3):\n    t.append(look())\n    move(East)\nprint(len(set(t)))"],
+        "write_file": ["with open('log.txt', 'w') as f:\n    look()\n    f.write(f'Tag {1}')"],
+        "cargo": [CARGO.replace("if collect():", "if True:"), CARGO.replace("Tank(5)", "Tank(9)"), CARGO.replace("print(tank.level)", "print('voll')")],
         "swap": ["build(Thing.MUSSEL)\nmove(East)\nswap(West)"],
-        "ask_number": ["n = int(input('?'))\nprint(n * 3)"],
+        "ask_number": ["n = int(input('?'))\nfor i in range(3):\n    move(East)", "n = int(input('?'))\nfor i in range(n + 1):\n    move(East)"],
         "start_count": ["try:\n    with open('a.txt') as f:\n        n = int(f.read())\nexcept FileNotFoundError:\n    n = 0\n"
                         "with open('a.txt', 'w') as f:\n    f.write('1')\nprint(n + 1)"],
     }
@@ -1237,7 +1269,15 @@ class TrialTests(CodeCase):
         "sentence": ["collect()\nprint('Ich habe', count(Item.NODULE), 'Knollen.')"],
         "calculate": ["collect()\nprint(60 - count(Item.NODULE))"],
         "swap_if": ["links = measure()\nmove(East)\nif links > measure():\n    swap(West)"],
-        "ask_number": ["zahl = int(input())\nprint(f'Das Doppelte ist {zahl + zahl}.')"],
+        "ask_number": ["for i in range(int(input('Wie weit? '))):\n    move(East)\nprint('Da!')", "n = int(input())\nwhile n > 0:\n    move(East)\n    n -= 1"],
+        "sorting": ["liste = []\nfor i in range(3):\n    liste.append(sonar())\n    move(East)\nliste = [*liste]\nprint('Entfernungen:', sorted(liste))"],
+        "entry": ["karte = {}\nkarte[0] = look()\nmove(East)\nkarte[1] = look()\nmove(East)\nkarte['dort'] = look()\nprint('Karte:', karte)"],
+        "each_letter": ["for r in 'nnee':\n    if r == 'e':\n        move(East)\n    if r == 'n':\n        move(North)\n    collect()"],
+        "split": ["wege = {'north': North, 'east': East}\nfor w in 'north,east,north'.split(','):\n    if w in wege:\n        move(wege[w])"],
+        "places": ["d = [0, 0, 0]\nfor i in range(3):\n    d[i] = sonar()\n    if i < 2:\n        move(East)\nprint(f'Zuletzt {d[2]}')"],
+        "numbered": ["for n, r in enumerate([North, East, South, West], start=1):\n    print('Fahrt', n)\n    move(r)"],
+        "kinds": ["m = set()\nfor x in range(get_size()):\n    m.add(look())\n    move(East)\nprint(f'{len(m)} Sorten')"],
+        "cargo": [CARGO.replace("move(North)", "if not move(East):\n        move(North)")],
     }
 
     def test_ticked_only_after_a_whole_run(self):
@@ -1683,7 +1723,7 @@ class ServerTests(unittest.TestCase):
             self.assertEqual(self.current_key(), "repair_1")
             before = self.game.world.time
             self.finish(name)
-            self.assertEqual(self.current_key(), "solve")
+            self.assertEqual(self.current_key(), "default")
             self.assertIn("repair_1", self.game.world.practised)
             self.assertIs(self.game.session, farm)
             self.assertTrue(farm.running)                                 # die Farm hat nichts gemerkt

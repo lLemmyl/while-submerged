@@ -124,7 +124,9 @@ def advance(world, code, skip_practice=False):
     """Hakt alle Missionen ab, die der Reihe nach erledigt sind."""
     while world.mission < len(MISSIONS):
         mission = MISSIONS[world.mission]
-        if mission.done(world, code):
+        if mission.key in LATER and mission.key in world.practised and mission.key not in world.skipped:
+            pass   # schon geschafft, als sie noch weiter vorn stand
+        elif mission.done(world, code):
             world.learned(mission.key)
         elif skip_practice and mission.practice:
             world.skipped.add(mission.key)
@@ -154,6 +156,9 @@ def left_out(data, done, index):
     return {m.key for m in MISSIONS[:index] if m.key not in done and not m.upgrade}
 
 
+LATER = {"repair_1"}   # stand früher weiter vorn: Sie allein heißt nicht, dass alles davor geschafft ist
+
+
 def resume(keys):
     """Weiter geht es nach der letzten erledigten Mission, auch wenn neue dazugekommen sind."""
-    return max((i + 1 for i, m in enumerate(MISSIONS) if m.key in keys), default=0)
+    return max((i + 1 for i, m in enumerate(MISSIONS) if m.key in keys and m.key not in LATER), default=0)

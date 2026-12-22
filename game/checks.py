@@ -225,7 +225,7 @@ def _forms(nodes, used, files=()):
             found.add("and" if isinstance(n.op, ast.And) else "or")
         elif isinstance(n, (ast.Break, ast.Continue, ast.Global, ast.Lambda, ast.Try, ast.Set)):
             found.add(type(n).__name__.lower())
-        elif isinstance(n, ast.Dict) and n.keys:
+        elif isinstance(n, ast.Dict):
             found.add("table")
         elif isinstance(n, ast.ListComp):
             found.add("comp_if" if any(g.ifs for g in n.generators) else "comp")
