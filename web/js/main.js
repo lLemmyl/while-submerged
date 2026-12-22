@@ -1520,6 +1520,6 @@ async function start() {
 
 start().catch((e) => {
   const graphics = /WebGL/.test(e.message);
-  document.body.append(el('div', { id: 'lost', textContent: graphics ? tr('Dein Rechner kann die 3D-Grafik gerade nicht anzeigen. Meist hilft es, Windows und den Treiber der Grafikkarte zu aktualisieren und neu zu starten.', 'Your computer can’t show the 3D graphics right now. Updating Windows and the graphics driver and restarting usually helps.') : tr(`While Submerged konnte nicht starten: ${e.message}`, `While Submerged could not start: ${e.message}`) }));
+  document.body.append(el('div', { id: 'lost', textContent: graphics ? tr('Dein Rechner kann die 3D-Grafik gerade nicht anzeigen. Meist hilft es, das System und den Treiber der Grafikkarte zu aktualisieren und neu zu starten.', 'Your computer can’t show the 3D graphics right now. Updating your system and the graphics driver and restarting usually helps.') : tr(`While Submerged konnte nicht starten: ${e.message}`, `While Submerged could not start: ${e.message}`) }));
   console.error(e);
 });

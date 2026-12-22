@@ -23,7 +23,7 @@ export async function until(check, ms, step = 150) {
   }
 }
 
-export async function open({ name, lang, mission, speed, size = '1400x850', minutes, before }) {
+export async function open({ name, lang, mission, speed, size = '1400x850', minutes, before, prepare }) {
   const [width, height] = size.split('x').map(Number);
   const results = path.join(HERE, '../results', name),
     data = fs.mkdtempSync(path.join(os.tmpdir(), 'submerged-'));
@@ -43,6 +43,7 @@ export async function open({ name, lang, mission, speed, size = '1400x850', minu
 
   const script = [...['-B', '-X', 'utf8'], path.join(HERE, 'server.py')];
   execFileSync(PYTHON, [...script, 'save', data, lang, ...(mission === undefined ? [] : [mission])], { stdio: 'inherit' });
+  prepare?.(data);
   const server = spawn(PYTHON, [...script, 'run', speed], { env: { ...process.env, SUBMERGED_DATA: data } });
   let url = '';
   server.stdout.on('data', text => (url += text));

@@ -117,10 +117,46 @@ jobs:
           path: tests/results
           retention-days: 14
 
+  systems:
+    name: App for ${{ matrix.name }}
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: Linux, system: ubuntu-22.04}   # älteres System, damit die App auch auf älteren läuft
+          - {name: macOS (Apple Silicon), system: macos-15}
+          - {name: macOS (Intel), system: macos-15-intel}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      # Was hier installiert ist, packt PyInstaller mit ein. So brauchen Spieler nichts davon.
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb libegl1 libgl1 libopengl0 libnss3 libasound2 libxkbcommon-x11-0 libxkbfile1 libxcb-cursor0 libxcb-icccm4 libxcb-image0 \
+            libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 libxcomposite1 libxdamage1 libxrandr2 libxtst6
+      - run: python tests/test_game.py
+        env:
+          TESTS_LIMIT: 900
+      - run: python packaging/build.py
+        if: "!cancelled()"
+      - run: ${{ runner.os == 'Linux' && 'xvfb-run -a -s "-screen 0 1440x900x24"' || '' }} python tests/clicks/window.py app
+        if: "!cancelled()"
+      - uses: actions/upload-artifact@v7
+        if: "!cancelled()"
+        with:
+          name: app-${{ matrix.system }}
+          path: dist/*.tar.gz
+          retention-days: 14
+
   # Auf diesen einen Namen wartet der Schutz von main. Grün nur, wenn alles andere grün ist.
   tests:
     if: always()
-    needs: [rules, missions, features, app]
+    needs: [rules, missions, features, app, systems]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}

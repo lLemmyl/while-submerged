@@ -6,7 +6,7 @@
 Rohstoffe, kaufst Upgrades und automatisierst alles, bis du die Rettungskapsel bauen und auftauchen kannst. Danach geht es
 in Kapitel 2 zurück in die Tiefe, um eine Tiefseestation zu bauen.
 
-![Der Meeresgrund mit laufender Farm, daneben das Programm dazu](docs/farm-de.jpg)
+![Kurzer Film: eine erste Schleife tippen, eine Drohne fährt das ganze Gebiet ab, später arbeitet eine ganze Flotte](docs/play-de.webp)
 
 - **Für Leute, die noch nie programmiert haben.** 174 kleine Missionen, jede mit höchstens einer neuen Sache, und alles wird vorher erklärt.
 - **Mit einer Geschichte:** Dein Boot liegt auf dem Meeresgrund, daneben ein uraltes U-Boot voller Rätsel. Wer nur programmieren will, schaltet sie ab.
@@ -30,6 +30,16 @@ neue Version wieder ein neues Setup herunterladen.
 Das Setup hat kein gekauftes Zertifikat. Deshalb zeigt Windows vielleicht ein blaues Fenster „Der Computer wurde durch
 Windows geschützt“. Klick dort auf „Weitere Informationen“ und dann auf „Trotzdem ausführen“. Wer das nicht möchte, startet
 das Spiel aus dem Quelltext.
+
+## Herunterladen (Linux und macOS)
+
+Lade beim [neuesten Release](https://github.com/lLemmyl/while-submerged/releases/latest) die `.tar.gz`-Datei für dein System herunter und entpacke sie.
+
+- **Linux** (64 Bit, etwa ab Ubuntu 22.04): Starte `While Submerged` im entpackten Ordner.
+- **Mac** (`AppleSilicon` ab M1, sonst `Intel`): Zieh „While Submerged“ in „Programme“ und öffne es. Die App hat kein gekauftes Apple-Zertifikat,
+  deshalb blockiert macOS sie beim ersten Mal. Geh in die Systemeinstellungen → Datenschutz & Sicherheit, scroll nach unten und klick auf „Dennoch öffnen“.
+
+Diese Versionen sind neu. Sie sagen dir, wenn es ein Update gibt, herunterladen musst du es selbst. Dein Spielstand bleibt.
 
 ## Aus dem Quelltext starten
 
