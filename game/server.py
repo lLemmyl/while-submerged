@@ -21,7 +21,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import balance as B
-from . import coach, course, desktop, docs, docs_en, lang, missions, names, news, practice, trials
+from . import coach, course, desktop, docs, docs_en, lang, missions, names, news, practice, story, trials
 from .engine import Session
 from .lang import pick, tr
 from .runner import API
@@ -68,8 +68,9 @@ def read_file(path, encoding="utf-8", errors="strict", attempts=20):
 def load_settings():
     """language: "auto", "de" oder "en", updates: automatisch aktualisieren? experienced: kann schon programmieren?
     explain: neben if und while zeigen, wie die Frage ausging, und erklären, warum nichts passiert ist?
+    story: am Anfang jedes Abschnitts einen Logbuch-Eintrag zeigen?
     run: welcher Spielstand gerade gespielt wird"""
-    settings = {"language": "auto", "updates": True, "experienced": False, "explain": True, "run": FIRST_RUN}
+    settings = {"language": "auto", "updates": True, "experienced": False, "explain": True, "story": True, "run": FIRST_RUN}
     try:
         settings.update(json.loads(read_file(os.path.join(DATA, "settings.json"))))
     except (OSError, ValueError, TypeError):
@@ -549,7 +550,7 @@ class Game:
             "times": {"nodule": B.NODULE_TIME, "crystal": B.CRYSTAL_TIME,
                       "beacon": B.BEACON_TIME, "mussel": B.MUSSEL_TIME, "drill": B.DRILL_HEAT_TIME},
             "lang": lang.current, "language": load_settings()["language"],
-            "experienced": self.experienced, "explain": self.explain, "trouble": missions.TROUBLE, "handbook": texts().HANDBOOK, "groups": {i: pick(t) for i, t in course.GROUPS.items()},
+            "experienced": self.experienced, "explain": self.explain, "story": bool(load_settings()["story"]), "endings": story.endings(), "trouble": missions.TROUBLE, "handbook": texts().HANDBOOK, "groups": {i: pick(t) for i, t in course.GROUPS.items()},
             "missions": missions.overview(),
             "api": api, "scripts": self.scripts(), "notice": notice,
             "runs": len(run_ids()), "run": run_name(self.run, {"name": self.name}), "run_id": self.run,
@@ -696,6 +697,9 @@ class Game:
         """Zeigen, wie die Fragen von if und while ausgingen, und warum nichts passiert ist."""
         store_setting(explain=bool(on))
         self.explain = bool(on)
+
+    def cmd_set_story(self, on):
+        store_setting(story=bool(on))
 
     def cmd_set_updates(self, on):
         store_setting(updates=bool(on))

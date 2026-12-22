@@ -3,6 +3,7 @@ import { Governor, guess } from './governor.js';
 import { tr } from './lang.js';
 import * as T from '../vendor/three.js';
 import { Environment } from './environment.js';
+import { Horizon } from './horizon.js';
 import { beaconBody, cornerPost, createDrone, crystalGeometry, drillBit, drillBody, drillCore, musselShell, noduleGeometry, random, weld }
   from './models.js';
 import { Post } from './post.js';
@@ -172,7 +173,7 @@ export class Scene {
     this.setQuality('auto');
     this.controls(canvas);
     // Gleich neu zeichnen, sonst blitzt ein leeres Bild auf
-    new ResizeObserver(() => { this.resize(); if (this.state && this.ready) this.post.render(this.scene, this.camera); }).observe(canvas);
+    new ResizeObserver(() => { this.resize(); if (this.state && this.ready) this.draw(); }).observe(canvas);
   }
 
   /** Was sich in Metall und Glas spiegelt: das Wasser mit heller Oberfläche und ein paar Lichtbändern. */
@@ -286,16 +287,16 @@ export class Scene {
    * Legt die Shader einer Stufe in kleinen Portionen an, damit kein Bild hängt, und wartet, bis der Browser sie
    * nebenbei übersetzt hat. Die Stufe gilt dafür nur kurz, danach wird wieder mit der aktuellen gezeichnet.
    */
-  async compile(level) {
+  async compile(level, scene = this.scene, camera = this.camera) {
     const r = this.renderer, q = QUALITY[level], programs = new Set(), objects = [], post = this.post.materials(q);
     const sample = this.sample ??= createDrone(0).group;   // Drohnen kommen erst später dazu
-    for (const root of [this.scene, sample]) root.traverse((o) => { if (o.material) objects.push(o); });
+    for (const root of scene === this.scene ? [scene, sample] : [scene]) root.traverse((o) => { if (o.material) objects.push(o); });
     const add = (materials) => { for (const m of materials) programs.add(r.properties.get(m).currentProgram); };
     for (let i = 0, k = 0; i < objects.length || k < post.length;) {
       const shadows = r.shadowMap.enabled, end = performance.now() + 6;
       r.shadowMap.enabled = this.sun.castShadow = q.shadow > 0;
       try {
-        while (i < objects.length && performance.now() < end) add(r.compile(objects[i++], this.camera, this.scene));
+        while (i < objects.length && performance.now() < end) add(r.compile(objects[i++], camera, scene));
         while (k < post.length && performance.now() < end) add(this.post.prepare(post[k++]));
       } finally {
         r.shadowMap.enabled = this.sun.castShadow = shadows;
@@ -317,7 +318,7 @@ export class Scene {
         this.sun.shadow.map = null;
         this.sun.shadow.mapSize.set(q.shadow, q.shadow);
       }
-      this.scene.traverse((o) => { if (o.material?.isMeshStandardMaterial) o.material.needsUpdate = true; });
+      for (const root of [this.scene, this.horizon?.scene]) root?.traverse((o) => { if (o.material?.isMeshStandardMaterial) o.material.needsUpdate = true; });
       this.post.configure(q);
     }
     this.ratio = ratio;
@@ -547,6 +548,11 @@ export class Scene {
     const step = Math.min(dt, 0.05);
     uniforms.uTime.value += step;
     const time = uniforms.uTime.value;
+    if (this.above) {   // über Wasser: nur diese eine Szene, der Meeresgrund wartet
+      this.age += step;
+      this.draw();
+      return;
+    }
     this.moveCamera(step, time);
     if (this.state) {
       this.tick(dt);
@@ -566,7 +572,31 @@ export class Scene {
     this.smoke(step, envScale);
     this.particles.update(step);
     this.environment.update(time, envScale, step, this.state?.stands != null, this.camera);
-    this.timer.measure(() => this.post.render(this.scene, this.camera));
+    this.draw();
+  }
+
+  /** Zeichnet, was gerade zu sehen ist: den Meeresgrund oder die Szene über Wasser. */
+  draw() {
+    const top = this.above;
+    if (top) {
+      top.update(this.reduced ? 3 : uniforms.uTime.value, this.reduced ? 9 : this.age, this.width / this.height);
+      this.post.focus(0, 1e3, 1);
+      this.post.shared.uShafts.value = 0;
+    }
+    uniforms.uCaustics.value = top ? 0 : 1;
+    this.timer.measure(() => this.post.render(top?.scene ?? this.scene, top?.camera ?? this.camera));
+  }
+
+  /** Baut die Szene über Wasser und übersetzt ihre Shader nebenbei. Erfüllt sich, sobald sie ohne Ruckeln zu sehen sein kann. */
+  async prepareAbove() {
+    this.horizon ??= new Horizon(this.renderer);
+    await this.compile(this.level, this.horizon.scene, this.horizon.camera);
+  }
+
+  /** Wechselt über Wasser und wieder zurück auf den Meeresgrund. */
+  showAbove(on) {
+    this.above = on ? this.horizon : null;
+    this.age = 0;
   }
 
   /** Spielzeit weiterlaufen lassen, leicht hinter dem Server her, damit nichts ruckelt. */
@@ -752,7 +782,7 @@ export class Scene {
 
   /** Aktuelles Bild als PNG */
   photo() {
-    this.post.render(this.scene, this.camera);
+    this.draw();
     return new Promise((done) => { this.canvas.toBlob(done, 'image/png'); });
   }
 

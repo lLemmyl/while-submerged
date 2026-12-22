@@ -8,7 +8,8 @@ in Kapitel 2 zurück in die Tiefe, um eine Tiefseestation zu bauen.
 
 ![Der Meeresgrund mit laufender Farm, daneben das Programm dazu](docs/farm-de.jpg)
 
-- **Für Leute, die noch nie programmiert haben.** 172 kleine Missionen, jede mit höchstens einer neuen Sache, und alles wird vorher erklärt.
+- **Für Leute, die noch nie programmiert haben.** 174 kleine Missionen, jede mit höchstens einer neuen Sache, und alles wird vorher erklärt.
+- **Mit einer Geschichte:** Dein Boot liegt auf dem Meeresgrund, daneben ein uraltes U-Boot voller Rätsel. Wer nur programmieren will, schaltet sie ab.
 - **Echtes Python**, keine ausgedachte Sprache. Was du lernst, kannst du überall benutzen.
 - **Eine Hilfe, die deinen Code liest**, dir sagt, woran es hakt, und die Lösung erst ganz am Ende zeigt.
 - **Läuft ohne Internet**, ohne Konto, ohne Werbung. Deutsch und Englisch.

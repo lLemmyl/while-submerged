@@ -22,14 +22,17 @@ export class ConceptWindow {
 
   /** book öffnet das passende Kapitel im Handbuch, falls es eins gibt. challenge: Es geht ums Vorgehen, nicht um neue Befehle. */
   /** names: [[Erz, Item.ORE], ...], was die Mission zum ersten Mal braucht. */
-  open(pages, book, challenge, names = []) {
-    this.pages = pages;
+  /** story: { title, text }, kommt als eigene erste Seite. */
+  open(pages, book, challenge, names = [], story = null) {
+    this.pages = story ? [{ story: true, title: story.title, what: story.text, form: '', how: '', words: '' }, ...pages] : pages;
+    this.told = Number(Boolean(story));
     this.box.querySelector('.names p').replaceChildren(...names.flatMap(([title, code], i) => [
       i ? ', ' : '', `${title} = `, Object.assign(document.createElement('code'), { textContent: code })]));
     this.names = names.length > 0;
     this.kind = challenge ? tr('Köpfchen-Aufgabe', 'Think-smart task') : tr('Erklärung', 'Explanation');
     const button = this.box.querySelector('[data-book]');
-    button.hidden = !book;
+    this.book = button;
+    this.chapter = Boolean(book);
     button.onclick = () => { this.box.close(''); book(); };
     this.box.returnValue = '';
     if (!this.box.open) this.box.showModal();
@@ -39,17 +42,20 @@ export class ConceptWindow {
   go(index) {
     this.index = index;
     const page = this.pages[index], { box } = this, last = index + 1 === this.pages.length;
-    const part = (selector) => box.querySelector(selector);
-    part('.concept-head small').textContent = this.kind + (this.pages.length > 1 ? ` · ${tr(`${index + 1} von ${this.pages.length}`, `${index + 1} of ${this.pages.length}`)}` : '');
+    const part = (selector) => box.querySelector(selector), place = index + 1 - this.told, count = this.pages.length - this.told;
+    box.classList.toggle('story', Boolean(page.story));
+    part('.concept-head small').textContent = page.story ? tr('Logbuch', 'Logbook') : this.kind + (count > 1 ? ` · ${tr(`${place} von ${count}`, `${place} of ${count}`)}` : '');
     part('h2').textContent = page.title;
     part('.what').replaceChildren(...withSlots(page.what));
     part('section').hidden = !page.form;
     part('pre').replaceChildren(...withSlots(page.form, this.paint));
     part('section small').hidden = !page.form.includes('‹');
     part('.how').replaceChildren(...withSlots(page.how));
+    part('.words').hidden = part('.how').hidden = Boolean(page.story);
     part('.words p').textContent = page.words;
     part('.names').hidden = !last || !this.names;
     part('.concept-end').hidden = !last;
+    this.book.hidden = !this.chapter || Boolean(page.story);
     this.back.hidden = index === 0;
     this.next.textContent = last ? tr('Selbst ausprobieren', 'Try it yourself') : tr('Weiter', 'Next');
     part('.concept-body').scrollTop = 0;

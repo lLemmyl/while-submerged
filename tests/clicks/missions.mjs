@@ -50,7 +50,7 @@ for (const end = Math.min(total, i + Number(count)); i < end; i++) {
     const wide = await ev(over);
     if (wide) bad(i + 1, key, 'Erklärung zu breit', wide);
     const head = await ev(
-      `[...document.querySelectorAll('#concept h2,#concept .what,#concept .how,#concept .words p')].map(n=>n.textContent.length).join()`,
+      `[...document.querySelectorAll('#concept h2,#concept .what,#concept .how,#concept .words p')].filter(n=>n.getClientRects().length).map(n=>n.textContent.length).join()`,
     );
     if (/(^|,)0(,|$)/.test(head)) bad(i + 1, key, 'leere Seite', head);
     if (pages === 0 && i % 9 === 0) await shot(i + 1 + '_a');
@@ -218,19 +218,17 @@ for (const end = Math.min(total, i + Number(count)); i < end; i++) {
   await sleep(400);
   // Stopp über die Schnittstelle: Der Knopf kann schon hinter der nächsten Erklärung liegen. Geklickt wird er in features.mjs.
   await api('stop');
-  let shown = false;
-  if (await ev(`document.querySelector('#dialog').open`)) {
-    shown = true;
+  if (key === 'surface' || key === 'station') {   // erst die Szene, dann das Fenster am Ende des Kapitels, siehe story.mjs
+    if (await until(() => ev(`document.querySelector('#ending').open`), 60000)) {
+      await shot(i + 1 + '_ending');
+      say(i + 1, key, 'Fenster:', await ev(`document.querySelector('#ending').innerText.replace(/\\n+/g,' ')`));
+      await click('#ending .close');
+      if (!(await until(() => ev(`!document.body.classList.contains('ending')`), 15000))) bad(i + 1, key, 'kommt nicht zurück ins Spiel');
+    } else bad(i + 1, key, 'kein Fenster am Ende des Kapitels');
+  } else if (await ev(`document.querySelector('#dialog').open`)) {
     await shot(i + 1 + '_dialog');
     say(i + 1, key, 'Fenster:', await ev(`document.querySelector('#dialog').innerText.replace(/\\n+/g,' ')`));
     await click('#dialog .primary');
-  }
-  if ((key === 'surface' || key === 'station') && !shown) {
-    if (await until(() => ev(`document.querySelector('#dialog').open`), 30000)) {
-      await shot(i + 1 + '_dialog');
-      say(i + 1, key, 'Fenster:', await ev(`document.querySelector('#dialog').innerText.replace(/\\n+/g,' ')`));
-      await click('#dialog .primary');
-    } else bad(i + 1, key, 'kein Glückwunsch-Fenster');
   }
   await sleep(300);
   if (await ev(`!document.querySelector('#upgrades').hidden`)) await click('#upgrades .close');

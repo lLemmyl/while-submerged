@@ -5,7 +5,7 @@ Die Missionen selbst stehen in route1.py bis route4.py, steps.py und topics.py, 
 import math
 
 from . import balance as B
-from . import names, route1, route2, route3, route4, steps, topics
+from . import names, route1, route2, route3, route4, steps, story, topics
 from .checks import FORMS, NEEDS_VALUE, Code, analyse, changed, parse, program, show, spelled_out, used_files  # noqa: F401
 from .lang import pick
 from .mission import *  # noqa: F401,F403
@@ -99,7 +99,7 @@ def overview():
     for mission in MISSIONS:
         if mission.key in SECTIONS:
             section = []
-        data = {**mission.to_dict(), "names": fresh[mission.key], "reward": list(REWARDS.get(mission.key, {}).items())}
+        data = {**mission.to_dict(), "names": fresh[mission.key], "reward": list(REWARDS.get(mission.key, {}).items()), "story": story.entry(mission.key)}
         title = pick(SECTIONS[mission.key]) if mission.key in SECTIONS else section[0]["section"][0]
         section.append(data)
         data["section"] = [title, len(section), 0]
@@ -124,7 +124,9 @@ def advance(world, code, skip_practice=False):
     """Hakt alle Missionen ab, die der Reihe nach erledigt sind."""
     while world.mission < len(MISSIONS):
         mission = MISSIONS[world.mission]
-        if mission.done(world, code):
+        if mission.key in LATER and mission.key in world.practised and mission.key not in world.skipped:
+            pass   # schon geschafft, als sie noch weiter vorn stand
+        elif mission.done(world, code):
             world.learned(mission.key)
         elif skip_practice and mission.practice:
             world.skipped.add(mission.key)
@@ -154,6 +156,9 @@ def left_out(data, done, index):
     return {m.key for m in MISSIONS[:index] if m.key not in done and not m.upgrade}
 
 
+LATER = {"repair_1"}   # stand früher weiter vorn: Sie allein heißt nicht, dass alles davor geschafft ist
+
+
 def resume(keys):
     """Weiter geht es nach der letzten erledigten Mission, auch wenn neue dazugekommen sind."""
-    return max((i + 1 for i, m in enumerate(MISSIONS) if m.key in keys), default=0)
+    return max((i + 1 for i, m in enumerate(MISSIONS) if m.key in keys and m.key not in LATER), default=0)

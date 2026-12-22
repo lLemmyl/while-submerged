@@ -1062,21 +1062,16 @@ def table(runs, source):
     want(any(runs[0].shows(v) for t in tables for v in t.values()), "Zeig die Zahl an, die zu einem deiner Dinge gehört.", "Show the number that belongs to one of your things.")
 
 
-@check("entry")
-def entry(runs, source):
-    prints(runs[0])
-    last = None
-    for line in runs[0].lines:
-        if "{" in line and "}" in line:
-            try:
-                found = ast.literal_eval(line[line.index("{"):line.rindex("}") + 1])
-            except (ValueError, SyntaxError):
-                continue
-            last = found if isinstance(found, dict) else last
-    want(last, "Zeig am Ende die ganze Tabelle an.", "Show the whole table at the end.")
-    starts = [t for t in source.literals(dict) if t and set(t) <= set(last)]
-    want(any(len(last) > len(t) for t in starts), "Trag noch etwas Neues in die Tabelle ein.", "Add something new to the table.")
-    want(any(last[k] != v for t in starts for k, v in t.items()), "Der alte Eintrag ist noch unverändert.", "The old entry has not changed yet.")
+@check("entry", scenes=(device("drill", 1),))
+def entry(runs, _):
+    run = runs[0]
+    seen = {(e["x"], e["y"]): e["value"] for e in run.all("look")}
+    want(len(seen) > 2, "Die Drohne soll auf drei verschiedenen Feldern nachsehen.", "The drone should look at three different tiles.")
+    prints(run)
+    last = run.lines[-1]
+    want("{" in last and "}" in last, "Zeig am Ende die ganze Tabelle an.", "Show the whole table at the end.")
+    want(last.count(":") >= 3 and last.count("Thing.") >= 3 and "Thing.DRILL" in last, "In deiner Tabelle soll für jedes der drei Felder stehen, was dort ist.",
+         "Your table should say for each of the three tiles what is there.")
 
 
 @check("supply", scenes=(items(nodule=0),), limit=3000)
@@ -1130,12 +1125,18 @@ def briefing(runs, _):
 
 
 # ------------------------------------------------------------- Texte und Listen
-@check("sorting")
-def sorting(runs, source):
+def readings(run, number):
+    """Was das Sonar gemessen hat, wenn die Drohne dafür weit genug gefahren ist."""
+    places = {(e["x"], e["y"]) for e in run.all("sonar")}
+    want(len(places) >= number, f"Miss auf {number} verschiedenen Feldern. Bei dir sind es {len(places)}.", f"Measure on {number} different tiles. Yours are {len(places)}.")
+    return run.values("sonar")
+
+
+@check("sorting", scenes=(relic(1, 0),))
+def sorting(runs, _):
+    found = readings(runs[0], 3)
     prints(runs[0])
-    lists = [v for v in source.numbers(3) if v != sorted(v)]
-    want(lists, "Schreib mindestens drei Zahlen durcheinander in deine Liste.", "Write at least three numbers in mixed order into your list.")
-    want(any(str(sorted(v, reverse=down)) in runs[0].text for v in lists for down in (False, True)), "Zeig die sortierte Liste an.", "Show the sorted list.")
+    want(any(str(sorted(found, reverse=down)) in runs[0].text for down in (False, True)), "Zeig die sortierte Liste mit deinen Messwerten an.", "Show the sorted list of your readings.")
 
 
 @check("letters")
@@ -1154,11 +1155,13 @@ def alphabet(runs, source):
     want(runs[0].shows("f"), "Zeig an, welcher Buchstabe an Stelle 5 steht.", "Show which letter stands at place 5.")
 
 
+def travels(run, way, german, english):
+    want(run.path().replace("c", "") == way, german, english)
+
+
 @check("each_letter")
-def each_letter(runs, source):
-    prints(runs[0])
-    want(any(len(w) > 1 and "\n".join(w.replace(" ", "")) in runs[0].text for w in source.literals(str)), "Jeder Buchstabe deines Wortes soll in einer eigenen Zeile stehen.",
-         "Every letter of your word should be on a line of its own.")
+def each_letter(runs, _):
+    travels(runs[0], "NNEE", "Die Drohne soll genau die Route „nnee“ fahren: zweimal hoch, dann zweimal nach rechts.", "The drone should travel exactly the route “nnee”: up twice, then right twice.")
 
 
 @check("glue")
@@ -1181,12 +1184,13 @@ def cut(runs, source):
 
 
 @check("split")
-def split(runs, source):
-    prints(runs[0])
-    rows = [[w.strip() for w in text.split(",")] for text in source.literals(str) if text.count(",") == 2]
-    rows = [r for r in rows if all(r)]
-    want(rows, "Schreib drei Wörter mit zwei Kommas dazwischen in eine Zeile.", "Write three words with two commas between them on one line.")
-    want(any(runs[0].shows(r[1]) and not runs[0].shows(r[0]) for r in rows), "Angezeigt werden soll nur das mittlere Wort.", "It should show only the middle word.")
+def split(runs, _):
+    travels(runs[0], "NEN", "Die Drohne soll genau die Route „north,east,north“ fahren: hoch, rechts, hoch.", "The drone should travel exactly the route “north,east,north”: up, right, up.")
+
+
+@check("coordinates", scenes=(at(0, 0), at(4, 4)))
+def coordinates(runs, _):
+    want(all(r.spot == (3, 2) for r in runs), "Die Drohne soll am Ende in Spalte 3 und Zeile 2 stehen, egal wo sie losfährt.", "In the end the drone should be in column 3 and row 2, no matter where it starts.")
 
 
 @check("join")
@@ -1202,13 +1206,11 @@ def is_prime(runs, _):
     probed(runs)
 
 
-@check("gather")
+@check("gather", scenes=(relic(5, 0),))
 def gather(runs, _):
+    found = readings(runs[0], 5)
     prints(runs[0])
-    last = runs[0].lines[-1]
-    want("[" in last and "]" in last, "Zeig am Ende die ganze Liste an.", "Show the whole list at the end.")
-    number = len([part for part in last[last.index("[") + 1:last.rindex("]")].split(",") if part.strip()])
-    want(number == 5, f"In der Liste sollen 5 Zahlen stehen. Bei dir sind es {number}.", f"The list should contain 5 numbers. Yours has {number}.")
+    want(any(str(found[:n]) in runs[0].lines[-1] for n in range(5, len(found) + 1)), "Zeig am Ende die ganze Liste mit allen fünf Messwerten an.", "Show the whole list with all five readings at the end.")
 
 
 @check("replace")
@@ -1219,18 +1221,23 @@ def replace(runs, source):
     want(any(runs[0].shows(len(t)) for t in texts if len(t) > 1), "Zeig auch an, wie viele Zeichen das Wort hat.", "Also show how many characters the word has.")
 
 
-@check("places")
-def places(runs, source):
-    prints(runs[0])
-    want(any(len(v) == 3 and runs[0].shows(v[-1]) for v in source.numbers(3)), "Zeig die letzte Zahl deiner Liste mit drei Zahlen an.", "Show the last number of your list of three numbers.")
-    spots = {ast.unparse(n.slice) for n in source.nodes if isinstance(n, ast.Subscript) and isinstance(n.ctx, ast.Store)}
-    want({"1", "-2"} & spots, "Ersetzt werden soll die mittlere Zahl. Denk daran, dass ab 0 gezählt wird.", "The middle number should be replaced. Remember that counting starts at 0.")
+@check("places", scenes=(relic(4, 0),))
+def places(runs, _):
+    found = readings(runs[0], 3)
+    shown(runs[0], found[2], "Zeig am Ende den dritten Messwert an, also den letzten in der Liste.", "Show the third reading at the end, which is the last one in the list.")
 
 
 @check("numbered")
-def numbered(runs, source):
-    want(any(all(any(shown_in(line, i + first) and word in line for line in runs[0].lines) for i, word in enumerate(w))
-             for w in source.words(2) for first in (0, 1)), "Zeig jedes Wort der Liste mit seiner Nummer davor an.", "Show every word of the list with its number in front.")
+def numbered(runs, _):
+    travels(runs[0], "NESW", "Die Drohne soll hoch, rechts, runter und links fahren, in dieser Reihenfolge.", "The drone should go up, right, down and left, in this order.")
+    want(any(all(runs[0].shows(n + first) for n in range(4)) for first in (0, 1)), "Zeig bei jeder Fahrt ihre Nummer an.", "Show the number of every trip.")
+
+
+@check("kinds", scenes=(both(device("drill", 2), device("crystal", 3, 5), device("drill", 4)),))
+def kinds(runs, _):
+    run = runs[0]
+    want(len({(e["x"], e["y"]) for e in run.all("look")}) >= run.world.size, "Die Drohne soll auf jedem Feld der Zeile nachsehen.", "The drone should look at every tile of the row.")
+    shown(run, 3, "Zeig an, wie viele verschiedene Dinge es sind. Auf dem Testfeld sind es 3.", "Show how many different things there are. On the test field there are 3.")
 
 
 # ------------------------------------------------------------- Muscheln
@@ -1324,9 +1331,12 @@ def ask_name(runs, _):
     want(runs[0].shows("Nixe Qwert"), "In der Begrüßung steht der eingetippte Name noch nicht.", "The greeting does not contain the typed name yet.")
 
 
-@check("ask_number")
+@check("ask_number", scenes=(None, None), answers=lambda number: ("3", "5")[number:] * 5)
 def ask_number(runs, _):
-    shown(runs[0], 42, "Auf 21 soll dein Programm mit 42 antworten, dem Doppelten.", "For 21 your program should answer 42, which is double.")
+    for run, right in zip(runs, (3, 5)):
+        number = len([e for e in run.all("move") if e["args"][0] == "East"])
+        want(number == right, f"Auf die Antwort {right} soll die Drohne {right}-mal nach rechts fahren. Bei dir sind es {number}-mal.",
+             f"For the answer {right} the drone should move right {right}×. Yours does it {number}×.")
 
 
 @check("guess", answers=lambda number: [str(n) for n in (range(20, 0, -1) if number % 2 else range(1, 21))], scenes=(None,) * 6)
@@ -1338,10 +1348,20 @@ def guess(runs, _):
     want(not low & high, "Dein Programm sagt dasselbe, egal ob die Zahl zu klein oder zu groß war.", "Your program says the same, whether the number was too small or too big.")
 
 
-@check("write_file")
+@check("write_file", scenes=(device("drill"),))
 def write_file(runs, _):
     want("log.txt" in runs[0].files, "Die Datei soll log.txt heißen.", "The file should be called log.txt.")
-    want(re.search(r"\w\w", runs[0].files["log.txt"]), "In der Datei steht noch kein Satz.", "There is no sentence in the file yet.")
+    want("Thing.DRILL" in runs[0].files["log.txt"], "In der Datei steht noch nicht, was unter der Drohne ist.", "The file does not say yet what is below the drone.")
+
+
+@check("cargo", limit=600)
+def cargo(runs, _):
+    run = runs[0]
+    number = sum(1 for e in run.all("collect") if e["value"])
+    ends(run)
+    want(number == 5, f"Nach 5 gelungenen Ernten ist der Tank voll. Bei dir sind es {number}.", f"After 5 successful harvests the tank is full. Yours has {number}.")
+    want(run.all("move"), "Die Drohne soll dabei auch fahren.", "The drone should travel, too.")
+    shown(run, 5, "Zeig am Ende den Füllstand an.", "Show the level at the end.")
 
 
 @check("read_file", files={"log.txt": "Tag 7: alles ruhig"})
