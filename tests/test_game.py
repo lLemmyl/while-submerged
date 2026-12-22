@@ -1430,6 +1430,18 @@ class ServerTests(unittest.TestCase):
         status, data = self.request("api/" + command, body, self.token)
         return status, json.loads(data)
 
+    def test_versions_in_the_same_moment(self):
+        """Zwei Fassungen in derselben Millisekunde überschreiben sich nicht."""
+        from game import versions
+        with tempfile.TemporaryDirectory() as folder, unittest.mock.patch.object(versions.time, "time", return_value=1_800_000_000.5):
+            kept = versions.Versions(folder, lambda path, text: open(path, "w", encoding="utf-8").write(text), lambda path: open(path, encoding="utf-8").read())
+            for number in range(15):
+                kept.keep("main.py", f"print({number})")
+            self.assertEqual([v["text"] for v in kept.list("main.py")], [f"print({n})" for n in range(14, 4, -1)])
+            versions.time.time.return_value -= 3600   # Uhr zurückgestellt, etwa auf Winterzeit
+            kept.keep("main.py", "print('neu')")
+            self.assertEqual(kept.list("main.py")[0]["text"], "print('neu')")
+
     def test_versions_that_worked(self):
         """Fehlerfreie Fassungen werden aufgehoben, kaputte nicht, und vor dem Zurückholen kommt der jetzige Stand dazu."""
         def play(code, seconds=10):

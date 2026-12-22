@@ -35,9 +35,16 @@ class Versions:
         for file in self._files(name):
             text = self._text(name, file)
             if text is not None:
-                stamp, still_open = FILE.fullmatch(file).groups()
-                result.append({"id": file, "at": time.mktime(time.strptime(stamp[:15], "%Y%m%d-%H%M%S")), "open": bool(still_open), "text": text})
+                result.append({"id": file, "at": self._at(file), "open": file.endswith("-open.py"), "text": text})
         return result
+
+    @staticmethod
+    def _at(file):
+        return time.mktime(time.strptime(file[:15], "%Y%m%d-%H%M%S")) + int(file[16:19]) / 1000
+
+    @staticmethod
+    def _stamp(now):
+        return f"{time.strftime('%Y%m%d-%H%M%S', time.localtime(now))}-{int(now % 1 * 1000):03}"
 
     def keep(self, name, text, still_open=False):
         """Hebt eine Fassung auf und gibt ihren Dateinamen zurück, wenn sie neu ist. Gibt es genau diese schon, rückt sie nach vorn."""
@@ -50,7 +57,9 @@ class Versions:
         if same and same[0] == files[0] and not same[0].endswith("-open.py"):
             return None
         now = time.time()
-        file = f"{time.strftime('%Y%m%d-%H%M%S', time.localtime(now))}-{int(now % 1 * 1000):03}{'-open' if still_open else ''}.py"
+        if files and self._stamp(now) <= files[0][:19]:   # gleiche Millisekunde oder Uhr zurückgestellt: trotzdem die neueste
+            now = self._at(files[0]) + 0.0015
+        file = f"{self._stamp(now)}{'-open' if still_open else ''}.py"
         os.makedirs(os.path.join(self.folder, name), exist_ok=True)
         self.write(os.path.join(self.folder, name, file), text)
         for old in [*same, *[f for f in files if f not in same][KEEP - 1:]]:
