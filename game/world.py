@@ -166,6 +166,9 @@ class World:
             raise GameError(tr(f"{what} ist noch gesperrt. Schalte zuerst das Upgrade '{name}' frei.",
                                f"{what} is still locked. Unlock the '{name}' upgrade first."))
 
+    def unlocked(self, command):
+        self.require(B.LOCKS[command], f"{command}()")
+
     # -------------------------------------------------------------- Upgrades
     def upgrade_cost(self, key):
         """Kosten der nächsten Stufe oder None, wenn ausgebaut."""
@@ -228,7 +231,7 @@ class World:
         self._update_rates(d.x, d.y)
 
     def do_move(self, d, direction):
-        self.require("drive", "move()")
+        self.unlocked("move")
         dx, dy = DIRS[direction]
         if not (0 <= d.x + dx < self.size and 0 <= d.y + dy < self.size):
             self.note("wall")
@@ -315,7 +318,7 @@ class World:
         return first, last
 
     def do_swap(self, d, direction):
-        self.require("mussels", "swap()")
+        self.unlocked("swap")
         x, y = d.x + DIRS[direction][0], d.y + DIRS[direction][1]
         if not (0 <= x < self.size and 0 <= y < self.size
                 and self._cell(d).kind == self.cells[y][x].kind == "mussel"):
@@ -333,9 +336,7 @@ class World:
         if kind not in B.BUILD_COST:
             raise GameError(tr("Manganknollen wachsen von selbst und können nicht gebaut werden.",
                                "Nodules grow by themselves and can't be built."))
-        self.require({"drill": "drills", "crystal": "crystals", "beacon": "beacons",
-                      "mussel": "mussels"}[kind],
-                     f"Thing.{kind.upper()}")
+        self.require(B.THING_LOCKS[kind], f"Thing.{kind.upper()}")
         free = self._cell(d).kind == "nodule"
         if not free or not self.can_pay(B.BUILD_COST[kind]):
             self.note("poor" if free else "full", kind)
@@ -355,7 +356,7 @@ class World:
         return True
 
     def do_remove(self, d):
-        self.require("drills", "remove()")
+        self.unlocked("remove")
         if self._cell(d).kind == "nodule":
             return False
         self._clear(d)
@@ -365,14 +366,14 @@ class World:
         return self._cell(d).kind
 
     def do_measure(self, d):
-        self.require("drills", "measure()")
+        self.unlocked("measure")
         cell = self._cell(d)
         if cell.kind == "drill":
             return round(self.heat(cell), 1)
         return cell.freq if cell.kind in ("crystal", "mussel") else None
 
     def do_tune(self, d):
-        self.require("crystals", "tune()")
+        self.unlocked("tune")
         cell = self._cell(d)
         if cell.kind != "crystal":
             return False
@@ -380,14 +381,14 @@ class World:
         return True
 
     def do_receive(self, d):
-        self.require("beacons", "receive()")
+        self.unlocked("receive")
         cell = self._cell(d)
         if cell.kind != "beacon" or self.progress(cell) < 1:
             return None
         return [cell.signal[0], cell.signal[1]]
 
     def do_send(self, d, answer):
-        self.require("beacons", "send()")
+        self.unlocked("send")
         cell = self._cell(d)
         if cell.kind != "beacon" or self.progress(cell) < 1:
             return False
@@ -404,12 +405,12 @@ class World:
         return correct
 
     def do_sonar(self, d):
-        self.require("sonar", "sonar()")
+        self.unlocked("sonar")
         self.events.append(("ping", d.x, d.y, "", "#5be0c8"))
         return abs(d.x - self.relic[0]) + abs(d.y - self.relic[1])
 
     def do_salvage(self, d):
-        self.require("sonar", "salvage()")
+        self.unlocked("salvage")
         if (d.x, d.y) != self.relic:
             return False
         self._gain("relic", self.size * 2 ** (self.levels["sonar"] - 1), d.x, d.y)
@@ -427,7 +428,7 @@ class World:
         return base * wave * math.exp(-self._glut(item))
 
     def _tradable(self, item):
-        self.require("market", tr("Der Markt", "The market"))
+        self.require(B.LOCKS["sell"], tr("Der Markt", "The market"))
         if item not in B.PRICES:
             raise GameError(tr("Münzen kann man nicht verkaufen.", "Coins can't be sold."))
 
@@ -452,11 +453,11 @@ class World:
 
     # -------------------------------------------------------------- Werkstatt
     def do_get_recipe(self, d, item):
-        self.require("workshop", "get_recipe()")
+        self.unlocked("get_recipe")
         return B.RECIPES.get(item)
 
     def do_craft(self, d, item, amount):
-        self.require("workshop", "craft()")
+        self.unlocked("craft")
         if item not in B.RECIPES:
             name = f"Item.{item.upper()}"
             raise GameError(tr(f"{name} ist ein Rohstoff und hat keinen Bauplan.",

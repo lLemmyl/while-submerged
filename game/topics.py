@@ -603,7 +603,7 @@ AFTER = {
       Mission(
         "dice",
         ("Würfle eine Zahl", "Roll a number"),
-        ("Python bringt fertige Werkzeugkisten mit. Hol dir die für den Zufall und lass dein Programm fünfmal würfeln.", "Python comes with ready-made toolboxes. Fetch the one for random numbers and let your program roll a die five times."),
+        ("Python bringt fertige Werkzeugkisten mit. Hol dir die für den Zufall und lass dein Programm mit einer Schleife fünfmal würfeln.", "Python comes with ready-made toolboxes. Fetch the one for random numbers and let your program roll a die five times with a loop."),
         [("Die Kiste heißt random. Ganz oben steht import und ihr Name.", "The toolbox is called random. import and its name go at the very top."),
          ("Der Befehl darin heißt randint und braucht die kleinste und die größte Zahl. Davor stehen der Name der Kiste und ein Punkt.", "The command inside is called randint and needs the smallest and the biggest number. The name of the toolbox and a dot go in front of it.")],
         "import random\n\nfor i in range(5):\n    print(random.randint(1, 6))",

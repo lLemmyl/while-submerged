@@ -20,8 +20,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 from game import balance as B  # noqa: E402
-from game import advanced, checks, coach, course, docs, docs_en, lang, missions, practice, puzzles, solutions, trials, walkthroughs  # noqa: E402
+from game import advanced, checks, coach, course, docs, docs_en, lang, missions, names, practice, puzzles, solutions, trials, walkthroughs  # noqa: E402
 from game.engine import Session  # noqa: E402
+from game.runner import API  # noqa: E402
 from game.world import Cell, World  # noqa: E402
 
 lang.use("de")  # unabhängig von der Sprache des Rechners
@@ -575,6 +576,27 @@ class CoachTests(CodeCase):
                 found = coach.diagnose(self.look("loop", source))
                 self.assertEqual((found["kind"], found["line"], found["right"]), ("problem", line, right), found["title"])
 
+    def test_guessed_names(self):
+        for source, right in (("count(Item.ERZ)", "count(Item.ORE)"), ("count(Item.Erz)", "count(Item.ORE)"), ("count(Item.KNOLLE)", "count(Item.NODULE)"),
+                              ("count(Item.NODULES)", "count(Item.NODULE)"), ("build(Thing.BOHRER)", "build(Thing.DRILL)"),
+                              ("build(Item.BOHRER)", "build(Thing.DRILL)"), ("count(Item.MÜNZEN)", "count(Item.COIN)"), ("count(Erz)", "count(Item.ORE)"),
+                              ("unlock(Upgrade.SCHEINWERFER)", "unlock(Upgrade.SIZE)"), ("unlock(Upgrade.FLOODLIGHTS)", "unlock(Upgrade.SIZE)"),
+                              ("count(Item.ore)", "count(Item.ORE)"), ("build(Thing.DRIL)", "build(Thing.DRILL)")):
+            with self.subTest(source):
+                found = coach.diagnose(self.look("loop", source))
+                self.assertEqual((found["kind"], found["right"]), ("problem", right), found["title"])
+
+    def test_written_out_instead_of_a_loop(self):
+        five = "    print(measure())\n    wait(2)\n" * 5
+        for source, title in ((f"if build(Thing.DRILL):\n    print('ok')\n{five}    collect()\nelse:\n    print('x')", "Das geht auch kürzer"),
+                              ("build(Thing.DRILL)\nprint(measure())\ncollect()", "Es fehlt noch eine Schleife")):
+            found = coach.diagnose(self.look("thermometer", source))
+            self.assertEqual(found["title"], title)
+            self.assertNotIn("nur einmal.", found["text"])
+        self.assertIn("ohne Ende", coach.diagnose(self.look("loop", "collect()\nwait(4)\ncollect()"))["text"])
+        for mission in missions.MISSIONS:   # richtige Lösungen bekommen den Hinweis nie
+            self.assertIsNone(coach.written_out(mission, {"main.py": mission.solution}), mission.key)
+
     def test_correct_code_is_never_criticised(self):
         with open(os.path.join(ROOT, "tests", "solution_bot.py"), encoding="utf-8") as f:
             codes = [f.read(), *(m.solution for m in missions.MISSIONS), *MissionTests.GOOD.values(),
@@ -760,6 +782,27 @@ class ConceptTests(CodeCase):
                 if mission.challenge:
                     self.assertEqual(new, set())   # dort geht es ums Vorgehen
                 self.assertTrue(mission.pages)
+
+    def test_names_in_code(self):
+        """Was zum ersten Mal gebraucht wird, steht in der Erklärung, und jeder Name steht im Wörterbuch."""
+        fresh = {m["key"]: m["names"] for m in missions.overview()}
+        self.assertEqual(fresh["either"], [["Erz", "Item.ORE"]])
+        for english, book in ((False, docs.HANDBOOK), (True, docs_en.HANDBOOK)):
+            glossary = book[missions.GLOSSARY][1]
+            for kind, entries in names.NAMES.items():
+                for code, titles in entries.items() if kind != "Direction" else ():
+                    self.assertIn(f"| {titles[english]} | {kind}.{code}\n", glossary)
+                self.assertEqual(set(entries), {m.name for m in API[kind]}, kind)
+
+    def test_locks_match_the_rules(self):
+        """Grau ist im Editor genau das, was die Regeln ohne Upgrade ablehnen."""
+        arguments = {"move": "North", "swap": "North", "send": "1", "launch": "print", "sell": "Item.ORE, 1", "get_price": "Item.ORE",
+                     "get_recipe": "Item.ALLOY", "craft": "Item.ALLOY, 1", "wait_for": None}
+        for command in docs.API:
+            if command in coach.FUNCTIONS and command not in ("wait_for", "unlock"):
+                session, _ = self.run_code(f"{command}({arguments.get(command, coach.NEEDED.get(command, ''))})", World(seed=1), max_time=5)
+                locked = bool(session.error) and "gesperrt" in session.error["msg"]
+                self.assertEqual(locked, command in B.LOCKS or command == "build", (command, session.error))
 
     def test_patterns_are_python_with_gaps(self):
         for language in lang.LANGUAGES:
@@ -1006,6 +1049,12 @@ class TrialTests(CodeCase):
         "swap_if": ["links = measure()\nmove(East)\nif links > measure():\n    swap(West)"],
         "ask_number": ["zahl = int(input())\nprint(f'Das Doppelte ist {zahl + zahl}.')"],
     }
+
+    def test_calculated_the_other_way_round(self):
+        for key, code in (("calculate", "n = count(Item.NODULE)\nprint(n - 60)"),
+                          ("remember", "a = count(Item.NODULE)\ncollect()\nb = count(Item.NODULE)\nprint(a - b)")):
+            mission = next(m for m in missions.MISSIONS if m.key == key)
+            self.assertIn("andersherum", self.examine(mission, code), key)
 
     def examine(self, mission, code):
         return trials.attempt(mission, {"main.py": code, **dict(mission.files)}, "main.py")
@@ -1258,6 +1307,43 @@ class ServerTests(unittest.TestCase):
         self.call("reset_game")
         self.assertIsNone(self.game.ran)
         self.assertEqual(self.call("help", name="weg.py")[0], 200)   # Datei gerade gelöscht
+
+    def test_help_only_looks_at_the_open_program(self):
+        self.at("both")
+        self.call("save_script", name="a.py", content="if can_collect() and count(Item.NODULE) < 500:\n    collect()")
+        self.call("save_script", name="main.py", content="print(1)")
+        self.look_again()
+
+        def ticked(name):
+            return [done for _, done in self.call("help", name=name)[1]["steps"][1:]]
+        self.assertFalse(any(ticked("main.py")))
+        self.assertTrue(all(ticked("a.py")[:4]))
+        self.call("save_script", name="main.py", content="import a")   # jetzt gehört a.py zu diesem Programm
+        self.look_again()
+        self.assertTrue(all(ticked("main.py")[:4]))
+        self.call("save_script", name="a.py", content="def f():\n    collect()")   # die Hilfsdatei allein ist nur ein Teil davon
+        self.call("save_script", name="main.py", content="import a\nif can_collect() and count(Item.NODULE) < 500:\n    a.f()")
+        self.look_again()
+        self.assertTrue(all(ticked("a.py")[:4]))
+
+    def test_a_zero_is_explained(self):
+        """„Merk dir etwas“ ist richtig gelöst, aber es war gerade nichts reif."""
+        code = "before = count(Item.NODULE)\ncollect()\nprint(count(Item.NODULE) - before)"
+        for ripe in (False, True):
+            self.at("remember")
+            for row in self.game.world.cells:
+                for cell in row:
+                    cell.t0 = -100.0 if ripe else self.game.world.time
+            self.call("save_script", name="main.py", content=code)
+            self.call("run", name="main.py")
+            said = ""
+            for _ in range(60):
+                said += "".join(text for _, text in self.look_again()["log"])
+                if self.current_key() != "remember":
+                    break
+            said += "".join(text for _, text in self.look_again()["log"])
+            self.assertNotEqual(self.current_key(), "remember")
+            self.assertEqual("wait(5)" in said, not ripe, said)
 
     def test_experienced_players_skip_the_exercises(self):
         keys = [m.key for m in missions.MISSIONS]

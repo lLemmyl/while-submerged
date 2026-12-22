@@ -344,6 +344,20 @@ def changed(before, now):
     return [name for name in {**before, **now} if not same(before.get(name), now.get(name))]
 
 
+def program(sources, name, likely=None):
+    """Zu welchem Programm diese Datei gehört: die Namen aller Dateien darin. Holt eine andere sie mit import, ist es deren Programm.
+
+    likely: Hauptdatei, die bei mehreren Möglichkeiten den Vorrang hat."""
+    mains = [n for n in sources if n != name and name in used_files(sources, n)]
+    main = likely if likely in mains else mains[0] if mains else name
+    return used_files(sources, main) | {name}
+
+
+def spelled_out(sources, name):
+    """Wie oft ein Befehl im Text steht. Bei mehreren Dateien zählt die mit den meisten."""
+    return max((sum(_calls(n, name) for n in ast.walk(parse(text) or ast.Module([], []))) for text in sources.values()), default=0)
+
+
 def used_files(sources, name):
     """Das Skript und alle, die es direkt oder über andere importiert."""
     found, todo = set(), [name]

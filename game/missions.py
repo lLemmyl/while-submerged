@@ -2,8 +2,8 @@
 
 Die Missionen selbst stehen in route1.py bis route4.py und topics.py, ihr Aufbau in mission.py, die Erkennung im Code in checks.py.
 """
-from . import route1, route2, route3, route4, topics
-from .checks import FORMS, NEEDS_VALUE, Code, analyse, changed, parse, show, used_files  # noqa: F401
+from . import names, route1, route2, route3, route4, topics
+from .checks import FORMS, NEEDS_VALUE, Code, analyse, changed, parse, program, show, spelled_out, used_files  # noqa: F401
 from .lang import pick
 from .mission import *  # noqa: F401,F403
 from .mission import Mission  # noqa: F401
@@ -38,13 +38,23 @@ SECTIONS = {
 }
 
 
+def new_names():
+    """Zu jeder Mission die Namen wie Item.ORE, die ihre Lösung als erste braucht. Die zeigt die Erklärung."""
+    known, result = set(), {}
+    for mission in MISSIONS:
+        new = [name for name in names.used(mission.solution) if name not in known]
+        known.update(new)
+        result[mission.key] = [[names.title(*name), ".".join(name)] for name in new]
+    return result
+
+
 def overview():
     """Alle Missionen für die Oberfläche. section: [Überschrift, die wievielte darin, wie viele]"""
-    result, section = [], []
+    result, section, fresh = [], [], new_names()
     for mission in MISSIONS:
         if mission.key in SECTIONS:
             section = []
-        data = mission.to_dict()
+        data = {**mission.to_dict(), "names": fresh[mission.key]}
         title = pick(SECTIONS[mission.key]) if mission.key in SECTIONS else section[0]["section"][0]
         section.append(data)
         data["section"] = [title, len(section), 0]

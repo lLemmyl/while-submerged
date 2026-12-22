@@ -1,5 +1,5 @@
 """Deutsche Texte (englisch: docs_en.py): Handbuch, Kurzhilfe und das erste Skript."""
-from . import advanced, course, faq, missions, walkthroughs
+from . import advanced, course, faq, missions, names, walkthroughs
 
 ENUMS = ("Item", "Thing", "Upgrade", "Direction")
 
@@ -387,7 +387,7 @@ def arrange(book, english):
     """Setzt alle Kapitel zusammen. Die Reihenfolge steht auch in missions.py (START, TROUBLE, ...)."""
     start, *reference = book
     reference.insert(5, advanced.SIGNALS[english])   # nach „Funkbojen“
-    parts = [start, faq.TROUBLE[english], faq.GLOSSARY[english],
+    parts = [start, faq.TROUBLE[english], (faq.GLOSSARY[english][0], names.tables(english).lstrip() + "\n" + faq.GLOSSARY[english][1]),
              *(pair[english] for pair in course.CHAPTERS), *(pair[english] for pair in advanced.CHAPTERS), *reference]
     for name in walkthroughs.WALKTHROUGHS:
         title, text = parts[getattr(missions, name)]

@@ -24,6 +24,16 @@ NEWS = {
     "1.0.3": [
         ("Nach einem Update siehst du hier, was neu ist.", "After an update you see here what is new."),
     ],
+    "1.0.8": [
+        ("Du siehst jetzt überall, wie etwas im Code heißt, zum Beispiel Erz = Item.ORE: beim Zeigen oder Klicken auf einen Rohstoff, bei den Upgrades, in "
+         "den Vorschlägen beim Tippen, in der Erklärung und im Wörterbuch.",
+         "You now see everywhere what things are called in code, for example Ore = Item.ORE: when you point at or click a resource, in the upgrades, in the "
+         "suggestions while typing, in the explanations and in the glossary."),
+        ("Befehle, die du noch nicht freigeschaltet hast, sind in den Vorschlägen grau, und es steht dabei, welches Upgrade du brauchst.",
+         "Commands you have not unlocked yet are grey in the suggestions, along with the upgrade you need."),
+        ("Die Hilfe sieht sich nur noch das Programm an, das du gerade offen hast, und die Hinweise bei den Missionen sind genauer.",
+         "Help now only looks at the program you have open, and the hints in the missions are more precise."),
+    ],
 }
 
 

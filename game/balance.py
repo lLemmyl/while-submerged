@@ -20,6 +20,16 @@ ITEMS = {
     "module": ("MODULE", ("Module", "Modules"), "#d9a6ff"),
 }
 
+# Was auf einem Feld stehen kann: key -> Anzeigename. Im Code Thing.KEY
+THINGS = {"nodule": ("Knolle", "Nodule"), "drill": ("Bohrer", "Drill"), "crystal": ("Kristall", "Crystal"),
+          "beacon": ("Funkboje", "Radio buoy"), "mussel": ("Muschel", "Mussel")}
+
+# Welches Upgrade einen Befehl freischaltet. Gilt für die Regeln (World.unlocked) und die Vorschläge im Editor
+LOCKS = {"move": "drive", "launch": "fleet", "wait_for": "fleet", "swap": "mussels", "remove": "drills", "measure": "drills", "tune": "crystals",
+         "receive": "beacons", "send": "beacons", "sonar": "sonar", "salvage": "sonar", "get_price": "market", "sell": "market",
+         "get_recipe": "workshop", "craft": "workshop"}
+THING_LOCKS = {"drill": "drills", "crystal": "crystals", "beacon": "beacons", "mussel": "mussels"}
+
 # Dauer der Aktionen in Sekunden (wird durch das Tempo-Upgrade geteilt)
 COST = {
     "move": 0.5, "collect": 0.5, "build": 0.4, "remove": 0.4, "tune": 0.2,

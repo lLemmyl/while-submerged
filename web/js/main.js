@@ -259,9 +259,14 @@ let floaters = [];
 function buildResources() {
   for (const item of game.items) {
     const amount = el('b', { textContent: '0' }), rate = el('small');
-    const box = el('div', { className: 'resource' }, icon(ICONS[item.key]), el('div', {}, amount, rate));
+    const box = el('div', { className: 'resource' }, icon(ICONS[item.key]), el('div', {}, amount, rate),
+      el('span', { className: 'in-code' }, tr(`${item.name} im Code: `, `${item.name} in code: `), el('code', { textContent: item.code })));
     box.style.setProperty('--c', item.color);
-    box.title = item.name;
+    box.onclick = () => {   // für Touch, mit der Maus reicht Zeigen
+      box.classList.add('named');
+      clearTimeout(box.timer);
+      box.timer = setTimeout(() => box.classList.remove('named'), 3000);
+    };
     $('#resources').append(box);
     const coin = el('span');
     coin.style.setProperty('--c', item.color);
@@ -362,7 +367,7 @@ function drawMission() {
     }));
   }
   const almost = $('#mission-almost'), go = !state.missing.length && !again?.done && state.ready && !program().running;
-  const hint = state.missing.length || again?.done ? ''
+  const hint = again?.done ? '' : state.missing.length ? state.long ?? ''
     : state.almost ?? (go ? tr('Sieht richtig aus! Klick auf Start und sieh zu, was dein Programm macht.', 'Looks right! Click Start and watch what your program does.') : '');
   almost.hidden = !hint;
   almost.classList.toggle('ready', go && !state.almost);
@@ -488,7 +493,7 @@ function openNews(index = taskNumber()) {
   if (index === mission) store.set('explained', newsKey(m));
   $('#mission-news').classList.remove('new');
   sound.open();
-  news.open(m.concepts, m.book == null ? null : () => showBook(m.book), m.challenge);
+  news.open(m.concepts, m.book == null ? null : () => showBook(m.book), m.challenge, m.names);
 }
 
 /** Öffnet das Fenster von selbst, aber nie mitten im Tippen und nicht über etwas anderem. */
@@ -656,7 +661,7 @@ function buildTree() {
         sound.upgrade();
       }
     }) });
-    node.append(el('h3', {}, icon(ICONS[u.key]), u.title), pips, el('p', { textContent: u.text }), price, button);
+    node.append(el('h3', {}, icon(ICONS[u.key]), u.title), el('code', { textContent: u.code }), pips, el('p', { textContent: u.text }), price, button);
     node.dataset.goal = tr('Deine Mission', 'Your mission');
     $('#tree').append(node);
     nodes[u.key] = { ...u, node, pips, price, button };
@@ -1116,7 +1121,7 @@ async function start() {
     typed = performance.now();
     clearTimeout(saveTimer);
     saveTimer = setTimeout(guard(save), 400);
-  });
+  }, (upgrade) => (state?.levels[upgrade] ? null : game.upgrades.find((u) => u.key === upgrade)?.title));
   buildResources();
   buildTree();
   dragTree();

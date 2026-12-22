@@ -29,6 +29,8 @@ def tasks():
             yield f"missions_{lang}_{first}", ["node", os.path.join(clicks, "missions.mjs"), lang, str(first), "27", size]
         for part in "1234":
             yield f"features_{lang}_{part}", ["node", os.path.join(clicks, "features.mjs"), lang, part]
+        for part in "12":
+            yield f"hints_{lang}_{part}", ["node", os.path.join(clicks, "hints.mjs"), lang, part]
     import app
     if app.installed():
         print("Setup und Update: ausgelassen, das Spiel ist hier installiert")

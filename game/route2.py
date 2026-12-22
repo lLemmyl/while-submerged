@@ -101,8 +101,8 @@ MISSIONS = [
     Mission(
         "thermometer",
         ("Schau auf das Thermometer", "Look at the thermometer"),
-        ("Baue einen Bohrer und lass dir fünfmal seine Temperatur anzeigen, immer mit 2 Sekunden Pause. Leere ihn am Ende.",
-         "Build a drill and have its temperature shown five times, with a 2 second break each time. Empty it at the end."),
+        ("Baue einen Bohrer und lass dir mit einer Schleife fünfmal seine Temperatur anzeigen, immer mit 2 Sekunden Pause. Leere ihn am Ende.",
+         "Build a drill and use a loop to show its temperature five times, with a 2 second break each time. Empty it at the end."),
         [("Der Ablauf: bauen. Dann fünfmal: warten und messen. Dann einsammeln.", "The steps: build. Then five times: wait and measure. Then collect."),
          ("Warten und Anzeigen stehen eingerückt in der for-Schleife. Das Einsammeln steht darunter ohne Einrückung, weil es nur einmal passieren soll.",
           "Waiting and showing are indented inside the for loop. Collecting goes below without indentation, because it should happen only once.")],

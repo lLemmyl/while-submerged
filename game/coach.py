@@ -15,7 +15,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 
 from . import balance as B
-from . import docs, docs_en, missions
+from . import docs, docs_en, missions, names
 from .lang import pick, tr
 from .runner import API
 
@@ -63,6 +63,7 @@ class Situation:
     practising: bool = True                         # offen ist die Übungsdatei der Mission
     almost: str = None                              # was beim Probelauf noch nicht gestimmt hat
     proven: bool = False                            # Probelauf bestanden
+    watched: bool = None                            # gestartet und zugesehen. None: nachsehen, was die Welt weiß
 
 
 def finding(title, text, kind="problem", file=None, line=None, wrong=None, right=None, book=None, buy=False, form=None):
@@ -389,6 +390,15 @@ def mistakes(name, source):
             parent = parents.get(node)
             if known is not None and node.id not in known:
                 called = isinstance(parent, ast.Call) and parent.func is node
+                item = None if called or node.id in GERMAN_WORDS else names.meant(node.id, ("Item", "Thing"), rough=False)
+                if item:
+                    full = ".".join(item)
+                    add(node, tr(f"{names.title(*item)} heißt im Code {full}", f"{names.title(*item)} is called {full} in code"),
+                        tr("Alles aus dem Spiel hat im Code einen festen englischen Namen. Klick auf einen Rohstoff oben im Bild, dann steht er da. "
+                           "Alle zusammen findest du im Wörterbuch im Handbuch.",
+                           "Everything in the game has a fixed name in code. Click a resource at the top of the screen to see it. "
+                           "The glossary in the handbook lists all of them."), swap(node, node.id, full), missions.GLOSSARY)
+                    continue
                 word = GERMAN_WORDS.get(node.id.lower())
                 guess = (word if word in API or word in ("True", "False") else None) or _similar(
                     node.id, {*defined, *API, "True", "False", "None", "print", "range", "len", "sum", "max", "min",
@@ -428,8 +438,21 @@ def mistakes(name, source):
         elif (isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id in ENUMS
               and node.value.id not in (defined or ()) and not hasattr(ENUMS[node.value.id], node.attr)):
             kind = ENUMS[node.value.id]
-            guess = _similar(node.attr, [m.name for m in kind])
-            full = f"{node.value.id}.{node.attr}"
+            full, options = f"{node.value.id}.{node.attr}", [m.name for m in kind]
+            guess = next((o for o in options if o.lower() == node.attr.lower()), None)
+            others = [k for k in ("Item", "Thing", "Upgrade") if k != node.value.id]
+            word = None if guess or node.value.id == "Direction" else (
+                names.meant(node.attr, [node.value.id], rough=False) or not _similar(node.attr, options) and (
+                    names.meant(node.attr, [node.value.id]) or names.meant(node.attr, others)))
+            if word:
+                right = ".".join(word)
+                add(node, tr(f"{names.title(*word)} heißt im Code {right}", f"{names.title(*word)} is called {right} in code"),
+                    tr(f"{full} gibt es nicht. Alles aus dem Spiel hat im Code einen festen englischen Namen. Alle zusammen findest du im "
+                       "Wörterbuch im Handbuch.",
+                       f"{full} does not exist. Everything in the game has a fixed name in code. The glossary in the handbook lists all of them."),
+                    lines[node.lineno - 1].strip().replace(full, right, 1), missions.GLOSSARY)
+                continue
+            guess = guess or _similar(node.attr, options)
             add(node, tr(f"{full} gibt es nicht", f"{full} does not exist"),
                 (tr(f"Meinst du {node.value.id}.{guess}? Diese Namen schreibt man ganz in Großbuchstaben.",
                     f"Do you mean {node.value.id}.{guess}? These names are all capital letters.") if guess else
@@ -724,6 +747,30 @@ def _first_line(scripts, current, name):
     return None
 
 
+def written_out(mission, sources):
+    """Schreibt der Spieler einen Befehl mehrmals hin, statt ihn in eine Schleife zu setzen? (Befehl, wie oft) oder None.
+    Nur wenn sonst alles da ist, was die Mission verlangt."""
+    code = mission.called(missions.analyse(sources))
+    loose = [n for n in mission.looped if n not in code.looped]
+    if code.broken or not loose or set(mission.names) - code.names - {"range"} or set(mission.forms) - code.forms - {"for", "endless"}:
+        return None
+    return next(((n, times) for n in loose for times in [missions.spelled_out(sources, n)] if times > 1), None)
+
+
+def endless(mission):
+    return "endless" in mission.forms or "while True:" in mission.solution
+
+
+def praise(mission, name, times):
+    """Der Satz für die Missionskarte dazu."""
+    name = missions.show(name)
+    if endless(mission):
+        return tr(f"An sich richtig, aber nach {times}-mal {name} ist Schluss. Nimm eine Schleife, dann geht es ohne Ende weiter, und du schreibst alles nur einmal.",
+                  f"Right as far as it goes, but it stops after {times}× {name}. Use a loop, then it goes on forever and you write everything only once.")
+    return tr(f"An sich richtig! Es geht nur kürzer: Statt {times}-mal {name} hinzuschreiben, nimm eine Schleife. Hier sollst du genau das üben.",
+              f"Right as far as it goes! There is just a shorter way: instead of writing {name} {times}×, use a loop. That is what this mission is about.")
+
+
 def explain_missing(s):
     """Das Erste, was im Code noch fehlt. Nur Muster mit Lücken (form): Die Lösung kommt erst nach den Tipps."""
     m, code = s.mission, s.mission.called(s.code)
@@ -781,11 +828,19 @@ def explain_missing(s):
             continue
         where = place(name)
         loops = any(re.search(r"^\s*(while|for)\b", text, re.M) for text in s.scripts.values())
+        often = written_out(m, s.scripts)
+        if often:
+            return finding(tr("Das geht auch kürzer", "There is a shorter way"),
+                           praise(m, *often) + ("" if endless(m) else tr(
+                               " Alles, was sich wiederholt, steht dann nur einmal da, eingerückt unter der Schleife. Und willst du es 50-mal, änderst du nur eine Zahl.",
+                               " Everything that repeats is then written only once, indented below the loop. And if you want it 50 times, you just change one number.")),
+                           "todo", file=where and where[0], line=where and where[1],
+                           form=missions.pattern("endless" if endless(m) else "range"), book=missions.LOOPING)
         if not loops:
             return finding(tr("Es fehlt noch eine Schleife", "There is no loop yet"),
-                           tr(f"{show(name)} steht schon da, läuft aber nur einmal. Schreib eine Schleife darüber und rück den "
+                           tr(f"{show(name)} steht schon da, aber noch nicht in einer Schleife. Schreib eine darüber und rück den "
                               "Befehl darunter ein.",
-                              f"{show(name)} is already there, but only runs once. Write a loop above it and indent the command "
+                              f"{show(name)} is already there, but not inside a loop yet. Write one above it and indent the command "
                               "below."), "todo", file=where and where[0], line=where and where[1],
                            form=missions.pattern("endless"), book=missions.LOOPING)
         return finding(tr(f"{show(name)} steht nicht in der Schleife", f"{show(name)} is not inside the loop"),
@@ -1143,7 +1198,7 @@ def checklist(s):
         steps += [[text, text not in left] for text in everything]
     if m.trial:
         steps.append([tr("Das Programm tut, was die Aufgabe verlangt", "The program does what the task asks for"), s.proven])
-        steps.append([tr("Gestartet und zugesehen, was es macht", "Started it and watched what it does"), m.key in s.world.shown])
+        steps.append([tr("Gestartet und zugesehen, was es macht", "Started it and watched what it does"), m.key in s.world.shown if s.watched is None else s.watched])
     if m.bench is not None:
         steps.append([tr("Der Prüfstand ist zufrieden", "The test bench is happy") if m.bench
                       else tr("Das Programm ist bis zum Ende gelaufen", "The program has run to the end"), m.key in s.world.passed])

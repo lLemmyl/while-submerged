@@ -250,8 +250,7 @@ if (PART === 2) {
   await sleep(300);
   await shot('delete');
   await click('#dialog .primary');
-  await sleep(600);
-  T('Datei gelöscht', !/helfer/.test(await $t('#files')) && !fs.existsSync(d + '/scripts/helfer.py'));
+  T('Datei gelöscht', await until(async () => !/helfer/.test(await $t('#files')) && !fs.existsSync(d + '/scripts/helfer.py'), 10000));
 }
 if (PART === 3) {
   // --- input()
