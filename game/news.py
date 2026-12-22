@@ -63,7 +63,7 @@ NEWS = {
          "„Alle Missionen“, abschalten kannst du sie in den Einstellungen.",
          "The game now tells a story: every new section starts with a logbook entry. You find all earlier ones under “All missions”, and you can switch "
          "them off in the settings."),
-        ("Auftauchen und die Station sind jetzt richtige Höhepunkte: mit einer Szene, einem Rückblick auf alles, was du geschafft hast, und einer Urkunde zum "
+        ("Auftauchen und die Station sind jetzt richtige Höhepunkte: mit Szene, Rückblick auf alles, was du geschafft hast, und einer Urkunde zum "
          "Speichern. Schon geschafft? Sieh sie dir unter „Alle Missionen“ noch einmal an.",
          "Surfacing and the station are now proper highlights: with a scene, a look back at everything you have achieved and a certificate to save. "
          "Already done? Watch them again under “All missions”."),
