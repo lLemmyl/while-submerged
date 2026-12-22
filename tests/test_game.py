@@ -801,6 +801,13 @@ class CoachTests(CodeCase):
         code = "build(Thing.BEACON)\nwait(7)\nprint(receive())"
         found = coach.diagnose(self.look("first_signal", code, world, ran={"main.py": code}))
         self.assertIn("besetzt", found["title"])
+        # Ist das Programm fertig, gilt das auch für einen Bohrer. Läuft es noch, klappt es vielleicht in der nächsten Runde
+        world.habits.clear()
+        world.habits.append((world.time, ("full", "drill")))
+        code = "build(Thing.DRILL)\nwhile measure() < 80:\n    wait(1)\ncollect()"
+        for running in (False, True):
+            found = coach.diagnose(self.look("wait_until", code, world, ran={"main.py": code}, running=running))
+            self.assertEqual("besetzt" in found["title"], not running, found)
 
     def test_running_programs(self):
         code = "while True:\n    collect()"

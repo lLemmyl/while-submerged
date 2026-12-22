@@ -506,6 +506,7 @@ function offerNews() {
   if (m.key === 'first_run' && !store.get('tour')) return;   // gleich beginnt die Einführung
   if (now - missionSince < 2600 || now - typed < 1500 || document.querySelector('dialog[open]')) return;
   if (!$('#upgrades').hidden || !$('#handbook').hidden || !$('#menu').hidden) return;
+  if (program().paused !== null) return;   // wer gerade Schritt für Schritt zusieht, wird nicht unterbrochen
   openNews();
 }
 

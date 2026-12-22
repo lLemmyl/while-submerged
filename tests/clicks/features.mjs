@@ -156,8 +156,7 @@ if (PART === 1) {
   await c('Input.insertText', { text: ' ' });
   await ev(`document.querySelector('.cm-content').focus()`);
   await c('Input.insertText', { text: '\nx = 5' });
-  await sleep(2200);
-  T('Hinweis altes Programm', await vis('#outdated'));
+  T('Hinweis altes Programm', await until(() => vis('#outdated'), 10000));
   await shot('outdated');
   await click('#outdated button');
   // Beim Neustart ist der Zustand kurz leer, auf einem langsamen Rechner auch länger
