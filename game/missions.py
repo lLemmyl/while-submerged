@@ -5,7 +5,7 @@ Die Missionen selbst stehen in route1.py bis route4.py, steps.py und topics.py, 
 import math
 
 from . import balance as B
-from . import names, route1, route2, route3, route4, steps, topics
+from . import names, route1, route2, route3, route4, steps, story, topics
 from .checks import FORMS, NEEDS_VALUE, Code, analyse, changed, parse, program, show, spelled_out, used_files  # noqa: F401
 from .lang import pick
 from .mission import *  # noqa: F401,F403
@@ -99,7 +99,7 @@ def overview():
     for mission in MISSIONS:
         if mission.key in SECTIONS:
             section = []
-        data = {**mission.to_dict(), "names": fresh[mission.key], "reward": list(REWARDS.get(mission.key, {}).items())}
+        data = {**mission.to_dict(), "names": fresh[mission.key], "reward": list(REWARDS.get(mission.key, {}).items()), "story": story.entry(mission.key)}
         title = pick(SECTIONS[mission.key]) if mission.key in SECTIONS else section[0]["section"][0]
         section.append(data)
         data["section"] = [title, len(section), 0]

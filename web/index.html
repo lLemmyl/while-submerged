@@ -105,6 +105,7 @@
     <h3 data-en="Game">Spiel</h3>
     <label><span data-en="I can already program">Ich kann schon programmieren</span><input id="experienced" type="checkbox"></label>
     <label><span data-en="Explain why nothing happened">Erklären, warum nichts passiert ist</span><input id="explain" type="checkbox"></label>
+    <label><span data-en="Tell the story">Geschichte erzählen</span><input id="story" type="checkbox"></label>
     <label id="auto-update" hidden><span data-en="Automatic updates">Automatische Updates</span><input type="checkbox"></label>
     <button id="open-scripts" type="button" data-en="Open script folder">Skript-Ordner öffnen</button>
     <button id="photo" type="button"><span data-en="Photo mode">Fotomodus</span><kbd>F2</kbd></button>
@@ -149,6 +150,19 @@
     <div class="dialog-buttons"><button type="button" data-book data-en="Handbook">Handbuch</button><button type="button" data-back data-en="Back">Zurück</button><button type="button" class="primary"></button></div>
   </dialog>
 
+  <dialog id="ending" aria-labelledby="ending-title">
+    <div class="concept-head"><small></small><button class="close" type="button" aria-label="Schließen" data-en-label="Close">×</button></div>
+    <h2 id="ending-title"></h2>
+    <div class="ending-body" tabindex="-1">
+      <div data-page><p class="story-end"></p></div>
+      <div data-page><ul class="facts"></ul><h3 data-en="You now know about">Damit kennst du dich jetzt aus</h3><ul class="topics"></ul></div>
+      <div data-page><div class="sign"><label><span data-en="Your name on the certificate">Dein Name auf der Urkunde</span><input type="text" maxlength="40" spellcheck="false" autocomplete="off"></label><button type="button" data-save data-en="Save as picture">Als Bild speichern</button></div>
+        <canvas role="img"></canvas></div>
+      <div data-page><dl></dl><p class="more"></p></div>
+    </div>
+    <div class="dialog-buttons"><button type="button" data-back data-en="Back">Zurück</button><button type="button" class="primary"></button></div>
+  </dialog>
+
   <dialog id="feedback"><form method="dialog">
     <h2 data-en="Give feedback">Feedback geben</h2>
     <label><span data-en="What is it about?">Worum geht es?</span>
@@ -173,6 +187,7 @@
       <button id="start-photo" type="button" data-en="Photo mode">Fotomodus</button>
     </nav>
   </main>
+  <button id="skip" type="button" data-en="Skip">Überspringen</button>
   <div id="photo-bar">
     <span data-en="Drag to turn, scroll to zoom">Ziehen dreht, das Mausrad zoomt</span>
     <button id="photo-save" type="button" data-en="Save picture">Bild speichern</button>

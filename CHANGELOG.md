@@ -1,3 +1,23 @@
+# 1.2.0
+
+**English:**
+- A story: every section now starts with a short logbook entry. Read earlier ones again under “All missions”, or switch the story off in the settings.
+- Surfacing and the deep-sea station are real highlights now: a new scene above the water, a look back (time, missions, lines of code, topics), credits, and a
+  certificate with your name that you can save as a picture. You can skip the scenes and watch them again under “All missions”.
+- Less dry theory before surfacing: ten missions about lists, texts and files now send your drone out to sea, and two new ones were added. You are never more than
+  three missions away from your drone.
+- With “reduced motion” switched on in Windows, the new scene is a still picture.
+- Saves keep working.
+
+**Deutsch:**
+- Eine Geschichte: Jeder Abschnitt beginnt jetzt mit einem kurzen Eintrag im Logbuch. Frühere liest du unter „Alle Missionen“ nach, abschalten geht in den Einstellungen.
+- Auftauchen und die Tiefseestation sind jetzt richtige Höhepunkte: eine neue Szene über Wasser, ein Rückblick (Zeit, Missionen, Zeilen Code, Themen), ein Abspann
+  und eine Urkunde mit deinem Namen, die du als Bild speichern kannst. Die Szenen lassen sich überspringen und unter „Alle Missionen“ noch einmal ansehen.
+- Weniger Trockenübungen vor dem Auftauchen: Zehn Missionen über Listen, Texte und Dateien schicken jetzt deine Drohne los, zwei neue sind dazugekommen. Nie sind es
+  mehr als drei Missionen ohne Drohne hintereinander.
+- Ist in Windows „Animationen“ ausgeschaltet, ist die neue Szene ein ruhiges Bild.
+- Spielstände laufen weiter.
+
 # 1.1.1
 
 **English:**

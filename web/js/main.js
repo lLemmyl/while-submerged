@@ -3,6 +3,7 @@ import { Sound } from './audio.js';
 import { Coach, prose } from './coach.js';
 import { ConceptWindow } from './concept.js';
 import { Editor } from './editor.js';
+import { Ending } from './ending.js';
 import { locale, setLanguage, tr } from './lang.js';
 import { Scene } from './scene.js';
 import { Tour } from './tour.js';
@@ -492,6 +493,9 @@ function showMissions() {
     const done = list.filter((i) => i < now && !state.skipped.includes(i)).length, missed = list.filter((i) => i < now && state.skipped.includes(i)).length;
     return el('details', { open: list.includes(place) }, el('summary', {}, name, el('small', {}, `${done} ${tr('von', 'of')} ${list.length}`,
       ...(missed ? [el('em', { textContent: tr(`${missed} übersprungen`, `${missed} skipped`) })] : []))),
+    ...(list[0] <= now ? [el('p', { className: 'story', textContent: game.missions[list[0]].story })] : []),
+    ...['surface', 'station'].filter((key) => state[key === 'surface' ? 'won' : 'station'] !== null && list.some((i) => game.missions[i].key === key)).map((key) => el('button', { type: 'button', className: 'again',
+      textContent: `${tr('Noch einmal ansehen', 'Watch again')}: ${game.endings[key][1]}`, onclick: () => { box.close(); finale(key, true); } })),
     el('ul', {}, ...list.map((i) => {
       const m = game.missions[i], skipped = i < now && state.skipped.includes(i), kind = i > now ? 'later' : i === now ? 'now' : skipped ? 'skipped' : 'done';
       const row = el('li', { className: kind }, el('span', {}, m.title, el('small', { textContent: { later: tr('kommt noch', 'still to come'), now: tr('deine Mission', 'your mission'), skipped: tr('übersprungen', 'skipped'), done: tr('geschafft', 'done') }[kind] + (kind === 'now' || kind === 'skipped' ? prize(i) : '') })));
@@ -514,13 +518,19 @@ let news, missionSince = 0;
 const newsKey = (m) => `${game.run_id}:${m.key}`;
 const explained = (m) => store.get('explained') === newsKey(m);
 
-function openNews(index = taskNumber()) {
+/** Die erste Mission im selben Abschnitt. Bei ihr steht der Logbuch-Eintrag. */
+const sectionStart = (index) => game.missions[index - game.missions[index].section[1] + 1];
+
+/** told: vorher den Logbuch-Eintrag des Abschnitts zeigen, falls er noch neu ist */
+function openNews(index = taskNumber(), told = false) {
   const m = game.missions[index];
   if (!m) return;
+  const start = sectionStart(index), story = told && game.story && store.get('told') !== newsKey(start) ? { title: m.section[0], text: start.story } : null;
+  if (story) store.set('told', newsKey(start));
   if (index === mission) store.set('explained', newsKey(m));
   $('#mission-news').classList.remove('new');
   sound.open();
-  news.open(m.concepts, m.book == null ? null : () => showBook(m.book), m.challenge, m.names);
+  news.open(m.concepts, m.book == null ? null : () => showBook(m.book), m.challenge, m.names, story);
 }
 
 /** Öffnet das Fenster von selbst, aber nie mitten im Tippen und nicht über etwas anderem. */
@@ -531,7 +541,7 @@ function offerNews() {
   if (now - missionSince < 2600 || now - typed < 1500 || document.querySelector('dialog[open]')) return;
   if (!$('#upgrades').hidden || !$('#handbook').hidden || !$('#menu').hidden) return;
   if (program().paused !== null) return;   // wer gerade Schritt für Schritt zusieht, wird nicht unterbrochen
-  openNews();
+  openNews(mission, true);
 }
 
 // Hilfe-Blatt: solange es offen ist, fragt es immer wieder nach, wo es gerade hakt
@@ -663,7 +673,7 @@ function startTour(full = false) {
   if (!full) store.set('tips', 'help,step,book');
   store.set('tour', '1');
   fold(false);
-  if (state.mission === 0) store.set('explained', newsKey(game.missions[0]));   // collect() erklärt die Einführung
+  if (state.mission === 0) for (const key of ['explained', 'told']) store.set(key, newsKey(game.missions[0]));   // beides steht in der Einführung
   sheet('#coach', false);
   tour.start(full);
 }
@@ -703,8 +713,10 @@ function missionDone(from, to) {
   sound.mission();
   const box = $('#mission');
   box.classList.remove('done'); void box.offsetWidth; box.classList.add('done');
+  // Wer schon programmieren kann, bekommt keine Fenster. Der Eintrag wartet dann unter „Alle Missionen“
+  const entry = game.experienced && game.story && next?.story ? tr(' · Neuer Logbuch-Eintrag unter „Alle Missionen“', ' · New logbook entry under “All missions”') : '';
   notify(tr('Mission geschafft', 'Mission complete'), done.title,
-    next ? `${tr('Als Nächstes', 'Up next')}: ${next.title}` : tr('Das war die letzte.', 'That was the last one.'), rewardText(passed));
+    next ? `${tr('Als Nächstes', 'Up next')}: ${next.title}${entry}` : tr('Das war die letzte.', 'That was the last one.'), rewardText(passed));
 }
 
 /** Beendet das laufende Programm und startet die Fassung, die jetzt im Editor steht. */
@@ -945,31 +957,69 @@ function buildHandbook() {
 }
 
 // ----------------------------------------------------------------- Auftauchen
-function celebrate() {
-  const started = performance.now();
-  sound.rise();
-  const rise = () => {
-    const t = Math.min(1, (performance.now() - started) / 5000);
-    scene.surface = scene.reduced ? 0 : t;
-    scene.post.final.uniforms.uFlash.value = Math.max(0, t - 0.7) / 0.3 * 0.9;
-    if (t < 1) { requestAnimationFrame(rise); return; }
-    dialog({ title: tr('Aufgetaucht!', 'Surfaced!'), ok: tr('Weiterspielen', 'Keep playing'), cancel: null,
-      text: tr(`Nach ${number(state.won / 60)} Minuten in der Tiefe siehst du wieder Sonnenlicht.\n\nDoch die Tiefe ruft: In Kapitel 2 warten Muscheln, Handel und eine Werkstatt auf dich. Dein neues Ziel ist eine Station auf dem Meeresgrund.`,
-        `After ${number(state.won / 60)} minutes in the deep you see sunlight again.\n\nBut the deep is calling: mussels, trading and a workshop await you in chapter 2. Your new goal is a station on the seabed.`) })
-      .then(() => { scene.surface = 0; scene.post.final.uniforms.uFlash.value = 0; });
+let ending;
+const pause = (ms) => new Promise((done) => { setTimeout(done, ms); });
+/** Ruft jedes Bild draw(0..1) auf, bis die Zeit um ist oder stop() Ja sagt. */
+const animate = (ms, draw, stop = () => false) => new Promise((done) => {
+  const started = performance.now(), next = () => {
+    const t = Math.min(1, (performance.now() - started) / ms);
+    draw(t);
+    if (t < 1 && !stop()) requestAnimationFrame(next); else done();
   };
-  sheet('#upgrades', false);
-  rise();
-}
+  next();
+});
+const flash = (value) => { scene.post.final.uniforms.uFlash.value = value; };
 
-function celebrateStation() {
+/** Das Ende eines Kapitels ('surface' oder 'station'): erst die Szene, dann das Fenster. again: aus „Alle Missionen“ noch einmal ansehen. */
+const finale = guard(async (key, again = false) => {
+  if (view === 'ending') return;
+  const before = view;
+  let skipped = false;
+  const skip = new Promise((done) => { $('#skip').onclick = () => { skipped = true; done(); }; });
   sheet('#upgrades', false);
-  // Kamerafahrt zur Station, während sie aus dem Boden wächst
-  scene.mode = 'station';
-  setTimeout(() => { sound.mission(); }, 900);
-  setTimeout(() => dialog({ title: tr('Die Station steht!', 'The station is built!'), ok: tr('Weiterspielen', 'Keep playing'), cancel: null,
-    text: tr(`Nach ${number(state.station / 60)} Minuten hast du ein Zuhause auf dem Meeresgrund. Damit hast du das ganze Spiel geschafft.\n\nOder gelingt es dir auch mit einem einzigen Skript, von Anfang an?`,
-      `After ${number(state.station / 60)} minutes you have a home on the seabed. You have completed the whole game.\n\nOr can you also do it with a single script, right from the start?`) }).then(() => { if (scene.mode === 'station') scene.mode = view; }), 5200);
+  sheet('#coach', false);
+  sheet('#handbook', false);
+  tour.end(true);   // ein Hinweis, der gerade offen ist, würde die Szene abdunkeln
+  show('ending');
+  try {
+    if (key === 'surface') {
+      const ready = scene.prepareAbove();
+      if (!scene.reduced && !again) {
+        sound.rise();
+        await animate(5000, (t) => { scene.surface = t; flash(Math.max(0, t - 0.7) / 0.3 * 0.9); }, () => skipped);
+      }
+      await Promise.race([ready, pause(8000)]);
+      scene.surface = 0;
+      scene.showAbove(true);
+      if (!scene.reduced && !again) await animate(1600, (t) => flash(0.9 * (1 - t) ** 2));
+      flash(0);
+      await Promise.race([skip, pause(scene.reduced ? 1500 : again ? 2500 : 6500)]);
+    } else {   // Kamerafahrt zur Station, während sie aus dem Boden wächst
+      scene.mode = 'station';
+      if (!again) setTimeout(() => sound.mission(), 900);
+      await Promise.race([skip, pause(again ? 3000 : 5200)]);
+    }
+    await ending.open({ ...chapterFacts(key), picture: await scene.photo() });
+  } finally {
+    flash(0);
+    scene.surface = 0;
+    scene.showAbove(false);
+    show(before);
+  }
+});
+
+/** Was am Ende eines Kapitels zusammengezählt wird: alle Missionen bis dahin, ohne die übersprungenen. */
+function chapterFacts(key) {
+  const last = game.missions.findIndex((m) => m.key === key), done = game.missions.filter((_, i) => i <= last && !state.skipped.includes(i));
+  const [chapter, title, text] = game.endings[key], station = key === 'station';
+  const code = Object.entries(scripts).flatMap(([name, source]) => (name === current ? editor.text : source).split('\n')).filter((line) => line.trim() && !line.trim().startsWith('#'));
+  const books = new Set(done.map((m) => m.book).filter((book) => book != null));
+  // Die Kapitel des Python-Kurses heißen „3. Schleifen“. Nummer 15 ist der Ausblick auf die Zeit nach dem Spiel
+  const topics = game.handbook.flatMap(([name], i) => { const [, n, topic] = name.match(/^(\d+)\. (.*)/) ?? []; return n && Number(n) < 15 && books.has(i) ? [[Number(n), topic]] : []; });
+  return { chapter, title, text, station, seconds: state[station ? 'station' : 'won'], missions: done.length, lines: code.length,
+    ideas: done.filter((m) => !m.challenge).flatMap((m) => m.concepts).filter((page) => page.form).length, topics: topics.sort((a, b) => a[0] - b[0]).map(([, topic]) => topic),
+    more: station ? tr('Du hast das ganze Spiel geschafft. Oder gelingt es dir auch mit einem einzigen Skript, von Anfang an?', 'You have completed the whole game. Or can you also do it with a single script, right from the start?')
+      : tr('Doch die Tiefe ruft: In Kapitel 2 warten Muscheln, Handel und eine Werkstatt auf dich. Dein neues Ziel ist eine Station auf dem Meeresgrund.', 'But the deep is calling: mussels, trading and a workshop await you in chapter 2. Your new goal is a station on the seabed.') };
 }
 
 // ------------------------------------------------------------------- Ablauf
@@ -1000,8 +1050,8 @@ function receive(next) {
   if (tour?.running && !fresh && next.events.some(([kind]) => kind === 'gain')) setTimeout(() => { if (tour.running) tour.go(tour.index + 1); }, 1100);
   if (next.update && !known) notify('Update', tr(`Version ${next.update.version} ist da`, `Version ${next.update.version} is here`), next.update.auto
     ? tr('Sie wird beim Schließen des Spiels installiert.', 'It will be installed when you close the game.') : tr('Lade sie dort herunter, wo du das Spiel herhast.', 'Download it where you got the game.'));
-  if (!fresh && next.won !== null && won === null) celebrate();
-  if (!fresh && next.station !== null && station === null) celebrateStation();
+  if (!fresh && next.won !== null && won === null) finale('surface');
+  if (!fresh && next.station !== null && station === null) finale('station');
 }
 
 function layout() {
@@ -1020,7 +1070,7 @@ function layout() {
 
 // ------------------------------------------------- Hauptmenü und Fotomodus
 let view = 'menu', wideTimer;
-/** Wechselt zwischen 'menu', 'play' und 'photo'. */
+/** Wechselt zwischen 'menu', 'play', 'photo' und 'ending' (Schluss eines Kapitels). */
 function show(next) {
   const before = view;
   view = next;
@@ -1028,6 +1078,7 @@ function show(next) {
   scene.mode = next;
   body.toggle('menu', next === 'menu');
   body.toggle('photo', next === 'photo');
+  body.toggle('ending', next === 'ending');
   $('#panel').inert = !play;
   $('#start').inert = next !== 'menu';
   $('#menu').hidden = true;
@@ -1055,12 +1106,14 @@ function drawStart() {
   $('#play').disabled = false;
 }
 
+function download(blob, kind = '') {
+  const link = el('a', { href: URL.createObjectURL(blob), download: `while-submerged-${kind && `${kind}-`}${new Date().toLocaleString('sv').replace(' ', '_').replaceAll(':', '-')}.png` });
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 600000);   // so lange darf der Speichern-Dialog offen sein
+}
+
 function savePhoto() {
-  scene.photo().then((blob) => {
-    const link = el('a', { href: URL.createObjectURL(blob), download: `while-submerged-${new Date().toLocaleString('sv').replace(' ', '_').replaceAll(':', '-')}.png` });
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 600000);   // so lange darf der Speichern-Dialog offen sein
-  });
+  scene.photo().then((blob) => download(blob));
   sound.click();
 }
 
@@ -1283,6 +1336,9 @@ async function start() {
   $('#experienced').checked = game.experienced;
   $('#experienced').onchange = (e) => setExperienced(e.target.checked);
   $('#explain').checked = game.explain;
+  ending = new Ending($('#ending'), { save: download, name: { get: () => store.get('name', ''), set: (name) => store.set('name', name) } });
+  $('#story').checked = game.story;
+  $('#story').onchange = guard(async (e) => { const on = e.target.checked; await api('set_story', { on }); game.story = on; });
   $('#explain').onchange = (e) => setExplain(e.target.checked);
   const last = store.get('script', 'main.py');
   openScript(last in scripts ? last : Object.keys(scripts)[0]);
@@ -1444,7 +1500,8 @@ async function start() {
     }
     if (view !== 'play') {   // Im Menü und im Fotomodus sind die Spieltasten aus
       if (/^F(1|5|10)$/.test(e.key)) e.preventDefault();
-      if (view === 'photo' && (e.key === 'Escape' || e.key === 'F2')) { e.preventDefault(); show(show.back); }
+      if (view === 'ending') { if (e.key === 'Escape' || (e.key === 'Enter' && e.target !== $('#skip'))) { e.preventDefault(); $('#skip').click(); } }
+      else if (view === 'photo' && (e.key === 'Escape' || e.key === 'F2')) { e.preventDefault(); show(show.back); }
       else if (e.key === 'Escape') $('#menu').hidden = true;
       return;
     }

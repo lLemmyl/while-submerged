@@ -23,7 +23,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 from game import balance as B  # noqa: E402
-from game import advanced, checks, coach, course, docs, docs_en, lang, missions, names, practice, puzzles, solutions, trials, walkthroughs  # noqa: E402
+from game import advanced, checks, coach, course, docs, docs_en, lang, missions, names, practice, puzzles, solutions, story, trials, walkthroughs  # noqa: E402
 from game.engine import Session  # noqa: E402
 from game.runner import API  # noqa: E402
 from game.world import Cell, World  # noqa: E402
@@ -1181,6 +1181,26 @@ class LanguageSettingTests(CodeCase):
         self.assertIn("expects a number", self.run_code("wait('a')")[0].error["msg"])
 
 
+class StoryTests(unittest.TestCase):
+    def test_every_section_has_an_entry(self):
+        self.assertEqual(list(story.STORY), list(missions.SECTIONS))
+        for key, texts in story.STORY.items():
+            self.assertEqual(len(texts), 2, key)
+            for text in texts:
+                self.assertTrue(120 < len(text) < 330, (key, len(text)))
+                # Nur erzählen: kein Code, nichts, was man zum Weiterspielen wissen müsste
+                self.assertNotRegex(text, r"\w\(|\b(Item|Thing|Upgrade)\.|Mission|mission", key)
+        self.assertEqual(len({text for texts in story.STORY.values() for text in texts}), 2 * len(story.STORY))
+
+    def test_every_chapter_has_an_ending(self):
+        purchases = {m.key for m in missions.MISSIONS if m.upgrade}
+        for key, parts in story.ENDINGS.items():
+            self.assertIn(key, purchases)
+            self.assertTrue(all(len(part) == 2 and all(part) for part in parts), key)
+        told = [m["key"] for m in missions.overview() if m["story"]]
+        self.assertEqual(told, list(missions.SECTIONS))
+
+
 class NewsTests(unittest.TestCase):
     def test_only_new_features_since_the_old_version(self):
         from game import news
@@ -1651,6 +1671,12 @@ class ServerTests(unittest.TestCase):
             self.assertEqual([entry[:4] for entry in state["asked"]], [["main.py", 1, False, "can_collect() war Nein"]] if on else [])
             self.assertFalse(self.game.snapshot()["log"])   # nur einmal
         self.call("set_explain", on=True)
+
+    def test_the_story_can_be_switched_off(self):
+        self.assertTrue(self.call("init")[1]["story"])
+        for on in (False, True):
+            self.assertEqual(self.call("set_story", on=on)[0], 200)
+            self.assertEqual(self.call("init")[1]["story"], on)
 
     def test_a_running_program_is_not_interrupted(self):
         """Dauert das Programm 5 Sekunden, ist die Mission erst danach abgehakt."""

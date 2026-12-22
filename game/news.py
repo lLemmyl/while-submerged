@@ -58,6 +58,18 @@ NEWS = {
         ("Die großen Programme entstehen jetzt in kleinen Schritten. Zehn neue Missionen lassen dich jeden Baustein einzeln bauen und ausprobieren.",
          "The big programs now grow in small steps. Ten new missions let you build and try out each part on its own."),
     ],
+    "1.2.0": [
+        ("Das Spiel erzählt jetzt eine Geschichte: Jeder neue Abschnitt beginnt mit einem Eintrag im Logbuch. Alle bisherigen findest du unter "
+         "„Alle Missionen“, abschalten kannst du sie in den Einstellungen.",
+         "The game now tells a story: every new section starts with a logbook entry. You find all earlier ones under “All missions”, and you can switch "
+         "them off in the settings."),
+        ("Auftauchen und die Station sind jetzt richtige Höhepunkte: mit einer Szene, einem Rückblick auf alles, was du geschafft hast, und einer Urkunde zum "
+         "Speichern. Schon geschafft? Sieh sie dir unter „Alle Missionen“ noch einmal an.",
+         "Surfacing and the station are now proper highlights: with a scene, a look back at everything you have achieved and a certificate to save. "
+         "Already done? Watch them again under “All missions”."),
+        ("Auch schwere Themen wie Listen und Texte übst du jetzt mit deiner Drohne im Meer. Zwei Missionen sind neu.",
+         "You now practise harder topics such as lists and texts with your drone in the sea, too. Two missions are new."),
+    ],
 }
 
 
