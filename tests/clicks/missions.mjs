@@ -103,6 +103,7 @@ for (const end = Math.min(total, i + Number(count)); i < end; i++) {
   // Wie im Tipp von swap: Am rechten Rand ist kein Platz für eine zweite Muschel, also erst nach links und beide Felder frei machen
   const before = { first_signal: 'remove()\n', swap: 'for i in range(3):\n    move(West)\nmove(East)\nremove()\nmove(West)\nremove()\n' }[key] ?? '';
   if (key === 'caesar') await api('grant', { keys: ['ore', 'crystal'] });   // für neue Bojen, der Test kann hier mit leerem Lager ankommen
+  if (key === 'engine') await api('grant', { keys: ['ore', 'nodule', 'data', 'pearl'] });   // steht so in der Aufgabe, je nach Verlauf fehlen hier Perlen
   await type(before + p.solution);
   await sleep(900);
   if (key === 'pause' || key === 'say') {

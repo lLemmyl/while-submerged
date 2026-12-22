@@ -854,6 +854,13 @@ class CoachTests(CodeCase):
         self.assertIn("nicht in der Schleife", coach.diagnose(
             self.look("loop", "for i in range(3):\n    wait(1)\ncollect()"))["title"])
 
+    def test_a_raw_material_has_no_recipe(self):
+        """Fehlen beim Motor Perlen, bricht auch unsere Lösung ab. Die Hilfe sagt dann, was los ist."""
+        source, world = practice.by_key("engine").solution, World(seed=1)
+        error = {"type": "AttributeError", "msg": "'NoneType' object has no attribute 'items'", "file": "main.py", "line": 2, "hint": ""}
+        found = coach.diagnose(self.look("engine", source, world, ran={"main.py": source}, error=error))
+        self.assertIn("fehlt ein Rohstoff", found["title"])
+
     def test_receive_without_signal(self):
         source = "task, data = receive()\nprint(task)"
         error = {"type": "TypeError", "msg": "cannot unpack non-iterable NoneType object", "file": "main.py", "line": 1, "hint": ""}

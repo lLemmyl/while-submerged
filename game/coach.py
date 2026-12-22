@@ -641,6 +641,12 @@ def explain_error(s):
                               text + tr(" Bis dahin setz ein # vor die Zeile, dann überspringt Python sie.",
                                         " Until then put a # in front of the line, so that Python skips it."))
         return result(tr("Das geht im Spiel gerade nicht", "The game can't do that right now"), text)
+    if "NoneType" in text and wrong and "get_recipe(" in wrong:
+        return result(tr("Dir fehlt ein Rohstoff", "You are missing a raw material"),
+                      tr("Dein Programm wollte etwas herstellen, das man nur sammeln kann, etwa Erz oder Perlen. Dafür gibt es keinen Bauplan, deshalb kommt None. "
+                          "Schau oben nach, wovon zu wenig da ist, sammle mehr davon und starte dann noch einmal.",
+                          "Your program tried to make something that can only be gathered, such as ore or pearls. There is no recipe for that, so you get None. "
+                          "Look at the top to see what you have too little of, gather more of it and then start again."), book=missions.WORKSHOP)
     if "NoneType" in text and wrong and "receive(" in wrong and 0 in s.world.drones:
         # Genauer sagen, woran es liegt: keine Boje unter der Drohne, oder sie hat noch kein Signal
         drone = s.world.drones[0]
