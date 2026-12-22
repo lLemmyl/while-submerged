@@ -601,7 +601,7 @@ function showMissions() {
   }));
   const find = $('#missions-find input'), filters = [...$('#missions-find').querySelectorAll('button')], empty = el('p', { className: 'nothing', textContent: tr('Dazu gibt es keine Mission.', 'There is no mission for that.') });
   const words = (m) => [m.title, m.text, m.teaches, ...m.concepts.map((page) => page.title), ...m.names.flat()].join(' ').toLowerCase();
-  box.querySelector('.missions-list').append(empty);
+  box.querySelector('.missions-list').prepend(empty);
   let filter = 0;
   const search = () => {
     const wanted = find.value.trim().toLowerCase().split(/\s+/).filter(Boolean), all = !wanted.length && !filter;

@@ -58,7 +58,10 @@ await click('#keys .close');
 
 // --- Weniger Bewegung und Bildrate
 await click('#open-menu');
+const before = await ev(`document.querySelector('#still').checked`);   // an, wenn im System Animationen aus sind, wie auf GitHub
 await click('#still');
+T('Schalter wirkt', (await ev(`document.documentElement.classList.contains('still')`)) === !before);
+if (before) await click('#still');
 T('Weniger Bewegung', await ev(`document.documentElement.classList.contains('still') && localStorage.getItem('still') === '1'`));
 await shot('menu');
 await ev(`(() => { const s = document.querySelector('#limit'); s.value = '30'; s.dispatchEvent(new Event('change')); })()`);
