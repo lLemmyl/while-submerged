@@ -1430,6 +1430,45 @@ class ServerTests(unittest.TestCase):
         status, data = self.request("api/" + command, body, self.token)
         return status, json.loads(data)
 
+    def test_versions_that_worked(self):
+        """Fehlerfreie Fassungen werden aufgehoben, kaputte nicht, und vor dem Zurückholen kommt der jetzige Stand dazu."""
+        def play(code, seconds=10):
+            self.call("save_script", name="main.py", content=code)
+            self.call("run", name="main.py")
+            end = time.time() + seconds
+            while self.game.farm.running and time.time() < end:
+                time.sleep(0.02)
+            return texts()
+
+        def texts():
+            return [v["text"] for v in self.call("versions", name="main.py")[1]["versions"]]
+
+        self.game.versions.drop("main.py", "nichts.py")
+        first = texts()
+        self.assertEqual(play("print(1)"), ["print(1)", *first])
+        self.assertEqual(play("print(2)\n1 / 0"), ["print(1)", *first])
+        self.assertEqual(play("print(3)"), ["print(3)", "print(1)", *first])
+        self.assertEqual(play("print(1)"), ["print(1)", "print(3)", *first])   # rückt nach vorn, steht nicht doppelt da
+        self.assertEqual(play("# nur eine Notiz"), ["print(1)", "print(3)", *first])
+        self.call("put_aside", name="main.py", content="print(4")
+        found = self.call("versions", name="main.py")[1]["versions"]
+        self.assertEqual((found[0]["text"], found[0]["open"], found[1]["open"]), ("print(4", True, False))
+        self.assertLess(abs(found[0]["at"] - time.time()), 5)
+        for number in range(12):
+            self.game.versions.keep("main.py", f"print({number + 100})")
+        self.assertEqual(len(texts()), 10)
+        self.assertEqual(self.call("versions", name="../save.py")[0], 400)
+        # Endlos: gilt nach 20 Sekunden Spielzeit als erprobt. Bricht es danach noch ab, fliegt diese Fassung wieder heraus
+        self.call("save_script", name="main.py", content="while True:\n    wait(1)")
+        self.call("run", name="main.py")
+        self.assertNotIn("while True:\n    wait(1)", texts())
+        slot = self.game.farm
+        slot.started -= 30
+        self.assertIn("while True:\n    wait(1)", texts())
+        slot.failed = {"type": "Test"}
+        self.assertNotIn("while True:\n    wait(1)", texts())
+        self.call("stop")
+
     def test_a_busy_computer_refuses_nobody(self):
         """Beim Laden fragt die Seite viele Dateien auf einmal an. Auch wenn gerade niemand annimmt, darf keine abgelehnt werden."""
         from game import server

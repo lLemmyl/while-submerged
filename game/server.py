@@ -26,6 +26,7 @@ from .engine import Session
 from .lang import pick, tr
 from .runner import API
 from .update import Updater, source
+from .versions import PROVEN, Versions
 from .world import SAVE_VERSION, World
 
 NAME = desktop.NAME
@@ -154,6 +155,7 @@ class Slot:
         self.edited = []       # seitdem geänderte
         self.started = 0.0     # Spielzeit dabei
         self.failed = None     # Fehler, mit dem dieser Start endete
+        self.kept = None       # [(Skript, Datei)], sobald diese Fassung aufgehoben ist, siehe Game.keep_versions
 
     @property
     def running(self):
@@ -230,6 +232,7 @@ class Game:
             self.name = None                # vom Spieler vergeben
             self.world = self._load()
             self.farm, self.lab = Slot(), Slot()
+            self.versions = Versions(os.path.join(run_folder(run), "versions"), write_file, read_file)
             self.training = None            # Mission, die gerade freiwillig wiederholt wird
             self.trained = False            # ... und ob sie schon geschafft ist
             self.lab_world = self.lab_key = None
@@ -339,6 +342,35 @@ class Game:
 
     def write_script(self, name, content):
         write_file(self._path(name), content)
+
+    def keep_versions(self):
+        """Hebt die Skripte des Farmprogramms auf, sobald es fehlerfrei fertig ist oder lange genug fehlerfrei läuft."""
+        with self.saving:
+            slot, session = self.farm, self.farm.session
+            if session is None or slot.ran is None:
+                return
+            if session.error or slot.failed:   # doch noch abgebrochen: Diese Fassung funktioniert nicht
+                for name, file in slot.kept or ():
+                    self.versions.drop(name, file)
+                slot.kept = []
+            elif slot.kept is None and (self.world.time - slot.started >= PROVEN or not session.running and not session.stopped):
+                try:
+                    made = [(name, self.versions.keep(name, slot.ran[name])) for name in slot.used if name in slot.ran]
+                    slot.kept = [(name, file) for name, file in made if file]
+                except OSError:
+                    pass   # nächster Versuch folgt gleich
+
+    def cmd_versions(self, name):
+        """Frühere Fassungen, die liefen, die neueste zuerst."""
+        self._path(name)   # prüft den Namen
+        self.keep_versions()
+        return {"versions": [] if practice.mission_of(name) else self.versions.list(name)}
+
+    def cmd_put_aside(self, name, content):
+        """Hebt den jetzigen Stand auf, bevor eine frühere Fassung ihn ersetzt."""
+        self._path(name)
+        with self.saving:
+            self.versions.keep(name, content, still_open=True)
 
     def _check_missions(self):
         """Liest geänderte Skripte neu ein (auch aus VS Code) und hakt Missionen ab."""
@@ -583,6 +615,7 @@ class Game:
         if name == "main.py":
             raise UserError(tr("main.py kann nicht gelöscht werden.", "main.py can't be deleted."))
         os.remove(self._path(name))
+        shutil.rmtree(os.path.join(self.versions.folder, name), ignore_errors=True)
 
     def cmd_run(self, name, step=False, restart=False):
         if restart:
@@ -593,6 +626,7 @@ class Game:
             return
         if not os.path.exists(self._path(name)):
             raise UserError(tr(f"{name} gibt es nicht mehr.", f"{name} no longer exists."))
+        self.keep_versions()   # die vom letzten Start, bevor sie vergessen wird
         with self.lock:
             world, mission = self.world, self.current if not self.training else None
             exercise = practice.mission_of(name)
@@ -823,7 +857,7 @@ class Game:
             self.cmd_stop()
         folder, runs = run_folder(run), os.path.join(DATA, "runs")
         paths = [folder] if run != FIRST_RUN else [
-            p for p in (os.path.join(folder, n) for n in ("save.json", "scripts", "save.json.backup")) if os.path.exists(p)]
+            p for p in (os.path.join(folder, n) for n in ("save.json", "scripts", "versions", "save.json.backup")) if os.path.exists(p)]
         # Erst beiseitelegen: Hat ein anderes Programm etwas davon offen, bleibt so alles ganz
         trash, moved = os.path.join(runs, f".trash-{secrets.token_hex(4)}"), []
         with self.saving, self.lock:
@@ -870,6 +904,10 @@ class Game:
                 for file in os.listdir(code) if os.path.isdir(code) else ():
                     if file.endswith(".py") and os.path.isfile(os.path.join(code, file)):
                         os.replace(os.path.join(code, file), os.path.join(target, file))
+                try:   # gehört zu den alten Skripten
+                    os.rename(os.path.join(folder, "versions"), os.path.join(target, "versions"))
+                except OSError:
+                    pass   # gibt es noch nicht, oder ein anderes Programm hat etwas davon offen
                 os.makedirs(code, exist_ok=True)
                 write_file(os.path.join(code, "main.py"), texts().FIRST_SCRIPT)
             write_file(save, json.dumps({"app": desktop.VERSION, "name": name, **World().to_dict()}))
@@ -1097,6 +1135,7 @@ def _keep_running(game, closed):
     started = last_save = time.monotonic()
     while not closed.wait(0.5):
         now = time.monotonic()
+        game.keep_versions()
         if now - last_save > 15:
             last_save = now
             game.try_save()

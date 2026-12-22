@@ -213,10 +213,13 @@ details[open] > summary { color: var(--sun); } details > :not(summary) { margin-
 
 #wallet { display: flex; flex-wrap: wrap; gap: 2px 20px; font: 600 calc(16px * var(--type)) var(--display); font-variant-numeric: tabular-nums; }
 #wallet span { color: var(--c); }
-/* Der breite Rand gibt Platz zum Verschieben, auch wenn der ganze Baum ins Fenster passt */
-.tree-scroll { flex: 1; min-height: 0; overflow: auto; scrollbar-width: none; display: grid; place-items: safe center; padding: 45vh 45vw; cursor: grab; user-select: none; }
+/* Der breite Rand gibt Platz zum Verschieben, auch wenn der ganze Baum ins Fenster passt. Höher als das Fenster darf er zusammen nicht sein, sonst ragt es unten heraus */
+.tree-scroll { flex: 1; min-height: 0; overflow: auto; scrollbar-width: none; display: grid; place-items: safe center; padding: 35vh 45vw; cursor: grab; user-select: none; }
 .tree-scroll.dragging, .tree-scroll.dragging * { cursor: grabbing; }
-#tree { position: relative; display: grid; grid-template-columns: repeat(9, calc(clamp(186px, (100vw - 230px) / 6, 218px) * var(--type))); grid-template-rows: repeat(3, minmax(204px, auto)); column-gap: 30px; row-gap: 20px; }
+#tree { position: relative; transform-origin: 0 0; display: grid; grid-template-columns: repeat(9, calc(clamp(186px, (100vw - 230px) / 6, 218px) * var(--type))); grid-template-rows: repeat(3, minmax(204px, auto)); column-gap: 30px; row-gap: 20px; }
+#tree.short { grid-template-columns: repeat(6, calc(clamp(186px, (100vw - 230px) / 6, 218px) * var(--type))); } .node[hidden] { display: none; }
+#zoom { flex: none; display: flex; gap: 4px; margin-left: auto; } #zoom button { min-width: 38px; min-height: 36px; padding: 4px 12px; border-radius: 9px; background: var(--raised); font-weight: 600; white-space: nowrap; }
+#zoom button:hover:enabled { background: rgba(70, 150, 175, .45); } #zoom button:disabled { opacity: .4; } #upgrades .sheet-head .close { margin-left: 0; }
 #links { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 #links path { stroke: rgba(126, 214, 224, .2); stroke-width: 2; }
 #links path.on { stroke: var(--glow); stroke-dasharray: 6 8; animation: flow 1.4s linear infinite; filter: drop-shadow(0 0 5px var(--glow)); }
@@ -261,6 +264,15 @@ dialog p { color: #b9d3db; white-space: pre-line; overflow-wrap: anywhere; } dia
 #runs li div { flex: 1; min-width: 0; } #runs b { display: block; font-size: calc(16px * var(--type)); overflow-wrap: anywhere; } #runs small { display: block; color: var(--muted); }
 #runs li button { flex: none; padding: 8px 14px; border-radius: 9px; background: var(--raised); font-weight: 600; } #runs li button:hover:enabled { background: rgba(70, 150, 175, .45); }
 #runs li .danger { color: #ffb3a3; } #runs li .danger:hover:enabled { background: rgba(200, 70, 50, .4); color: #fff; }
+
+#versions { width: min(900px, 94vw); height: min(640px, 90vh); padding: 18px 0; } #versions[open] { display: flex; flex-direction: column; } #versions > p { flex: none; margin: 4px 24px 14px; } #versions .dialog-buttons { flex: none; margin: 14px 24px 0; }
+.versions-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(130px, 210px) minmax(0, 1fr); gap: 14px; padding: 0 24px; } .versions-body[hidden] { display: none; }
+.versions-body ul { list-style: none; margin: 0; padding: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; } .versions-body li button { width: 100%; min-height: 44px; padding: 8px 12px; text-align: left; border-radius: 9px; border: 1px solid var(--edge); background: #041822; font-weight: 600; }
+.versions-body li small { display: block; color: var(--muted); font-weight: 400; } .versions-body [aria-pressed=true] { border-color: var(--glow); background: var(--raised); }
+.versions-code { overflow: auto; padding: 10px 14px; border-radius: 9px; border: 1px solid var(--edge); background: #02141d; font: calc(13px * var(--code))/1.6 var(--mono); white-space: pre; } .versions-code div { min-width: max-content; } .versions-code .new { background: rgba(95, 240, 220, .14); box-shadow: -14px 0 rgba(95, 240, 220, .14); }
+#open-versions svg { width: 17px; height: 17px; vertical-align: -4px; } .console button.back { margin-left: 8px; background: var(--raised); color: var(--text); }
+#missions-total { margin: 8px 24px 6px; color: var(--sun); font-weight: 600; } #missions-total i { display: block; height: 6px; margin-top: 6px; border-radius: 6px; background: linear-gradient(90deg, var(--sun) var(--p), rgba(255, 255, 255, .12) var(--p)); }
+#mission-all small { color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
 
 #missions { width: min(620px, 94vw); max-height: 90vh; padding: 18px 0 0; } #missions[open] { display: flex; flex-direction: column; } #missions > p { flex: none; margin: 4px 24px 12px; }
 .missions-head { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 16px 0 24px; } .missions-head h2 { margin: 0; } .missions-head .close { width: 36px; height: 36px; font-size: calc(22px * var(--type)); }

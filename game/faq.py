@@ -111,7 +111,9 @@ Eine andere Drohne hat dort eingesammelt. Alle Drohnen sollten dieselbe Arbeit m
 
 # Spiel und Dateien
 ? Ich habe mein Programm kaputt gemacht
-Strg+Z macht Änderungen rückgängig. Probier Neues in einer eigenen Datei aus: Das + neben main.py legt eine an.
+Klick oben neben den Dateinamen auf die kleine Uhr. Dort liegen die letzten Fassungen, die ohne Fehler gelaufen sind, und du holst sie mit einem Klick zurück. Strg+Z macht einzelne Änderungen rückgängig. Probier Neues in einer eigenen Datei aus: Das + neben main.py legt eine an.
+? Darf ich Code aus dem Internet einfügen?
+Ja, aber starte ihn erst, wenn du ihn verstehst. Hier läuft echtes Python. Ein Programm darf auf deinem Computer alles, was du auch darfst, zum Beispiel Dateien löschen oder etwas ins Internet schicken. Vorsicht bei import os, shutil oder subprocess. Bist du unsicher, frag jemanden, der sich auskennt.
 ? import findet meine Datei nicht
 Der Name muss genau stimmen, ohne .py. Steht in der Datei unten eine Endlosschleife? Dann kommt dein Hauptprogramm nie dran. Mehr dazu in Kapitel 14.
 ? Ich weiß nicht, was ich als Nächstes tun soll
@@ -233,7 +235,9 @@ Another drone has collected there. All drones should do the same job. Use wait_f
 
 # Game and files
 ? I broke my program
-Ctrl+Z undoes changes. Try new things in a file of their own: the + next to main.py creates one.
+Click the small clock next to the file name at the top. It keeps the last versions that ran without an error, and one click brings them back. Ctrl+Z undoes single changes. Try new things in a file of their own: the + next to main.py creates one.
+? May I paste code from the internet?
+Yes, but only start it once you understand it. This is real Python. On your computer a program may do anything you may do, for example delete files or send something to the internet. Be careful with import os, shutil or subprocess. If you are not sure, ask someone who knows about it.
 ? import can't find my file
 The name has to match exactly, without .py. Is there an endless loop at the bottom of that file? Then your main program never gets its turn. There is more in chapter 14.
 ? I don't know what to do next

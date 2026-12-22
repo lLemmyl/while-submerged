@@ -226,7 +226,7 @@ if (PART === 2) {
 }
 if (PART === 2) {
   // --- Dateien
-  await click('#files button:last-child');
+  await click('#new-script');
   await sleep(300);
   await c('Input.insertText', { text: 'helfer' });
   await key('Enter');
@@ -234,13 +234,13 @@ if (PART === 2) {
   T('Neue Datei', /helfer\.py/.test(await $t('#files')));
   await type('def hallo():\n    print("Hallo Datei")\n');
   await sleep(700);
-  await click('#files button:last-child');
+  await click('#new-script');
   await sleep(300);
   await c('Input.insertText', { text: 'helfer' });
   await key('Enter');
   await sleep(500);
   T('Doppelter Name abgelehnt', /gibt es schon|already/.test(await con()), await con());
-  await click('#files button:last-child');
+  await click('#new-script');
   await sleep(300);
   await c('Input.insertText', { text: '../böse name' });
   await key('Enter');

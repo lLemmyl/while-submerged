@@ -1,0 +1,93 @@
+// Klicktest: frühere Fassungen zurückholen, Hinweis bei fremdem Code, Upgrade-Fenster vergrößern und verkleinern, Gesamtfortschritt.
+// node tests/clicks/safety.mjs de|en [GRÖSSE]
+import { open, sleep, until } from './browser.mjs';
+
+const lang = process.argv[2] ?? 'de', size = process.argv[3] ?? '1400x850';
+const { say, bad, command, ev, click, type, shot, reloaded, close } = await open({ name: `safety_${lang}_${size}`, lang, mission: 40, speed: '4', size, minutes: 6 });
+const T = (name, okay, info = '') => (okay ? say('ok', name) : bad(name, '>>', JSON.stringify(info)));
+const text = selector => ev(`document.querySelector(${JSON.stringify(selector)})?.innerText ?? ''`);
+const vis = selector => ev(`document.querySelector(${JSON.stringify(selector)})?.checkVisibility() ?? false`);
+const L = (de, en) => (lang === 'de' ? de : en);
+const clear = () => until(() => ev(`(() => { const d = document.querySelector('dialog[open]'); d?.close(); return !d; })()`), 5000);
+
+await click('#play');
+await sleep(1800);
+await clear();
+T('Gesamtfortschritt auf dem Knopf', /41 \/ \d{3}/.test(await text('#mission-all')), await text('#mission-all'));
+
+// --- Frühere Fassungen
+const run = async code => {
+  await type(code);
+  await until(() => ev(`document.querySelector('#concept').open`), 2500);   // die Erklärung der Mission kommt von selbst
+  await clear();
+  await click('#run');
+  await until(() => ev(`document.querySelector('#run').disabled === false`), 15000);
+  await sleep(700);
+  await clear();
+};
+await run('print("eins")\nprint("zwei")');
+await run('print("eins")\nprint(zwei)');
+T('Nach einem Fehler wird die alte Fassung angeboten', await until(() => vis('#console button.back'), 8000), await text('#console'));
+await click('#console button.back');
+await until(() => ev(`document.querySelector('#versions').open`), 5000);
+T('Fassung mit Vorschau', /print\("zwei"\)/.test(await text('.versions-code')) && (await ev(`document.querySelectorAll('.versions-code .new').length`)) === 1, await text('.versions-code'));
+await shot('fassungen');
+await click('#versions .primary');
+T('Zurückgeholt', await until(async () => /print\("zwei"\)/.test(await text('.cm-content')), 5000), await text('.cm-content'));
+await click('#open-versions');
+await until(() => ev(`document.querySelector('#versions').open`), 5000);
+T('Der kaputte Stand ist beiseitegelegt', /print\(zwei\)/.test(await text('.versions-code')) && /beiseite|aside/.test(await text('#versions ul')), await text('#versions'));
+await click('#versions .close');
+
+// --- Fremder Code
+const paste = async code => {
+  await ev(`(() => { const data = new DataTransfer(); data.setData('text/plain', ${JSON.stringify(code)});
+    document.querySelector('.cm-content').dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })); })()`);
+  await sleep(500);
+  return vis('#dialog');
+};
+T('Eine Zeile: kein Hinweis', !(await paste('collect()')));
+T('Eigenes kopiert: kein Hinweis', await ev(`(() => { const data = new DataTransfer(); data.setData('text/plain', 'a = 1\\nb = 2\\nc = 3\\nd = 4\\ne = 5\\nf = 6\\ng = 7');
+  document.body.dispatchEvent(new ClipboardEvent('copy', { clipboardData: data, bubbles: true })); return true; })()`) && !(await paste('a = 1\nb = 2\nc = 3\nd = 4\ne = 5\nf = 6\ng = 7')));
+T('Gefährliches schon ab einer Zeile', (await paste('import shutil')) && /shutil/.test(await text('#dialog p')), await text('#dialog p'));
+await shot('fremd');
+await click('#dialog .primary');
+T('Langer fremder Code', await paste(Array.from({ length: 9 }, (_, i) => `zahl_${i} = ${i}`).join('\n')));
+await click('#dialog .check input');
+await click('#dialog .primary');
+await until(() => ev(`localStorage.getItem('foreign') === 'known'`), 5000);
+T('Nicht mehr zeigen', !(await paste('import subprocess')), [await text('#dialog'), await ev(`localStorage.getItem('foreign')`)]);
+
+// --- Upgrades
+const cards = () => ev(`(() => { const v = document.querySelector('.tree-scroll').getBoundingClientRect(); return [...document.querySelectorAll('.node')].filter((n) => n.checkVisibility()).map((n) => { const r = n.getBoundingClientRect();
+  return { goal: n.classList.contains('goal'), in: r.left >= v.left - 1 && r.right <= v.right + 1 && r.top >= v.top - 1 && r.bottom <= v.bottom + 1, y: r.top >= v.top - 1 && r.bottom <= v.bottom + 1, w: r.width }; }); })()`);
+await click('#open-upgrades');
+await sleep(500);
+let list = await cards();
+T('Kapitel 2 noch versteckt', list.length === 13, list.length);
+if (size !== '700x560') T('Keine Reihe abgeschnitten', list.every(c => c.y), list);
+T('Nichts ragt aus dem Fenster', await ev(`document.querySelector('.tree-scroll').getBoundingClientRect().bottom <= document.querySelector('#upgrades').getBoundingClientRect().bottom`));
+await shot('upgrades');
+await click('#zoom button:nth-child(2)');
+await sleep(300);
+list = await cards();
+T('Alles zeigen', list.every(c => c.in), list);
+await shot('upgrades_alles');
+const small = list[0].w;
+await click('#zoom button:last-child');
+await click('#zoom button:last-child');
+await sleep(200);
+T('Größer', (await cards())[0].w > small * 1.2, [small, (await cards())[0].w]);
+const [x, y] = await ev(`(() => { const r = document.querySelector('.tree-scroll').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+const wide = (await cards())[0].w;
+await command('Input.synthesizePinchGesture', { x, y, scaleFactor: 0.8, gestureSourceType: 'touch' });
+await sleep(400);
+T('Mit zwei Fingern kleiner', (await cards())[0].w < wide * 0.95, [wide, (await cards())[0].w]);
+await click('#upgrades .close');
+await click('#mission-all');
+await sleep(500);
+T('Gesamtbalken in „Alle Missionen“', /40 (von|of) \d{3}/.test(await text('#missions-total')), await text('#missions-total'));
+await shot('missionen');
+await click('#missions .close');
+T('Fassungen auch nach dem Neustart da', await reloaded(() => ev('location.reload()')) && (await ev(`fetch('/api/versions', {method: 'POST', body: '{"name":"main.py"}', headers: {'X-Token': sessionStorage.getItem('token'), 'Content-Type': 'application/json'}}).then(r => r.json()).then(r => r.versions.length)`)) >= 2);
+close();

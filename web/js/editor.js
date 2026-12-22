@@ -49,7 +49,7 @@ const answerField = CM.StateField.define({
 
 export class Editor {
   /** locked(upgrade): Name des Upgrades, das dafür noch fehlt, sonst null. */
-  constructor(parent, api, onChange, locked) {
+  constructor(parent, api, onChange, locked, onPaste = () => {}) {
     this.states = new Map();
     this.current = null;
     const byName = new Map(api.map((a) => [a.name, a]));
@@ -108,6 +108,8 @@ export class Editor {
       painter, hover, markField, answerField,
       CM.EditorView.theme({}, { dark: true }),
       CM.EditorView.contentAttributes.of({ 'aria-label': tr('Python-Code', 'Python code') }),
+      CM.EditorView.domEventHandlers({ paste: (e) => { const text = e.clipboardData?.getData('text/plain'); if (text) onPaste(text); return false; },
+        drop: (e) => { const text = e.dataTransfer?.getData('text/plain'); if (text) onPaste(text); return false; } }),
       CM.EditorView.updateListener.of((u) => { if (u.docChanged) onChange(); }),
       CM.keymap.of([
         { key: 'Mod-#', run: CM.toggleComment }, { key: 'Tab', run: acceptOrIndent },

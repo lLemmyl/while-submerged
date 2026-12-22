@@ -29,16 +29,6 @@ close it. Your progress and your programs stay. So there is no need to download 
 The setup is not signed with a paid certificate, so Windows may show a blue “Windows protected your PC” window. Click
 “More info” and then “Run anyway”. If you would rather not, start the game from the source code instead.
 
-## Download (Linux and macOS)
-
-Get the `.tar.gz` file for your system from the [latest release](https://github.com/lLemmyl/while-submerged/releases/latest) and unpack it.
-
-- **Linux** (64-bit, about as new as Ubuntu 22.04 or newer): start `While Submerged` in the unpacked folder.
-- **Mac** (`AppleSilicon` for an M1 or newer, otherwise `Intel`): drag “While Submerged” into “Applications” and open it. The app is not signed with a
-  paid Apple certificate, so macOS blocks it the first time. Go to System Settings → Privacy & Security, scroll down and click “Open Anyway”.
-
-These versions are new. They tell you when there is an update, but you download it yourself. Your progress stays.
-
 ## Start from the source code
 
 Download the code, then double-click `While Submerged.pyw` or run:

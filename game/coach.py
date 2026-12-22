@@ -904,9 +904,9 @@ def explain_habits(s):
         # Ohne neue Bohrer sind es nur Reste von früher, die gerade weggeräumt werden
         if what == "burnt" and times >= 2 and times > drilled and seen["built", "drill"] >= 2:
             return finding(tr("Deine Bohrer brennen durch", "Your drills are burning out"),
-                           tr("Bei 100 Grad ist alles Erz weg. Deine Drohne kommt zu spät zurück. Warte nur bis etwa 70 Grad, stell "
+                           tr("Bei 100 Grad ist alles Erz weg. Deine Drohne kommt zu spät zurück. Warte nur bis etwa 70 Grad, kauf mehr Tempo, stell "
                               "weniger Bohrer auf und nie zwei direkt nebeneinander.",
-                              "At 100 degrees all the ore is lost. Your drone comes back too late. Only wait until about 70 degrees, "
+                              "At 100 degrees all the ore is lost. Your drone comes back too late. Only wait until about 70 degrees, buy more speed, "
                               "set up fewer drills and never two right next to each other."), right="while measure() < 70:\n    wait(0.5)\ncollect()",
                            book=missions.DRILLS)
         # Ist das Programm schon fertig, reicht ein einziger Fehlschlag. Eine Boje baut man auch in einer Schleife nur einmal

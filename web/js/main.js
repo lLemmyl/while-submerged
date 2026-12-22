@@ -89,7 +89,35 @@ function dialog({ title, text, ok = 'OK', cancel = tr('Abbrechen', 'Cancel'), in
   box.showModal();
   if (input !== null) field.focus(); else if (careful) no.focus(); else box.querySelector('.primary').focus();
   return new Promise((done) => {
-    box.onclose = () => done(box.returnValue === 'ok' ? (check !== null ? { checked: tick.checked } : input === null ? true : field.value) : null);
+    box.onclose = () => {
+      if (!box.open) done(box.returnValue === 'ok' ? (check !== null ? { checked: tick.checked } : input === null ? true : field.value) : null);   // offen: Die Meldung gehört noch zum vorigen Dialog
+    };
+  });
+}
+
+// ------------------------------------------------------------- Fremder Code
+// Was im Spiel kopiert wurde (Handbuch, Lösungen, eigene Skripte), ist nicht fremd
+const copied = [], plain = (text) => text.replace(/\s+/g, ' ').trim();
+const POWER = /\b(?:import|from)\s+(os|shutil|subprocess|socket|ctypes|winreg|urllib|http|ftplib|smtplib|requests|pathlib|webbrowser)\b|\b(exec|eval|__import__)\s*\(/;
+function remember(text) {
+  if (!plain(text)) return;
+  copied.push(plain(text));
+  if (copied.length > 30) copied.shift();
+}
+document.addEventListener('copy', (e) => remember(e.clipboardData?.getData('text/plain') || String(getSelection())));
+document.addEventListener('cut', (e) => remember(e.clipboardData?.getData('text/plain') || String(getSelection())));
+function checkPaste(text) {
+  const wanted = plain(text), lines = text.split('\n').filter((line) => line.trim() && !line.trim().startsWith('#')).length, power = POWER.exec(text);
+  if (lines < 6 && !power || store.get('foreign') === 'known') return;
+  const own = [...copied, ...Object.values(scripts).map(plain), plain(editor.text), ...game.handbook.map(([, page]) => plain(page))];
+  if (own.some((known) => known.includes(wanted))) return;
+  setTimeout(async () => {   // erst einfügen lassen
+    const word = power && (power[1] ?? power[2]), more = word ? tr(`\n\nDarin steht „${word}“. Damit kommt ein Programm an Dateien, andere Programme oder ins Internet.`, `\n\nIt contains “${word}”. With that, a program can reach files, other programs or the internet.`) : '';
+    const answer = await dialog({ title: tr('Weißt du, was dieser Code macht?', 'Do you know what this code does?'), ok: tr('Verstanden', 'Got it'), cancel: null, check: tr('Nicht mehr zeigen', 'Don’t show this again'),
+      text: tr('Du hast Code von woanders eingefügt. Hier läuft echtes Python, und das darf auf deinem Computer alles, was du auch darfst, zum Beispiel Dateien löschen. Starte ihn nur, wenn du ihn verstehst oder ihn von jemandem hast, dem du vertraust.',
+        'You pasted code from somewhere else. This is real Python, and on your computer it may do anything you may do, for example delete files. Only start it if you understand it or got it from someone you trust.') + more });
+    if (answer?.checked) store.set('foreign', 'known');
+    editor.focus();
   });
 }
 
@@ -117,6 +145,12 @@ function showError(error, output = farmOutput) {
   if (here) failed = true;
   if (!helpOpen() || !here) {
     output.append(el('button', { type: 'button', textContent: tr('Erklär mir den Fehler', 'Explain this error'), onclick: () => toggleHelp(true) }));
+    const name = current;
+    if (here && !isPractice(name)) guard(async () => {   // nur anbieten, wenn es eine andere Fassung gibt, die lief
+      if (!(await api('versions', { name })).versions.some((v) => !v.open && !sameCode(v.text, editor.text)) || current !== name) return;
+      output.append(el('button', { type: 'button', className: 'back', textContent: tr('Zurück zu einer Fassung, die lief', 'Back to a version that worked'), onclick: guard(showVersions) }));
+      output.scrollTop = output.scrollHeight;
+    })();
     output.scrollTop = output.scrollHeight;
   }
   if (here) setTimeout(() => tip('help'), 1200);
@@ -172,7 +206,12 @@ function drawFiles() {
         onclick: guard(deleteScript) }));
     }
   }
-  tabs.push(el('button', { type: 'button', textContent: '+', title: tr('Neues Skript', 'New script'), onclick: guard(createScript) }));
+  tabs.push(el('button', { type: 'button', id: 'new-script', textContent: '+', title: tr('Neues Skript', 'New script'), onclick: guard(createScript) }));
+  if (current && !isPractice(current)) {
+    const old = el('button', { type: 'button', id: 'open-versions', title: tr('Frühere Fassungen', 'Earlier versions'), onclick: guard(showVersions) }, icon('M4 10a6 6 0 1 1 2 4.500M4 6v4h4M10 7v3.500l2.500 1.500'));
+    old.ariaLabel = old.title;
+    tabs.push(old);
+  }
   $('#files').replaceChildren(...tabs);
 }
 
@@ -184,6 +223,46 @@ async function createScript() {
   scripts[name] = disk[name] = '';
   openScript(name);
   editor.focus();
+}
+
+const sameCode = (a, b) => a.trimEnd() === b.trimEnd();
+/** Zeigt, was schon einmal ohne Fehler lief, und holt es auf Wunsch zurück. */
+async function showVersions() {
+  await save();
+  const name = current, box = $('#versions'), list = box.querySelector('ul'), code = box.querySelector('.versions-code'), take = box.querySelector('.primary');
+  const now = editor.text, versions = (await api('versions', { name })).versions.filter((v) => !sameCode(v.text, now));
+  $('#versions-title').textContent = tr(`Frühere Fassungen von ${name}`, `Earlier versions of ${name}`);
+  box.querySelector('p').textContent = versions.length ? tr('Diese Fassungen liefen ohne Fehler. Hell ist, was jetzt anders ist oder fehlt.', 'These versions ran without an error. Highlighted lines are different or missing now.')
+    : tr('Noch gibt es hier nichts anderes. Sobald dein Programm einmal ohne Fehler gelaufen ist, wird diese Fassung aufgehoben.', 'There is nothing else here yet. As soon as your program has run once without an error, that version is kept.');
+  const lines = new Set(now.split('\n').map((line) => line.trimEnd())), today = new Date().toDateString();
+  const when = (at) => { const d = new Date(at * 1000), clock = d.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
+    return d.toDateString() === today ? `${tr('Heute', 'Today')}, ${clock}` : `${d.toLocaleDateString(locale(), { day: 'numeric', month: 'short' })}, ${clock}`; };
+  let chosen = null;
+  const choose = (v) => {
+    chosen = v;
+    [...list.children].forEach((row, i) => { row.firstChild.ariaPressed = String(versions[i] === v); });
+    code.replaceChildren(...v.text.trimEnd().split('\n').map((line) => el('div', { className: line.trim() && !lines.has(line.trimEnd()) ? 'new' : '' }, ...paint(line || ' '))));
+    code.scrollTop = 0;
+  };
+  list.replaceChildren(...versions.map((v) => {
+    const count = v.text.trimEnd().split('\n').length;
+    return el('li', {}, el('button', { type: 'button', onclick: () => choose(v) }, when(v.at),
+      el('small', { textContent: `${count} ${count === 1 ? tr('Zeile', 'line') : tr('Zeilen', 'lines')}${v.open ? tr(' · beiseitegelegt', ' · set aside') : ''}` })));
+  }));
+  box.querySelector('.versions-body').hidden = take.hidden = !versions.length;
+  if (versions.length) choose(versions[0]);
+  box.querySelector('.close').onclick = () => box.close();
+  take.onclick = guard(async () => {
+    box.close();
+    await api('put_aside', { name, content: now });   // der jetzige Stand bleibt auch nach einem Neustart erreichbar
+    if (current !== name) openScript(name);
+    editor.text = chosen.text;
+    await save();
+    editor.focus();
+    log(tr('Die frühere Fassung ist wieder da. Dein letzter Stand liegt jetzt auch bei den früheren Fassungen.', 'The earlier version is back. Your last state is now among the earlier versions, too.'), 'info');
+  });
+  sound.open();
+  box.showModal();
 }
 
 async function deleteScript() {
@@ -350,6 +429,8 @@ function drawMission() {
     box.querySelector('.mission-count').replaceChildren(m ? `${section}: ${tr(`${place} von ${size}`, `${place} of ${size}`)}` : tr('Alle Missionen erfüllt', 'All missions completed'), bar,
       ...(again ? [el('span', { className: 'badge', textContent: tr('Übung', 'Practice') })] : []),
       ...(m?.challenge ? [el('span', { className: 'badge', textContent: tr('Köpfchen', 'Think smart') })] : []));
+    $('#mission-all').replaceChildren(tr('Alle Missionen', 'All missions'), ...(state.mission == null ? [] : [el('small', { textContent: `${state.mission + 1} / ${total}` })]));
+    $('#mission-all').ariaLabel = state.mission == null ? tr('Alle Missionen', 'All missions') : tr(`Alle Missionen, du bist bei Nummer ${state.mission + 1} von ${total}`, `All missions, you are at number ${state.mission + 1} of ${total}`);
     box.querySelector('.mission-count').title = m ? tr(`Mission ${index + 1} von ${total}`, `Mission ${index + 1} of ${total}`) : '';
     box.querySelector('h2').textContent = m?.title ?? tr('Jetzt die Kür', 'The final challenge');
     box.querySelector('p').textContent = m?.text ?? tr('Schreib ein einziges Skript, das ganz allein von null bis zur Tiefseestation spielt.', 'Write a single script that plays from zero to the deep-sea station all by itself.');
@@ -488,6 +569,9 @@ function drawPractice() {
 function showMissions() {
   const box = $('#missions'), now = state.mission ?? game.missions.length, sections = new Map();
   game.missions.forEach((m, i) => { const name = m.section[0]; if (!sections.has(name)) sections.set(name, []); sections.get(name).push(i); });
+  const all = $('#missions-total'), finished = now - state.skipped.filter((i) => i < now).length;
+  all.querySelector('span').textContent = tr(`${finished} von ${game.missions.length} geschafft`, `${finished} of ${game.missions.length} done`);
+  all.style.setProperty('--p', `${finished / game.missions.length * 100}%`);
   const place = taskNumber() ?? game.missions.length - 1, prize = (i) => (game.missions[i].reward.length ? ` · ${tr('Belohnung', 'Reward')}: ${rewardText([i])}` : '');
   box.querySelector('.missions-list').replaceChildren(...[...sections].map(([name, list]) => {
     const done = list.filter((i) => i < now && !state.skipped.includes(i)).length, missed = list.filter((i) => i < now && state.skipped.includes(i)).length;
@@ -835,9 +919,17 @@ function drawTree(force) {
   for (const [key, r] of Object.entries(resources)) r.coin.textContent = `${number(state.items[key])} ${r.name}`;
 }
 
+/** Kapitel 2 zeigt sich erst nach dem Auftauchen. Vorher wäre der Baum fast doppelt so breit. */
+const LATER = ['mussels', 'market', 'workshop', 'station'];
+function drawChapter() {
+  const later = state.won !== null || LATER.some((key) => state.levels[key]);
+  $('#tree').classList.toggle('short', !later);
+  for (const key of LATER) nodes[key].node.hidden = !later;
+}
+
 function drawLinks() {
   const paths = [];
-  for (const n of Object.values(nodes)) for (const need of n.needs) {
+  for (const n of Object.values(nodes)) for (const need of n.node.hidden ? [] : n.needs) {
     const a = nodes[need].node, b = n.node;
     const x1 = a.offsetLeft + a.offsetWidth, y1 = a.offsetTop + a.offsetHeight / 2;
     const x2 = b.offsetLeft, y2 = b.offsetTop + b.offsetHeight / 2, m = (x1 + x2) / 2;
@@ -854,7 +946,50 @@ function sheet(id, open = $(id).hidden) {
   for (const other of ['#upgrades', '#handbook', '#coach']) $(other).hidden = other !== id || !open;
   $('#menu').hidden = true;
   $('#open-handbook').classList.toggle('active', !$('#handbook').hidden);
-  if (!$('#upgrades').hidden && state) { drawTree(true); drawLinks(); centerTree(); }
+  if (!$('#upgrades').hidden && state) { drawTree(true); drawChapter(); drawLinks(); setZoom(store.get('zoom', null)); centerTree(); }
+}
+
+// Größe der Karten: verkleinert wird nur das Bild, die Karten selbst merken nichts davon
+let zoom = 1;
+const fitZoom = () => { const view = $('.tree-scroll'), tree = $('#tree'); return Math.min(1, (view.clientWidth - 40) / tree.offsetWidth, (view.clientHeight - 40) / tree.offsetHeight); };
+/** null: von selbst so, dass keine Reihe abgeschnitten ist, aber die Schrift lesbar bleibt */
+function setZoom(value) {
+  const tree = $('#tree'), rows = ($('.tree-scroll').clientHeight - 40) / tree.offsetHeight, least = Math.min(0.5, fitZoom());
+  zoom = Math.max(least, Math.min(1.3, Number(value) || Math.max(0.65, Math.min(1, rows))));
+  tree.style.transform = `scale(${zoom})`;
+  tree.style.margin = `0 ${tree.offsetWidth * (zoom - 1)}px ${tree.offsetHeight * (zoom - 1)}px 0`;
+  const [less, , more] = $('#zoom').children;
+  less.disabled = zoom <= least + 0.001;
+  more.disabled = zoom >= 1.299;
+}
+/** Ändert die Größe. Was unter (x, y) liegt, bleibt dort, ohne Angabe die Mitte. */
+function zoomTo(value, x, y) {
+  const view = $('.tree-scroll'), tree = $('#tree'), a = view.getBoundingClientRect(), before = tree.getBoundingClientRect(), old = zoom;
+  x ??= a.left + a.width / 2;
+  y ??= a.top + a.height / 2;
+  setZoom(value);
+  store.set('zoom', zoom);
+  const after = tree.getBoundingClientRect();
+  view.scrollBy(after.left + (x - before.left) / old * zoom - x, after.top + (y - before.top) / old * zoom - y);
+}
+function zoomTree() {
+  const view = $('.tree-scroll'), [less, all, more] = $('#zoom').children, fingers = new Map();
+  less.onclick = () => zoomTo(zoom / 1.2);
+  more.onclick = () => zoomTo(zoom * 1.2);
+  all.onclick = () => { zoomTo(fitZoom()); centerTree(); };
+  view.addEventListener('wheel', (e) => { if (e.ctrlKey || e.metaKey) { e.preventDefault(); zoomTo(zoom * Math.exp(-e.deltaY / 400), e.clientX, e.clientY); } }, { passive: false });
+  // Mit zwei Fingern auseinander- und zusammenziehen
+  const spread = () => { const [a, b] = [...fingers.values()]; return [Math.hypot(a.x - b.x, a.y - b.y), (a.x + b.x) / 2, (a.y + b.y) / 2]; };
+  let start = null;
+  view.addEventListener('touchstart', (e) => { fingers.clear(); for (const t of e.touches) fingers.set(t.identifier, { x: t.clientX, y: t.clientY }); start = fingers.size === 2 ? [spread()[0], zoom] : null; }, { passive: true });
+  view.addEventListener('touchmove', (e) => {
+    if (!start || e.touches.length !== 2) return;
+    e.preventDefault();
+    for (const t of e.touches) fingers.set(t.identifier, { x: t.clientX, y: t.clientY });
+    const [wide, x, y] = spread();
+    zoomTo(start[1] * wide / start[0], x, y);
+  }, { passive: false });
+  for (const type of ['touchend', 'touchcancel']) view.addEventListener(type, () => { start = null; });
 }
 
 /** Zeigt den ganzen Baum. Passt er nicht hinein, dann den Teil mit der aktuellen Mission. */
@@ -864,8 +999,8 @@ function centerTree() {
     : Math.max(start - 20, Math.min(start + center - room / 2, start + size + 20 - room)));
   const a = view.getBoundingClientRect(), b = tree.getBoundingClientRect();
   view.scrollTo(
-    place(b.left - a.left + view.scrollLeft, tree.offsetWidth, goal.offsetLeft + goal.offsetWidth / 2, view.clientWidth),
-    place(b.top - a.top + view.scrollTop, tree.offsetHeight, goal.offsetTop + goal.offsetHeight / 2, view.clientHeight));
+    place(b.left - a.left + view.scrollLeft, tree.offsetWidth * zoom, (goal.offsetLeft + goal.offsetWidth / 2) * zoom, view.clientWidth),
+    place(b.top - a.top + view.scrollTop, tree.offsetHeight * zoom, (goal.offsetTop + goal.offsetHeight / 2) * zoom, view.clientHeight));
 }
 
 /** Verschieben mit gedrückter Maustaste. Ein Klick ohne Bewegung bleibt ein Klick. */
@@ -1306,10 +1441,11 @@ async function start() {
     typed = performance.now();
     clearTimeout(saveTimer);
     saveTimer = setTimeout(guard(save), 400);
-  }, (upgrade) => (state?.levels[upgrade] ? null : game.upgrades.find((u) => u.key === upgrade)?.title));
+  }, (upgrade) => (state?.levels[upgrade] ? null : game.upgrades.find((u) => u.key === upgrade)?.title), checkPaste);
   buildResources();
   buildTree();
   dragTree();
+  zoomTree();
   buildSplit();
   buildFeedback();
   buildHandbook();
@@ -1317,7 +1453,7 @@ async function start() {
     ask: async () => { await save(); return api('help', { name: current }); },
     showLine: (file, line) => { openScript(file); editor.show(line); },
     buy: () => sheet('#upgrades', true),
-    copy: guard(async (text) => { await navigator.clipboard.writeText(text); return true; }) });
+    copy: guard(async (text) => { remember(text); await navigator.clipboard.writeText(text); return true; }) });
   tour = new Tour({ area: () => scene.free, expert: () => setExperienced(true),
     done: (finished, single) => {
       if (single) { editor.focus(); return; }
@@ -1476,7 +1612,7 @@ async function start() {
     restart();
   });
   addEventListener('pointerdown', (e) => { if (!e.target.closest('#menu, #open-menu, #start-settings, #dialog')) $('#menu').hidden = true; });
-  addEventListener('resize', () => { if (!$('#upgrades').hidden) { drawLinks(); centerTree(); } });
+  addEventListener('resize', () => { if (!$('#upgrades').hidden) { drawLinks(); setZoom(store.get('zoom', null)); centerTree(); } });
   addEventListener('focus', guard(syncScripts));
   // Vor dem Schließen des Fensters soll kein gerade getippter Buchstabe verloren gehen
   const flush = () => { if (saveTimer) guard(save)(); };
