@@ -64,6 +64,8 @@ What you write here is real Python, as used everywhere, without any limits. Clas
 # Time
 Time in the sea only passes while a program is running. Only game functions take time. Plain Python (maths, lists, dictionaries) is free, so think twice before you move.
 
+Your program is right, but gathering takes a while? After “Your first long program” you get fast-forward: the button next to “Stop” makes your farm run twice as fast, and after “Many drills at once” even four times as fast. It does not change anything about your program. Exercises always run at normal speed.
+
 # Files
 Your scripts are .py files in the “scripts” folder. The menu at the top right opens it. You can also edit them with another program, such as VS Code, which is free and used by many people to write code. The game reloads the files as soon as you come back. Use “import name” to use functions from another file.
 
@@ -229,7 +231,7 @@ collect() harvests all connected ripe crystals of the same frequency at once. A 
 Which target frequency needs the fewest tune() calls? Remember the frequencies in a dictionary while building. Then you don't have to visit every tile again.
 """),
     ("Radio buoys", """# build(Thing.BEACON)
-Costs 200 ore and 100 crystals and stays in place. After 6 seconds it receives a signal.
+Costs 60 ore and 40 crystals and stays in place. After 6 seconds it receives a signal.
 
 # receive() and send(answer)
 receive() returns a tuple (task, data), or None if there is nothing yet. send() returns True if the answer is correct. After that the buoy recharges, even if the answer was wrong.

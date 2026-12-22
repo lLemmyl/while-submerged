@@ -25,11 +25,11 @@ def tasks():
         yield name, [*python, os.path.join(HERE, "test_game.py"), name]
     yield "governor", ["node", os.path.join(HERE, "governor.mjs")]
     for lang, size in (("de", "1400x850"), ("en", "960x600")):
-        for first in range(0, len(missions.MISSIONS), 27):
-            yield f"missions_{lang}_{first}", ["node", os.path.join(clicks, "missions.mjs"), lang, str(first), "27", size]
+        for first in range(0, len(missions.MISSIONS), 29):
+            yield f"missions_{lang}_{first}", ["node", os.path.join(clicks, "missions.mjs"), lang, str(first), "29", size]
         for part in "1234":
             yield f"features_{lang}_{part}", ["node", os.path.join(clicks, "features.mjs"), lang, part]
-        for part in "123":
+        for part in "1234":
             yield f"hints_{lang}_{part}", ["node", os.path.join(clicks, "hints.mjs"), lang, part]
     import app
     if app.installed():

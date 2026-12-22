@@ -21,6 +21,9 @@ const first = () => [
 
 /** Einzelne Hinweise, die erst kommen, wenn man sie braucht. */
 const tips = () => ({
+  fast: { at: '#pace', title: tr('Zeitraffer freigeschaltet!', 'Fast-forward unlocked!'),
+    text: tr('Dein Programm stimmt, aber das Sammeln dauert? Mit diesem Knopf läuft die Zeit auf deiner Farm schneller. Noch ein Klick, und alles ist wieder normal. Dein Programm macht genau dasselbe wie sonst, nur eher.',
+      'Your program is right, but gathering takes a while? This button makes time on your farm run faster. Click again and everything is back to normal. Your program does exactly the same as usual, just sooner.') },
   help: { at: '#open-coach', title: tr('Ein Fehler? Klick hier', 'A mistake? Click here'),
     text: tr('Rote Meldungen sind ganz normal: Alle, die programmieren, machen ständig Fehler. Die Hilfe liest deinen Code und sagt dir, was gerade nicht stimmt und wie es richtig aussieht. Dort findest du auch Tipps und ganz am Ende die Lösung.',
       'Red messages are perfectly normal: everyone who programs makes mistakes all the time. Help reads your code and tells you what is wrong right now and what it should look like. You will also find hints there and, at the very end, the solution.') },

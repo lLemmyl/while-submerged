@@ -1,3 +1,23 @@
+# 1.1.1
+
+**English:**
+- Much less waiting: most of the bigger upgrades cost less than half as much. A good program now needs about 5 to 10 minutes per purchase, and about a quarter of an hour
+  for the deep-sea station (before: more than an hour and a half).
+- New: fast-forward. The button next to “Stop” makes your farm run twice as fast (after “Your first long program”) or four times as fast (after “Many drills at once”).
+- The big programs now grow in small steps: ten new missions before the big purchases let you build, try out and tick off one part at a time.
+- Radio buoys are cheaper to build (60 ore and 40 crystals).
+- With large text in a small window, the buttons at the bottom now always fit.
+- Saves keep working. If you are already past the new missions, you find them under “All missions” to catch up on.
+
+**Deutsch:**
+- Viel weniger Warten: Die meisten größeren Upgrades kosten weniger als die Hälfte. Ein gutes Programm braucht jetzt etwa 5 bis 10 Minuten pro Kauf und für die
+  Tiefseestation etwa eine Viertelstunde (vorher über anderthalb Stunden).
+- Neu: der Zeitraffer. Der Knopf neben „Stopp“ lässt deine Farm doppelt so schnell laufen (nach „Dein erstes langes Programm“) oder viermal so schnell (nach „Viele Bohrer auf einmal“).
+- Die großen Programme entstehen jetzt in kleinen Schritten: Zehn neue Missionen vor den großen Käufen lassen dich jeden Baustein einzeln bauen, ausprobieren und abhaken.
+- Funkbojen kosten beim Bauen weniger (60 Erz und 40 Kristalle).
+- Bei großer Schrift im kleinen Fenster passen die Knöpfe unten jetzt immer hinein.
+- Spielstände laufen weiter. Bist du schon an den neuen Missionen vorbei, stehen sie unter „Alle Missionen“ zum Nachholen.
+
 # 1.1.0
 
 **English:**

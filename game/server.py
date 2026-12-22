@@ -200,6 +200,7 @@ class Game:
         self.run = None                     # Kennung des Spielstands, siehe run_folder
         self.experienced = load_settings()["experienced"]
         self.explain = bool(load_settings()["explain"])
+        self.pace = 1                       # Zeitraffer der Farm, beginnt bei jedem Spielstart wieder normal
         runs, last = run_ids(), load_settings()["run"]
         self.updated = self._open(last if last in runs else runs[0] if runs else FIRST_RUN)
         self.updater = Updater(DATA)
@@ -605,7 +606,21 @@ class Game:
             slot.ran, slot.started = ran, world.time
             world.passed.clear()
             bench = (mission.key, mission.bench) if mission and mission.bench is not None else None
-            slot.session = Session(world, self.script_folder, name, step=step, lock=self.lock, bench=bench)
+            slot.session = Session(world, self.script_folder, name, step=step, lock=self.lock, bench=bench,
+                                   pace=1 if slot is self.lab else self._pace())
+
+    def _pace(self):
+        """Der gewählte Zeitraffer, aber nie mehr, als sich dieser Spielstand schon verdient hat."""
+        return min(self.pace, missions.fastest(self.world))
+
+    def cmd_set_pace(self, pace):
+        """Zeitraffer: Die Farm läuft doppelt oder viermal so schnell. Übungen bleiben, wie sie sind."""
+        if pace not in (1, *missions.FAST):
+            raise UserError("Unknown speed.")
+        with self.lock:
+            self.pace = pace
+            if self.farm.running:
+                self.farm.session.set_pace(self._pace())
 
     def cmd_answer(self, text, name=None):
         """Antwort auf input()"""
@@ -877,6 +892,7 @@ class Game:
             state = {
                 "reset": f"{self.reset}{f':{self.training.key}' if self.on_field else ''}", "update": self.updater.found,
                 "time": round(slot.session.view_time() if slot.running else shown.time, 4),
+                "pace": slot.session.pace if slot.running else 1, "fast": [self._pace(), missions.fastest(world)],
                 "speed": shown.speed, "size": shown.size, "items": dict(shown.items),
                 "rates": shown.rates(), "levels": dict(shown.levels), "won": world.won_at,
                 "station": world.station_at, "stands": shown.station_at, "grow": shown.nodule_time,

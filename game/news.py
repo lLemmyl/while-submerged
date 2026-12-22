@@ -50,6 +50,14 @@ NEWS = {
         ("Text und Code lassen sich in den Einstellungen größer stellen, beides getrennt.",
          "You can make the text and the code larger in the settings, each on its own."),
     ],
+    "1.1.1": [
+        ("Viel weniger Warten: Fast alle großen Upgrades kosten weniger als die Hälfte. Mit einem guten Programm hast du jedes in etwa 5 bis 10 Minuten.",
+         "Much less waiting: almost all big upgrades cost less than half. With a good program you get each one in about 5 to 10 minutes."),
+        ("Neu ist der Zeitraffer: Nach „Dein erstes langes Programm“ läuft deine Farm auf Knopfdruck doppelt so schnell, später viermal.",
+         "Fast-forward is new: after “Your first long program” a button makes your farm run twice as fast, later four times."),
+        ("Die großen Programme entstehen jetzt in kleinen Schritten. Zehn neue Missionen lassen dich jeden Baustein einzeln bauen und ausprobieren.",
+         "The big programs now grow in small steps. Ten new missions let you build and try out each part on its own."),
+    ],
 }
 
 

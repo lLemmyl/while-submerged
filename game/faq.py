@@ -57,6 +57,8 @@ Auf dem Feld ist noch nichts gewachsen. Knollen brauchen 4 Sekunden, Kristalle 5
 Das ist Absicht: Die Zeit im Meer vergeht nur, solange ein Programm läuft. So verpasst du nichts, während du in Ruhe überlegst und tippst. Einfach später noch einmal starten hilft deshalb nicht. Lass dein Programm warten, dann wächst wieder etwas:
     wait(5)
     collect()
+? Das Sammeln dauert so lange
+Drei Dinge helfen. Kauf Upgrades, die sich schnell lohnen, vor allem „Tempo“. Lass die Drohne nie warten, sondern inzwischen etwas anderes tun. Und wenn das Programm stimmt, schalte unten neben „Stopp“ den Zeitraffer ein. Den bekommst du nach der Mission „Dein erstes langes Programm“.
 ? Wie komme ich zu einem bestimmten Feld?
 Mit einer eigenen Funktion go(x, y). Sie steht fertig in Kapitel 10, „Jedes Feld erreichen“.
 ? Wie fahre ich alle Felder ab?
@@ -177,6 +179,8 @@ Nothing has grown on that tile yet. Nodules need 4 seconds, crystals 5, mussels 
 That is on purpose: time in the sea only passes while a program is running. That way you miss nothing while you think and type in peace. So simply starting again later does not help. Let your program wait, then things grow again:
     wait(5)
     collect()
+? Gathering takes so long
+Three things help. Buy upgrades that quickly pay off, above all “Speed”. Never let the drone wait, let it do something else in the meantime. And once the program is right, switch on fast-forward at the bottom next to “Stop”. You get it after the mission “Your first long program”.
 ? How do I get to a particular tile?
 With a function of your own, go(x, y). It is ready for you in chapter 10, “Reaching every tile”.
 ? How do I visit all tiles?

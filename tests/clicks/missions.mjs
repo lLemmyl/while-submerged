@@ -14,7 +14,7 @@ const {
   reloaded,
   close,
 } = await open({ name: `missions_${lang}_${first}`, lang, mission: first, speed: process.env.SPEED ?? '10', size, minutes: 50 });
-await ev(`localStorage.setItem('tour','1');localStorage.setItem('quality','low');localStorage.setItem('script','main.py')`);
+await ev(`localStorage.setItem('tour','1');localStorage.setItem('pace','4');localStorage.setItem('quality','low');localStorage.setItem('script','main.py')`);
 await reloaded(() => c('Page.reload'));
 await sleep(500);
 await click('#play');
@@ -59,14 +59,15 @@ for (const end = Math.min(total, i + Number(count)); i < end; i++) {
     if (!(await ev(`document.querySelector('#concept').open`))) break;
   }
   await sleep(700);
-  const tab = await ev(`document.querySelector('#files [aria-selected=true]')?.textContent`);
+  let tab;
+  await until(async () => p.practice === /Übung|Exercise/.test((tab = await ev(`document.querySelector('#files [aria-selected=true]')?.textContent`))), 15000);
   if (p.practice !== /Übung|Exercise/.test(tab)) bad(i + 1, key, 'falscher Reiter', tab, p.practice);
   // Hilfe: Befund, alle Tipps, am Ende die Lösung
   // Wie ein Mensch: öffnen, wenn sie zu ist, und warten, bis sie zur aktuellen Mission passt (langsame Rechner brauchen dafür)
   if (await ev(`document.querySelector('#coach').hidden`)) await click('#open-coach');
   const fits = await until(
     () => ev(`document.querySelector('.coach-body').dataset.mission === '${i}' && !!document.querySelector('.coach-more .primary')`),
-    30000,
+    90000,   // ein Bild kann ohne Grafikkarte eine halbe Minute dauern, so lange steht die Seite
   );
   if (!fits) bad(i + 1, key, 'Hilfe zeigt nicht die aktuelle Mission', await ev(`document.querySelector('.coach-body').dataset.mission`));
   await sleep(300);
@@ -99,7 +100,10 @@ for (const end = Math.min(total, i + Number(count)); i < end; i++) {
     await shot(i + 1 + '_fast');
   }
   // Wie in der Erklärung von first_signal: Steht unter der Drohne schon etwas, erst frei machen (nach den Kristall-Missionen oft der Fall)
-  await type(key === 'first_signal' ? 'remove()\n' + p.solution : p.solution);
+  // Wie im Tipp von swap: Am rechten Rand ist kein Platz für eine zweite Muschel, also erst nach links und beide Felder frei machen
+  const before = { first_signal: 'remove()\n', swap: 'for i in range(3):\n    move(West)\nmove(East)\nremove()\nmove(West)\nremove()\n' }[key] ?? '';
+  if (key === 'caesar') await api('grant', { keys: ['ore', 'crystal'] });   // für neue Bojen, der Test kann hier mit leerem Lager ankommen
+  await type(before + p.solution);
   await sleep(900);
   if (key === 'pause' || key === 'say') {
     // Richtig getippt hakt noch nicht ab: Erst muss man es starten und zusehen

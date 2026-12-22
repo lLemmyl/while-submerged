@@ -571,12 +571,12 @@ export class Scene {
 
   /** Spielzeit weiterlaufen lassen, leicht hinter dem Server her, damit nichts ruckelt. */
   tick(dt) {
-    const s = this.state, goal = s.running ? s.time - 0.07 : s.time;
-    if (s.running && s.paused === null) this.clock += dt;
+    const s = this.state, pace = s.pace ?? 1, goal = s.running ? s.time - 0.07 * pace : s.time;
+    if (s.running && s.paused === null) this.clock += dt * pace;
     const gap = goal - this.clock;
-    if (Math.abs(gap) > 1) this.clock = goal;
+    if (Math.abs(gap) > pace) this.clock = goal;
     else this.clock += gap * Math.min(1, dt * 5);
-    s.time += s.running && s.paused === null ? dt : 0;
+    s.time += s.running && s.paused === null ? dt * pace : 0;
   }
 
   drawDrones(dt, now, time) {

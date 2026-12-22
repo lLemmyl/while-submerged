@@ -228,7 +228,7 @@ def attempt(mission, sources, name, cancelled=lambda: False, runs=None):
 
 
 # Abgehakt wird erst, wenn der Spieler sein Programm hat arbeiten sehen, sonst platzt die nächste Erklärung mitten hinein.
-SHOW = 3.0       # So viele Sekunden Spielzeit muss es laufen, wenn es nicht vorher von selbst fertig ist
+SHOW = 3.0       # So viele Sekunden muss man es laufen sehen, wenn es nicht vorher von selbst fertig ist
 ROUND = 30.0     # So lange höchstens auf den ersten ganzen Durchgang einer Schleife ohne Ende warten
 FINISH = 120.0   # und so lange auf das Ende eines Programms, das im Probelauf von selbst fertig wurde
 
@@ -238,7 +238,7 @@ def watched(slot, now, ends=False):
     session = slot.session
     if session is None:
         return False
-    seconds = now - slot.started
+    seconds = (now - slot.started) / session.pace   # im Zeitraffer vergeht die Spielzeit schneller, als man zusehen kann
     long_enough = seconds >= SHOW
     if slot.running:
         enough = seconds >= FINISH if ends else long_enough and session.passes > 1 or seconds >= ROUND
@@ -829,6 +829,107 @@ def choose(runs, _):
     want(all(runs[i].text == runs[i + 1].text for i in (0, 2, 4)) and len({r.text for r in runs}) == 3,
          "Es erscheint noch nicht immer das Richtige: unter 100 Knollen das Erste, sonst bei unter 100 Erz das Zweite, sonst das Dritte.",
          "The right thing does not always appear yet: below 100 nodules the first, otherwise below 100 ore the second, otherwise the third.")
+
+
+# ------------------------------------------------------------- Bausteine der großen Programme (steps.py)
+def old_crystal(world):
+    """Etwas Unreifes steht im Weg."""
+    world.cells[1][1] = Cell("crystal", 10.0 ** 6)
+
+
+@check("part_nodules", scenes=(size(1), both(size(2), at(-1, -1), old_crystal)), limit=300)
+def part_nodules(runs, _):
+    ends(*runs)
+    for run in runs:
+        n = run.world.size
+        want(run.tiles() >= {(x, y) for x in range(1, n) for y in range(n)}, "Deine Drohne war noch nicht auf jedem Feld ab Spalte 1.",
+             "Your drone has not been to every tile from column 1 on yet.")
+    want(runs[1].world.cells[1][1].kind == "nodule", "Steht noch etwas Altes auf einem Feld, soll dein Baustein es wegräumen.",
+         "If something old is still on a tile, your part should clear it away.")
+
+
+@check("part_ore", scenes=(items(nodule=300, ore=0),), limit=400)
+def part_ore(runs, _):
+    ends(*runs)
+    spots = {(e["x"], e["y"]) for e in drilled(runs[0])}
+    want(len(spots) == 10, f"Es sollen zehn Bohrer sein. Bei dir stehen sie auf {len(spots)} Feldern.", f"There should be ten drills. Yours stand on {len(spots)} tiles.")
+    want(runs[0].gained("ore"), "Es kam noch kein Erz an. Lass deinen Baustein zweimal laufen, und warte, bis die Bohrer heiß genug sind.",
+         "No ore has arrived yet. Let your part run twice, and wait until the drills are hot enough.")
+
+
+@check("part_crystals", scenes=(items(nodule=500, ore=500, crystal=0),), limit=400)
+def part_crystals(runs, _):
+    run, n = runs[0], runs[0].world.size
+    grown(run)
+    ends(run)
+    want(any(e["gain"]["crystal"] >= (n * (n - 1)) ** 2 for e in run.gained("crystal")),
+         "Eine einzige Ernte soll alle Kristalle ab Spalte 1 bringen. Dafür müssen alle reif sein und Frequenz 1 haben.",
+         "A single harvest should bring in all crystals from column 1 on. For that all of them have to be ripe and on frequency 1.")
+
+
+def delivered(run, item, amount):
+    """Der Befehl zum Besorgen hat gearbeitet und danach aufgehört. Am Anfang lag nichts davon im Lager."""
+    names = {"crystal": ("Kristalle", "crystals"), "data": ("Daten", "data"), "relic": ("Relikte", "relics"), "pearl": ("Perlen", "pearls"),
+             "coin": ("Münzen", "coins"), "engine": ("Motor", "engine")}[item]
+    want(run.gained(item), f"Dein Programm besorgt noch nichts. Gefragt: {names[0]}.", f"Your program does not get anything yet. Wanted: {names[1]}.")
+    ends(run)
+    have = run.world.items[item]
+    want(have >= amount, f"Dein Programm hört zu früh auf. Gefragt: {amount} {names[0]}, geschafft: {have}.",
+         f"Your program stops too early. Wanted: {amount} {names[1]}, done: {have}.")
+
+
+@check("part_get", scenes=(poor,), limit=7200)
+def part_get(runs, _):
+    delivered(runs[0], "crystal", 300)
+
+
+def buoys(*tasks):
+    """In Spalte 0 warten schon Bojen mit genau diesen Rätseln, und nur Daten fehlen."""
+    def scene(world):
+        world.items.update(nodule=10 ** 4, ore=10 ** 5, crystal=10 ** 5, data=0)
+        for y, task in enumerate(tasks):
+            tier = next(n for n, group in puzzles.TASKS.items() if task in group)
+            payload, answer = puzzles.TASKS[tier][task](world.rng)
+            cell = world.cells[y][0] = Cell("beacon", -100.0)
+            cell.signal = [task, payload, answer, tier]
+    return scene
+
+
+def solved(run, *tasks):
+    for task in tasks:
+        want(task in run.world.kinds, f"Bei der Aufgabe „{task}“ kommt noch keine richtige Antwort an.", f"The task “{task}” does not get the right answer yet.")
+
+
+@check("part_cipher", scenes=(buoys("sort", "count", "caesar", "sum"),), limit=3600)
+def part_cipher(runs, _):
+    solved(runs[0], "sort", "count", "caesar", "sum")
+    delivered(runs[0], "data", 100)
+
+
+@check("part_answers", scenes=(buoys("primes", "brackets", "caesar", "max"),), limit=3600)
+def part_answers(runs, _):
+    solved(runs[0], "primes", "brackets", "caesar", "max")
+    delivered(runs[0], "data", 100)
+
+
+@check("part_relics", scenes=(items(relic=0),), limit=3600)
+def part_relics(runs, _):
+    delivered(runs[0], "relic", 20)
+
+
+@check("part_pearls", scenes=(items(pearl=0),), limit=3600)
+def part_pearls(runs, _):
+    delivered(runs[0], "pearl", 100)
+
+
+@check("part_coins", scenes=(items(coin=0),), limit=7200)
+def part_coins(runs, _):
+    delivered(runs[0], "coin", 200)
+
+
+@check("part_make", scenes=(items(engine=0),), limit=7200)
+def part_make(runs, _):
+    delivered(runs[0], "engine", 1)
 
 
 # ------------------------------------------------------------- Funkrätsel

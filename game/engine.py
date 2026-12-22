@@ -25,9 +25,10 @@ class Session:
     numbers = itertools.count(1)
 
     def __init__(self, world, script_dir, filename, step=False, realtime=True, max_time=None,
-                 lock=None, bench=None, answers=(), trace=None):
+                 lock=None, bench=None, answers=(), trace=None, pace=1):
         """bench: (Schlüssel der Mission, Fälle) für den Prüfstand. answers: Antworten auf input().
-        trace: Liste, in der jede Aktion mitgeschrieben wird, siehe trials.py"""
+        trace: Liste, in der jede Aktion mitgeschrieben wird, siehe trials.py
+        pace: Zeitraffer, so viele Spielsekunden vergehen in einer echten"""
         self.world = world
         self.number = next(self.numbers)     # daran erkennt die Oberfläche einen neuen Start
         self.lock = lock or threading.RLock()
@@ -52,6 +53,8 @@ class Session:
         self._stop = threading.Event()
         self._alive, self._pending, self._parked, self._finished = {0}, {}, {}, set()
         self._next_id = 1
+        self.pace = pace
+        self._pacing = threading.Lock()      # schützt pace, _target und _anchor, wenn der Spieler mittendrin umschaltet
         self._target = time.perf_counter()
         self._anchor = (world.time, self._target, 0.0)
 
@@ -94,6 +97,16 @@ class Session:
             self.paused = None
             self._reply(0)
 
+    def set_pace(self, pace):
+        """Zeitraffer umschalten. Gilt sofort, auch mitten in einem langen wait()."""
+        with self._pacing:
+            now, (sim, wall, span) = time.perf_counter(), self._anchor
+            done = min(span, max(0.0, now - wall) * self.pace)
+            if span > done:
+                self._anchor = (sim + done, now, span - done)
+                self._target = now + (span - done) / pace
+            self.pace = pace
+
     def answer(self, text):
         """Antwort des Spielers auf input()."""
         with self.lock:
@@ -106,13 +119,13 @@ class Session:
     def view_time(self):
         """Spielzeit für flüssige Animationen zwischen zwei Aktionen."""
         sim, wall, span = self._anchor
-        return sim + min(span, max(0.0, time.perf_counter() - wall))
+        return sim + min(span, max(0.0, time.perf_counter() - wall) * self.pace)
 
     def silent(self):
         """Echte Sekunden, in denen das Programm nur rechnet und der Drohne nichts befiehlt."""
         _, wall, span = self._anchor
         waiting = self.realtime and self.running and self.paused is None and self.asking is None
-        return max(0.0, time.perf_counter() - wall - span) if waiting else 0.0
+        return max(0.0, time.perf_counter() - wall - span / self.pace) if waiting else 0.0
 
     # -------------------------------------------------------------- Ablauf
     def _reply(self, drone, **data):
@@ -179,12 +192,14 @@ class Session:
             return
         delta = max(0.0, sim_time - self.world.time)
         now = time.perf_counter()
-        # Kleine Verspätungen aufholen, große nicht
-        self._target = max(self._target, now - 0.1)
-        self._anchor = (self.world.time, self._target, delta)
-        self._target += delta
-        if self._target > now:
-            self._stop.wait(self._target - now)
+        with self._pacing:
+            # Kleine Verspätungen aufholen, große nicht
+            self._target = max(self._target, now - 0.1)
+            self._anchor = (self.world.time, self._target, delta)
+            self._target += delta / self.pace
+        # In Häppchen schlafen: Schaltet der Spieler den Zeitraffer um, rückt das Ziel näher oder weiter weg
+        while (left := self._target - time.perf_counter()) > 0 and not self._stop.wait(min(left, 0.2)):
+            pass
 
     def _advance(self):
         world = self.world
