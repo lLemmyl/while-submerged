@@ -903,6 +903,17 @@ class CoachTests(CodeCase):
         aside = coach.Situation(world, practice.by_key("repair_1"), same, code=missions.analyse(same), practising=False)
         self.assertIn("Öffne zuerst die Übung", coach.diagnose(aside)["title"])
 
+    def test_old_drills_are_no_mistake(self):
+        """Holt das Programm zwischendurch etwas anderes, brennen die alten Bohrer durch. Darüber meckert die Hilfe nicht."""
+        world = rich_world()
+        world.time = 300.0
+        world.habits.extend((float(at), ("drilled",)) for at in range(100, 120))
+        for at in range(270, 280):
+            world.habits.extend(((float(at), ("burnt",)), (float(at), ("built", "drill"))))
+        situation = lambda seconds: coach.explain_habits(coach.Situation(world, None, {"main.py": ""}, ran={"main.py": ""}, seconds=seconds))
+        self.assertIsNone(situation(250))
+        self.assertIn("brennen durch", situation(100)["title"])   # neu gestartet und seitdem keinen rechtzeitig geleert
+
     def test_bad_habits_are_noticed(self):
         """Programme ohne Fehlermeldung, die trotzdem nichts bringen."""
         for source, title, stock in (
