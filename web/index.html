@@ -49,6 +49,7 @@
     <div id="split" role="separator" tabindex="0" aria-orientation="horizontal" aria-label="Größe der Ausgabe ändern" data-en-label="Change output size"></div>
     <div id="console" class="console" role="log" aria-label="Ausgabe" data-en-label="Output"></div>
     <div id="console-lab" class="console" role="log" aria-label="Ausgabe der Übung" data-en-label="Exercise output" hidden></div>
+    <div id="slow" hidden><button type="button"></button></div>
     <form id="ask" hidden><label for="ask-field"></label><input id="ask-field" type="text" autocomplete="off" spellcheck="false"><button type="submit" data-en="Answer">Antworten</button></form>
     <div id="outdated" role="status" hidden><span></span><button type="button"><span></span><kbd>F5</kbd></button><button class="close" type="button" aria-label="Hinweis schließen" data-en-label="Close note">×</button></div>
     <div class="controls">
@@ -138,6 +139,19 @@
     <div class="dialog-buttons"><button type="button" data-cancel data-en="Close">Schließen</button></div>
   </dialog>
 
+  <dialog id="topics" aria-labelledby="topics-title">
+    <div class="missions-head"><h2 id="topics-title" data-en="What can I do already?">Was kann ich schon?</h2><button class="close" type="button" aria-label="Schließen" data-en-label="Close">×</button></div>
+    <div class="total"><span></span><i></i></div>
+    <p data-en="Click a topic to read its explanation again.">Klick auf ein Thema, um die Erklärung noch einmal zu lesen.</p>
+    <div class="topics-list" tabindex="-1"></div>
+  </dialog>
+
+  <dialog id="better" aria-labelledby="better-title">
+    <div class="missions-head"><h2 id="better-title" data-en="Another way">Geht auch so</h2><button class="close" type="button" aria-label="Schließen" data-en-label="Close">×</button></div>
+    <div class="better-body"><h3 data-en="The way you know it">So kennst du es</h3><pre></pre><h3 data-en="Another way">Ein anderer Weg</h3><pre></pre><p></p>
+      <small data-en="You don’t have to remember this. Both ways are right.">Merken musst du dir das nicht. Beide Wege sind richtig.</small></div>
+  </dialog>
+
   <dialog id="keys" aria-labelledby="keys-title">
     <div class="missions-head"><h2 id="keys-title" data-en="Keys and mouse">Tasten und Maus</h2><button class="close" type="button" aria-label="Schließen" data-en-label="Close">×</button></div>
     <div class="keys-list" tabindex="-1"></div>
@@ -152,8 +166,9 @@
 
   <dialog id="missions" aria-labelledby="missions-title">
     <div class="missions-head"><h2 id="missions-title" data-en="All missions">Alle Missionen</h2><button class="close" type="button" aria-label="Schließen" data-en-label="Close">×</button></div>
-    <div id="missions-total"><span></span><i></i></div>
+    <div id="missions-total" class="total"><span></span><i></i></div>
     <p data-en="You can do any mission you have passed once more. That has no effect on your farm.">Was du hinter dir hast, kannst du jederzeit noch einmal machen. Deine Farm bleibt dabei, wie sie ist.</p>
+    <button id="open-topics" type="button" data-en="What can I do already?">Was kann ich schon?</button>
     <div id="missions-find"><input type="search" spellcheck="false" autocomplete="off" placeholder="Suchen, zum Beispiel range" aria-label="Missionen suchen" data-en-label="Search, for example range">
       <div role="group"><button type="button" data-en="All">Alle</button><button type="button" data-en="Think smart">Köpfchen</button><button type="button" data-en="Skipped">Übersprungen</button></div></div>
     <div id="refresh" hidden><span></span><button type="button" data-yes data-en="Practise">Üben</button><button type="button" data-no data-en="Not today">Heute nicht</button></div>

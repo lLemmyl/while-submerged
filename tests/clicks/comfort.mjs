@@ -3,7 +3,7 @@
 import { open, sleep, until } from './browser.mjs';
 
 const lang = process.argv[2] ?? 'de', size = process.argv[3] ?? '1400x850';
-const { say, bad, command, ev, click, type, shot, reloaded, close } = await open({ name: `comfort_${lang}_${size}`, lang, mission: 40, speed: '4', size, minutes: 6 });
+const { say, bad, command, ev, click, type, shot, reloaded, close } = await open({ name: `comfort_${lang}_${size}`, lang, mission: 'limit', speed: '4', size, minutes: 6 });
 const T = (name, okay, info = '') => (okay ? say('ok', name) : bad(name, '>>', JSON.stringify(info)));
 const text = selector => ev(`document.querySelector(${JSON.stringify(selector)})?.innerText ?? ''`);
 const count = selector => ev(`[...document.querySelectorAll(${JSON.stringify(selector)})].filter((n) => n.checkVisibility()).length`);

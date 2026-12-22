@@ -596,14 +596,15 @@ class MissionTests(CodeCase):
             found |= {"drills": {"ore"}, "crystals": {"crystal"}, "beacons": {"data"}, "sonar": {"relic"}, "mussels": {"pearl"},
                       "market": {"coin"}}.get(mission.upgrade, set())
             self.assertLessEqual(set(prize), found, mission.key)
-        # Zusammen nie mehr als gut die Hälfte vom nächsten Kauf, sonst muss niemand mehr sammeln
+        # Zusammen nie mehr als gut die Hälfte vom nächsten Kauf, sonst muss niemand mehr sammeln.
+        # Nur der Antrieb ist so billig, dass schon eine Knolle je Mission dafür reicht
         waiting = Counter()
         for mission in missions.MISSIONS:
             waiting.update(missions.REWARDS.get(mission.key, {}))
             if mission.upgrade:
                 cost = B.UPGRADES[mission.upgrade][3][mission.level - 1]
                 for item, amount in waiting.items():
-                    self.assertLessEqual(amount, max(cost[item] * 0.55, 8), (mission.key, item))
+                    self.assertLessEqual(amount, max(cost[item] * 0.55, 9), (mission.key, item))
                 waiting.clear()
         world = World()
         rates = world.rates()
@@ -1341,6 +1342,28 @@ class TrialTests(CodeCase):
 
     def examine(self, mission, code):
         return trials.attempt(mission, {"main.py": code, **dict(mission.files)}, "main.py")
+
+    def test_broken_programs_are_really_broken(self):
+        for mission in missions.MISSIONS:
+            if mission.starter and mission.trial:
+                with self.subTest(mission.key):
+                    broken = missions.analyse({"main.py": mission.starter})
+                    self.assertTrue(broken.broken or mission.missing(broken) or self.examine(mission, mission.starter))
+
+    def test_the_other_way_works_too(self):
+        """„Geht auch so“ darf nichts Falsches zeigen."""
+        from game import better
+        for key, (code, *texts) in better.BETTER.items():
+            mission = practice.by_key(key)
+            with self.subTest(key):
+                self.assertNotEqual(code, mission.solution)
+                self.assertTrue(all(all(pair) for pair in texts))
+                if mission.trial:
+                    self.assertIsNone(self.examine(mission, code))
+                else:
+                    session, _ = self.run_code(code, World(seed=1), bench=(mission.key, mission.bench))
+                    self.assertIsNone(session.error)
+                    self.assertTrue(session.tested and all(right for *_, right in session.tested), session.tested)
 
     def test_every_mission_has_a_check(self):
         self.assertEqual(set(trials.CHECKS), {m.key for m in missions.MISSIONS if m.trial})

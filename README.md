@@ -8,7 +8,7 @@ takes you back down to build a deep-sea station.
 
 ![Short film: typing a first loop, a drone covering the whole area, and later a whole fleet at work](docs/play-en.webp)
 
-- **Made for people who have never programmed.** 174 small missions, each with at most one new thing, all explained first.
+- **Made for people who have never programmed.** 178 small missions, each with at most one new thing, all explained first.
 - **With a story:** your boat is stuck on the seabed, right next to an ancient submarine full of secrets. You can switch it off.
 - **Real Python**, not a made-up language. What you learn works everywhere else, too.
 - **Help that reads your code**, says what is wrong and only shows the solution at the very end.

@@ -5,6 +5,7 @@ Nach dem Programm ruft das Spiel den Befehl des Spielers mit mehreren Werten auf
 """
 from .mission import (DECIDING, DEFINING, FUNCTIONS_2, LISTS, LISTS_2, LOOPING, MISTAKES, MODULES, NESTED, OUTSIDE, PLANNING, SEARCHING,
                       TEXT, VALUES, Mission, P)
+from . import repairs
 from .solutions import GO
 
 REPAIR_1 = "def middle(a, b)\n    total = a + b\n    total / 2\n"
@@ -871,3 +872,6 @@ AFTER = {
          ("pairs = sorted(", "Teil 2: nach der Menge sortieren, die kleinste zuerst.", "Part 2: sort by amount, the smallest first."), (".join([", "Teil 3: umdrehen, jedes Paar als Text, mit Komma zusammengeklebt.", "Part 3: turn around, every pair as text, glued with a comma.")],
         PLANNING, bench=("report([\"ore:5\", \"data:3\", \"ore:2\"]) -> \"ore 7, data 3\"", "report([\"ore:x\", \"pearl:1\"]) -> \"pearl 1\"", "report([]) -> \"\"", "report([\"a:1\", \"b:9\", \"c:4\"]) -> \"b 9, c 4, a 1\""))],
 }
+
+for _key, _mission in repairs.AFTER.items():
+    AFTER[_key] = [_mission, *AFTER.get(_key, ())]

@@ -317,6 +317,7 @@ const run = guard(async () => {
   if (!state) return;
   const { running, paused } = program();
   if (running) {
+    autoStep.on = false;
     if (paused !== null) await api('run', { name: current });
     else if (drawOutdated.file) await restartProgram();
     return;
@@ -330,6 +331,7 @@ const run = guard(async () => {
 });
 const step = guard(async () => {
   if (!state) return;
+  autoStep.on = false;
   if (!program().running) { outputOf(current).replaceChildren(); editor.mark({ failed: null }); forgetAnswers(); await save(); }
   await api('step', { name: current });
 });
@@ -589,11 +591,16 @@ function showMissions() {
         button.ariaLabel = `${text}: ${m.title}`;
         row.append(button);
       }
+      if (kind === 'done' && m.better) {
+        const other = el('button', { type: 'button', textContent: tr('Geht auch so', 'Another way'), onclick: () => showBetter(m) });
+        other.ariaLabel = `${other.textContent}: ${m.title}`;
+        row.append(other);
+      }
       return row;
     })));
   }));
   const find = $('#missions-find input'), filters = [...$('#missions-find').querySelectorAll('button')], empty = el('p', { className: 'nothing', textContent: tr('Dazu gibt es keine Mission.', 'There is no mission for that.') });
-  const words = (m) => [m.title, m.text, m.teaches, ...m.concepts.map((page) => page[0]), ...m.names.flat()].join(' ').toLowerCase();
+  const words = (m) => [m.title, m.text, m.teaches, ...m.concepts.map((page) => page.title), ...m.names.flat()].join(' ').toLowerCase();
   box.querySelector('.missions-list').append(empty);
   let filter = 0;
   const search = () => {
@@ -623,6 +630,43 @@ function showMissions() {
   box.showModal();
   box.querySelector('.missions-list').focus();
   box.querySelector('li.now, details[open]')?.scrollIntoView({ block: 'center' });
+}
+
+/** Ein zweiter Weg zum selben Ziel, freiwillig. */
+function showBetter(m) {
+  const box = $('#better'), [mine, other] = box.querySelectorAll('pre');
+  mine.replaceChildren(...paint(m.solution));
+  other.replaceChildren(...paint(m.better[0]));
+  box.querySelector('p').textContent = m.better[1];
+  box.querySelector('.close').onclick = () => box.close();
+  sound.open();
+  box.showModal();
+}
+
+/** Alle Python-Themen nach Abschnitten: was schon erklärt wurde und was noch kommt. */
+function showTopics() {
+  const box = $('#topics'), now = state.mission ?? game.missions.length, sections = new Map();
+  let known = 0, total = 0;
+  game.missions.forEach((m, i) => {
+    if (!m.topics.length) return;
+    if (!sections.has(m.section[0])) sections.set(m.section[0], []);
+    const done = i < now && !state.skipped.includes(i);
+    total += m.topics.length;
+    if (done) known += m.topics.length;
+    for (const title of m.topics) sections.get(m.section[0]).push({ title, i, done });
+  });
+  const all = box.querySelector('.total');
+  all.querySelector('span').textContent = tr(`${known} von ${total} Themen`, `${known} of ${total} topics`);
+  all.style.setProperty('--p', `${known / total * 100}%`);
+  box.querySelector('.topics-list').replaceChildren(...[...sections].map(([name, list]) => el('section', {}, el('h3', {}, name, el('small', { textContent: `${list.filter((t) => t.done).length} ${tr('von', 'of')} ${list.length}` })),
+    el('ul', {}, ...list.map(({ title, i, done }) => el('li', {}, done || i <= now
+      ? el('button', { type: 'button', className: done ? 'done' : '', textContent: `${done ? '✓ ' : ''}${title}`, onclick: () => { box.close(); $('#missions').close(); openNews(i); } })
+      : el('span', { textContent: title })))))));
+  box.querySelector('.close').onclick = () => box.close();
+  sound.open();
+  box.showModal();
+  box.querySelector('.topics-list').focus();
+  [...box.querySelectorAll('.topics-list .done')].at(-1)?.scrollIntoView({ block: 'center' });
 }
 
 // Alles Neue erklärt ein eigenes Fenster, einmal je Mission und Spielstand
@@ -827,6 +871,11 @@ function missionDone(from, to) {
   box.classList.remove('done'); void box.offsetWidth; box.classList.add('done');
   // Wer schon programmieren kann, bekommt keine Fenster. Der Eintrag wartet dann unter „Alle Missionen“
   const entry = game.experienced && game.story && next?.story ? tr(' · Neuer Logbuch-Eintrag unter „Alle Missionen“', ' · New logbook entry under “All missions”') : '';
+  if (done.better && passed.includes(from)) {
+    const output = isPractice(current) ? labOutput : farmOutput;
+    output.append(el('button', { type: 'button', className: 'back', textContent: tr('Geschafft! Geht auch so …', 'Done! Another way …'), onclick: () => showBetter(done) }));
+    output.scrollTop = output.scrollHeight;
+  }
   notify(tr('Mission geschafft', 'Mission complete'), done.title,
     next ? `${tr('Als Nächstes', 'Up next')}: ${next.title}${entry}` : tr('Das war die letzte.', 'That was the last one.'), rewardText(passed));
 }
@@ -864,6 +913,22 @@ function drawOutdated() {
   box.hidden = !visible;
 }
 
+// Zeitlupe: Schritt für Schritt von selbst, nachdem man „Schritt“ gedrückt hat
+const autoStep = { on: false, since: 0 }, SLOW_STEP = 750;   // Millisekunden je Zeile
+function drawSlow(running, paused) {
+  if (!running) autoStep.on = false;
+  const box = $('#slow'), key = `${paused || (autoStep.on && running)}${autoStep.on}`;
+  if (box.dataset.key !== key) {
+    box.dataset.key = key;
+    box.hidden = !(paused || autoStep.on);
+    box.firstChild.textContent = autoStep.on ? tr('Zeitlupe anhalten', 'Stop slow motion') : tr('Zeitlupe', 'Slow motion');
+    box.firstChild.ariaPressed = String(autoStep.on);
+  }
+  if (!autoStep.on || !paused || document.querySelector('dialog[open]')) { autoStep.since = 0; return; }
+  autoStep.since ||= performance.now();
+  if (performance.now() - autoStep.since > SLOW_STEP) { autoStep.since = 0; guard(() => api('step', { name: current }))(); }
+}
+
 function drawControls() {
   const { running, paused: values, line } = program(), practising = isPractice(current), other = practising ? state : state.lab;
   // Was nebenher auf dem anderen Platz passiert, gehört auch in die Anzeige
@@ -886,12 +951,14 @@ function drawControls() {
     if (paused && line[0] in scripts && isPractice(line[0]) === practising) openScript(line[0]);
   }
   drawAnswers();
+  drawSlow(running, paused);
   editor.running(line && line[0] === current ? line[1] : null, paused);
   const variables = paused ? JSON.stringify(values) : '';
   if (drawControls.variables !== variables) {
     drawControls.variables = variables;
     const box = $('#variables');
-    box.hidden = !paused;
+    box.hidden = !paused && !autoStep.on;   // in der Zeitlupe nicht flackern
+    if (!paused && autoStep.on) return;
     const rows = Object.entries(values ?? {}).map(([k, v]) => el('div', {}, el('b', { textContent: k }), ` = ${v}`));
     box.replaceChildren(...(rows.length ? rows : [tr('Noch keine Variablen.', 'No variables yet.')]));
   }
@@ -1643,6 +1710,8 @@ async function start() {
   limit.onchange = () => { store.set('limit', limit.value); scene.limit = Number(limit.value); };
   scene.limit = Number(limit.value);
   $('#open-keys').onclick = showKeys;
+  $('#open-topics').onclick = showTopics;
+  $('#slow button').onclick = () => { autoStep.on = !autoStep.on; autoStep.since = 0; };
   $('#quality').onchange = (e) => { store.set('quality', e.target.value); scene.setQuality(e.target.value, store.get('quality-auto', undefined)); showQuality(scene.governor); };
   const fullscreen = guard(async () => {
     if (game.window) await api('fullscreen');

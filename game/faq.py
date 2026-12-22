@@ -45,6 +45,8 @@ Steht sie unter einer Endlosschleife, aber nicht eingerückt? Dann kommt sie nie
     print(can_collect(), count(Item.NODULE))
 ? Meine Funktion tut nichts
 Mit def erklärst du sie nur. Ausgeführt wird sie erst, wenn darunter ihr Name mit Klammern steht, ohne Einrückung.
+? Das geht mir zu schnell
+Klick auf „Schritt“ und dann auf „Zeitlupe“. Das Programm läuft dann von selbst weiter, aber langsam und Zeile für Zeile. Du siehst, welche Zeile dran ist und was in den Variablen steht. Mit „Weiter“ läuft es wieder normal.
 ? Woher weiß ich, was in einer Variable steht?
 Drück F10. Unter dem Code siehst du dann alle Variablen mit ihrem Wert. Oder schreib print() mit dem Namen in den Code.
 
@@ -169,6 +171,8 @@ Is it below an endless loop but not indented? Then it never gets its turn. Is it
     print(can_collect(), count(Item.NODULE))
 ? My function does nothing
 With def you only explain it. It runs once its name with brackets stands below, without indentation.
+? This is too fast for me
+Click “Step” and then “Slow motion”. The program then carries on by itself, but slowly and line by line. You can see which line is next and what is in the variables. “Continue” makes it run normally again.
 ? How do I know what is in a variable?
 Press F10. Below the code you will then see all variables with their values. Or write print() with the name into your code.
 
