@@ -1664,7 +1664,7 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(self.until(lambda s: s["almost"])["mission"], 1)
         self.assertIn("4 Sekunden", self.game.snapshot()["almost"])
         self.assertIn("4 Sekunden", self.call("help", name="main.py")[1]["finding"]["text"])
-        for index, mission in enumerate(("pause", "sequence", "say", "stock", "echo", "repeat", "loop"), 2):
+        for index, mission in enumerate(("pause", "sequence", "say", "stock", "echo", "repeat", "fix_loop", "loop"), 2):
             code = next(m.solution for m in missions.MISSIONS if m.key == mission)
             self.call("save_script", name="main.py", content=code)
             self.until(lambda s: mission in self.game.world.proven)    # richtig getippt ...
@@ -1675,10 +1675,10 @@ class ServerTests(unittest.TestCase):
             self.assertIsNone(state["almost"])
             self.assertEqual(missions.MISSIONS[state["mission"] - 1].key, mission)
             self.call("stop")
-        self.assertEqual((state["mission"], [(item, need) for item, _, need in state["goals"]]), (8, [("nodule", 8)]))
+        self.assertEqual((state["mission"], [(item, need) for item, _, need in state["goals"]]), (9, [("nodule", 8)]))
         self.call("save_script", name="main.py", content="")   # bleibt abgehakt
         time.sleep(0.3)
-        self.assertEqual(self.game.snapshot()["mission"], 8)
+        self.assertEqual(self.game.snapshot()["mission"], 9)
         self.call("reset_game")
 
     def test_help(self):
