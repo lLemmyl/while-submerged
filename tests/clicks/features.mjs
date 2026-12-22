@@ -357,6 +357,17 @@ if (PART === 3) {
   await click('#experienced');
   await sleep(500);
   T('Könner-Schalter', JSON.parse(fs.readFileSync(d + '/settings.json')).experienced === true);
+  T('Könner werden einmal nach den Erklärungen gefragt', await vis('#dialog'));
+  await shot('explain');
+  await click('#dialog [data-cancel]');
+  await sleep(500);
+  T('Erklärungen aus', JSON.parse(fs.readFileSync(d + '/settings.json')).explain === false && !(await ev(`document.querySelector('#explain').checked`)));
+  await click('#explain');
+  await click('#experienced');
+  await sleep(300);
+  await click('#experienced');
+  await sleep(500);
+  T('Nur einmal gefragt', !(await vis('#dialog')) && JSON.parse(fs.readFileSync(d + '/settings.json')).explain === true);
   await click('#experienced');
   await sleep(300);
   await key('Escape');

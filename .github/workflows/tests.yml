@@ -83,6 +83,8 @@ jobs:
         if: "!cancelled()"
       - run: node tests/clicks/hints.mjs ${{ matrix.lang }} 2
         if: "!cancelled()"
+      - run: node tests/clicks/hints.mjs ${{ matrix.lang }} 3
+        if: "!cancelled()"
       - uses: actions/upload-artifact@v7
         if: always()
         with:

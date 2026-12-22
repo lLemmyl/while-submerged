@@ -34,6 +34,14 @@ NEWS = {
         ("Die Hilfe sieht sich nur noch das Programm an, das du gerade offen hast, und die Hinweise bei den Missionen sind genauer.",
          "Help now only looks at the program you have open, and the hints in the missions are more precise."),
     ],
+    "1.0.9": [
+        ("Neben if und while steht nach dem Lauf in Grau, wie die Frage ausging, zum Beispiel „← Nein: can_collect() war Nein“.",
+         "After a run, a grey note next to if and while shows how the question was answered, for example “← No: can_collect() was No”."),
+        ("Passiert nach dem Start nichts, erklärt dir das Spiel sofort, warum. In den Einstellungen lässt sich beides abschalten.",
+         "If nothing happens after you press Start, the game tells you why right away. Both can be switched off in the settings."),
+        ("Eine Mission wird erst abgehakt, wenn dein Programm fertig ist oder eine Endlosschleife einmal ganz durchgelaufen ist.",
+         "A mission is only ticked off once your program has finished, or once an endless loop has gone round completely."),
+    ],
 }
 
 

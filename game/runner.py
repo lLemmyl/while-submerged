@@ -12,6 +12,7 @@ import queue
 import re
 import sys
 import threading
+import time
 import traceback
 
 
@@ -102,6 +103,7 @@ def _request(op, *args):
     if frame is not None:
         message["f"] = os.path.basename(frame.f_code.co_filename)
         message["l"] = frame.f_lineno
+    _tell(message, op not in SENSORS)
     reply = _exchange(message)
     if reply.get("step"):
         _start_tracing(frame)
@@ -136,13 +138,220 @@ def _trace(frame, event, arg):
     if not _is_player_file(frame.f_code.co_filename):
         return None
     if event == "line":
-        reply = _exchange({"op": "line", "a": [], "l": frame.f_lineno,
-                           "f": os.path.basename(frame.f_code.co_filename),
-                           "vars": _variables(frame)})
+        message = {"op": "line", "a": [], "l": frame.f_lineno,
+                   "f": os.path.basename(frame.f_code.co_filename), "vars": _variables(frame)}
+        _tell(message, True)
+        reply = _exchange(message)
         if not reply.get("step"):
             sys.settrace(None)
             return None
     return _trace
+
+
+# ---------------------------------------------------- Antworten von if und while
+# Neben jeder Frage zeigt das Spiel später, wie sie ausging und warum. Dafür merkt sich das Programm beim Rechnen die
+# Zwischenergebnisse in versteckten Variablen (__ask0_1__). Das kostet fast nichts, auch nicht in schnellen Schleifen,
+# und es kommt kein Aufruf dazu, der in einer Fehlermeldung oder im Einzelschritt auftauchen würde.
+SENSORS = {"can_collect", "look", "count", "measure", "get_x", "get_y", "get_size", "get_time", "get_level", "get_cost",
+           "get_price", "get_recipe", "print"}   # so kurz, dass sich eine Meldung dafür nicht lohnt
+_questions = []      # siehe _Marker.ask
+_loops = []          # (Variablen, Name des Zählers, Rang)
+_told = {"at": 0.0, "answers": None, "passes": 0, "quiet": False}
+
+
+class _Marker:
+    """Baut die versteckten Variablen in ein Skript ein. space: die Variablen des Skripts."""
+
+    def __init__(self, source, path, space):
+        import ast
+        self.ast, self.source, self.space = ast, source, space
+        self.file, self.questions, self.loops = os.path.basename(path), [], []
+        self.tree = ast.parse(source, path)
+        for node in self.tree.body:
+            self.visit(node, [], False, False, True)
+
+    def visit(self, node, names, again, inside, top):
+        """names: versteckte Variablen dieser Funktion. again: Der Code läuft mehrmals. inside: in einer Schleife. top: in keiner Funktion"""
+        ast = self.ast
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            own, function = [], not isinstance(node, ast.ClassDef)
+            for child in list(node.body):
+                self.visit(child, own, again or function, inside and not function, top and not function)
+            if own:
+                place = int(ast.get_docstring(node, clean=False) is not None)
+                node.body.insert(place, ast.copy_location(ast.Global(own), node.body[0]))
+            return
+        loop, constant = isinstance(node, (ast.While, ast.For, ast.AsyncFor)), None
+        if isinstance(node, (ast.If, ast.While)):
+            constant = isinstance(node.test, ast.Constant)
+            if not constant:
+                node.test = self.ask(node, names, again)
+        for child in [n for n in ast.iter_child_nodes(node) if isinstance(n, (ast.stmt, ast.excepthandler, ast.match_case))]:
+            self.visit(child, names, again or loop, inside or loop, top)
+        if isinstance(node, ast.While) and not inside:   # zählt, wie oft die äußere Schleife von vorn beginnt
+            name = f"__pass{len(self.loops)}__"
+            self.space[name] = 0
+            names.append(name)
+            self.loops.append((self.space, name, 2 * bool(constant and node.test.value) + top))
+            step = ast.AugAssign(ast.Name(name, ast.Store()), ast.Add(), ast.Constant(1))
+            node.body.insert(0, ast.fix_missing_locations(ast.copy_location(step, node.body[0])))
+
+    def ask(self, node, names, again):
+        ast, test, number = self.ast, node.test, len(self.questions)
+
+        def keep(value, answer=False):
+            name = f"__ask{number}_{len(kept)}__"
+            kept.append(name)
+            self.space[name] = None
+            if answer:   # nur Ja oder Nein aufheben: Eine Liste kann später anders aussehen
+                value = ast.UnaryOp(ast.Not(), ast.UnaryOp(ast.Not(), value))
+            return name, ast.NamedExpr(ast.Name(name, ast.Store()), value)
+
+        def varies(value):
+            """Lohnt es sich, den Wert zu zeigen? 20, Item.ORE oder North sagen schon selbst, was sie sind."""
+            if isinstance(value, ast.UnaryOp):
+                value = value.operand
+            if isinstance(value, ast.Attribute):
+                value = value.value
+            return not isinstance(value, ast.Constant) and not (isinstance(value, ast.Name) and value.id in API)
+
+        def write(value):
+            text = " ".join((ast.get_source_segment(self.source, value) or ast.unparse(value)).split())
+            return text if len(text) <= 60 else text[:57] + "..."
+
+        kept, parts = [], []
+        several = isinstance(test, ast.BoolOp)
+        for index, part in enumerate(test.values if several else [test]):
+            turned = isinstance(part, ast.UnaryOp) and isinstance(part.op, ast.Not)
+            core, values = part.operand if turned else part, []
+            text = write(core)
+            if isinstance(core, ast.Compare) and len(core.ops) == 1:
+                for owner, key, value in ((core, "left", core.left), (core.comparators, 0, core.comparators[0])):
+                    if varies(value):
+                        name, new = keep(value)
+                        values.append((write(value), name))
+                        if key:
+                            setattr(owner, key, new)
+                        else:
+                            owner[0] = new
+            elif not isinstance(core, (ast.BoolOp, ast.Compare)) and varies(core):
+                name, core = keep(core)
+                values.append((None, name))
+            name, core = keep(core, True)
+            parts.append((text, name, turned, values))
+            core = ast.UnaryOp(ast.Not(), core) if turned else core
+            if several:
+                test.values[index] = core
+            else:
+                test = core
+        name, test = keep(test, True)
+        names.extend(kept)
+        kind = type(test.value.operand.operand.op).__name__ if several else None
+        self.questions.append((self.space, self.file, node.lineno, kind, name, parts, again))
+        return ast.fix_missing_locations(ast.copy_location(test, node.test))
+
+
+def _prepare(source, path, space):
+    """Übersetzt ein Skript des Spielers. Echte Fehlermeldungen kommen dabei immer vom unveränderten Text."""
+    code = compile(source, path, "exec")
+    if os.environ.get("WHILE_SUBMERGED_TRIAL"):
+        return code
+    try:
+        import warnings
+        with warnings.catch_warnings():   # die gab es eben schon
+            warnings.simplefilter("ignore")
+            marker = _Marker(source, path, space)
+            code = compile(marker.tree, path, "exec")
+    except Exception:   # dann eben ohne Notizen
+        return code
+    _questions.extend(marker.questions)
+    _loops.extend(marker.loops)
+    return code
+
+
+def _watch_imports():
+    """Auch in importierten Skripten des Spielers auf die Fragen achten."""
+    from importlib import machinery, util
+
+    class Loader(machinery.SourceFileLoader):
+        def exec_module(self, module):
+            source = util.decode_source(self.get_data(self.path))
+            exec(_prepare(source, self.path, module.__dict__), module.__dict__)
+
+    def hook(path):
+        if os.path.normcase(os.path.abspath(path)) != os.path.normcase(SCRIPT_DIR):
+            raise ImportError
+        return machinery.FileFinder(path, (machinery.ExtensionFileLoader, machinery.EXTENSION_SUFFIXES), (Loader, machinery.SOURCE_SUFFIXES))
+
+    sys.path_hooks.insert(0, hook)
+    sys.path_importer_cache.clear()
+
+
+def _yes(answer):
+    return tr("Ja", "Yes") if answer else tr("Nein", "No")
+
+
+def _value(value):
+    """Nur einfache Werte lassen sich kurz zeigen. Sonst None."""
+    if isinstance(value, float):
+        value = round(value, 2)
+    if value is None or isinstance(value, (int, float, str, enum.Enum)):
+        text = repr(value)
+        return text if len(text) <= 24 else text[:21] + "..."
+    return None
+
+
+def _reason(space, kind, answer, parts):
+    """Der Teil der Frage, der sie entschieden hat."""
+    was = tr("war", "was")
+    if kind is None:
+        text, name, turned, values = parts[0]
+        shown = [(label or text, space[key]) for label, key in values]
+        return ", ".join(f"{label} {was} {_yes(value) if isinstance(value, bool) else _value(value)}" for label, value in shown
+                         if _value(value) is not None and (turned or not isinstance(value, bool) or label != text))
+    if kind == "And" and answer:
+        return ""
+    found = []
+    for text, name, turned, values in parts:
+        decided = (space[name] != turned) == (kind == "Or")
+        if decided or kind == "Or":
+            details = [_value(space[key]) for label, key in values if label or not isinstance(space[key], bool)]
+            found.append(f"{text} {was} {_yes(space[name])}" + (f" ({', '.join(details)})" if details and None not in details else ""))
+        if decided:
+            break
+    return ", ".join(found[-1:] if answer else found)
+
+
+def _answers():
+    """Wie jede Frage zuletzt ausging: [[Datei, Zeile, Ja?, Begründung, lief mehrmals?], ...]"""
+    alone, result = len(_queues) == 1, []   # mehrere Drohnen mischen ihre Zwischenergebnisse
+    for space, file, line, kind, name, parts, again in _questions:
+        answer = space.get(name)
+        if answer is not None:
+            try:
+                reason = _reason(space, kind, answer, parts) if alone else ""
+            except Exception:   # zum Beispiel ein eigenes __repr__, das nicht klappt
+                reason = ""
+            result.append([file, line, answer, reason, again])
+    return result
+
+
+def _tell(message, important):
+    """Hängt an eine Nachricht an, was sich bei den Fragen und Schleifen getan hat."""
+    if _told["quiet"]:
+        return
+    if _told["passes"] < 2 and _loops:
+        # Am ehesten ist „while True“ die Hauptschleife, sonst irgendein while. Außerhalb von Funktionen geht vor
+        started = [(rank, space.get(name) or 0) for space, name, rank in _loops]
+        best = max(rank for rank, _ in started)
+        passes = max(count for rank, count in started if rank == best)
+        if passes != _told["passes"]:
+            message["p"] = _told["passes"] = passes
+    now = time.monotonic()
+    if _questions and (important or now - _told["at"] > 0.25):
+        answers, _told["at"] = _answers(), now
+        if answers != _told["answers"]:
+            message["q"] = _told["answers"] = answers
 
 
 # ------------------------------------------------------------ Spielfunktionen
@@ -332,7 +541,9 @@ def _run_drone(drone, function):
     sys.settrace(None)
     sys.stdout.finish()
     sys.stderr.finish()
-    _send({"op": "finish", "a": [error]})
+    message = {"op": "finish", "a": [error]}
+    _tell(message, True)
+    _send(message)
 
 
 def _read_replies(stream):
@@ -366,6 +577,7 @@ def _bench(cases, names):
             continue
         if not results:
             _request("bench", None)   # Überschrift, bevor der Befehl selbst etwas anzeigt
+            _told["quiet"] = True     # ab jetzt fragt das Spiel und nicht mehr der Spieler
         expected = eval(wanted)
         space = dict(names)   # Hilfsnamen des Prüfstands gehen den Spieler nichts an
         try:
@@ -418,6 +630,8 @@ def main():
             sys.modules["multiprocessing.spawn"].WINEXE = False
     else:
         sys.path[0] = SCRIPT_DIR
+    if not os.environ.get("WHILE_SUBMERGED_TRIAL"):
+        _watch_imports()
     sys.argv = [path]
     module = type(sys)("__main__")
     module.__file__ = path
@@ -435,7 +649,7 @@ def main():
                 threading.Event().wait(0.05)
         if os.environ.get("WHILE_SUBMERGED_TRIAL"):
             _request("begin")   # ab jetzt liegt Stille am Programm und nicht mehr am langsamen Rechner
-        code = compile(source, path, "exec")
+        code = _prepare(source, path, module.__dict__)
         if step:
             _start_tracing()
         exec(code, module.__dict__)

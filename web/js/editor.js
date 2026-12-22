@@ -28,6 +28,25 @@ const markField = CM.StateField.define({
   provide: (f) => CM.EditorView.decorations.from(f, (v) => v.set),
 });
 
+// Graue Notizen: wie die Frage hinter if oder while ausging. Sie hängen am Text ihrer Zeile und verschwinden, sobald man sie ändert
+const answers = CM.StateEffect.define();   // [{ line, text }]
+const answerField = CM.StateField.define({
+  create: () => CM.Decoration.none,
+  update(value, tr) {
+    let next = value;
+    if (tr.docChanged) {
+      const touched = [];
+      tr.changes.iterChangedRanges((_a, _b, from, to) => touched.push([tr.state.doc.lineAt(from).from, to]));
+      next = next.map(tr.changes).update({ filter: (at) => at === tr.state.doc.lineAt(at).from && !touched.some(([from, to]) => at >= from && at <= to) });
+    }
+    for (const e of tr.effects) {
+      if (e.is(answers)) next = CM.Decoration.set(e.value.map(({ line, text, below }) => CM.Decoration.line({ class: below ? 'answer below' : 'answer', attributes: { 'data-answer': text } }).range(tr.state.doc.line(line).from)));
+    }
+    return next;
+  },
+  provide: (f) => CM.EditorView.decorations.from(f),
+});
+
 export class Editor {
   /** locked(upgrade): Name des Upgrades, das dafür noch fehlt, sonst null. */
   constructor(parent, api, onChange, locked) {
@@ -86,7 +105,7 @@ export class Editor {
       CM.dropCursor(), CM.indentOnInput(), CM.bracketMatching(), CM.closeBrackets(), CM.highlightSelectionMatches(),
       CM.autocompletion({ override: [complete, CM.localCompletionSource, CM.globalCompletion], icons: false, optionClass: (c) => (c.locked ? 'locked' : '') }),
       CM.python(), CM.indentUnit.of('    '), CM.EditorState.tabSize.of(4), CM.syntaxHighlighting(colors),
-      painter, hover, markField,
+      painter, hover, markField, answerField,
       CM.EditorView.theme({}, { dark: true }),
       CM.EditorView.contentAttributes.of({ 'aria-label': tr('Python-Code', 'Python code') }),
       CM.EditorView.updateListener.of((u) => { if (u.docChanged) onChange(); }),
@@ -148,6 +167,13 @@ export class Editor {
     if (scroll && line && line <= this.view.state.doc.lines) {
       this.view.dispatch({ effects: CM.EditorView.scrollIntoView(this.view.state.doc.line(line).from, { y: 'nearest', yMargin: 60 }) });
     }
+  }
+
+  /** Schreibt neben die Zeilen, wie ihre Frage ausging: [[Zeile, Text], ...]. Passt es nicht daneben, steht es darunter. */
+  answer(list) {
+    const { doc } = this.view.state, room = this.view.scrollDOM.clientWidth - 70, letter = this.view.defaultCharacterWidth, seen = new Set();
+    this.view.dispatch({ effects: answers.of(list.filter(([line]) => line <= doc.lines && !seen.has(line) && seen.add(line)).sort((a, b) => a[0] - b[0])
+      .map(([line, text]) => ({ line, text, below: (doc.line(line).length + text.length + 4) * letter > room }))) });
   }
 
   /** Springt in eine Zeile und hebt sie hervor, bis sie geändert wird. */

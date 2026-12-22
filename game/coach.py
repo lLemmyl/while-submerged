@@ -906,8 +906,8 @@ def explain_habits(s):
                               "At 100 degrees all the ore is lost. Your drone comes back too late. Only wait until about 70 degrees, "
                               "set up fewer drills and never two right next to each other."), right="while measure() < 70:\n    wait(0.5)\ncollect()",
                            book=missions.DRILLS)
-        # Eine Boje baut man nur einmal: Dann muss ein einziger Fehlschlag reichen
-        if what in ("poor", "full") and times >= (1 if name == "beacon" else 4) and not seen["built", name]:
+        # Ist das Programm schon fertig, reicht ein einziger Fehlschlag. Eine Boje baut man auch in einer Schleife nur einmal
+        if what in ("poor", "full") and times >= (1 if name == "beacon" or not s.running else 4) and not seen["built", name]:
             thing = f"Thing.{name.upper()}"
             if what == "full":
                 return finding(tr(f"build({thing}) klappt nicht: Das Feld ist besetzt", f"build({thing}) fails: the tile is taken"),
@@ -936,6 +936,64 @@ def explain_habits(s):
                               "There is rock, move() answers False and there is no way on. Make it turn around then."),
                            right="if not move(North):\n    while move(South):\n        pass", book=missions.NESTED)
     return None
+
+
+def _grow(kind, seconds):
+    """Warum hier noch nichts zu holen war. Ohne laufendes Programm wächst nichts, also hilft es nicht, gleich noch einmal zu starten."""
+    pause = max(5, math.ceil(seconds) + 1)
+    if kind == "drill":
+        reason = tr("Der Bohrer hat noch kein Erz gefördert.", "The drill has not produced any ore yet.")
+    else:
+        reason = tr("Unter der Drohne war noch nichts reif.", "Nothing was ripe below the drone yet.")
+    return reason + " " + tr(
+        "Es wächst nur etwas, solange ein Programm läuft. Gleich noch einmal starten hilft also nicht. "
+        f"Lass dein Programm zuerst warten: Schreib wait({pause}) in die Zeile davor.",
+        "Things only grow while a program is running, so starting again right away will not help. "
+        f"Let your program wait first: write wait({pause}) in the line before.")
+
+
+def why_nothing(world, session):
+    """Das Programm ist fertig, aber es ist nichts passiert, oder ein Gerät wurde nicht gebaut. Warum? None, wenn alles geklappt hat."""
+    failed = session.unbuilt or (None if session.visible else session.futile)
+    if failed:
+        op, args, kind, seconds = failed
+        if op == "build":
+            thing = f"build(Thing.{args[0].upper()})"
+            if kind != "nodule":
+                there = pick(B.THINGS[kind])
+                away = tr(" oder bau es mit remove() ab", " or take it away with remove()") if world.levels[B.LOCKS["remove"]] else ""
+                same = kind == args[0]
+                return tr(f"{thing} hat nichts gebaut: Auf diesem Feld steht schon etwas ({there}{', noch von vorhin' if same else ''}). "
+                          f"Mach das Feld zuerst mit collect() leer{away}.",
+                          f"{thing} built nothing: there is already something on this tile ({there.lower()}{', still from before' if same else ''}). "
+                          f"Empty the tile first with collect(){away}.")
+            cost = tr(" und ", " and ").join(f"{n} {pick(B.ITEMS[k][1])}" for k, n in B.BUILD_COST[args[0]].items())
+            return tr(f"{thing} hat nichts gebaut: Dafür brauchst du {cost}. So viel hattest du noch nicht. Sammle erst einen Vorrat.",
+                      f"{thing} built nothing: it costs {cost.lower()}, and you did not have that much yet. Stock up first.")
+        start = tr("Es ist nichts passiert. ", "Nothing happened. ")
+        if op == "collect":
+            if kind == "beacon":
+                return start + tr("Hier steht eine Funkboje, die kann man nicht einsammeln.", "There is a radio buoy here, and you can't collect that.")
+            return start + _grow(kind, seconds)
+        if op == "move":
+            return start + tr("Dort ist der Rand des Gebiets, deshalb ist die Drohne stehen geblieben.", "That is the edge of the area, so the drone stayed where it was.")
+        return start + tr(f"{op}() hat mit False geantwortet, das heißt: Hier und jetzt ging es nicht. Im Handbuch steht, was {op}() braucht.",
+                          f"{op}() answered False, which means: it did not work here and now. The handbook says what {op}() needs.")
+    if session.visible:
+        return None
+    no = next((question for question in session.asked if not question[2]), None)
+    if no:
+        file, line, _, reason, _ = no
+        text = tr(f"Es ist nichts passiert, und das ist kein Fehler: Die Frage in Zeile {line} wurde mit Nein beantwortet",
+                  f"Nothing happened, and that is not a mistake: the question in line {line} was answered with no") + (f" ({reason})." if reason else ".")
+        drone = world.drones[0]
+        cell = world.cells[drone.y][drone.x]
+        if re.search(rf"can_collect\(\) (war|was) {tr('Nein', 'No')}", reason) or not reason and world.time_left(cell) > 0:
+            text += " " + _grow(cell.kind, world.time_left(cell))
+        return text
+    return tr("Dein Programm ist fertig, hat aber nichts getan, was man sehen kann. Einen Wert zeigst du mit print() an, und ein eigener Befehl "
+              "läuft erst, wenn du ihn auch benutzt.",
+              "Your program has finished but did nothing you could see. Use print() to show a value, and a command of your own only runs when you use it.")
 
 
 def explain_rate(s):

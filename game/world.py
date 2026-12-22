@@ -106,6 +106,13 @@ class World:
             return 1.0
         return min(1.0, max(0.0, (now - cell.t0 + 1e-9) / duration))
 
+    def time_left(self, cell):
+        """Sekunden, bis collect() hier etwas bringt."""
+        if cell.kind == "drill":   # bis zum ersten Stück Erz, siehe drill_ore
+            return max(0.0, cell.t0 + math.sqrt(10 / 2 ** (self.levels["drills"] - 1)) - self.time)
+        duration = {"nodule": self.nodule_time, "crystal": B.CRYSTAL_TIME, "mussel": B.MUSSEL_TIME}.get(cell.kind, 0.0)
+        return max(0.0, cell.t0 + duration - self.time)
+
     def heat(self, cell, now=None):
         now = self.time if now is None else now
         degrees = cell.heat + (now - cell.heat_t) * cell.rate * 100 / B.DRILL_HEAT_TIME

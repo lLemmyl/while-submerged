@@ -385,7 +385,8 @@ MISSIONS = [
     Mission(
         "decide",
         ("Triff eine Entscheidung", "Make a decision"),
-        ("Lass die Drohne nur dann einsammeln, wenn wirklich etwas da ist.", "Let the drone collect only if there really is something."),
+        ("Lass die Drohne nur dann einsammeln, wenn wirklich etwas da ist. Willst du ihr dabei zusehen, lass dein Programm vorher 5 Sekunden warten, damit etwas wächst.",
+         "Let the drone collect only if there really is something. If you want to see it happen, let your program wait 5 seconds first so that something grows."),
         [("Es sind zwei Zeilen. Die erste stellt die Frage, die zweite sagt, was bei Ja passiert.",
           "It is two lines. The first one asks the question, the second one says what happens for yes."),
          ("Hinter if steht die Frage aus der letzten Mission, dann ein Doppelpunkt. Darunter eingerückt: einsammeln.",

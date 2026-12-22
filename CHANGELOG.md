@@ -1,3 +1,23 @@
+# 1.0.9
+
+**English:**
+- After a run and while stepping, a grey note next to every `if` and `while` shows how the question was answered and what decided it, for example
+  `← No: can_collect() was No`.
+- If a program finishes and nothing happened, the game explains why right away: nothing was ripe yet, there is still a drill on the tile, and so on.
+- Both can be switched off, right at the explanation or in the settings (“Explain why nothing happened”).
+- A mission is only ticked off once your program has finished, or once an endless loop has gone round completely. The next explanation no longer
+  interrupts a running program.
+- Fixed: on a very busy computer the main menu could get stuck while loading.
+
+**Deutsch:**
+- Nach dem Lauf und im Einzelschritt steht in Grau neben jedem `if` und `while`, wie die Frage ausging und was sie entschieden hat, zum Beispiel
+  `← Nein: can_collect() war Nein`.
+- Ist ein Programm fertig und nichts ist passiert, erklärt das Spiel sofort, warum: Es war noch nichts reif, auf dem Feld steht noch ein Bohrer und so weiter.
+- Beides lässt sich abschalten, direkt an der Erklärung oder in den Einstellungen („Erklären, warum nichts passiert ist“).
+- Eine Mission wird erst abgehakt, wenn dein Programm fertig ist oder eine Endlosschleife einmal ganz durchgelaufen ist. Die nächste Erklärung
+  platzt nicht mehr in ein laufendes Programm.
+- Behoben: Auf einem stark ausgelasteten PC konnte das Hauptmenü beim Laden hängen bleiben.
+
 # 1.0.8
 
 **English:**

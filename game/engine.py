@@ -3,6 +3,7 @@
 Jede Drohne hat ihre eigene Uhr. Es ist immer die Drohne mit der frühesten Zeit dran,
 und zwar erst, wenn von allen laufenden Drohnen die nächste Aktion bekannt ist.
 """
+import itertools
 import json
 import os
 import subprocess
@@ -15,15 +16,20 @@ from . import desktop, lang
 from .lang import tr
 from .world import Drone, GameError
 
+# Diese Befehle sieht man, aber nur, wenn sie geklappt haben
+VISIBLE = {"move", "collect", "build", "remove", "swap", "tune", "send", "salvage", "sell", "craft", "unlock"}
 ERROR_COST = 0.1  # damit "while True: try/except" die Zeit nicht anhält
 
 
 class Session:
+    numbers = itertools.count(1)
+
     def __init__(self, world, script_dir, filename, step=False, realtime=True, max_time=None,
                  lock=None, bench=None, answers=(), trace=None):
         """bench: (Schlüssel der Mission, Fälle) für den Prüfstand. answers: Antworten auf input().
         trace: Liste, in der jede Aktion mitgeschrieben wird, siehe trials.py"""
         self.world = world
+        self.number = next(self.numbers)     # daran erkennt die Oberfläche einen neuen Start
         self.lock = lock or threading.RLock()
         self.realtime, self.max_time = realtime, max_time
         self.output = deque(maxlen=1000)     # (Art, Text)
@@ -35,6 +41,12 @@ class Session:
         self.paused = None                   # im Einzelschritt: Variablen der Zeile
         self.running = True
         self.harvests = 0                    # wie oft collect() etwas gebracht hat
+        self.asked = []               # wie die Fragen von if und while ausgingen, siehe runner._answers
+        self.passes = 0                      # wie oft die Hauptschleife von vorn begonnen hat, zählt nur bis 2
+        self.visible = False                 # hat man vom Programm irgendetwas gesehen?
+        self.unbuilt = None                  # ... und dasselbe für ein build(), dem auch später keins folgte, das klappte
+        self.futile = None                   # sonst der erste Befehl, der nicht geklappt hat: (Befehl, Angaben, Gerät, Sekunden bis reif)
+        self.explained = False               # hat das Spiel dann schon gesagt, warum?
         self.stopped = False                 # vom Spieler angehalten, nicht von selbst zu Ende
         self._want_step = False
         self._stop = threading.Event()
@@ -115,6 +127,8 @@ class Session:
         try:
             for raw in self.process.stdout:
                 message = json.loads(raw)
+                if "q" in message:
+                    self.asked = message["q"]
                 if message["op"] == "line":
                     self.line = (message["f"], message["l"])
                     self._target = time.perf_counter()
@@ -187,6 +201,7 @@ class Session:
         with self.lock:
             world.time = max(world.time, drone.time)
             self._anchor = (world.time, self._target, 0.0)
+            self.passes = max(self.passes, message.get("p", 0))
             if drone_id == 0 and message.get("l"):
                 self.line = (message["f"], message["l"])
             handle = self._handle if self.trace is None else self._record
@@ -210,6 +225,8 @@ class Session:
     def _handle(self, drone, op, args):
         world, cost = self.world, B.SENSOR_COST / self.world.speed
         reply = {}
+        if op in ("print", "input", "bench", "launch"):
+            self.visible = True
         try:
             if op == "print":
                 self.output.append((args[1], args[0]))
@@ -243,12 +260,24 @@ class Session:
                 self._finish(drone, args[0])
                 return None
             else:
+                cell = world.cells[drone.y][drone.x]
+                before = cell.kind, world.time_left(cell)
                 reply["v"], cost = world.act(drone, op, args)
+                self._notice(op, args, reply["v"], before, cell is not world.cells[drone.y][drone.x])
                 self.harvests += op == "collect" and bool(reply["v"])
         except GameError as e:
             reply, cost = {"err": str(e)}, ERROR_COST
         drone.time = world.time + cost
         return reply
+
+    def _notice(self, op, args, value, before, changed):
+        """Merkt sich, ob der Spieler etwas gesehen hat, damit das Spiel sonst erklären kann, warum nicht."""
+        if op == "sonar" or op in VISIBLE and (value or changed):
+            self.visible = True
+        elif op in VISIBLE and self.futile is None:
+            self.futile = (op, args, *before)
+        if op == "build":
+            self.unbuilt = None if value else self.unbuilt or (op, args, *before)
 
     def _judge(self, results):
         """None: Das Ausprobieren beginnt. Sonst die Ergebnisse."""
