@@ -73,9 +73,12 @@ if (part === '1') {
   const start = async (code, done = idle) => {
     await type(code);
     await sleep(700);
+    const last = (await api('peek')).start;
     await click('#run');
+    await until(async () => (await api('peek')).start !== last, 15000);   // langsame Rechner brauchen, bis es wirklich läuft
     await sleep(600);
     await done();
+    await until(async () => !(await api('peek')).running, 15000);
     await sleep(500);
   };
   const both = 'if can_collect() and count(Item.NODULE) < 500:\n    collect()';
@@ -132,6 +135,7 @@ if (part === '1') {
   T('Nach dem Stopp schon', await until(async () => L(/\(zuletzt\)/, /\(last time\)/).test((await notes())[0]?.[1]), 5000), await notes());
   // Abschalten direkt an der Erklärung, wieder einschalten in den Einstellungen
   await start(both);
+  await until(() => ev(`document.querySelector('.console .mute') !== null`), 15000);
   T('Knopf zum Abschalten', await click('.console .mute'));
   await sleep(500);
   T('Abgeschaltet', (await notes()).length === 0 && !(await ev(`document.querySelector('.console .why') !== null`)), await notes());
