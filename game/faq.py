@@ -118,6 +118,10 @@ Sieh auf die Mission oben rechts. Die Balken zeigen, welcher Rohstoff noch fehlt
 Schalte im Menü oben rechts „Ich kann schon programmieren“ ein. Dann fallen die Übungen weg, Erklärungen bleiben zugeklappt, und der Hilfe-Knopf meldet sich nicht mehr von selbst.
 ? Ist mein Fortschritt sicher?
 Ja. Das Spiel speichert von selbst. Beim Zurücksetzen und vor jedem Update legt es eine Sicherung an. Auch „Neues Spiel“ überschreibt nichts: Dein altes Spiel findest du im Hauptmenü unter „Spiel laden“. Nur was du dort löschst, ist endgültig weg.
+? Die Schrift ist mir zu klein
+Im Menü oben rechts stellst du „Textgröße“ und „Größe des Codes“ getrennt ein.
+? Ich sehe zu wenig von meinem Code
+Klick in der Mission oben rechts auf den kleinen Pfeil. Dann bleibt von der Aufgabe nur eine Zeile übrig. Zwischen Code und Ausgabe ist außerdem ein Balken zum Ziehen, und auch der linke Rand lässt sich verschieben.
 ? Das Spiel ruckelt
 Stell im Menü die Grafik auf „Automatisch“ oder „Niedrig“.
 """), ("What if …?", """Click a question to open its answer. At the top left you can search the whole handbook. And “Help” (F1) looks at your own code.
@@ -234,6 +238,10 @@ Look at the mission at the top right. The bars show which resource is still miss
 Turn on “I can already program” in the menu at the top right. The exercises are then skipped, explanations stay folded, and the help button no longer speaks up by itself.
 ? Is my progress safe?
 Yes. The game saves by itself. It makes a backup when you reset and before every update. “New game” doesn't overwrite anything either: you find your old game under “Load game” in the main menu. Only what you delete there is gone for good.
+? The text is too small for me
+In the menu at the top right you can set “Text size” and “Code size” separately.
+? I can't see enough of my code
+Click the small arrow at the top right of the mission. Only one line of the task is left then. There is also a bar to drag between the code and the output, and you can move the left edge, too.
 ? The game stutters
 Set the graphics in the menu to “Automatic” or “Low”.
 """))

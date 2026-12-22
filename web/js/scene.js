@@ -416,7 +416,8 @@ export class Scene {
     const mx = f.x + f.w / 2, my = f.y + f.h / 2;
     this.middle ??= [mx, my];
     this.middle = [damp(this.middle[0], mx, 5, dt), damp(this.middle[1], my, 5, dt)];
-    this.camera.setViewOffset(w, h, w / 2 - this.middle[0], h / 2 - this.middle[1], w, h);
+    // Im Hauptmenü rückt das Bild nach rechts, damit die Drohne nicht hinter Titel und Knöpfen schwebt. In schmalen Fenstern mehr
+    this.camera.setViewOffset(w, h, w / 2 - this.middle[0] - e * w * clamp(0.13 + (1366 - w) * 0.00022, 0.13, 0.24), h / 2 - this.middle[1], w, h);
     this.scene.fog.density = (0.4 / (d + 5)) * (1 - e) + e * 0.030 / z;
     const mix = (a, b) => a + (b - a) * e;
     if (this.surface) this.post.focus(0, 1e3, 1); else this.post.focus(mix(d - s * 0.85 - 0.8, 1) * (1 - v), mix(d + s * 0.8 + 0.5, 21 * z) + v * 12 * z, mix(d * 1.1 + 3, 26 * z));

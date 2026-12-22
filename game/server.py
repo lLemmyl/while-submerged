@@ -880,7 +880,7 @@ class Game:
                 "speed": shown.speed, "size": shown.size, "items": dict(shown.items),
                 "rates": shown.rates(), "levels": dict(shown.levels), "won": world.won_at,
                 "station": world.station_at, "stands": shown.station_at, "grow": shown.nodule_time,
-                "known": [k for i, k in enumerate(B.ITEMS) if i < 5 or shown.total[k]],
+                "known": [k for i, k in enumerate(B.ITEMS) if i < 5 or shown.total[k] or shown.items[k]],
                 "mission": world.mission if mission else None,
                 "goals": focus.goals(self.lab_world if self.training else world) if focus else [],
                 "missing": focus.missing(code) if focus else [],

@@ -2,6 +2,9 @@
 
 Die Missionen selbst stehen in route1.py bis route4.py und topics.py, ihr Aufbau in mission.py, die Erkennung im Code in checks.py.
 """
+import math
+
+from . import balance as B
 from . import names, route1, route2, route3, route4, topics
 from .checks import FORMS, NEEDS_VALUE, Code, analyse, changed, parse, program, show, spelled_out, used_files  # noqa: F401
 from .lang import pick
@@ -38,6 +41,36 @@ SECTIONS = {
 }
 
 
+REWARD_SHARE = 0.4   # so viel vom Preis der nächsten Kauf-Mission bringen die Missionen davor zusammen ein
+
+
+def _nice(amount):
+    """Eine glatte Zahl: 3, 20, 150, 1500."""
+    if amount < 10:
+        return max(1, round(amount))
+    step = 5 * 10 ** (math.floor(math.log10(amount)) - 1)
+    return round(amount / step) * step
+
+
+def _rewards():
+    """Mission -> Rohstoffe, die es beim ersten Mal dafür gibt. Köpfchen-Aufgaben zählen doppelt, bei Kauf-Missionen ist das Upgrade die Belohnung."""
+    result, waiting = {}, []
+    for mission in MISSIONS:
+        if not mission.upgrade:
+            waiting.append(mission)
+            continue
+        cost = B.UPGRADES[mission.upgrade][3][mission.level - 1]
+        weight = sum(1 + m.challenge for m in waiting)
+        for m in waiting:
+            result[m.key] = {item: _nice(REWARD_SHARE * amount * (1 + m.challenge) / weight)
+                             for item, amount in cost.items() if item not in B.RECIPES}
+        waiting = []
+    return result
+
+
+REWARDS = _rewards()
+
+
 def new_names():
     """Zu jeder Mission die Namen wie Item.ORE, die ihre Lösung als erste braucht. Die zeigt die Erklärung."""
     known, result = set(), {}
@@ -54,7 +87,7 @@ def overview():
     for mission in MISSIONS:
         if mission.key in SECTIONS:
             section = []
-        data = {**mission.to_dict(), "names": fresh[mission.key]}
+        data = {**mission.to_dict(), "names": fresh[mission.key], "reward": list(REWARDS.get(mission.key, {}).items())}
         title = pick(SECTIONS[mission.key]) if mission.key in SECTIONS else section[0]["section"][0]
         section.append(data)
         data["section"] = [title, len(section), 0]

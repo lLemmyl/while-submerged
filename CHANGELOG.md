@@ -1,3 +1,21 @@
+# 1.1.0
+
+**English:**
+- Every mission pays you resources the first time you complete it, “Think smart” missions twice as many. The message and “All missions” show how much.
+- Much more room for your code: the output stays small while it is empty, the mission card is more compact on small screens, and a small arrow folds
+  it into a single line until the next mission. The daily refresher moved to “All missions” (yellow dot).
+- New in the settings: “Text size” and “Code size”.
+- The introduction only has 4 steps now. Tips about help, stepping and the handbook appear when you need them. The full introduction is still in the menu.
+- Main menu: the drone no longer floats behind the title. In very small windows the settings menu scrolls and the handbook fits.
+
+**Deutsch:**
+- Jede Mission bringt beim ersten Mal Rohstoffe als Belohnung, „Köpfchen“-Aufgaben doppelt so viele. Wie viel, steht in der Einblendung und unter „Alle Missionen“.
+- Viel mehr Platz für den Code: Die Ausgabe ist klein, solange nichts darin steht, die Missionskarte ist auf kleinen Bildschirmen schmaler, und ein
+  kleiner Pfeil klappt sie bis zur nächsten Mission zu einer Zeile ein. Die tägliche Auffrischung steht jetzt unter „Alle Missionen“ (gelber Punkt).
+- Neu in den Einstellungen: „Textgröße“ und „Größe des Codes“.
+- Die Einführung hat nur noch 4 Schritte. Hinweise zu Hilfe, Einzelschritt und Handbuch kommen, wenn man sie braucht. Die ganze Einführung steht weiter im Menü.
+- Hauptmenü: Die Drohne schwebt nicht mehr hinter dem Titel. In sehr kleinen Fenstern lässt sich das Menü scrollen, und das Handbuch passt hinein.
+
 # 1.0.9
 
 **English:**

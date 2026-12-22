@@ -165,13 +165,16 @@ for (const end = Math.min(total, i + Number(count)); i < end; i++) {
           )) ?? (await ev(`document.querySelector('#mission-buy').textContent+' '+document.querySelector('#mission-buy').className`));
         if ((await api('peek')).mission !== i) break; // das laufende Programm hat schon gekauft
         if (!/(Jetzt kaufen|Buy now).*call/.test(label)) bad(i + 1, key, 'Kaufknopf', label);
-        await click('#mission-buy');
+        // Kauft das laufende Programm genau jetzt selbst, verschwindet der Knopf zu Recht
+        const bought = async () => (await api('peek')).mission !== i;
+        await click('#mission-buy', bought);
         await sleep(900);
         if (i % 3 === 0) await shot(i + 1 + '_u');
-        if ((await api('peek')).mission === i) await click('.node.goal button');
+        if ((await api('peek')).mission === i) await click('.node.goal button', bought);
         await sleep(700);
         // Das Glückwunsch-Fenster kann schon davor liegen, dann wird unten erst dieses geschlossen
-        if (await ev(`!document.querySelector('#upgrades').hidden && !document.querySelector('#dialog').open`)) await click('#upgrades .close');
+        if (await ev(`!document.querySelector('#upgrades').hidden && !document.querySelector('#dialog').open`))
+          await click('#upgrades .close', () => ev(`document.querySelector('#upgrades').hidden || document.querySelector('#dialog').open`));
         await sleep(300);
       }
     }

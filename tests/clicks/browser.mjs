@@ -133,8 +133,9 @@ export async function open({ name, lang, mission, speed, size = '1400x850', minu
   const api = (name, body = {}) =>
     ev(`fetch('/api/${name}', {method: 'POST', body: JSON.stringify(${JSON.stringify(body)}),
     headers: {'X-Token': sessionStorage.getItem('token'), 'Content-Type': 'application/json'}}).then(r => r.json())`);
-  // Klickt nur, was ein Mensch auch treffen würde: sichtbar, eingeschaltet, nicht verdeckt
-  const click = async selector => {
+  // Klickt nur, was ein Mensch auch treffen würde: sichtbar, eingeschaltet, nicht verdeckt.
+  // settled(): Hat sich der Klick inzwischen erledigt? Dann ist es kein Fehler, wenn er nicht mehr geht
+  const click = async (selector, settled) => {
     const spot = await ev(`(() => {
       const b = document.querySelector(${JSON.stringify(selector)});
       if (!b) return 'fehlt';
@@ -144,6 +145,7 @@ export async function open({ name, lang, mission, speed, size = '1400x850', minu
       return b.contains(hit) ? [x, y] : 'verdeckt von ' + (hit && (hit.id || hit.className || hit.tagName));
     })()`);
     if (!Array.isArray(spot)) {
+      if (await settled?.()) return false;
       bad('nicht klickbar:', selector, spot);
       return false;
     }
