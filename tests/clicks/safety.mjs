@@ -16,17 +16,18 @@ await clear();
 T('Gesamtfortschritt auf dem Knopf', /41 \/ \d{3}/.test(await text('#mission-all')), await text('#mission-all'));
 
 // --- Frühere Fassungen
-const run = async code => {
+const run = async (code, result) => {
   await type(code);
   await until(() => ev(`document.querySelector('#concept').open`), 2500);   // die Erklärung der Mission kommt von selbst
   await clear();
   await click('#run');
-  await until(() => ev(`document.querySelector('#run').disabled === false`), 15000);
+  // Erst weiter, wenn es wirklich fertig ist: Python liest die Datei beim Start, auf langsamen Rechnern erst nach einer Sekunde
+  await until(async () => result.test(await text('#console')) && ev(`document.querySelector('#stop').disabled`), 20000);
   await sleep(700);
   await clear();
 };
-await run('print("eins")\nprint("zwei")');
-await run('print("eins")\nprint(zwei)');
+await run('print("eins")\nprint("zwei")', /zwei/);
+await run('print("eins")\nprint(zwei)', /NameError/);
 T('Nach einem Fehler wird die alte Fassung angeboten', await until(() => vis('#console button.back'), 8000), await text('#console'));
 await click('#console button.back');
 await until(() => ev(`document.querySelector('#versions').open`), 5000);

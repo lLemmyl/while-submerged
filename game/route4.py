@@ -231,8 +231,8 @@ MISSIONS = [
     Mission(
         "engine",
         ("Baue einen Motor", "Build an engine"),
-        ("Ein Motor besteht aus Teilen, die selbst einen Bauplan haben. Schreib einen Befehl, der alles Fehlende selbst herstellt, und bau damit einen Motor.",
-         "An engine consists of parts that have recipes of their own. Write a command that makes everything that is missing by itself, and use it to build an engine."),
+        ("Ein Motor besteht aus Teilen, die selbst einen Bauplan haben. Schreib einen Befehl, der alles Fehlende selbst herstellt, und bau damit einen Motor. Im Lager brauchst du dafür mindestens 400 Erz, 200 Knollen, 30 Daten und 20 Perlen.",
+         "An engine consists of parts that have recipes of their own. Write a command that makes everything that is missing by itself, and use it to build an engine. You need at least 400 ore, 200 nodules, 30 data and 20 pearls in stock for it."),
         [("Denk an den Countdown: Ein Befehl darf sich selbst aufrufen. Um einen Motor zu bauen, ruft er sich für jedes Teil auf, das noch fehlt.",
           "Remember the countdown: a command may call itself. To build an engine, it calls itself for every part that is still missing."),
          ("Geh den Bauplan durch. Solange von einem Teil weniger da ist als gebraucht wird, stell eins davon her. Danach baust du das Ganze zusammen.",
