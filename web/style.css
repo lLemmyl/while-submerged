@@ -42,6 +42,9 @@ svg.solid { fill: currentColor; stroke: none; }
 .compact .resource { gap: 4px; padding: 5px 4px 4px 5px; border-radius: 8px; }
 .compact .resource svg { width: 17px; height: 17px; } .compact .resource b { font-size: clamp(13px, 1.1vw, 16px); } .compact .resource small { display: block; font-size: 10px; letter-spacing: -.01em; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; }
 .tight .resource { padding: 7px 8px 6px; } .tight .resource svg { display: none; }
+.resource { position: relative; } .resource .in-code { position: absolute; left: 0; top: calc(100% + 5px); z-index: 3; padding: 5px 10px; border-radius: 8px; background: #072431; border: 1px solid var(--edge-strong); color: var(--text); font-size: 13px; white-space: nowrap; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .15s; }
+.resource:is(:hover, .named) .in-code { opacity: 1; visibility: visible; } .in-code code, .node > code, #concept .names code { font-family: var(--mono); color: var(--glow); }
+.resource:is(:nth-child(6n), :last-child) .in-code { left: auto; right: 0; }
 .resource.gain svg { animation: gain .45s ease-out; }
 @keyframes gain { 30% { transform: scale(1.28); filter: drop-shadow(0 0 14px var(--c)); } }
 
@@ -117,6 +120,8 @@ svg.solid { fill: currentColor; stroke: none; }
 .cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul > li { padding: 4px 10px; }
 .cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected] { background: #14566a; color: #fff; }
 .cm-editor .cm-completionMatchedText { text-decoration: none; color: var(--glow); }
+.cm-editor li.locked:not([aria-selected]) { opacity: .55; }
+.api-tip small { display: block; margin-top: 3px; color: var(--sun); }
 .cm-editor .cm-completionDetail { color: var(--muted); font-style: normal; }
 .cm-editor .cm-tooltip .cm-completionInfo, .api-tip { padding: 9px 12px; max-width: 330px; }
 .api-tip code { color: var(--glow); font-family: var(--mono); display: block; margin-bottom: 3px; }
@@ -207,6 +212,7 @@ details[open] > summary { color: var(--sun); } details > :not(summary) { margin-
 @keyframes bought { 0% { box-shadow: 0 0 80px var(--glow); background: #1a7d83; } }
 .node h3 { margin: 0; font: 600 17px var(--display); display: flex; align-items: center; gap: 9px; }
 .node h3 svg { width: 22px; height: 22px; color: var(--muted); flex: none; } .node.owned h3 svg { color: var(--glow); }
+.node > code { margin-top: -4px; font-size: 12px; }
 .node p { margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.42; }
 .pips { display: flex; gap: 4px; } .pips i { flex: 1; height: 4px; border-radius: 4px; background: rgba(255, 255, 255, .11); }
 .pips i.on { background: var(--glow); box-shadow: 0 0 8px rgba(95, 240, 220, .6); }
@@ -288,6 +294,7 @@ dialog p { color: #b9d3db; white-space: pre-line; overflow-wrap: anywhere; } dia
 #concept p { margin: 0; font-size: 15.5px; line-height: 1.55; color: #cfe4ea; text-wrap: pretty; } #concept section { margin: 16px 0 12px; } #concept section[hidden] { display: none; } #concept .how { margin-top: 12px; }
 #concept pre { margin: 0 0 5px; padding: 11px 15px; border-radius: 9px; border: 1px solid var(--edge); background: rgba(1, 11, 17, .6); font: 15px/1.75 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; } #concept section small { color: var(--muted); }
 #concept .words { margin-top: 16px; padding: 12px 16px 13px; border-radius: 10px; border-left: 3px solid var(--glow); background: rgba(95, 240, 220, .08); } #concept .words p { color: var(--text); }
+#concept .names { margin-top: 14px; } #concept .names[hidden] { display: none; }
 #concept .concept-end { flex: none; margin-top: 14px; font-size: 14px; color: var(--muted); } #concept .dialog-buttons { flex: none; margin-top: 16px; } #concept [data-book] { margin-right: auto; }
 .coach-body .recap { margin: 6px 0; } .coach-body .recap pre { margin-bottom: 8px; }
 #mission-news.new { background: rgba(255, 183, 28, .22); color: #ffd98a; }

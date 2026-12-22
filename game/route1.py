@@ -41,10 +41,10 @@ MISSIONS = [
            ("Die Drohne macht eine Pause. Das ist nützlich, weil ein leeres Feld 4 Sekunden braucht, bis eine neue Knolle gewachsen ist.",
             "The drone takes a break. That is useful because an empty tile needs 4 seconds to grow a new nodule."),
            ("wait(‹Sekunden›)", "wait(‹seconds›)"),
-           ("In die Klammern gehört diesmal eine Zahl: wie viele Sekunden die Pause dauern soll. So eine Angabe braucht mancher Befehl, "
-            "damit er weiß, was er genau tun soll.",
-            "This time the brackets need a number: how many seconds the break should last. Some commands need information like this so "
-            "that they know what exactly to do."),
+           ("In die Klammern gehört eine Zahl: wie viele Sekunden die Pause dauern soll. Wichtig: Die Zeit im Meer vergeht nur, solange dein "
+            "Programm läuft. Ist es zu Ende, wächst nichts mehr nach, bis du wieder eins startest.",
+            "The brackets need a number: how many seconds the break should last. Important: time in the sea only passes while your program "
+            "is running. Once it has ended, nothing grows until you start one again."),
            ("Warte 10 Sekunden.", "Wait for 10 seconds.")),
          P("", ("Zwei Befehle, zwei Zeilen", "Two commands, two lines"),
            ("Ein Programm darf viele Befehle haben. Die Drohne liest sie wie eine Einkaufsliste: erst die oberste Zeile, dann die nächste.",
@@ -161,8 +161,8 @@ MISSIONS = [
     Mission(
         "repeat",
         ("Wiederhole zwei Befehle", "Repeat two commands"),
-        ("Sammle drei Knollen. In jeder Runde soll die Drohne einsammeln und dann 4 Sekunden warten.",
-         "Collect three nodules. In every round the drone should collect and then wait for 4 seconds."),
+        ("Sammle mit einer Schleife drei Knollen. In jeder Runde soll die Drohne einsammeln und dann 4 Sekunden warten.",
+         "Use a loop to collect three nodules. In every round the drone should collect and then wait for 4 seconds."),
         [("Die erste Zeile kennst du aus der letzten Mission. Darunter stehen diesmal zwei Zeilen statt einer.",
           "You know the first line from the last mission. This time there are two lines below it instead of one."),
          ("Beide Befehle müssen gleich weit eingerückt sein, mit 4 Leerzeichen davor.",
@@ -468,8 +468,8 @@ MISSIONS = [
     Mission(
         "calculate",
         ("Lass Python rechnen", "Let Python calculate"),
-        ("Der Bohrer wird 60 Knollen kosten. Lass dein Programm ausrechnen und anzeigen, wie viele dir noch fehlen.",
-         "The drill will cost 60 nodules. Let your program work out and show how many you still need."),
+        ("Der Bohrer wird 60 Knollen kosten. Lass dein Programm ausrechnen und anzeigen, wie viele dir noch fehlen. Hast du schon mehr als 60, kommt etwas mit Minus heraus, und das ist richtig so.",
+         "The drill will cost 60 nodules. Let your program work out and show how many you still need. If you already have more than 60, the result is negative, and that is correct."),
         [("Was dir fehlt, ist der Preis minus das, was du hast.", "What you still need is the price minus what you have."),
          ("Die ganze Rechnung kommt in die Klammern von print(): erst die 60, dann das Minus, dann die Frage nach den Knollen.",
           "The whole calculation goes inside the brackets of print(): first the 60, then the minus, then the question for the nodules.")],
@@ -500,9 +500,9 @@ MISSIONS = [
             "A variable keeps its value even if something changes in the game. That lets you measure what a command has done."),
            ("‹vorher› = ‹Frage›\n‹etwas tun›\nprint(‹Frage› - ‹vorher›)", "‹before› = ‹question›\n‹do something›\nprint(‹question› - ‹before›)"),
            ("Du kennst schon beide Teile: merken und rechnen. Wichtig ist die Reihenfolge, denn nach dem Einsammeln ist die alte Zahl sonst verloren. "
-            "Kommt 0 heraus, war noch nichts gewachsen.",
+            "Kommt 0 heraus, war noch nichts gewachsen. Dann lass die Drohne ganz am Anfang mit wait(5) warten.",
             "You already know both parts: remembering and calculating. The order matters, because otherwise the old number is lost after collecting. "
-            "If the result is 0, nothing had grown yet."),
+            "If the result is 0, nothing had grown yet. Then let the drone wait at the very start with wait(5)."),
            ("Wieg dich. Iss zu Mittag. Wieg dich noch einmal. Wie schwer war das Essen?", "Weigh yourself. Have lunch. Weigh yourself again. How heavy was the meal?"))],
         [("before = count(Item.NODULE)", "Merkt sich die Zahl von jetzt.", "Remembers the number as it is now."),
          ("collect()", "Dadurch ändert sich die Zahl im Lager, aber nicht die in before.", "This changes the number in your stock, but not the one in before."),

@@ -21,7 +21,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import balance as B
-from . import coach, course, desktop, docs, docs_en, lang, missions, news, practice, trials
+from . import coach, course, desktop, docs, docs_en, lang, missions, names, news, practice, trials
 from .engine import Session
 from .lang import pick, tr
 from .runner import API
@@ -225,6 +225,7 @@ class Game:
             self.code = missions.Code()     # was in den Skripten steht
             self.lab_code = None            # was in der Übungsdatei steht
             self.lab_files = {}             # sie und was sie importiert
+            self.long_ways = {}             # Programme, die ohne Schleife auskommen: Name -> (Skripte, Hinweis)
             self.farm_files = None          # (Name, Skripte) des Programms, in dem alles Verlangte vorkommt
             self.examiner = trials.Examiner(self.lock)
             self._code_state = None
@@ -348,6 +349,7 @@ class Game:
                     self.lab_files = {n: scripts[n] for n in missions.used_files(scripts, name)} if name in scripts else {}
                     self.lab_code = missions.analyse(self.lab_files) if self.lab_files else None
                     self.farm_files = self._complete(farm, {n: changed for n, changed, _ in found})
+                    self.long_ways = self._without_loops(farm)
                     for slot in (self.farm, self.lab):
                         if slot.ran is not None:
                             slot.edited = [n for n in missions.changed(slot.ran, scripts) if n in slot.used or n in farm]
@@ -359,6 +361,7 @@ class Game:
         if self.training:
             if not self.trained and self.lab_code and self.training.done(self.lab_world, self.lab_code):
                 self.trained = True
+                self._explain_zero(self.training, self.lab)
                 world.learned(self.training.key)
                 if self.training is self.offered:
                     world.refreshed = practice.today()
@@ -366,8 +369,10 @@ class Game:
             world.learned(self.focus.key)
             world.mission += 1
             self._look_again()
-        before = self.focus
+        before, mission = self.focus, self.current
         missions.advance(world, self.code, self.experienced)
+        if mission is not self.current and mission.key in world.proven and mission.key not in world.skipped:
+            self._explain_zero(mission, self.farm)
         if self.focus is not before:
             self._look_again()
 
@@ -381,6 +386,33 @@ class Game:
                 if not code.broken and not mission.missing(code):
                     return name, files
         return None
+
+    def _without_loops(self, farm):
+        """Programme, die alles Verlangte tun, aber ausgeschrieben statt mit einer Schleife."""
+        mission, found = self.training or self.current, {}
+        if mission and mission.looped:
+            for name, files in [*((n, {f: farm[f] for f in missions.used_files(farm, n)}) for n in farm), (practice.file_name(mission), self.lab_files)]:
+                often = files and coach.written_out(mission, files)
+                if often:
+                    found[name] = files, coach.praise(mission, *often)
+        return found
+
+    def _long_way(self):
+        """Der Hinweis dazu, aber erst, wenn das Programm so gestartet wurde. Wer noch tippt, wird nicht gestört."""
+        for slot in (self.lab,) if self.training else (self.farm, self.lab):
+            files, hint = self.long_ways.get(slot.used[0], (None, None)) if slot.used else (None, None)
+            if files and slot.ran and not slot.failed and not slot.session.error and all(slot.ran.get(n) == text for n, text in files.items()):
+                return hint
+        return None
+
+    def _explain_zero(self, mission, slot):
+        """„Merk dir etwas“ ist geschafft, aber es kam 0 heraus, weil nichts reif war. Das soll niemanden verwirren."""
+        if mission.key == "remember" and slot.session and not slot.session.harvests:
+            slot.session.output.append(("info", tr(
+                "Dein Programm stimmt! Diesmal kam 0 heraus, weil unter der Drohne noch nichts reif war. Es wächst nur etwas, solange ein Programm läuft. "
+                "Schreib wait(5) ganz an den Anfang, dann siehst du, wie viel einmal Einsammeln bringt.",
+                "Your program is right! This time it showed 0 because nothing was ripe below the drone yet. Things only grow while a program is running. "
+                "Put wait(5) at the very start and you will see how much collecting once brings.")))
 
     def _examine(self):
         """Lässt den Code unsichtbar laufen, wenn alles Verlangte darin vorkommt."""
@@ -496,13 +528,14 @@ class Game:
     def cmd_init(self):
         api = [{"name": n, "kind": "function" if callable(v) and not isinstance(v, type)
                 else "class" if isinstance(v, type) else "constant",
-                "members": [m.name for m in v] if n in docs.ENUMS else None,
+                "members": [{"name": m.name, "title": names.title(n, m.name), "needs": names.needs(n, m.name)} for m in v] if n in docs.ENUMS else None,
+                "needs": B.LOCKS.get(n),
                 "doc": texts().API.get(n)} for n, v in sorted(API.items())]
         notice, self.notice = self.notice, None   # nur einmal zeigen
         return {
-            "items": [{"key": k, "name": pick(n), "color": c} for k, (_, n, c) in B.ITEMS.items()],
-            "upgrades": [{"key": k, "title": pick(t), "text": pick(d), "costs": c, "needs": r}
-                         for k, (_, t, d, c, r) in B.UPGRADES.items()],
+            "items": [{"key": k, "name": pick(n), "code": f"Item.{code}", "color": c} for k, (code, n, c) in B.ITEMS.items()],
+            "upgrades": [{"key": k, "title": pick(t), "code": f"Upgrade.{code}", "text": pick(d), "costs": c, "needs": r}
+                         for k, (code, t, d, c, r) in B.UPGRADES.items()],
             "times": {"nodule": B.NODULE_TIME, "crystal": B.CRYSTAL_TIME,
                       "beacon": B.BEACON_TIME, "mussel": B.MUSSEL_TIME, "drill": B.DRILL_HEAT_TIME},
             "lang": lang.current, "language": load_settings()["language"],
@@ -595,17 +628,23 @@ class Game:
                 self._prepare_lab(exercise)
                 world, slot = self.lab_world, self.lab
                 scripts = {n: scripts.get(n, "") for n in missions.used_files(scripts, name) | {name}}
-            else:
-                scripts = {n: text for n, text in scripts.items() if not practice.mission_of(n)}
+            else:   # nur das Programm, zu dem die offene Datei gehört. Andere Skripte zählen auch für die Mission nicht mit
+                farm = {n: text for n, text in scripts.items() if not practice.mission_of(n)}
+                likely = [files[0] for files in (self.farm_files, slot.used) if files]
+                scripts = {n: farm.get(n, "") for n in missions.program(farm, name, likely[0] if likely else None)}
             session, running, ran = slot.session, slot.running, slot.ran
+            other = bool(slot.used) and slot.used[0] not in scripts   # gestartet war ein anderes Programm
             if ran is not None:
-                ran = {n: text for n, text in ran.items() if n in scripts or not practice.mission_of(n) and not exercise}
+                ran = None if other else {n: text for n, text in ran.items() if n in scripts}
+            checked = bool(exercise) or self.farm_files is not None and name in self.farm_files[1]
+            place = self.lab_world if self.training else self.world
+            key = mission.key if mission else None
             situation = coach.Situation(
                 world, mission, scripts, name, missions.analyse(scripts), ran,
-                (session.error or slot.failed) if session and not running else None,
+                (session.error or slot.failed) if session and not running and not other else None,
                 running, running and session.paused is not None, world.time - slot.started,
                 session.silent() if running else 0.0, bool(running and session.asking), session.tested if session else None,
-                bool(exercise), self.examiner.verdict, bool(mission) and mission.key in (self.lab_world if self.training else self.world).proven)
+                bool(exercise), self.examiner.verdict if checked else None, checked and key in place.proven, checked and key in place.shown)
             return {**result, "finding": coach.diagnose(situation), "steps": coach.checklist(situation)}
 
     def cmd_unlock(self, key):
@@ -831,7 +870,7 @@ class Game:
                 "mission": world.mission if mission else None,
                 "goals": focus.goals(self.lab_world if self.training else world) if focus else [],
                 "missing": focus.missing(code) if focus else [],
-                "broken": code.broken, "practice": name, "almost": self.examiner.verdict if focus and focus.trial else None,
+                "broken": code.broken, "practice": name, "almost": self.examiner.verdict if focus and focus.trial else None, "long": self._long_way(),
                 # Richtig getippt, aber noch nicht gestartet und zugesehen
                 "ready": bool(focus and focus.trial and focus.key in tried.proven and focus.key not in tried.shown),
                 "training": {"index": numbers[self.training.key], "done": self.trained, "field": self.on_field} if self.training else None,

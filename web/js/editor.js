@@ -29,7 +29,8 @@ const markField = CM.StateField.define({
 });
 
 export class Editor {
-  constructor(parent, api, onChange) {
+  /** locked(upgrade): Name des Upgrades, das dafür noch fehlt, sonst null. */
+  constructor(parent, api, onChange, locked) {
     this.states = new Map();
     this.current = null;
     const byName = new Map(api.map((a) => [a.name, a]));
@@ -45,29 +46,37 @@ export class Editor {
       update(u) { this.decorations = matcher.updateDeco(u, this.decorations); }
     }, { decorations: (v) => v.decorations });
 
-    const options = api.map((a) => ({
-      label: a.name, type: a.kind, boost: 3, detail: a.doc ? a.doc[0].slice(a.name.length) : '',
-      info: a.doc ? a.doc[1] : undefined,
-    }));
+    // Gesperrtes bleibt sichtbar, aber grau, am Ende und mit dem Upgrade, das es freischaltet
+    const note = (upgrade) => tr(`gesperrt: ${upgrade}`, `locked: ${upgrade}`);
+    const option = ({ name, needs }, rest) => {
+      const upgrade = needs && locked(needs);
+      return { label: name, ...rest, ...(upgrade ? { boost: -99, locked: true, detail: `  ${note(upgrade)}` } : {}) };
+    };
     const complete = (context) => {
       const member = context.matchBefore(/\b(Item|Thing|Upgrade|Direction)\.\w*/);
       if (member) {
         const [name] = member.text.split('.');
         return { from: member.from + name.length + 1, validFor: /^\w*$/,
-          options: byName.get(name).members.map((m) => ({ label: m, type: 'constant' })) };
+          options: byName.get(name).members.map((m) => option(m, { type: 'constant', detail: `  ${m.title}` })) };
       }
       const word = context.matchBefore(/\w+/);
       if ((!word && !context.explicit) || context.matchBefore(/\.\w*/)) return null;
+      const options = api.map((a) => option(a, { type: a.kind, boost: 3, detail: a.doc ? a.doc[0].slice(a.name.length) : '', info: a.doc?.[1] }));
       return { from: word ? word.from : context.pos, options, validFor: /^\w*$/ };
     };
     const hover = CM.hoverTooltip((view, pos) => {
       const word = view.state.wordAt(pos);
       const entry = word && byName.get(view.state.sliceDoc(word.from, word.to));
-      if (!entry?.doc) return null;
+      // Auch Item.ORE und so weiter: das Wort hinter dem Punkt gehört zu dem davor
+      const owner = word && byName.get(/(\w+)\.$/.exec(view.state.sliceDoc(Math.max(0, word.from - 12), word.from))?.[1]);
+      const member = owner?.members?.find((m) => m.name === view.state.sliceDoc(word.from, word.to));
+      if (!member && !entry?.doc) return null;
+      const [head, text] = member ? [`${owner.name}.${member.name}`, member.title] : entry.doc, upgrade = (member ?? entry).needs && locked((member ?? entry).needs);
       return { pos: word.from, end: word.to, above: true, create() {
         const dom = document.createElement('div');
         dom.className = 'api-tip';
-        dom.append(Object.assign(document.createElement('code'), { textContent: entry.doc[0] }), entry.doc[1]);
+        dom.append(Object.assign(document.createElement('code'), { textContent: head }), text,
+          ...(upgrade ? [Object.assign(document.createElement('small'), { textContent: note(upgrade) })] : []));
         return { dom };
       } };
     });
@@ -75,7 +84,7 @@ export class Editor {
     this.extensions = [
       CM.lineNumbers(), CM.highlightActiveLineGutter(), CM.highlightActiveLine(), CM.history(), CM.drawSelection(),
       CM.dropCursor(), CM.indentOnInput(), CM.bracketMatching(), CM.closeBrackets(), CM.highlightSelectionMatches(),
-      CM.autocompletion({ override: [complete, CM.localCompletionSource, CM.globalCompletion], icons: false }),
+      CM.autocompletion({ override: [complete, CM.localCompletionSource, CM.globalCompletion], icons: false, optionClass: (c) => (c.locked ? 'locked' : '') }),
       CM.python(), CM.indentUnit.of('    '), CM.EditorState.tabSize.of(4), CM.syntaxHighlighting(colors),
       painter, hover, markField,
       CM.EditorView.theme({}, { dark: true }),
@@ -90,6 +99,25 @@ export class Editor {
         'replace all': 'alle ersetzen', close: 'schließen' }, {})),
     ];
     this.view = new CM.EditorView({ parent });
+    this.keepCursor();
+  }
+
+  /** Ändert sich die Höhe (ein Hinweis in der Missionskarte, der Schieber), bleibt die Zeile mit dem Cursor im Bild.
+      Wer absichtlich woandershin gescrollt hat, bleibt dort. */
+  keepCursor() {
+    const box = this.view.scrollDOM;
+    let height = box.clientHeight, top = box.scrollTop;
+    box.addEventListener('scroll', () => { if (box.clientHeight === height) top = box.scrollTop; });
+    new ResizeObserver(() => {
+      const before = height;
+      height = box.clientHeight;
+      if (height === before || !height) return;
+      const { main } = this.view.state.selection, line = this.view.lineBlockAt(main.head);
+      if (before && line.bottom > top && line.top < top + before && (line.bottom > box.scrollTop + height || line.top < box.scrollTop)) {
+        this.view.dispatch({ effects: CM.EditorView.scrollIntoView(main.head, { y: 'nearest', yMargin: 6 }) });
+      }
+      top = box.scrollTop;
+    }).observe(box);
   }
 
   /** Wechselt die Datei. Rückgängig-Verlauf und Cursor bleiben je Datei erhalten. */

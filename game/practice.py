@@ -29,8 +29,15 @@ def mission_of(name):
     return by_key(name[len(PREFIX):-3]) if isinstance(name, str) and name.startswith(PREFIX) and name.endswith(".py") else None
 
 
+def ripen(world):
+    """Überall ist schon etwas gewachsen."""
+    for row in world.cells:
+        for cell in row:
+            cell.t0 = -100.0
+
+
 def field(mission, seed=None):
-    """Ein Spielfeld, wie es in diesem Moment des Spiels aussieht."""
+    """Ein Spielfeld, wie es in diesem Moment des Spiels aussieht. Alles ist reif, damit schon der erste Start etwas bringt."""
     world = World(seed)
     for before in missions.MISSIONS:
         if before is mission:
@@ -41,6 +48,7 @@ def field(mission, seed=None):
                 world.items.update(STOCK.get(before.upgrade, {}))
     world.total.update(world.items)
     world._resize(B.SIZES[world.levels["size"]])
+    ripen(world)
     return world
 
 

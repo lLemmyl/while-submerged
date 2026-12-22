@@ -21,8 +21,12 @@ export class ConceptWindow {
   }
 
   /** book öffnet das passende Kapitel im Handbuch, falls es eins gibt. challenge: Es geht ums Vorgehen, nicht um neue Befehle. */
-  open(pages, book, challenge) {
+  /** names: [[Erz, Item.ORE], ...], was die Mission zum ersten Mal braucht. */
+  open(pages, book, challenge, names = []) {
     this.pages = pages;
+    this.box.querySelector('.names p').replaceChildren(...names.flatMap(([title, code], i) => [
+      i ? ', ' : '', `${title} = `, Object.assign(document.createElement('code'), { textContent: code })]));
+    this.names = names.length > 0;
     this.kind = challenge ? tr('Köpfchen-Aufgabe', 'Think-smart task') : tr('Erklärung', 'Explanation');
     const button = this.box.querySelector('[data-book]');
     button.hidden = !book;
@@ -44,6 +48,7 @@ export class ConceptWindow {
     part('section small').hidden = !page.form.includes('‹');
     part('.how').replaceChildren(...withSlots(page.how));
     part('.words p').textContent = page.words;
+    part('.names').hidden = !last || !this.names;
     part('.concept-end').hidden = !last;
     this.back.hidden = index === 0;
     this.next.textContent = last ? tr('Selbst ausprobieren', 'Try it yourself') : tr('Weiter', 'Next');

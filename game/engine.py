@@ -34,6 +34,7 @@ class Session:
         self.line = None                     # (Datei, Zeile) der Hauptdrohne
         self.paused = None                   # im Einzelschritt: Variablen der Zeile
         self.running = True
+        self.harvests = 0                    # wie oft collect() etwas gebracht hat
         self.stopped = False                 # vom Spieler angehalten, nicht von selbst zu Ende
         self._want_step = False
         self._stop = threading.Event()
@@ -243,6 +244,7 @@ class Session:
                 return None
             else:
                 reply["v"], cost = world.act(drone, op, args)
+                self.harvests += op == "collect" and bool(reply["v"])
         except GameError as e:
             reply, cost = {"err": str(e)}, ERROR_COST
         drone.time = world.time + cost
@@ -264,7 +266,7 @@ class Session:
 
     def _launch(self, drone):
         world = self.world
-        world.require("fleet", "launch()")
+        world.unlocked("launch")
         if len(self._alive) >= world.max_drones:
             return None
         new = Drone(self._next_id, drone.x, drone.y,

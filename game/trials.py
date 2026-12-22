@@ -17,6 +17,7 @@ from . import balance as B
 from . import practice, puzzles
 from .engine import Session
 from .lang import tr
+from .practice import ripen
 from .world import Cell
 
 LETTERS = {"North": "N", "East": "E", "South": "S", "West": "W"}
@@ -192,7 +193,6 @@ def attempt(mission, sources, name, cancelled=lambda: False):
     plan, runs = CHECKS[mission.key], []
     for number, scene in enumerate(plan.scenes):
         world = practice.field(mission, seed=number + 1)
-        ripen(world)
         if scene:
             scene(world)
         world.total.update(world.items)
@@ -285,12 +285,6 @@ class Examiner:
 
 
 # ------------------------------------------------------------- Testfelder
-def ripen(world):
-    for row in world.cells:
-        for cell in row:
-            cell.t0 = -100.0
-
-
 def unripe(world):
     """Nichts ist reif, und in der Zeit des Probelaufs wird es das auch nicht."""
     for row in world.cells:
@@ -511,6 +505,9 @@ def sentence(runs, source):
 @check("calculate", scenes=(items(nodule=37),))
 def calculate(runs, _):
     prints(runs[0])
+    want(not any(runs[0].shows(n - 60) for n in stocked(runs[0])),
+         "Fast! Du hast andersherum gerechnet. Was fehlt, ist der Preis minus das, was du hast: erst die 60, dann deine Knollen.",
+         "Almost! You calculated the other way round. What is missing is the price minus what you have: first the 60, then your nodules.")
     want(any(runs[0].shows(60 - n) for n in stocked(runs[0])),
          "In der Ausgabe steht noch nicht, wie viele Knollen bis 60 fehlen.", "The output does not show yet how many nodules are missing to reach 60.")
 
@@ -519,7 +516,11 @@ def calculate(runs, _):
 def remember(runs, _):
     run = runs[0]
     want(len(run.all("count")) > 1 and run.gained("nodule"), "Zähl vor und nach dem Einsammeln.", "Count before and after collecting.")
-    shown(run, run.gained("nodule")[0]["gain"]["nodule"], "In der Ausgabe steht noch nicht der Unterschied zwischen vorher und nachher.",
+    gain = run.gained("nodule")[0]["gain"]["nodule"]
+    want(not run.shows(-gain),
+         "Fast! Du hast andersherum gerechnet. Der Unterschied ist die neue Zahl minus die gemerkte.",
+         "Almost! You calculated the other way round. The difference is the new number minus the remembered one.")
+    shown(run, gain, "In der Ausgabe steht noch nicht der Unterschied zwischen vorher und nachher.",
           "The output does not show the difference between before and after yet.")
 
 

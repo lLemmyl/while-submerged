@@ -1,3 +1,24 @@
+# 1.0.8
+
+**English:**
+- The game shows what things are called in code (Ore = `Item.ORE`, Floodlights = `Upgrade.SIZE`): on the resources, in the upgrades, suggestions,
+  explanations and glossary. Help recognises guessed names such as `Item.NODULES`.
+- Commands that are still locked are grey in the suggestions and name the upgrade that unlocks them.
+- Help only ticks off what is in the program you have open, no longer things from other files.
+- Better hints: when you calculated the other way round, and when you wrote a command out several times instead of using a loop.
+- The game explains that time only passes while a program is running. Practice fields start fully grown, and if “Remember something” shows 0, you learn why.
+- The line you are typing stays visible when a hint appears.
+
+**Deutsch:**
+- Das Spiel zeigt, wie etwas im Code heißt (Erz = `Item.ORE`, Scheinwerfer = `Upgrade.SIZE`): bei den Rohstoffen, den Upgrades, in den Vorschlägen,
+  den Erklärungen und im Wörterbuch. Die Hilfe erkennt geratene Namen wie `Item.ERZ`.
+- Noch gesperrte Befehle sind in den Vorschlägen grau und nennen das Upgrade, das sie freischaltet.
+- Die Hilfe hakt nur noch ab, was in dem Programm steht, das du offen hast, nichts mehr aus anderen Dateien.
+- Bessere Hinweise: wenn du andersherum gerechnet hast, und wenn du einen Befehl mehrmals hingeschrieben hast statt eine Schleife zu nehmen.
+- Das Spiel erklärt, dass die Zeit nur läuft, solange ein Programm läuft. Auf Übungsfeldern ist von Anfang an alles gewachsen, und zeigt „Merk dir etwas“
+  eine 0, erfährst du, warum.
+- Die Zeile, in der du tippst, bleibt sichtbar, wenn ein Hinweis erscheint.
+
 # 1.0.7
 
 **English:** Missions that ask you to show how many nodules you have are now also recognised if your program collects more before printing.

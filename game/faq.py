@@ -53,6 +53,10 @@ Drück F10. Unter dem Code siehst du dann alle Variablen mit ihrem Wert. Oder sc
 Hast du den Antrieb schon gekauft? Steht sie vielleicht am Rand? Dort antwortet move() mit False und bleibt stehen. Norden ist oben, Osten ist rechts. Jedes move() fährt nur ein Feld.
 ? collect() bringt nichts
 Auf dem Feld ist noch nichts gewachsen. Knollen brauchen 4 Sekunden, Kristalle 5, Muscheln 6. Fahr inzwischen zu anderen Feldern, statt zu warten.
+? Warum wächst nichts, während kein Programm läuft?
+Das ist Absicht: Die Zeit im Meer vergeht nur, solange ein Programm läuft. So verpasst du nichts, während du in Ruhe überlegst und tippst. Einfach später noch einmal starten hilft deshalb nicht. Lass dein Programm warten, dann wächst wieder etwas:
+    wait(5)
+    collect()
 ? Wie komme ich zu einem bestimmten Feld?
 Mit einer eigenen Funktion go(x, y). Sie steht fertig in Kapitel 10, „Jedes Feld erreichen“.
 ? Wie fahre ich alle Felder ab?
@@ -165,6 +169,10 @@ Press F10. Below the code you will then see all variables with their values. Or 
 Have you bought the drive? Is it perhaps at the edge? There move() answers False and stays put. North is up, east is right. Every move() only travels one tile.
 ? collect() gets me nothing
 Nothing has grown on that tile yet. Nodules need 4 seconds, crystals 5, mussels 6. Visit other tiles in the meantime instead of waiting.
+? Why does nothing grow while no program is running?
+That is on purpose: time in the sea only passes while a program is running. That way you miss nothing while you think and type in peace. So simply starting again later does not help. Let your program wait, then things grow again:
+    wait(5)
+    collect()
 ? How do I get to a particular tile?
 With a function of your own, go(x, y). It is ready for you in chapter 10, “Reaching every tile”.
 ? How do I visit all tiles?
