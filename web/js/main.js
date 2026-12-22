@@ -1017,7 +1017,8 @@ function drawTree(force) {
 /** Kapitel 2 zeigt sich erst nach dem Auftauchen. Vorher wäre der Baum fast doppelt so breit. */
 const LATER = ['mussels', 'market', 'workshop', 'station'];
 function drawChapter() {
-  const later = state.won !== null || LATER.some((key) => state.levels[key]);
+  // Auch, wenn die Mission etwas davon verlangt: Sonst käme man nicht weiter
+  const later = state.won !== null || LATER.some((key) => state.levels[key] || game.missions[state.mission]?.upgrade === key);
   $('#tree').classList.toggle('short', !later);
   for (const key of LATER) nodes[key].node.hidden = !later;
 }
