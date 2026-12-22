@@ -30,7 +30,7 @@ def app():
     return subprocess.run([program, os.path.abspath(__file__)], env=dict(os.environ, WHILE_SUBMERGED_CHILD="1"), timeout=300).returncode
 
 
-def drive(desktop):
+def drive(desktop, game):
     """Läuft neben dem Fenster und bedient es."""
     def ev(code):
         return desktop.window.evaluate_js(code)
@@ -51,6 +51,16 @@ def drive(desktop):
         check("Fenster geht auf", desktop.window is not None and desktop.window.events.loaded.wait(60))
         ev("window.lost = []; addEventListener('error', (e) => lost.push(e.message)); addEventListener('unhandledrejection', (e) => lost.push(String(e.reason))); 1")
         state = until("document.querySelector('#lost')?.textContent || (document.querySelector('#play').disabled ? '' : 'bereit')", 120)
+        if state != "bereit" and ev("document.createElement('canvas').getContext('webgl2')?.isContextLost() ?? true"):
+            # Etwa die Intel-Macs von GitHub: Ohne Grafik geht nur die Meldung und alles, was nicht zeichnet
+            print("       Dieser Rechner kann kein 3D, geprüft wird nur der Rest", flush=True)
+            check("Verständliche Meldung statt 3D", "3D-Grafik" in (state or ""), state)
+            game().cmd_run("main.py")
+            end = time.monotonic() + 40
+            while not game().world.total["nodule"] and time.monotonic() < end:
+                time.sleep(0.3)
+            check("Programm läuft, Drohne sammelt", game().world.total["nodule"] > 0)
+            return
         check("Hauptmenü ist bereit", state == "bereit", state)
         print("       Grafik:", ev("(() => { const g = document.querySelector('#world').getContext('webgl2'), i = g.getExtension('WEBGL_debug_renderer_info');"
                                     " return g.getParameter(i ? i.UNMASKED_RENDERER_WEBGL : g.RENDERER); })()"), flush=True)
@@ -87,13 +97,13 @@ def main():
         # Fernsteuern geht nur mit eval(), das die Seite sonst aus gutem Grund verbietet
         send = server.Handler.send_header
         server.Handler.send_header = lambda self, key, value: None if key == "Content-Security-Policy" else send(self, key, value)
-        driver = threading.Thread(target=drive, args=(desktop,), daemon=True)
+        driver = threading.Thread(target=drive, args=(desktop, lambda: server.Handler.game), daemon=True)
         driver.start()
         desktop.open_browser = lambda *_: check("Eigenes Fenster statt Browser", False)
         server.main()
         with open(os.path.join(data, "save.json"), encoding="utf-8") as f:
             saved = json.load(f)
-            check("Gespeichert", len(saved["missions"]) == 1, saved["missions"])
+            check("Gespeichert", saved["total"]["nodule"] > 0, saved["total"])
     print(f"{len(problems)} FEHLER" if problems else "ALLES OK", flush=True)
     return len(problems)
 

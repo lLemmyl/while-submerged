@@ -149,7 +149,11 @@ export class Scene {
     this.middle = null;          // Bildmitte des Spielfelds in Pixeln
     this.reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-    const r = this.renderer = new T.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+    let r;
+    try { r = this.renderer = new T.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); } catch (e) {
+      // Manche Systeme geben ohne brauchbare Grafikkarte einen Zeichenbereich heraus, der sofort wieder verloren ist
+      throw canvas.getContext('webgl2')?.isContextLost() ? new Error('WebGL: context lost') : e;
+    }
     this.canvas = canvas;
     this.ready = false;          // erst zeichnen, wenn die Shader fertig übersetzt sind, siehe warm()
     this.owed = this.resume = this.quick = 0;
