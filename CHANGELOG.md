@@ -1,4 +1,4 @@
-# 1.2.0
+# 1.1.2
 
 **English:**
 - A story: every section now starts with a short logbook entry. Read earlier ones again under “All missions”, or switch the story off in the settings.

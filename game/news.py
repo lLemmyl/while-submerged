@@ -58,7 +58,7 @@ NEWS = {
         ("Die großen Programme entstehen jetzt in kleinen Schritten. Zehn neue Missionen lassen dich jeden Baustein einzeln bauen und ausprobieren.",
          "The big programs now grow in small steps. Ten new missions let you build and try out each part on its own."),
     ],
-    "1.2.0": [
+    "1.1.2": [
         ("Das Spiel erzählt jetzt eine Geschichte: Jeder neue Abschnitt beginnt mit einem Eintrag im Logbuch. Alle bisherigen findest du unter "
          "„Alle Missionen“, abschalten kannst du sie in den Einstellungen.",
          "The game now tells a story: every new section starts with a logbook entry. You find all earlier ones under “All missions”, and you can switch "
