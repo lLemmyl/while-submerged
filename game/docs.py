@@ -55,7 +55,9 @@ Etwas klappt nicht? Im Kapitel „Was tun, wenn …?“ stehen Antworten auf die
 
 # Üben, während die Farm läuft
 Manche Aufgaben löst du in einer eigenen Übungsdatei. Sie öffnet sich mit „Übung öffnen“ bei der Mission. Was du dort schreibst und startest, hat nichts mit deiner Farm zu tun: Deine Drohne arbeitet mit deinem anderen Programm einfach weiter.
-Unter „Alle Missionen“ kannst du alles, was du hinter dir hast, noch einmal machen und Übersprungenes nachholen. Upgrades kaufst du dabei nicht noch einmal. Ab und zu schlägt dir das Spiel eine frühere Aufgabe zum Auffrischen vor, höchstens eine am Tag. Wenn du nicht willst, klick auf „Heute nicht“.
+Unter „Alle Missionen“ kannst du alles, was du hinter dir hast, noch einmal machen und Übersprungenes nachholen. Upgrades kaufst du dabei nicht noch einmal. Ab und zu schlägt dir das Spiel eine frühere Aufgabe zum Auffrischen vor, höchstens eine am Tag. Dann erscheint ein gelber Punkt an „Alle Missionen“. Wenn du nicht willst, klick dort auf „Heute nicht“.
+
+Für jede geschaffte Mission gibt es beim ersten Mal Rohstoffe als Belohnung, für „Köpfchen“-Aufgaben doppelt so viele. Bei Kauf-Missionen ist das Upgrade die Belohnung.
 
 # Du kannst schon programmieren?
 Schalte im Menü „Ich kann schon programmieren“ ein. Übungen fallen dann weg, und Erklärungen bleiben zugeklappt. Alle Befehle stehen kurz und knapp unter „Nachschlagen“.

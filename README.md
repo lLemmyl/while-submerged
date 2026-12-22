@@ -39,11 +39,11 @@ python main.py
 Needs Python 3.10 or newer and an up-to-date browser (Windows comes with Edge).
 No other packages and no internet required. The game quits when you close its window.
 
-The menu at the top right has graphics (low to ultra), music, sounds and language (German on a
+The menu at the top right has graphics (low to ultra), text size, music, sounds and language (German on a
 German system, otherwise English), and lets you reset your progress. “Automatic” adjusts the
 graphics to keep the game smooth. F2 opens photo mode.
 
-Never programmed before? No problem: an introduction shows you everything when you first start, and the handbook contains a
+Never programmed before? No problem: a short introduction shows you the essentials when you first start, and the handbook contains a
 Python course from zero up to recursion and path finding, answers to common problems and a search. Stuck? “Help” (F1) reads your
 code, tells you what is wrong and has an explanation, hints and a solution for every mission. Already know how to program?
 A switch in the menu skips the exercises.
@@ -74,7 +74,7 @@ additionally installed packages (such as numpy).
 | Trading (chapter 2) | following prices, finding peaks |
 | Workshop (chapter 2) | recursion, nested recipes |
 
-Exercises run next to your farm, which keeps working. Any earlier mission can be repeated, and the game offers a small refresher at most once a day.
+Every completed mission rewards you with resources. Exercises run next to your farm, which keeps working. Any earlier mission can be repeated, and the game offers a small refresher at most once a day.
 
 All functions are explained in the in-game **handbook**.
 

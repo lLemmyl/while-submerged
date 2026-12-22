@@ -102,32 +102,44 @@ if (PART === 1) {
     seen.push(await $t('#tour small'));
     const r = await rect('#tour');
     if (r[0] < 0 || r[1] < 0 || r[0] + r[2] > W || r[1] + r[3] > H) bad('Einführung ausserhalb', r);
-    if (i === 3 || i === 6) await shot('tour' + i);
-    if (i === 3) {
+    await shot('tour' + i);
+    if (i === 2) {
       await key('F1');
       T('F1 in Einführung gesperrt', !(await vis('#coach')));
       await click('#run');
-      await until(async () => (await $t('#tour small')).startsWith('5'), 15000);
+      await until(async () => (await $t('#tour small')).startsWith('4'), 15000);
       await sleep(300);
-    } else if (i === 2) {
+    } else if (i === 1) {
       await byText('#tour button', L('Zurück', 'Back'));
-      T('Einführung zurück', (await $t('#tour small')).startsWith('2'));
-      await byText('#tour button', L('Weiter', 'Next'));
+      T('Einführung zurück', (await $t('#tour small')).startsWith('1'));
+      await byText('#tour button', L('Zeig es mir', 'Show me'));
       await byText('#tour button', L('Weiter', 'Next'));
     } else {
       await click('#tour button:last-child');
       await sleep(250);
     }
   }
-  T('11 Schritte', seen.at(-1)?.startsWith('11'), seen);
-  await sleep(5500);
+  T('Nur 4 Schritte beim ersten Start', /^4 .* 4$/.test(seen.at(-1)), seen);
+  await until(() => ev(`document.querySelector('#concept').open`), 20000);
   await ev(`document.querySelector('#concept').close()`);
+  // Der Hinweis auf die Hilfe kommt erst beim ersten Fehler, und nur einmal
+  await type('colect()\n');
+  await sleep(700);
+  await click('#run');
+  T('Hinweis beim ersten Fehler', await until(() => vis('#tour'), 15000));
+  T('Hinweis zeigt auf die Hilfe', L(/Fehler/, /mistake/).test(await $t('#tour h2')) && !(await vis('#tour small')), await $t('#tour'));
+  await shot('tip');
+  await byText('#tour button', L('Verstanden', 'Got it'));
+  await click('#run');
+  await sleep(3500);
+  T('Hinweis kommt nur einmal', !(await vis('#tour')));
   await click('#open-menu');
   await sleep(300);
   T('Menü im Spiel', await vis('#menu'));
   await shot('ingame_menu');
   await click('#show-tour');
   await sleep(600);
+  T('Ganze Einführung im Menü', /11/.test(await $t('#tour small')), await $t('#tour small'));
   await byText('#tour button', L('Überspringen', 'Skip'));
   T('Einführung überspringen', !(await vis('#tour')));
 }
@@ -329,7 +341,46 @@ if (PART === 3) {
   await drag(r[0] + r[2] / 2, r[1] + r[3] / 2, r[0] + r[2] / 2, r[1] - 80);
   T('Ausgabe größer', (await rect('#console'))[3] > h0 + 50, [h0, (await rect('#console'))[3]]);
   await ev(`document.querySelector('#split').dispatchEvent(new MouseEvent('dblclick'))`);
-  T('Doppelklick normal', Math.abs((await rect('#console'))[3] - h0) < 3);
+  T('Doppelklick normal', await until(async () => Math.abs((await rect('#console'))[3] - h0) < 3, 9000), [h0, (await rect('#console'))[3]]);
+  // --- Mehr Platz für den Code: leere Ausgabe klein, Karte zum Einklappen
+  const room = async () => (await rect('#editor'))[3];
+  await type("print('hallo')\n");
+  await ev(`document.querySelector('#console').replaceChildren()`);
+  await sleep(700);
+  await until(() => ev(`document.querySelector('#panel').classList.contains('quiet')`), 9000);
+  const small = (await rect('#console'))[3], open = await room();
+  await click('#run');
+  T('Ausgabe wächst beim ersten print', await until(async () => (await rect('#console'))[3] > small + 40, 9000), [small, (await rect('#console'))[3]]);
+  await click('#mission-fold');
+  T('Karte eingeklappt', !(await vis('#mission p')) && (await vis('#mission h2')) && (await rect('#mission'))[3] < 60, await rect('#mission'));
+  await shot('folded');
+  await reloaded(() => c('Page.reload'));
+  await click('#play');
+  await sleep(1500);
+  T('Bleibt eingeklappt', !(await vis('#mission p')));
+  T('Mehr Platz für den Code', (await room()) > open + 40, [open, await room()]);
+  await click('#mission h2');
+  T('Klick auf den Titel klappt aus', await vis('#mission p'));
+  // --- Textgrößen
+  const pick = (id, value) => ev(`(q=>{q.value='${value}';q.dispatchEvent(new Event('change'))})(document.querySelector('#${id}'))`);
+  const size = s => ev(`parseFloat(getComputedStyle(document.querySelector('${s}')).fontSize)`);
+  const [code0, text0] = [await size('.cm-editor'), await size('#mission p')];
+  await pick('code', '1.45');
+  T('Code größer, Rest gleich', (await size('.cm-editor')) > code0 * 1.4 && (await size('#mission p')) === text0, [code0, text0]);
+  await pick('type', '1.3');
+  T('Text größer', (await size('#mission p')) > text0 * 1.25, await size('#mission p'));
+  await click('#open-menu');
+  await sleep(300);
+  T('Menü passt ins Fenster', await ev(`(m=>{const r=m.getBoundingClientRect();return m.scrollWidth<=m.clientWidth+1&&r.bottom<=innerHeight&&r.left>=0})(document.querySelector('#menu'))`));
+  await shot('large');
+  await click('#open-menu');
+  T('Text bleibt in seinen Kästen', !(await ev(`[...document.querySelectorAll('.controls button,.views button,#mission button,#mission p')].some(n=>n.getClientRects().length&&n.scrollWidth>n.clientWidth+1)`)));
+  await reloaded(() => c('Page.reload'));
+  T('Größe gemerkt', (await size('.cm-editor')) > code0 * 1.4, await size('.cm-editor'));
+  await pick('type', '1');
+  await pick('code', '1');
+  await click('#play');
+  await sleep(1500);
   r = await rect('#grip');
   const w0 = (await rect('#panel'))[2];
   await drag(r[0] + r[2] / 2, 300, r[0] - 60, 300);

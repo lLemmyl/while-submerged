@@ -42,6 +42,14 @@ NEWS = {
         ("Eine Mission wird erst abgehakt, wenn dein Programm fertig ist oder eine Endlosschleife einmal ganz durchgelaufen ist.",
          "A mission is only ticked off once your program has finished, or once an endless loop has gone round completely."),
     ],
+    "1.1.0": [
+        ("Jede Mission bringt dir jetzt beim ersten Mal Rohstoffe als Belohnung, „Köpfchen“-Aufgaben doppelt so viele.",
+         "Every mission now pays you resources the first time you complete it, “Think smart” missions twice as many."),
+        ("Viel mehr Platz für deinen Code: Die Ausgabe ist klein, solange nichts darin steht, und die Aufgabe klappst du mit dem kleinen Pfeil zu einer Zeile ein.",
+         "Much more room for your code: the output stays small while it is empty, and the small arrow folds the task into a single line."),
+        ("Text und Code lassen sich in den Einstellungen größer stellen, beides getrennt.",
+         "You can make the text and the code larger in the settings, each on its own."),
+    ],
 }
 
 

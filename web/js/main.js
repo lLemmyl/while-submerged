@@ -118,6 +118,7 @@ function showError(error, output = farmOutput) {
     output.append(el('button', { type: 'button', textContent: tr('Erklär mir den Fehler', 'Explain this error'), onclick: () => toggleHelp(true) }));
     output.scrollTop = output.scrollHeight;
   }
+  if (here) setTimeout(() => tip('help'), 1200);
   if (!here) {   // niemanden aus der Übung reißen
     notify(output === farmOutput ? tr('Deine Farm', 'Your farm') : tr('Deine Übung', 'Your exercise'), tr('Das Programm ist stehen geblieben', 'The program has stopped'),
       tr(`Der Grund steht bei ${error.file} in der Ausgabe.`, `The reason is in the output of ${error.file}.`));
@@ -333,7 +334,7 @@ let mission, toastTimer;
 function drawMission() {
   if (state.mission !== mission) {
     // Beim ersten Bild und nach „Neues Spiel“ gibt es nichts zu feiern
-    if (mission !== undefined) missionDone(game.missions[mission], game.missions[state.mission]);
+    if (mission !== undefined) missionDone(mission, state.mission ?? game.missions.length);
     mission = state.mission;
     missionSince = performance.now();
     coach?.forget(taskNumber());   // keine Tipps der alten Mission stehen lassen, auch wenn die Hilfe gerade offen ist
@@ -354,6 +355,7 @@ function drawMission() {
     $('#mission-news').hidden = !m;
     $('#mission-news').classList.toggle('new', Boolean(m) && !again && !explained(m));
     $('#mission-buy').hidden = !m?.upgrade;
+    drawFold();
     for (const n of Object.values(nodes)) n.node.classList.toggle('goal', n.key === m?.upgrade);
     drawMission.goals = null;
   }
@@ -367,6 +369,9 @@ function drawMission() {
       row.style.setProperty('--p', `${Math.min(1, have / need) * 100}%`);
       return row;
     }));
+    // Eingeklappt zählt nur, was am weitesten weg ist
+    const [item, have, need] = [...goals].sort((a, b) => a[1] / a[2] - b[1] / b[2])[0] ?? [];
+    $('#mission-brief').textContent = item ? `${number(Math.min(have, need))} / ${number(need)} ${resources[item].name}` : '';
   }
   const almost = $('#mission-almost'), right = !state.missing.length && !again?.done && state.ready, go = right && !program().running;
   const hint = again?.done ? '' : state.missing.length ? state.long ?? ''
@@ -384,6 +389,24 @@ function drawMission() {
   $('#run').classList.toggle('call', !program().running && !again?.done && (again ? ready || state.ready : mission === 0 || ready || state.ready || (goals.length > 0 && !buy)));
   drawHelpButton();
   offerNews();
+}
+
+/** Eingeklappt bleibt die Karte nur für diese Mission. Bei der nächsten geht sie wieder auf, man kennt die Aufgabe ja noch nicht. */
+const foldKey = () => `${game.run_id}:${game.missions[taskNumber()]?.key ?? 'end'}`;
+function drawFold() {
+  const folded = store.get('folded') === foldKey(), button = $('#mission-fold');
+  $('#mission').classList.toggle('folded', folded);
+  button.ariaExpanded = String(!folded);
+  button.ariaLabel = button.title = folded ? tr('Aufgabe ausklappen', 'Show the task') : tr('Aufgabe einklappen, mehr Platz für den Code', 'Fold the task away, more room for the code');
+}
+function fold(on) { store.set('folded', on ? foldKey() : ''); drawFold(); }
+
+/** Die Ausgabe ist klein, solange nichts darin steht. Erst nach einer Weile, sonst springt der Code bei jedem Start. */
+function drawConsole() {
+  const panel = $('#panel').classList, empty = !outputOf(current).childElementCount && !(Number(store.get('console', 0)) > 0);
+  if (!empty) { drawConsole.since = null; panel.remove('quiet'); return; }
+  drawConsole.since ??= performance.now();
+  if (performance.now() - drawConsole.since > 3000) panel.add('quiet');
 }
 
 // input(): Das Programm wartet, bis hier eine Antwort steht
@@ -414,7 +437,7 @@ const openPractice = guard(async (index = null) => {
   await save();
   const missed = index !== null && state.skipped.includes(index);
   const { name, content } = await api('practice', index === null ? {} : { key: game.missions[index].key });
-  if (index !== null) labOutput.replaceChildren();
+  if (index !== null) { labOutput.replaceChildren(); drawPractice.missed = missed ? index : null; }
   if (scripts[name] !== content) {
     scripts[name] = disk[name] = content;
     if (name === current) editor.text = content; else editor.forget(name);
@@ -434,7 +457,7 @@ function drawPractice() {
   if (drawPractice.key === key) return;
   if (training?.done && drawPractice.done !== training.index) {
     sound.mission();
-    notify(tr('Übung geschafft', 'Exercise complete'), game.missions[training.index].title, tr('Das sitzt.', 'You’ve got it.'));
+    notify(tr('Übung geschafft', 'Exercise complete'), game.missions[training.index].title, tr('Das sitzt.', 'You’ve got it.'), drawPractice.missed === training.index ? rewardText([training.index]) : '');
   }
   drawPractice.key = key;
   drawPractice.done = training?.done ? training.index : null;
@@ -455,6 +478,7 @@ function drawPractice() {
   if (training?.field && !$('#upgrades').hidden) sheet('#upgrades', false);
   const offer = refresh !== null && !training && !game.experienced && !tour.active, row = $('#refresh');
   row.hidden = !offer;
+  $('#mission-all').classList.toggle('dot', offer);
   if (offer) row.querySelector('span').textContent = `${tr('Kurz auffrischen', 'Quick refresher')}: ${game.missions[refresh].title}`;
   drawFiles();
 }
@@ -463,14 +487,14 @@ function drawPractice() {
 function showMissions() {
   const box = $('#missions'), now = state.mission ?? game.missions.length, sections = new Map();
   game.missions.forEach((m, i) => { const name = m.section[0]; if (!sections.has(name)) sections.set(name, []); sections.get(name).push(i); });
-  const place = taskNumber() ?? game.missions.length - 1;
+  const place = taskNumber() ?? game.missions.length - 1, prize = (i) => (game.missions[i].reward.length ? ` · ${tr('Belohnung', 'Reward')}: ${rewardText([i])}` : '');
   box.querySelector('.missions-list').replaceChildren(...[...sections].map(([name, list]) => {
     const done = list.filter((i) => i < now && !state.skipped.includes(i)).length, missed = list.filter((i) => i < now && state.skipped.includes(i)).length;
     return el('details', { open: list.includes(place) }, el('summary', {}, name, el('small', {}, `${done} ${tr('von', 'of')} ${list.length}`,
       ...(missed ? [el('em', { textContent: tr(`${missed} übersprungen`, `${missed} skipped`) })] : []))),
     el('ul', {}, ...list.map((i) => {
       const m = game.missions[i], skipped = i < now && state.skipped.includes(i), kind = i > now ? 'later' : i === now ? 'now' : skipped ? 'skipped' : 'done';
-      const row = el('li', { className: kind }, el('span', {}, m.title, el('small', { textContent: { later: tr('kommt noch', 'still to come'), now: tr('deine Mission', 'your mission'), skipped: tr('übersprungen', 'skipped'), done: tr('geschafft', 'done') }[kind] })));
+      const row = el('li', { className: kind }, el('span', {}, m.title, el('small', { textContent: { later: tr('kommt noch', 'still to come'), now: tr('deine Mission', 'your mission'), skipped: tr('übersprungen', 'skipped'), done: tr('geschafft', 'done') }[kind] + (kind === 'now' || kind === 'skipped' ? prize(i) : '') })));
       if (i < now && !m.upgrade) {
         const text = skipped ? tr('Nachholen', 'Catch up') : tr('Noch einmal', 'Do it again');
         const button = el('button', { type: 'button', textContent: text, onclick: () => { box.close(); openPractice(i); } });
@@ -600,17 +624,37 @@ function drawAnswers(opened = false) {
   if (mine && mine.source === editor.text) editor.answer(mine.lines);
 }
 
-function startTour() {
-  store.set('tour', '1');
-  if (state.mission === 0) store.set('explained', newsKey(game.missions[0]));   // collect() erklärt die Einführung
-  sheet('#coach', false);
-  tour.start();
+// Kleine Hinweise der Einführung kommen erst, wenn man sie braucht. Hier steht, welche noch fehlen
+const TIP_AFTER = { repeat: 'step', first_move: 'book' };   // Mission, nach deren Erklärung der Hinweis kommt
+function tip(name) {
+  const left = store.get('tips', '').split(',');
+  if (!left.includes(name) || game.experienced || view !== 'play' || tour.active || document.querySelector('dialog[open]')) return;
+  if (['#upgrades', '#handbook', '#menu', '#coach'].some((id) => !$(id).hidden)) return;
+  store.set('tips', left.filter((n) => n !== name).join(','));
+  tour.tip(name);
 }
 
-function notify(kind, title, text) {
+/** full: die ganze Einführung aus dem Menü. Beim ersten Start kommt nur das Nötigste. */
+function startTour(full = false) {
+  if (!full) store.set('tips', 'help,step,book');
+  store.set('tour', '1');
+  fold(false);
+  if (state.mission === 0) store.set('explained', newsKey(game.missions[0]));   // collect() erklärt die Einführung
+  sheet('#coach', false);
+  tour.start(full);
+}
+
+/** Was es für diese Missionen gibt: „+20 Knollen, +15 Erz“ */
+function rewardText(indices) {
+  const sum = {};
+  for (const i of indices) for (const [item, amount] of game.missions[i].reward) sum[item] = (sum[item] ?? 0) + amount;
+  return Object.entries(sum).map(([item, amount]) => `+${number(amount)} ${resources[item].name}`).join(', ');
+}
+
+function notify(kind, title, text, reward = '') {
   const toast = $('#toast');
   toast.classList.remove('done'); void toast.offsetWidth; toast.classList.add('done');
-  toast.replaceChildren(el('small', { textContent: kind }), el('strong', { textContent: title }), el('span', { textContent: text }));
+  toast.replaceChildren(el('small', { textContent: kind }), el('strong', { textContent: title }), ...(reward ? [el('em', { textContent: reward })] : []), el('span', { textContent: text }));
   toast.hidden = false;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { toast.hidden = true; }, 5000);
@@ -629,12 +673,14 @@ function showNews(news) {
   box.showModal();
 }
 
-function missionDone(done, next) {
+function missionDone(from, to) {
+  const done = game.missions[from], next = game.missions[to];
+  const passed = game.missions.map((_, i) => i).slice(from, to).filter((i) => !state.skipped.includes(i));
   sound.mission();
   const box = $('#mission');
   box.classList.remove('done'); void box.offsetWidth; box.classList.add('done');
   notify(tr('Mission geschafft', 'Mission complete'), done.title,
-    next ? `${tr('Als Nächstes', 'Up next')}: ${next.title}` : tr('Das war die letzte.', 'That was the last one.'));
+    next ? `${tr('Als Nächstes', 'Up next')}: ${next.title}` : tr('Das war die letzte.', 'That was the last one.'), rewardText(passed));
 }
 
 /** Beendet das laufende Programm und startet die Fassung, die jetzt im Editor steht. */
@@ -1097,6 +1143,7 @@ function buildSplit() {
     const share = Math.max(70, Math.min(height, Math.max(70, room - 120))) / panel.clientHeight * 100;
     panel.style.setProperty('--console', `${share.toFixed(2)}%`);
     store.set('console', share.toFixed(2));
+    panel.classList.remove('quiet');
   };
   const saved = Number(store.get('console', 0));
   if (saved > 0 && saved < 100) panel.style.setProperty('--console', `${saved}%`);
@@ -1189,15 +1236,22 @@ async function start() {
   buildSplit();
   buildFeedback();
   buildHandbook();
-  coach = new Coach($('.coach-body'), game.missions, { paint, showBook, tour: () => startTour(), brief: () => game.experienced, trouble: game.trouble,
+  coach = new Coach($('.coach-body'), game.missions, { paint, showBook, tour: () => startTour(true), brief: () => game.experienced, trouble: game.trouble,
     ask: async () => { await save(); return api('help', { name: current }); },
     showLine: (file, line) => { openScript(file); editor.show(line); },
     buy: () => sheet('#upgrades', true),
     copy: guard(async (text) => { await navigator.clipboard.writeText(text); return true; }) });
   tour = new Tour({ area: () => scene.free, expert: () => setExperienced(true),
-    done: () => { editor.toEnd(); missionSince = performance.now() - 2000; } });
+    done: (finished, single) => {
+      if (single) { editor.focus(); return; }
+      if (!finished) store.set('tips', '');   // wer überspringt, will auch später keine Hinweise
+      editor.toEnd();
+      missionSince = performance.now();
+    } });
   news = new ConceptWindow($('#concept'), paint, (tried) => {
     if (view !== 'play') return;
+    const hint = !state.training && TIP_AFTER[game.missions[mission]?.key];
+    if (hint) setTimeout(() => tip(hint), 500);
     if (tried && state.practice && current !== state.practice) openPractice();
     else if (isPractice(current) && current !== state.practice) toFarm();
     else editor.focus();
@@ -1238,6 +1292,7 @@ async function start() {
       slow = 0;
       layout();
       drawMission();
+      drawConsole();
       drawTree();
       const compact = state.known.length > 5, narrow = compact || $('#resources').offsetWidth < 760;
       $('#resources').classList.toggle('compact', compact);
@@ -1278,12 +1333,14 @@ async function start() {
   $('#open-coach').onclick = () => toggleHelp();
   $('#mission-news').onclick = () => openNews();
   $('#mission-end').onclick = endPractice;
+  $('#mission-fold').onclick = () => fold(!$('#mission').classList.contains('folded'));
+  $('#mission h2').onclick = () => { if ($('#mission').classList.contains('folded')) fold(false); };
   $('#mission-all').onclick = showMissions;
   $('#missions .close').onclick = () => $('#missions').close();
-  $('#refresh [data-yes]').onclick = () => openPractice(state.refresh);
+  $('#refresh [data-yes]').onclick = () => { $('#missions').close(); openPractice(state.refresh); };
   $('#refresh [data-no]').onclick = guard(() => api('skip_refresh'));
   $('#ask').onsubmit = answer;
-  $('#show-tour').onclick = () => { $('#menu').hidden = true; startTour(); };
+  $('#show-tour').onclick = () => { $('#menu').hidden = true; startTour(true); };
   $('#open-handbook').onclick = () => sheet('#handbook');
   for (const id of ['#upgrades', '#handbook', '#coach']) $(`${id} .close`).onclick = () => sheet(id, false);
   $('#close-menu').onclick = () => { $('#menu').hidden = true; if (view === 'menu') $('#start-settings').focus(); };
@@ -1300,6 +1357,17 @@ async function start() {
   $('#photo-close').onclick = () => show(show.back);
   scene.onBuild = () => sound.build();
   document.addEventListener('click', (e) => { if (e.target.closest('button')) sound.click(); });
+  for (const name of ['type', 'code']) {
+    const choice = $(`#${name}`), apply = () => {
+      document.documentElement.style.setProperty(`--${name}`, choice.value);
+      editor.view.requestMeasure();
+      if (!$('#upgrades').hidden) drawLinks();
+    };
+    choice.value = store.get(name, '1');
+    if (!choice.value) choice.value = '1';
+    choice.onchange = () => { store.set(name, choice.value); apply(); };
+    apply();
+  }
   $('#quality').onchange = (e) => { store.set('quality', e.target.value); scene.setQuality(e.target.value, store.get('quality-auto', undefined)); showQuality(scene.governor); };
   const fullscreen = guard(async () => {
     if (game.window) await api('fullscreen');

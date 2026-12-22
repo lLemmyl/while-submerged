@@ -16,6 +16,7 @@ import unittest
 import unittest.mock
 import urllib.error
 import urllib.request
+from collections import Counter
 from types import SimpleNamespace
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -549,6 +550,41 @@ class MissionTests(CodeCase):
     def worlds(self):
         """Zu jeder Mission ein Spielstand, wie er in diesem Moment aussieht."""
         return ((mission, practice.field(mission, seed=4)) for mission in missions.MISSIONS)
+
+    def test_missions_pay_a_reward_once(self):
+        """Jede Mission außer den Käufen bringt etwas, aber nur beim ersten Mal, und nichts, was man noch nicht kennt."""
+        found = {"nodule"}
+        for mission in missions.MISSIONS:
+            prize = missions.REWARDS.get(mission.key, {})
+            self.assertEqual(bool(prize), not mission.upgrade, mission.key)
+            self.assertFalse(set(prize) & set(B.RECIPES), mission.key)
+            self.assertTrue(all(amount >= 1 for amount in prize.values()), mission.key)
+            found |= {"drills": {"ore"}, "crystals": {"crystal"}, "beacons": {"data"}, "sonar": {"relic"}, "mussels": {"pearl"},
+                      "market": {"coin"}}.get(mission.upgrade, set())
+            self.assertLessEqual(set(prize), found, mission.key)
+        # Zusammen nie mehr als gut die Hälfte vom nächsten Kauf, sonst muss niemand mehr sammeln
+        waiting = Counter()
+        for mission in missions.MISSIONS:
+            waiting.update(missions.REWARDS.get(mission.key, {}))
+            if mission.upgrade:
+                cost = B.UPGRADES[mission.upgrade][3][mission.level - 1]
+                for item, amount in waiting.items():
+                    self.assertLessEqual(amount, max(cost[item] * 0.55, 8), (mission.key, item))
+                waiting.clear()
+        world = World()
+        rates = world.rates()
+        world.learned("first_run")
+        once = dict(world.items)
+        self.assertEqual(once["nodule"], missions.REWARDS["first_run"]["nodule"])
+        self.assertEqual(world.rates(), rates)             # „pro Minute“ zählt nur Geerntetes
+        world.mission = 1
+        world.learned("first_run")                          # noch einmal gemacht
+        self.assertEqual(world.items, once)
+        world.mission = 9
+        world.skipped.add("loop")
+        world.learned("loop")                               # nachgeholt
+        world.learned("loop")
+        self.assertEqual(world.items["nodule"], once["nodule"] + missions.REWARDS["loop"]["nodule"])
 
     def test_solutions_really_work(self):
         """Führt jede Lösung aus der Hilfe im Spiel aus, mit den bis dahin gekauften Upgrades."""
@@ -1671,7 +1707,8 @@ class ServerTests(unittest.TestCase):
             self.call("stop", name=name)
             self.assertNotIn("loop", world.skipped)
             self.call("end_practice")
-            self.assertEqual((world.items["nodule"], self.game.snapshot()["items"]["nodule"]), (5, 5))
+            prize = missions.REWARDS["loop"]["nodule"]     # nachgeholt: Dafür gibt es die Belohnung noch
+            self.assertEqual((world.items["nodule"], self.game.snapshot()["items"]["nodule"]), (5 + prize, 5 + prize))
             self.assertEqual(self.call("practice", key="loop")[1]["content"], "")       # geschafft: wieder von vorn
             from game import server
             folder = os.path.join(server.DATA, "practice_backup")
@@ -1935,7 +1972,7 @@ class ServerTests(unittest.TestCase):
         self.game.session.thread.join(10)
         state = self.game.snapshot()
         self.assertEqual(state["log"], [("out", "hi")])
-        self.assertEqual(state["items"]["nodule"], 1)
+        self.assertEqual(state["items"]["nodule"], 1 + missions.REWARDS["first_run"]["nodule"])
         error = self.game.snapshot()["error"]
         self.assertEqual((error["type"], error["line"]), ("ZeroDivisionError", 3))
         json.dumps(state)

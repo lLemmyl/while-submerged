@@ -142,7 +142,10 @@ class World:
         self.events.append(("gain", x, y, f"+{amount}", B.ITEMS[item][2]))
 
     def learned(self, key):
-        """Diese Mission wurde gerade geschafft, zum ersten Mal oder noch einmal."""
+        """Diese Mission wurde gerade geschafft, zum ersten Mal oder noch einmal. Die Belohnung gibt es nur beim ersten Mal."""
+        if key in self.skipped or self.mission < len(missions.MISSIONS) and missions.MISSIONS[self.mission].key == key:
+            for item, amount in missions.REWARDS.get(key, {}).items():
+                self.items[item] += amount   # nicht über _gain: „pro Minute“ und „auf einmal“ zählen nur Geerntetes
         day = datetime.date.today().toordinal()
         last, times = self.practised.get(key, (day, -1))
         self.practised[key] = (day, times + (day > last or times < 0))

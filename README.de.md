@@ -41,11 +41,11 @@ python main.py
 Benötigt Python 3.10 oder neuer und einen aktuellen Browser (Edge ist bei Windows dabei).
 Keine weiteren Pakete, kein Internet nötig. Das Spiel beendet sich, wenn du das Fenster schließt.
 
-Im Menü oben rechts stellst du Grafik (Niedrig bis Ultra), Musik, Effekte und Sprache ein
+Im Menü oben rechts stellst du Grafik (Niedrig bis Ultra), Textgröße, Musik, Effekte und Sprache ein
 (Deutsch, wenn dein System deutsch ist, sonst Englisch) und setzt deinen Fortschritt zurück.
 „Automatisch“ passt die Grafik so an, dass das Spiel flüssig bleibt. F2 öffnet den Fotomodus.
 
-Noch nie programmiert? Kein Problem: Eine Einführung zeigt dir beim ersten Start alles, und im Handbuch steht ein
+Noch nie programmiert? Kein Problem: Eine kurze Einführung zeigt dir beim ersten Start das Wichtigste, und im Handbuch steht ein
 Python-Kurs von null bis zu Rekursion und Wegsuche, dazu Antworten auf häufige Probleme und eine Suche. Du hängst fest?
 „Hilfe“ (F1) liest deinen Code, sagt dir, woran es liegt, und hat zu jeder Mission Tipps und ganz am Ende eine Lösung. Neue Befehle erklärt vorher ein eigenes Fenster.
 Du kannst schon programmieren? Ein Schalter im Menü überspringt die Übungen.
@@ -75,7 +75,7 @@ nutzen, aber keine zusätzlich installierten Pakete (z. B. numpy).
 | Handel (Kapitel 2) | Preise verfolgen, Höchststände erkennen |
 | Werkstatt (Kapitel 2) | Rekursion, verschachtelte Baupläne |
 
-Übungen laufen neben deiner Farm, die dabei weiterarbeitet. Jede frühere Mission lässt sich wiederholen, und höchstens einmal am Tag gibt es eine kleine Auffrischung.
+Jede geschaffte Mission bringt Rohstoffe als Belohnung. Übungen laufen neben deiner Farm, die dabei weiterarbeitet. Jede frühere Mission lässt sich wiederholen, und höchstens einmal am Tag gibt es eine kleine Auffrischung.
 
 Alle Funktionen stehen im Spiel im Reiter **Handbuch**.
 
