@@ -1254,10 +1254,12 @@ function drawLinks() {
     const a = nodes[need].node, b = n.node;
     const x1 = a.offsetLeft + a.offsetWidth, y1 = a.offsetTop + a.offsetHeight / 2;
     const x2 = b.offsetLeft, y2 = b.offsetTop + b.offsetHeight / 2, m = (x1 + x2) / 2;
-    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    path.setAttribute('d', `M${x1} ${y1}C${m} ${y1} ${m} ${y2} ${x2} ${y2}`);
-    if (state.levels[need]) path.setAttribute('class', 'on');
-    paths.push(path);
+    for (const kind of ['pipe', 'shine', ...(state.levels[need] ? ['on'] : [])]) {   // Rohr, Glanz darauf, und bei gekauften fließt es
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      path.setAttribute('d', `M${x1} ${y1}C${m} ${y1} ${m} ${y2} ${x2} ${y2}`);
+      path.setAttribute('class', kind);
+      paths.push(path);
+    }
   }
   $('#links').replaceChildren(...paths);
 }
@@ -1537,10 +1539,10 @@ function receive(next) {
 }
 
 function layout() {
-  const g = 14, bottom = innerHeight - g;
+  const g = 14, rim = view === 'play' ? $('#resources').offsetLeft - g : 0, bottom = innerHeight - g - rim;   // rim: so breit ist der Rahmen um die Welt
   if (view !== 'play') { scene.free = { x: g, y: g, w: innerWidth - 2 * g, h: bottom - g }; return; }
-  const left = $('#panel').offsetLeft, top = $('#resources').getBoundingClientRect().bottom;
-  let x = g;
+  const left = $('#panel').offsetLeft - rim, top = $('#resources').getBoundingClientRect().bottom;
+  let x = g + rim;
   if (helpOpen()) {   // Die Rohstoffe bleiben sichtbar, und die Welt rückt neben die Hilfe, wenn Platz ist
     const sheetBox = $('#coach');
     sheetBox.style.top = `${Math.round(top) + 10}px`;

@@ -17,7 +17,7 @@ export function duration(seconds) {
 const credits = () => [
   [tr('Spiel und Geschichte', 'Game and story'), 'lLemmyl'],
   [tr('Gebaut mit', 'Built with'), 'Python, Three.js, CodeMirror, pywebview'],
-  [tr('Schriften', 'Fonts'), 'Chakra Petch, Inter, JetBrains Mono'],
+  [tr('Schriften', 'Fonts'), 'Barlow, Saira Stencil, Vollkorn, Caveat, JetBrains Mono'],
   [tr('Mit an Bord', 'On board'), tr('Ada, die Leitstelle und eine sehr geduldige Drohne', 'Ada, control and one very patient drone')],
   [tr('Und vor allem', 'And above all'), tr('du. Danke fürs Spielen!', 'you. Thank you for playing!')],
 ];
@@ -55,7 +55,8 @@ export class Ending {
     this.part('.more').textContent = data.more;
     this.part('input').value = this.name.get();
     // Die Schrift der Überschriften muss geladen sein, sonst malt die Leinwand mit einer anderen
-    await Promise.all(['600 90px "Chakra Petch"', '500 40px "Chakra Petch"', '500 30px Inter'].map((font) => document.fonts.load(font))).catch(() => {});
+    await Promise.all(['700 90px Caveat', '700 40px Vollkorn', '500 30px Vollkorn'].map((font) => document.fonts.load(font))).catch(() => {});
+    this.paper = await Promise.all(['paper', 'leather'].map(async (name) => { const image = new Image(); image.src = `surfaces/${name}.webp`; await image.decode(); return image; })).catch(() => null);
     this.image = data.picture ? await createImageBitmap(data.picture).catch(() => null) : null;
     this.draw();
     this.box.showModal();
@@ -78,49 +79,60 @@ export class Ending {
 
   draw() {
     const c = this.canvas.getContext('2d'), d = this.data, image = this.image, name = this.part('input').value.trim(), middle = WIDTH / 2;
-    c.fillStyle = '#06303f';
-    c.fillRect(0, 0, WIDTH, HEIGHT);
+    // Eine Seite aus dem Logbuch: Leder, darauf Papier, und das Bild vom Meer blass wie ein altes Foto dahinter
+    const [paper, leather] = this.paper ?? [], fill = (image, color, x, y, w, h) => { c.fillStyle = image ? c.createPattern(image, 'repeat') : color; c.fillRect(x, y, w, h); };
+    fill(leather, '#5c2d1c', 0, 0, WIDTH, HEIGHT);
+    fill(paper, '#e9d9ae', 34, 34, WIDTH - 68, HEIGHT - 68);
     if (image) {   // Das Bild füllt die Fläche, was übersteht, fällt weg
       const scale = Math.max(WIDTH / image.width, HEIGHT / image.height), w = image.width * scale, h = image.height * scale;
+      c.save();
+      c.beginPath();
+      c.rect(34, 34, WIDTH - 68, HEIGHT - 68);
+      c.clip();
+      c.globalAlpha = 0.2;
+      c.globalCompositeOperation = 'multiply';
       c.drawImage(image, (WIDTH - w) / 2, (HEIGHT - h) / 2, w, h);
+      c.restore();
     }
-    c.fillStyle = 'rgba(2, 20, 30, .66)';
-    c.fillRect(0, 0, WIDTH, HEIGHT);
-    c.strokeStyle = '#ffb71c';
-    c.lineWidth = 5;
-    c.strokeRect(44, 44, WIDTH - 88, HEIGHT - 88);
-    c.strokeStyle = 'rgba(95, 240, 220, .55)';
-    c.lineWidth = 2;
-    c.strokeRect(60, 60, WIDTH - 120, HEIGHT - 120);
+    c.setLineDash([16, 10]);
+    c.strokeStyle = '#e0b878';
+    c.lineWidth = 4;
+    c.strokeRect(17, 17, WIDTH - 34, HEIGHT - 34);
+    c.setLineDash([]);
+    c.strokeStyle = '#1c2f6b';
+    c.lineWidth = 4;
+    c.strokeRect(62, 62, WIDTH - 124, HEIGHT - 124);
+    c.lineWidth = 1.5;
+    c.strokeRect(73, 73, WIDTH - 146, HEIGHT - 146);
     c.textAlign = 'center';
     c.textBaseline = 'alphabetic';
     /** Schreibt eine Zeile und macht sie kleiner, falls sie nicht hineinpasst. */
-    const write = (text, y, size, color, family = '"Chakra Petch"', weight = 600, widest = WIDTH - 260) => {
-      const font = (px) => `${weight} ${px}px ${family}, sans-serif`;
+    const write = (text, y, size, color, family = 'Vollkorn', weight = 700, widest = WIDTH - 260) => {
+      const font = (px) => `${weight} ${px}px ${family}, serif`;
       c.font = font(size);
       c.font = font(Math.min(size, size * widest / Math.max(1, c.measureText(text).width)));
       c.fillStyle = color;
       c.fillText(text, middle, y);
     };
-    write('While Submerged', 150, 40, '#9fe9e4', undefined, 500);
-    write(tr('Urkunde', 'Certificate'), 270, 104, '#ffcb52');
-    write(d.chapter, 335, 34, '#cfe4ea', 'Inter', 500);
-    write(name || ' ', 510, 92, '#ffffff');
-    c.fillStyle = 'rgba(255, 183, 28, .8)';
+    write('While Submerged', 152, 38, '#57432b');
+    write(tr('Urkunde', 'Certificate'), 272, 132, '#98251b', 'Caveat');
+    write(d.chapter, 335, 34, '#26283a', undefined, 500);
+    write(name || ' ', 512, 126, '#1c2f6b', 'Caveat');
+    c.fillStyle = '#1c2f6b';
     c.fillRect(middle - 420, 540, 840, 3);
     const lines = d.station ? [tr('hat mit echtem Python eine Station', 'has built a station on the seabed'), tr('auf dem Meeresgrund gebaut.', 'with real Python.')]
       : [tr('hat sich mit echtem Python vom Meeresgrund', 'has programmed the way from the seabed'), tr('zurück ans Licht programmiert.', 'back to the light with real Python.')];
-    lines.forEach((text, i) => write(text, 625 + i * 56, 42, '#eef8fa', 'Inter', 500));
-    write([tr(`${number(d.missions)} Missionen`, `${number(d.missions)} missions`), tr(`${number(d.lines)} Zeilen Code`, `${number(d.lines)} lines of code`), duration(d.seconds)].join('   ·   '), 790, 40, '#ffcb52', undefined, 500);
+    lines.forEach((text, i) => write(text, 625 + i * 56, 42, '#1a1c2b', undefined, 500));
+    write([tr(`${number(d.missions)} Missionen`, `${number(d.missions)} missions`), tr(`${number(d.lines)} Zeilen Code`, `${number(d.lines)} lines of code`), duration(d.seconds)].join('   ·   '), 790, 40, '#98251b');
     // Gelerntes auf so viele Zeilen verteilen, wie es braucht
-    c.font = '500 27px Inter, sans-serif';
+    c.font = '500 27px Vollkorn, serif';
     const rows = [''];
     for (const topic of d.topics) {
       const row = rows.at(-1), longer = row ? `${row}   ·   ${topic}` : topic;
       if (c.measureText(longer).width > WIDTH - 300) rows.push(topic); else rows[rows.length - 1] = longer;
     }
-    rows.forEach((text, i) => write(text, 856 + i * 40, 27, '#b9d3db', 'Inter', 500));
-    write(new Date().toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' }), HEIGHT - 82, 28, '#cfe4ea', 'Inter', 500);
+    rows.forEach((text, i) => write(text, 856 + i * 40, 27, '#26283a', undefined, 500));
+    write(new Date().toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' }), HEIGHT - 92, 28, '#57432b', undefined, 500);
     this.canvas.ariaLabel = `${tr('Urkunde', 'Certificate')}${name ? `: ${name}` : ''}. ${lines.join(' ')}`;
   }
 }

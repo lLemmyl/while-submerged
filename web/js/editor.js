@@ -4,13 +4,13 @@ import { tr } from './lang.js';
 
 const { tags: t } = CM;
 const colors = CM.HighlightStyle.define([
-  { tag: t.comment, color: '#7299a6', fontStyle: 'italic' },
-  { tag: [t.string, t.special(t.string)], color: '#a8dd8c' },
-  { tag: [t.keyword, t.operatorKeyword, t.controlKeyword, t.definitionKeyword, t.moduleKeyword, t.self], color: '#ff94bd' },
-  { tag: [t.number, t.bool, t.null], color: '#ffb38a' },
-  { tag: [t.function(t.definition(t.variableName)), t.definition(t.className)], color: '#9fd0ff' },
-  { tag: t.operator, color: '#b9d3db' },
-  { tag: t.meta, color: '#d6a8ff' },
+  { tag: t.comment, color: 'var(--c-comment)', fontStyle: 'italic' },
+  { tag: [t.string, t.special(t.string)], color: 'var(--c-string)' },
+  { tag: [t.keyword, t.operatorKeyword, t.controlKeyword, t.definitionKeyword, t.moduleKeyword, t.self], color: 'var(--c-keyword)' },
+  { tag: [t.number, t.bool, t.null], color: 'var(--c-number)' },
+  { tag: [t.function(t.definition(t.variableName)), t.definition(t.className)], color: 'var(--c-name)' },
+  { tag: t.operator, color: 'var(--c-operator)' },
+  { tag: t.meta, color: 'var(--c-meta)' },
 ]);
 
 const mark = CM.StateEffect.define();   // { running, failed } als Zeilennummern
