@@ -493,11 +493,18 @@ function drawTip() {
 }
 
 let mission, toastTimer;
+/** Wie weit man im Spiel ist, 0 bis 1, gemessen an den Abschnitten. */
+function journey() {
+  const sections = [...new Set(game.missions.map((m) => m.section[0]))];
+  return state.mission == null ? 1 : sections.indexOf(game.missions[state.mission].section[0]) / sections.length;
+}
+
 function drawMission() {
   if (state.mission !== mission) {
     // Beim ersten Bild und nach „Neues Spiel“ gibt es nichts zu feiern
     if (mission !== undefined) missionDone(mission, state.mission ?? game.missions.length);
     mission = state.mission;
+    sound.setMood(journey());
     missionSince = performance.now();
     coach?.forget(taskNumber());   // keine Tipps der alten Mission stehen lassen, auch wenn die Hilfe gerade offen ist
     drawMission.card = null;
@@ -624,7 +631,7 @@ function drawPractice() {
   if (drawPractice.key === key) return;
   const project = tasks()[training?.index]?.project ? tasks()[training.index] : null;
   if (training?.done && drawPractice.done !== training.index) {
-    sound.mission();
+    sound.mission(tasks()[training.index]?.challenge ? 'smart' : '');
     if (project) notify(tr('Projekt geschafft', 'Project complete'), project.title, tr('Das hast du ganz allein gebaut.', 'You built that all by yourself.'), drawPractice.paid ? '' : rewardText([training.index]));
     else notify(tr('Übung geschafft', 'Exercise complete'), game.missions[training.index].title, tr('Das sitzt.', 'You’ve got it.'), drawPractice.missed === training.index ? rewardText([training.index]) : '');
   }
@@ -1040,7 +1047,7 @@ function showNews(news) {
 function missionDone(from, to) {
   const done = game.missions[from], next = game.missions[to];
   const passed = game.missions.map((_, i) => i).slice(from, to).filter((i) => !state.skipped.includes(i));
-  sound.mission();
+  sound.mission(passed.some((i) => game.missions[i].section[1] === game.missions[i].section[2]) ? 'section' : done.challenge ? 'smart' : '');
   const box = $('#mission');
   box.classList.remove('done'); void box.offsetWidth; box.classList.add('done');
   // Wer schon programmieren kann, bekommt keine Fenster. Der Eintrag wartet dann unter „Alle Missionen“
@@ -1146,11 +1153,12 @@ function buildTree() {
     const pips = el('div', { className: 'pips' }, ...u.costs.map(() => el('i')));
     const price = el('div', { className: 'price' });
     const button = el('button', { type: 'button', onclick: guard(async () => {
+      const first = !state.levels[u.key];
       if ((await api('unlock', { key: u.key })).done) {
         node.classList.remove('bought');
         void node.offsetWidth;
         node.classList.add('bought');
-        sound.upgrade();
+        if (first) sound.unlocked(); else sound.upgrade();
       }
     }) });
     node.append(el('h3', {}, icon(ICONS[u.key]), u.title), el('code', { textContent: u.code }), pips, el('p', { textContent: u.text }), price, button);
@@ -1401,7 +1409,7 @@ const finale = guard(async (key, again = false) => {
       await Promise.race([skip, pause(scene.reduced ? 1500 : again ? 2500 : 6500)]);
     } else {   // Kamerafahrt zur Station, während sie aus dem Boden wächst
       scene.mode = 'station';
-      if (!again) setTimeout(() => sound.mission(), 900);
+      if (!again) setTimeout(() => sound.mission('section'), 900);
       await Promise.race([skip, pause(again ? 3000 : 5200)]);
     }
     await ending.open({ ...chapterFacts(key), picture: await scene.photo() });
