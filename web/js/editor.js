@@ -40,7 +40,7 @@ const answerField = CM.StateField.define({
       next = next.map(tr.changes).update({ filter: (at) => at === tr.state.doc.lineAt(at).from && !touched.some(([from, to]) => at >= from && at <= to) });
     }
     for (const e of tr.effects) {
-      if (e.is(answers)) next = CM.Decoration.set(e.value.map(({ line, text, below }) => CM.Decoration.line({ class: below ? 'answer below' : 'answer', attributes: { 'data-answer': text } }).range(tr.state.doc.line(line).from)));
+      if (e.is(answers)) next = CM.Decoration.set(e.value.map(({ line, text, below, indent }) => CM.Decoration.line({ class: below ? 'answer below' : 'answer', attributes: { 'data-answer': text, style: `--indent: ${indent}ch` } }).range(tr.state.doc.line(line).from)));
     }
     return next;
   },
@@ -218,7 +218,7 @@ export class Editor {
   answer(list) {
     const { doc } = this.view.state, room = this.view.scrollDOM.clientWidth - 70, letter = this.view.defaultCharacterWidth, seen = new Set();
     this.view.dispatch({ effects: answers.of(list.filter(([line]) => line <= doc.lines && !seen.has(line) && seen.add(line)).sort((a, b) => a[0] - b[0])
-      .map(([line, text]) => ({ line, text, below: (doc.line(line).length + text.length + 4) * letter > room }))) });
+      .map(([line, text]) => ({ line, text, indent: doc.line(line).text.match(/^\s*/)[0].replaceAll('\t', '    ').length, below: (doc.line(line).length + text.length + 4) * letter > room }))) });
   }
 
   /** Springt in eine Zeile und hebt sie hervor, bis sie geändert wird. */

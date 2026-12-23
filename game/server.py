@@ -22,7 +22,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import balance as B
-from . import coach, course, desk, desktop, docs, docs_en, feats, lang, missions, names, news, parcel, practice, story, trials
+from . import coach, course, desk, desktop, docs, docs_en, feats, lang, missions, names, news, parcel, practice, riddles, story, trials
 from .engine import Session
 from .lang import pick, tr
 from .runner import API
@@ -482,6 +482,14 @@ class Game:
             self._count()
             return feats.progress(self.world)
 
+    def cmd_riddle(self, key, answer):
+        """Antwort auf ein Rätsel, siehe riddles.py"""
+        with self.lock:
+            result = riddles.solve(self.world, key, answer)
+        if result is None:
+            raise UserError(tr("Dieses Rätsel ist noch nicht dran.", "This puzzle is not available yet."))
+        return result
+
     def cmd_peeked(self, key):
         """Der Spieler hat sich die Lösung zeigen lassen. Den Stern „Selbst gelöst“ gibt es dafür nicht."""
         if key in {m.key for m in missions.MISSIONS}:
@@ -652,11 +660,15 @@ class Game:
                       "beacon": B.BEACON_TIME, "mussel": B.MUSSEL_TIME, "drill": B.DRILL_HEAT_TIME},
             "lang": lang.current, "language": load_settings()["language"],
             "experienced": self.experienced, "explain": self.explain, "story": bool(load_settings()["story"]), "feats": feats.titles(), "endings": story.endings(), "trouble": missions.TROUBLE, "handbook": texts().HANDBOOK, "groups": {i: pick(t) for i, t in course.GROUPS.items()},
-            "missions": missions.overview(),
+            "missions": missions.overview(), "riddles": riddles.overview(),
             "api": api, "scripts": self.scripts(), "desk": self.desk, "notice": notice,
             "runs": len(run_ids()), "run": run_name(self.run, {"name": self.name}), "run_id": self.run,
             "version": desktop.VERSION, "updated": self.updated, "news": news.since(self.updated) if self.updated else [],
             "updates": load_settings()["updates"] if source() else None, "window": desktop.window is not None}
+
+    def cmd_seen_news(self):
+        """Der Spieler weiß jetzt vom Update. Sonst käme das Fenster nach jedem neuen oder geladenen Spiel wieder."""
+        self.updated = None
 
     def cmd_scripts(self):
         return {"scripts": self.scripts(), "locked": self.locked}
@@ -720,11 +732,11 @@ class Game:
 
     def _pace(self):
         """Der gewählte Zeitraffer, aber nie mehr, als sich dieser Spielstand schon verdient hat."""
-        return min(self.pace, missions.fastest(self.world))
+        return min(self.pace, self.world.fastest)
 
     def cmd_set_pace(self, pace):
-        """Zeitraffer: Die Farm läuft doppelt oder viermal so schnell. Übungen bleiben, wie sie sind."""
-        if pace not in (1, *missions.FAST):
+        """Zeitraffer: Die Farm läuft so viel schneller. Übungen bleiben, wie sie sind."""
+        if type(pace) is not int or not 1 <= pace <= self.world.fastest:
             raise UserError("Unknown speed.")
         with self.lock:
             self.pace = pace
@@ -1063,7 +1075,7 @@ class Game:
             state = {
                 "reset": f"{self.reset}{f':{self.training.key}' if self.on_field else ''}", "update": self.updater.found,
                 "time": round(slot.session.view_time() if slot.running else shown.time, 4),
-                "pace": slot.session.pace if slot.running else 1, "fast": [self._pace(), missions.fastest(world)],
+                "pace": slot.session.pace if slot.running else 1, "fast": [self._pace(), world.fastest],
                 "speed": shown.speed, "size": shown.size, "items": dict(shown.items),
                 "rates": shown.rates(), "levels": dict(shown.levels), "won": world.won_at,
                 "station": world.station_at, "stands": shown.station_at, "grow": shown.nodule_time,
@@ -1076,7 +1088,7 @@ class Game:
                 "ready": bool(focus and focus.trial and focus.key in tried.proven and focus.key not in tried.shown),
                 "training": {"index": numbers[self.training.key], "done": self.trained, "field": self.on_field} if self.training else None,
                 "refresh": numbers[offer.key] if offer else None, "skipped": sorted(numbers[k] for k in world.skipped if k in numbers),
-                "earned": list(world.record.earned), "stars": dict(world.record.stars),
+                "earned": list(world.record.earned), "stars": dict(world.record.stars), "riddles": sorted(world.riddles),
                 "drones": [[d.id, d.x, d.y] for d in shown.drones.values()],
                 "cells": [[c.kind[0], round(c.t0, 3), round(c.heat, 2), round(c.heat_t, 3),
                            round(c.rate, 4), c.freq] for row in shown.cells for c in row],

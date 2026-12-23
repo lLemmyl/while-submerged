@@ -15,10 +15,27 @@ await sleep(1800);
 await clear();
 T('Gesamtfortschritt auf dem Knopf', /4\d \/ \d{3}/.test(await text('#mission-all')), await text('#mission-all'));
 
+// --- Klick, während die Erklärung aufgehen will: Er darf nicht verloren gehen
+if (await ev(`!(localStorage.getItem('explained') ?? '').endsWith(':limit')`)) {
+  await type('print("klick")');
+  await sleep(1200);
+  const [x, y] = await ev(`(() => { const r = document.querySelector('#run').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+  const mouse = kind => command('Input.dispatchMouseEvent', { type: kind, x, y, button: 'left', buttons: 1, clickCount: 1 });
+  await mouse('mousePressed');
+  await sleep(1500);
+  T('Kein Fenster mitten im Klick', !(await ev(`document.querySelector('#concept').open`)));
+  await mouse('mouseReleased');
+  T('Der Klick kommt an', await until(async () => /klick/.test(await text('#console')), 15000), await text('#console'));
+  T('Die Erklärung kommt danach', await until(() => ev(`document.querySelector('#concept').open`), 15000));
+  await until(() => ev(`document.querySelector('#stop').disabled`), 15000);
+  await clear();
+}
+
 // --- Frühere Fassungen
 const run = async (code, result) => {
   await type(code);
-  await until(() => ev(`document.querySelector('#concept').open`), 2500);   // die Erklärung der Mission kommt von selbst
+  // Die Erklärung der Mission kommt einmal von selbst, auf langsamen Rechnern spät
+  await until(() => ev(`document.querySelector('#concept').open || (localStorage.getItem('explained') ?? '').endsWith(':limit')`), 15000);
   await clear();
   await click('#run');
   // Erst weiter, wenn es wirklich fertig ist: Python liest die Datei beim Start, auf langsamen Rechnern erst nach einer Sekunde
@@ -65,7 +82,7 @@ const cards = () => ev(`(() => { const v = document.querySelector('.tree-scroll'
 await click('#open-upgrades');
 await sleep(500);
 let list = await cards();
-T('Kapitel 2 noch versteckt', list.length === 13, list.length);
+T('Kapitel 2 noch versteckt', list.length === 14, list.length);
 if (size !== '700x560') T('Keine Reihe abgeschnitten', list.every(c => c.y), list);
 T('Nichts ragt aus dem Fenster', await ev(`document.querySelector('.tree-scroll').getBoundingClientRect().bottom <= document.querySelector('#upgrades').getBoundingClientRect().bottom`));
 await shot('upgrades');

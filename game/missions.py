@@ -46,14 +46,13 @@ SECTIONS = {
 REWARD_SHARE = 0.4   # so viel vom Preis der nächsten Kauf-Mission bringen die Missionen davor zusammen ein
 
 
-# Zeitraffer: so viel schneller darf die Farm laufen, sobald diese Mission geschafft ist (beides Köpfchen-Aufgaben vor langen Käufen)
-FAST = {2: "longer", 4: "drill_field"}
+# Bis 1.1.4 gab es den Zeitraffer für diese Missionen geschenkt: Stufe des Upgrades, die solche Spielstände behalten
+GIVEN = {1: "longer", 3: "drill_field"}
 
 
-def fastest(world):
-    """Das höchste Tempo des Zeitraffers, das sich der Spieler schon verdient hat. 1: noch keins"""
+def given_pace(world):
     order = [m.key for m in MISSIONS]
-    return max((pace for pace, key in FAST.items() if order.index(key) < world.mission), default=1)
+    return max((level for level, key in GIVEN.items() if order.index(key) < world.mission), default=0)
 
 
 def _nice(amount):

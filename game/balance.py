@@ -167,6 +167,11 @@ UPGRADES = {
                "New crystals have one frequency less to choose from, "
                "so they match more often on their own."),
               [{"ore": 1500, "crystal": 1200}, {"crystal": 5000, "data": 100}], ["crystals"]),
+    "fast_forward": ("FAST_FORWARD", ("Zeitraffer", "Fast-forward"),
+                     ("Spult deine Farm auf Knopfdruck vor: 2×, 3×, 4×, 5×.",
+                      "Fast-forwards your farm at the push of a button: 2×, 3×, 4×, 5×."),
+                     [{"ore": 3000, "crystal": 1500}, {"crystal": 8000, "data": 400},
+                      {"crystal": 15000, "data": 1500, "relic": 150}, {"pearl": 2000, "coin": 2000}], ["crystals"]),
     # Kapitel 2
     "mussels": ("MUSSELS", ("Muschelbank", "Mussel bed"),
                 ("Schaltet Thing.MUSSEL und swap() frei. Sortierte Reihen bringen viele Perlen. "

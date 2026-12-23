@@ -1,16 +1,22 @@
 // Hinweise und Namen: Code-Namen, gesperrte Befehle, Hilfe nur zur offenen Datei, Cursor bleibt im Bild.
 // node tests/clicks/hints.mjs SPRACHE TEIL      TEIL 1: „Eins von beiden reicht“, TEIL 2: „Schau auf das Thermometer“,
-// TEIL 3: „Zwei Dinge müssen stimmen“, direkt nach der Ernte, TEIL 4: Zeitraffer, direkt nachdem er verdient ist
+// TEIL 3: „Zwei Dinge müssen stimmen“, direkt nach der Ernte, TEIL 4: Zeitraffer kaufen und benutzen
 import fs from 'node:fs';
 import { open, sleep, until } from './browser.mjs';
 const [, , lang = 'de', part = '1'] = process.argv;
 const { data, say, bad, command, ev, api, click, type, shot, close } = await open({
   name: `hints_${lang}_${part}`,
   lang,
-  mission: { 1: 'either', 2: 'thermometer', 3: 'both', 4: 'resonance' }[part],
+  mission: { 1: 'either', 2: 'thermometer', 3: 'both', 4: 'drill_field' }[part],
   speed: '4',
   size: '1366x768',
   minutes: 5,
+  prepare: folder => {
+    if (part !== '4') return;
+    const file = `${folder}/save.json`, save = JSON.parse(fs.readFileSync(file));
+    Object.assign(save.items, { ore: 3000, crystal: 1500 });
+    fs.writeFileSync(file, JSON.stringify(save));
+  },
 });
 const T = (name, okay, info = '') => (okay ? say('ok', name) : bad(name, '>>', JSON.stringify(info)));
 const L = (de, en) => (lang === 'en' ? en : de);
@@ -112,6 +118,15 @@ if (part === '1') {
   T('Erklärung in der Ausgabe', L(/kein Fehler.*Zeile 1.*wait\(5\)/s, /not a mistake.*line 1.*wait\(5\)/s).test(await text('.console .why')), await text('.console'));
   T('Nichts ragt aus dem Codefenster', await ev(`(() => { const s = document.querySelector('.cm-scroller'); return s.scrollWidth <= s.clientWidth + 1; })()`));
   await shot('nothing');
+  // Passt die Notiz nicht daneben, steht sie genau unter dem Anfang der Zeile, egal wie weit die eingerückt ist
+  const long = depth => `${'    '.repeat(depth)}if count(Item.NODULE) < 0 and count(Item.ORE) < 0 and count(Item.CRYSTAL) < 0 and can_collect():`;
+  await start(`${long(0)}\n    print(1)\nfor i in range(1):\n    for k in range(1):\n        for n in range(1):\n${long(3)}\n                print(2)`);
+  const [margin, code] = await ev(`(() => { const n = [...document.querySelectorAll('.cm-line.answer.below')][1], r = document.createRange(), w = document.createTreeWalker(n, 4); let left = 12, t;
+    while ((t = w.nextNode()) && t.length <= left) left -= t.length;
+    r.setStart(t, left); r.setEnd(t, left + 1); const line = n.getBoundingClientRect(), style = getComputedStyle(n);
+    return [line.left + parseFloat(style.paddingLeft) + parseFloat(getComputedStyle(n, '::after').marginLeft), r.getBoundingClientRect().left]; })()`);
+  T('auf den Punkt', Math.abs(margin - code) < 2, [margin, code]);
+  await shot('eingerueckt');
   // Eine geänderte Zeile verliert ihre Notiz, die anderen behalten sie
   const two = 'if count(Item.ORE) < 0:\n    print(1)\nif not can_collect():\n    print(2)';
   await start(two);
@@ -153,14 +168,25 @@ if (part === '1') {
   await start(both);
   T('Wieder eingeschaltet', (await notes()).length === 1 && (await ev(`document.querySelector('.console .why') !== null`)), await text('.console'));
 } else if (part === '4') {
+  await until(() => ev(`document.querySelector('#concept').open`), 15000);
+  await ev(`document.querySelector('#concept').close()`);
+  T('Noch kein Knopf', !(await ev(`document.querySelector('#pace').checkVisibility()`)));
+  await click('#open-upgrades');
+  await sleep(500);
+  const card = `[...document.querySelectorAll('.node')].find(n => /FAST_FORWARD/.test(n.textContent))`;
+  await ev(`${card}.querySelector('button').id = 'buy'`);
+  T('Vier Stufen', (await ev(`${card}.querySelectorAll('.pips i').length`)) === 4);
+  T('Karte nicht höher als die anderen', await ev(`${card}.offsetHeight <= Math.max(...[...document.querySelectorAll('.node')].filter(n => n !== ${card}).map(n => n.offsetHeight))`), await ev(`[...document.querySelectorAll('.node')].map(n => n.offsetHeight)`));
+  await shot('karte');
+  await click('#buy');
+  T('Gekauft', await until(() => ev(`${card}.classList.contains('owned')`), 8000));
+  await click('#upgrades .close');
   T('Zeitraffer wird erklärt', await shows('#tour h2', L(/Zeitraffer/, /Fast-forward/)));
   await sleep(600);
   const off = await ev(`(([a, b]) => Math.hypot(a.x + a.width / 2 - b.x - b.width / 2, a.y + a.height / 2 - b.y - b.height / 2))(['#pace', '#tour-light'].map(s => document.querySelector(s).getBoundingClientRect()))`);
   T('Rahmen sitzt auf dem Knopf', off < 12, off);
   await shot('tip');
   await click('#tour .primary');
-  T('danach die Mission', await until(() => ev(`document.querySelector('#concept').open`), 15000));
-  await ev(`document.querySelector('#concept').close()`);
   await sleep(300);
   T('Knopf steht auf 1×', /^1×$/.test((await text('#pace'))?.trim()), await text('#pace'));
   await type('while True:\n    wait(0.5)');
@@ -220,7 +246,7 @@ if (part === '1') {
   await until(async () => (await height()) < before, 3000);
   await sleep(300);
   T('Codefenster ist kleiner geworden', (await height()) < before, [before, await height()]);
-  T('Cursor bleibt sichtbar', await seen());
+  T('Cursor bleibt sichtbar', await until(seen, 5000));
   await shot('cursor');
   const { finding } = await api('help', { name: 'main.py' });
   T('Hilfe erklärt den kürzeren Weg', L(/kürzer/, /shorter/).test(finding.title), finding);

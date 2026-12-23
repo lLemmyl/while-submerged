@@ -160,11 +160,27 @@ class LanguageTests(CodeCase):
             self.assertAlmostEqual(world.time, 8, delta=0.1)   # in der Welt vergeht genau so viel wie sonst
             session.thread.join(5)
 
-    def test_fast_forward_is_earned(self):
-        world, order = World(), [m.key for m in missions.MISSIONS]
+    def test_fast_forward_is_an_upgrade(self):
+        world = World()
+        self.assertEqual(world.fastest, 1)
+        world.levels["crystals"] = 1
+        costs = B.UPGRADES["fast_forward"][3]
+        for level, cost in enumerate(costs, 1):
+            world.items.update({item: 10 ** 6 for item in B.ITEMS})
+            self.assertTrue(world.unlock("fast_forward"))
+            self.assertEqual(world.fastest, 1 + level)
+        self.assertFalse(world.unlock("fast_forward"))
+
+    def test_old_saves_keep_their_fast_forward(self):
+        """Bis 1.1.4 kam er mit zwei Missionen."""
+        order = [m.key for m in missions.MISSIONS]
         for key, pace in (("first_run", 1), ("longer", 1), ("resonance", 2), ("drill_field", 2), ("choose", 4), ("station", 4)):
+            world = World()
             world.mission = order.index(key)
-            self.assertEqual(missions.fastest(world), pace, key)
+            data = json.loads(json.dumps(world.to_dict()))
+            self.assertEqual(World.from_dict(data).fastest, 1, key)   # neue Spielstände bekommen nichts geschenkt
+            del data["levels"]["fast_forward"]
+            self.assertEqual(World.from_dict(data).fastest, pace, key)
 
     def test_stops(self):
         """Haltepunkte: vor der richtigen Zeile, bei jedem Durchlauf, in Funktionen, in anderen Skripten und zusammen mit „Schritt“."""
@@ -1243,6 +1259,74 @@ class StoryTests(unittest.TestCase):
         self.assertEqual(told, list(missions.SECTIONS))
 
 
+class RiddleTests(unittest.TestCase):
+    @staticmethod
+    def output(code):
+        """Was echtes Python dabei ausgibt, None bei Fehlern und Endlosschleifen."""
+        import contextlib
+        import io
+        steps, out = [0], io.StringIO()
+
+        def watch(*_):
+            steps[0] += 1
+            if steps[0] > 2000:
+                raise TimeoutError
+            return watch
+        old = sys.gettrace()
+        try:
+            program = compile(code, "riddle", "exec")
+            with contextlib.redirect_stdout(out):
+                sys.settrace(watch)
+                exec(program, {})
+        except Exception:
+            return None
+        finally:
+            sys.settrace(old)
+        return out.getvalue().rstrip("\n")
+
+    def test_exactly_one_answer_is_right(self):
+        import itertools
+        from game import riddles
+        order = [m.key for m in missions.MISSIONS]
+        self.assertEqual(len(riddles.BY_KEY), len(riddles.RIDDLES))
+        self.assertEqual([order.index(r.after) for r in riddles.RIDDLES], sorted(order.index(r.after) for r in riddles.RIDDLES))
+        for riddle in riddles.RIDDLES:
+            with self.subTest(riddle.key):
+                cards = riddle.cards()
+                self.assertEqual(cards, riddle.cards())   # bleibt beim nächsten Öffnen gleich
+                self.assertEqual(len(set(cards)), len(cards))
+                if riddle.kind == "print":
+                    self.assertEqual(self.output(riddle.code), riddle.shows)
+                    self.assertGreaterEqual(len(riddle.wrong), 2)
+                elif riddle.kind == "order":
+                    right = ["\n".join(lines) for lines in itertools.permutations(cards) if self.output("\n".join(lines)) == riddle.shows]
+                    self.assertEqual(right, [riddle.code])
+                    self.assertNotEqual(cards, riddle.solution)
+                else:
+                    right = [tiles for tiles in itertools.product(riddle.wrong, repeat=len(riddle.fills)) if self.output(riddle.filled(tiles)) == riddle.shows]
+                    self.assertEqual(right, [riddle.fills])
+
+    def test_solving(self):
+        from game import riddles
+        world, riddle = World(), riddles.BY_KEY["loop_end"]
+        self.assertIsNone(riddles.solve(world, "loop_end", riddle.solution))   # noch nicht dran
+        self.assertIsNone(riddles.solve(world, ["x"], []))
+        world.mission = [m.key for m in missions.MISSIONS].index("repeat") + 1
+        self.assertFalse(riddles.solve(world, "loop_end", ["Pong"])["right"])
+        self.assertFalse(riddles.solve(world, "loop_end", {"a": 1})["right"])
+        before = dict(world.items)
+        first = riddles.solve(world, "loop_end", riddle.solution)
+        self.assertTrue(first["right"] and first["reward"])
+        self.assertEqual(world.items["nodule"], before["nodule"] + dict(first["reward"])["nodule"])
+        self.assertEqual(riddles.solve(world, "loop_end", riddle.solution)["reward"], [])   # nur einmal
+        data = json.loads(json.dumps(world.to_dict()))
+        self.assertEqual(World.from_dict(data).riddles, {"loop_end"})
+        for junk in (None, 5, "loop_end", [[], 3]):
+            self.assertEqual(World.from_dict({**data, "riddles": junk}).riddles, set())
+        shown = json.dumps(riddles.overview())
+        self.assertNotIn("solution", shown)
+
+
 class NewsTests(unittest.TestCase):
     def test_only_new_features_since_the_old_version(self):
         from game import news
@@ -1923,10 +2007,10 @@ class ServerTests(unittest.TestCase):
         self.call("run", name="main.py")
         seen = False
         while self.game.running:
-            state = self.game.snapshot()
-            if self.game.running:
+            state, key = self.game.snapshot(), self.current_key()
+            if self.game.running:   # erst danach fragen: Es kann genau dazwischen fertig werden
                 seen |= self.game.world.time - self.game.farm.started > trials.SHOW + 0.5
-                self.assertEqual(self.current_key(), "sequence")
+                self.assertEqual(key, "sequence")
                 self.assertEqual(state["asked"], [])
             time.sleep(0.05)
         self.assertTrue(seen)
@@ -1990,7 +2074,7 @@ class ServerTests(unittest.TestCase):
             self.assertIn("repair_1", self.game.world.practised)
             self.assertIs(self.game.session, farm)
             self.assertTrue(farm.running)                                 # die Farm hat nichts gemerkt
-            self.assertGreater(self.game.world.time, before)
+            self.until(lambda s: self.game.world.time > before)           # ihr nächster Schritt kann noch einen Moment dauern
             # Eine eigene Frage der Übung landet nicht auf der Farm
             self.call("save_script", name=name, content="print(input('Na? '))")
             self.call("run", name=name)

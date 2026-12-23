@@ -62,7 +62,7 @@ Das ist Absicht: Die Zeit im Meer vergeht nur, solange ein Programm läuft. So v
     wait(5)
     collect()
 ? Das Sammeln dauert so lange
-Drei Dinge helfen. Kauf Upgrades, die sich schnell lohnen, vor allem „Tempo“. Lass die Drohne nie warten, sondern inzwischen etwas anderes tun. Und wenn das Programm stimmt, schalte unten neben „Stopp“ den Zeitraffer ein. Den bekommst du nach der Mission „Dein erstes langes Programm“.
+Drei Dinge helfen. Kauf Upgrades, die sich schnell lohnen, vor allem „Tempo“. Lass die Drohne nie warten, sondern inzwischen etwas anderes tun. Und wenn das Programm stimmt, spare auf das Upgrade „Zeitraffer“. Es ist teuer, aber danach läuft deine ganze Farm auf Knopfdruck schneller.
 ? Wie komme ich zu einem bestimmten Feld?
 Mit einer eigenen Funktion go(x, y). Sie steht fertig in Kapitel 10, „Jedes Feld erreichen“.
 ? Wie fahre ich alle Felder ab?
@@ -190,7 +190,7 @@ That is on purpose: time in the sea only passes while a program is running. That
     wait(5)
     collect()
 ? Gathering takes so long
-Three things help. Buy upgrades that quickly pay off, above all “Speed”. Never let the drone wait, let it do something else in the meantime. And once the program is right, switch on fast-forward at the bottom next to “Stop”. You get it after the mission “Your first long program”.
+Three things help. Buy upgrades that quickly pay off, above all “Speed”. Never let the drone wait, let it do something else in the meantime. And once the program is right, save up for the upgrade “Fast-forward”. It is expensive, but after that your whole farm runs faster at the push of a button.
 ? How do I get to a particular tile?
 With a function of your own, go(x, y). It is ready for you in chapter 10, “Reaching every tile”.
 ? How do I visit all tiles?

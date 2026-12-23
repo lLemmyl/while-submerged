@@ -64,7 +64,7 @@ What you write here is real Python, as used everywhere, without any limits. Clas
 # Time
 Time in the sea only passes while a program is running. Only game functions take time. Plain Python (maths, lists, dictionaries) is free, so think twice before you move.
 
-Your program is right, but gathering takes a while? After “Your first long program” you get fast-forward: the button next to “Stop” makes your farm run twice as fast, and after “Many drills at once” even four times as fast. It does not change anything about your program. Exercises always run at normal speed.
+Your program is right, but gathering takes a while? That is what the expensive upgrade “Fast-forward” is for: the button next to “Stop” then makes your farm run twice as fast, and faster still with every further level. It does not change anything about your program. A button like this only exists in the game: real programs get faster when you improve their code. Exercises always run at normal speed.
 
 # Files
 Your scripts are .py files in the “scripts” folder. The menu at the top right opens it. You can also edit them with another program, such as VS Code, which is free and used by many people to write code. The game reloads the files as soon as you come back. Use “import name” to use functions from another file. If you have several, the symbol next to the + lets you sort them and put them away.
@@ -331,6 +331,7 @@ Current level, 0 means locked.
 | Upgrade.GROWTH | Nutrients
 | Upgrade.COOLING | Cooling
 | Upgrade.TUNER | Tuning fork
+| Upgrade.FAST_FORWARD | Fast-forward
 | Upgrade.MUSSELS | Mussel bed
 | Upgrade.MARKET | Trade radio
 | Upgrade.WORKSHOP | Workshop

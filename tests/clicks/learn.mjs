@@ -34,8 +34,7 @@ if (part === 1) {
   T('Reparatur geschafft', await until(async () => !/Reparier|Repair/.test(await text('#mission h2')), 20000), await text('#mission'));
   T('Zeitlupe wieder weg', await until(async () => !(await count('#slow')), 4000));
 } else {
-  await click('#mission-all');
-  await opened('#missions');
+  await click('#open-menu');
   await click('#open-topics');
   await opened('#topics');
   const done = await count('.topics-list .done'), later = await count('.topics-list span');
