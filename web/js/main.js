@@ -2062,7 +2062,7 @@ async function start() {
       drawTree();
       const compact = state.known.length > 5, narrow = compact || $('#resources').offsetWidth < 760;
       $('#resources').classList.toggle('compact', compact);
-      const tight = !compact && $('#resources').offsetWidth / state.known.length < 110;   // dort passt keine siebenstellige Zahl neben das Symbol
+      const tight = $('#resources').offsetWidth / state.known.length < (compact ? 62 : 110);   // dort passt keine siebenstellige Zahl neben das Symbol
       if (tight !== Boolean(drawResources.tight)) {
         drawResources.tight = tight;
         $('#resources').classList.toggle('tight', tight);
