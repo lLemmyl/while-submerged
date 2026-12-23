@@ -119,6 +119,12 @@ NEWS = {
         ("Die Musik ändert sich, je weiter du kommst, und schnelle Farmen klingen ruhiger.",
          "The music changes the further you get, and fast farms sound calmer."),
     ],
+    "1.1.8": [
+        ("Im Meer ist jetzt etwas los: Mit dem neuen Upgrade „Ausguck“ bemerken deine Programme Kisten, Schildkröten und Strömungen. Wer etwas verpasst, verliert nichts.",
+         "Things now happen in the sea: with the new “Lookout” upgrade, your programs notice chests, turtles and currents. If you miss something, you lose nothing."),
+        ("Das Meer verändert sich, je weiter du kommst: anderes Licht, andere Farben und immer wieder etwas Neues am Horizont.",
+         "The sea changes the further you get: different light, different colours and something new on the horizon every now and then."),
+    ],
 }
 
 
