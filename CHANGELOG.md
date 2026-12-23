@@ -1,3 +1,23 @@
+# 1.1.4
+
+**English:**
+- Breakpoints: click the number in front of a line (or press F9). Your program pauses there every time and shows you all variables. “Continue” lets it run on.
+- Statistics and achievements: how long you have played, what you have collected, and 17 achievements. You find them under “All missions”.
+- Two optional stars per mission: one if you solve it without looking at the solution, one if your program is no longer than the solution.
+- Take a game with you: save it as a file and carry on playing on another computer. Only open files from people you trust.
+- Sort your scripts and put away the ones you do not need right now.
+- Running, error, breakpoint and missing resources can now be told apart without colours. The crystals glow more softly.
+- Saves keep working.
+
+**Deutsch:**
+- Haltepunkte: Klick auf die Nummer vor einer Zeile (oder drück F9). Dein Programm hält dort jedes Mal an und zeigt dir alle Variablen. „Weiter“ lässt es weiterlaufen.
+- Statistik und Erfolge: wie lange du gespielt hast, was du gesammelt hast, und 17 Erfolge. Zu finden unter „Alle Missionen“.
+- Zwei freiwillige Sterne je Mission: einer, wenn du sie ohne einen Blick in die Lösung schaffst, einer, wenn dein Programm nicht länger ist als die Lösung.
+- Spielstand mitnehmen: Speichere ihn als Datei und spiel auf einem anderen Rechner weiter. Öffne nur Dateien von Leuten, denen du vertraust.
+- Ordne deine Skripte und räum weg, was du gerade nicht brauchst.
+- Läuft, Fehler, Haltepunkt und fehlende Rohstoffe erkennst du jetzt auch ohne Farben. Die Kristalle leuchten sanfter.
+- Spielstände laufen weiter.
+
 # 1.1.3
 
 **English:**

@@ -100,13 +100,14 @@ svg.solid { fill: currentColor; stroke: none; }
 #panel { position: fixed; top: 0; right: 0; bottom: 0; width: var(--panel); display: flex; flex-direction: column; background: linear-gradient(180deg, #082938, #041a25 45%, #03141d); border-left: 1px solid var(--edge-strong); box-shadow: -18px 0 60px rgba(0, 8, 14, .65); }
 #grip { position: absolute; left: 0; top: 0; bottom: 0; width: 7px; cursor: ew-resize; z-index: 5; }
 #grip:hover { background: linear-gradient(90deg, rgba(95, 240, 220, .5), transparent); }
-.top { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px 0 14px; border-bottom: 1px solid var(--edge); }
-#files { display: flex; overflow-x: auto; scrollbar-width: none; align-self: flex-end; min-width: 60px; } #file-tools { display: flex; flex: none; margin-left: -10px; margin-right: auto; }
+.top { display: flex; flex-wrap: wrap-reverse; align-items: center; gap: 0 10px; padding: 8px 10px 0 14px; border-bottom: 1px solid var(--edge); }
+/* Reicht der Platz nicht für Reiter und Menü, kommt das Menü in eine eigene Zeile darüber */
+.tabs { display: flex; flex: 1 1 165px; min-width: 0; align-self: end; } #files { display: flex; overflow-x: auto; scrollbar-width: none; min-width: 60px; } #file-tools { display: flex; flex: none; }
 #files button, #file-tools button { padding: 8px 13px 10px; color: var(--muted); font-size: calc(13px * var(--type)); white-space: nowrap; border-bottom: 2px solid transparent; }
 #files button:hover, #file-tools button:hover { color: var(--text); }
 #files [aria-selected=true] { color: var(--text); border-color: var(--glow); }
 #files .delete { padding: 8px 8px 10px 0; margin-left: -6px; }
-.views { display: flex; gap: 4px; padding-bottom: 7px; flex: none; }
+.views { display: flex; gap: 4px; padding-bottom: 7px; flex: none; margin-left: auto; }
 .views button { padding: 6px 12px; border-radius: 8px; font-weight: 550; display: flex; align-items: center; gap: 7px; }
 .views button:hover, .views button.active { background: var(--raised); color: var(--glow); }
 #badge { width: 8px; height: 8px; border-radius: 50%; background: var(--sun); box-shadow: 0 0 10px var(--sun); }

@@ -81,6 +81,18 @@ NEWS = {
         ("Die Upgrades lassen sich größer und kleiner stellen. In den Einstellungen gibt es alle Tasten auf einer Seite, weniger Bewegung und eine Grenze für die Bildrate.",
          "The upgrades can be made larger and smaller. The settings now have a page with all keys, less motion and a frame limit."),
     ],
+    "1.1.4": [
+        ("Haltepunkte: Klick auf die Nummer vor einer Zeile, und dein Programm hält dort an und zeigt dir alle Variablen.",
+         "Breakpoints: click the number in front of a line, and your program pauses there and shows you all variables."),
+        ("Statistik und 17 Erfolge: zu finden unter „Alle Missionen“.",
+         "Statistics and 17 achievements: you find them under “All missions”."),
+        ("Zwei freiwillige Sterne je Mission: einer, wenn du die Lösung nicht ansiehst, einer für ein kurzes Programm.",
+         "Two optional stars per mission: one for not looking at the solution, one for a short program."),
+        ("Mit „Spielstand mitnehmen“ im Menü spielst du auf einem anderen Rechner weiter.",
+         "“Take a game with you” in the menu lets you carry on playing on another computer."),
+        ("Skripte lassen sich ordnen und wegräumen: mit dem Knopf neben den Dateien, sobald du zwei hast.",
+         "You can sort your scripts and put them away: with the button next to the files, once you have two."),
+    ],
 }
 
 
