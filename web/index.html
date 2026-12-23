@@ -289,7 +289,7 @@
   </dialog>
 
   <dialog id="feedback"><form method="dialog">
-    <h2 data-en="Give feedback">Feedback geben</h2>
+    <h2 data-en="Give feedback">Feedback geben</h2><div class="scroll" tabindex="-1">
     <label><span data-en="What is it about?">Worum geht es?</span>
       <select><option value="bug" data-en="Something is broken">Etwas funktioniert nicht</option><option value="idea" data-en="I have an idea">Ich habe eine Idee</option>
         <option value="stuck" data-en="I didn’t understand something">Ich habe etwas nicht verstanden</option><option value="other" data-en="Something else">Etwas anderes</option></select></label>
@@ -298,7 +298,7 @@
     <label class="check"><input type="checkbox"><span data-en="Attach my program, so that the problem can be tried out">Mein Programm anhängen, damit man das Problem nachstellen kann</span></label>
     <pre></pre>
     <p data-en="Your text goes to the maker of this game through a Google form. It is not public, and you don’t need an account. Still, don’t write anything private.">Dein Text geht über ein Google-Formular direkt an die Person, die dieses Spiel gemacht hat. Er ist nicht öffentlich, und du brauchst kein Konto. Schreib trotzdem nichts Privates hinein.</p>
-    <p class="feedback-note" role="status"></p>
+    </div><p class="feedback-note" role="status"></p>
     <div class="dialog-buttons"><button type="button" data-cancel data-en="Cancel">Abbrechen</button><button class="primary" data-en="Send">Senden</button></div>
   </form></dialog>
 
@@ -308,12 +308,12 @@
     <div class="dialog-buttons"><button type="button" data-cancel></button><button type="button" class="primary"></button></div>
   </dialog>
   <dialog id="crashed" aria-labelledby="crashed-title"><form method="dialog">
-    <h2 id="crashed-title" data-en="Something went wrong last time">Beim letzten Mal ging etwas schief</h2>
+    <h2 id="crashed-title" data-en="Something went wrong last time">Beim letzten Mal ging etwas schief</h2><div class="scroll" tabindex="-1">
     <p data-en="Sorry about that. Your progress is still here. If you like, send a report so that the problem can be fixed. Exactly this will be sent:">Das tut uns leid. Dein Fortschritt ist noch da. Wenn du magst, schick einen Bericht, damit der Fehler behoben werden kann. Gesendet wird genau das hier:</p>
     <pre tabindex="0"></pre>
     <label class="wide"><span data-en="What were you doing at that moment? (optional)">Was hast du gerade gemacht? (freiwillig)</span><textarea rows="3" maxlength="2000"></textarea></label>
     <p data-en="The report goes to the maker of this game through a Google form. It is not public. Your programs are not included.">Der Bericht geht über ein Google-Formular direkt an die Person, die dieses Spiel gemacht hat. Er ist nicht öffentlich. Deine Programme sind nicht dabei.</p>
-    <p class="feedback-note" role="status"></p>
+    </div><p class="feedback-note" role="status"></p>
     <div class="dialog-buttons"><button type="button" data-no data-en="Don’t send">Nicht senden</button><button class="primary" data-en="Send">Senden</button></div>
   </form></dialog>
 

@@ -154,8 +154,8 @@ export class Editor {
         ...CM.closeBracketsKeymap, ...CM.defaultKeymap, ...CM.searchKeymap, ...CM.historyKeymap,
         ...CM.completionKeymap, CM.indentWithTab]),
       CM.EditorState.phrases.of(tr({ Find: 'Suchen', Replace: 'Ersetzen', next: 'weiter', previous: 'zurück', all: 'alle',
-        'match case': 'Groß/klein', regexp: 'Regex', 'by word': 'ganzes Wort', replace: 'ersetzen',
-        'replace all': 'alle ersetzen', close: 'schließen' }, {})),
+        'match case': 'Groß/klein', replace: 'ersetzen',
+        'replace all': 'alle', close: 'schließen' }, {})),
     ];
     this.view = new CM.EditorView({ parent });
     this.keepCursor();
@@ -252,6 +252,8 @@ export class Editor {
   }
 
   focus() { this.view.focus(); }
+
+  selectAll() { this.view.focus(); this.view.dispatch({ selection: { anchor: 0, head: this.view.state.doc.length } }); }
 }
 
 function acceptOrIndent(view) {
