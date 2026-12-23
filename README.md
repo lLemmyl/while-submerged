@@ -56,9 +56,9 @@ After installing, the game appears in the Start menu and can be removed through 
 A newer setup updates the game and keeps your progress. From then on the game looks for new versions at startup and installs them when you close it (can be
 turned off in the menu). Before each new version it copies your progress and scripts to `backups/`.
 If you would rather not install
-anything, unpack the ZIP and start `While Submerged.exe`.
+anything, you can start the game from the source code, see above.
 
-`python packaging/build.py` builds both into `dist/`. The app saves to
+`python packaging/build.py` builds the app and the setup into `dist/`. The app saves to
 `%LOCALAPPDATA%\While Submerged`. Your scripts can use the whole Python standard library, but no
 additionally installed packages (such as numpy).
 
@@ -99,8 +99,8 @@ All functions are explained in the in-game **handbook**.
 - `game/engine.py`, `game/runner.py`: run your code in its own process
 - `game/server.py`: connects game and interface (only reachable from your own computer)
 - `game/desktop.py`: everything that depends on the operating system, `packaging/`: app build
-- `web/`: 3D interface. Models, textures, music and sounds are all generated in code, there are no
-  asset files
+- `web/`: 3D interface. Models, sea, music and sounds are generated while the game runs, there are no model or sound files. Only
+  the steel and paper of the windows (`web/surfaces/`) are pictures, calculated by `packaging/surfaces.py`
 - `web/vendor/`: Three.js, CodeMirror and fonts (licences in `LICENSES.txt`)
 - `extras/`: **spoiler:** the best farm for maxed-out upgrades
 - `tests/`: tests. **Spoiler:** `solution_bot.py` plays the whole game.

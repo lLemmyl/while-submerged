@@ -69,7 +69,7 @@ if (PART > 1) {
 if (PART === 1) {
   // --- Hauptmenü
   T('Start: Abtauchen', /Abtauchen|Dive in/.test(await $t('#play')), await $t('#play'));
-  T('kein Laden bei leerem Spiel', !(await vis('#start-load')) && !(await vis('#start-new')));
+  T('Leeres Spiel: nur Laden, für ein Spiel als Datei', await vis('#start-load') && !(await vis('#start-new')));
   await shot('menu');
   await click('#start-settings');
   await sleep(500);

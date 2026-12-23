@@ -57,9 +57,9 @@ Du kannst schon programmieren? Ein Schalter im Menü überspringt die Übungen.
 Nach der Installation steht das Spiel im Startmenü und lässt sich wie jede App über die Windows-Einstellungen entfernen. Ein neueres Setup aktualisiert das Spiel, der Spielstand bleibt.
 Ab dann sucht das Spiel beim Start selbst nach neuen Versionen und installiert sie beim Schließen
 (im Menü abschaltbar). Vor jeder neuen Version kopiert es Spielstand und Skripte nach `backups/`.
-Wer nichts installieren will, entpackt das ZIP und startet `While Submerged.exe`.
+Wer nichts installieren will, startet das Spiel aus dem Quelltext, siehe oben.
 
-`python packaging/build.py` baut beides nach `dist/`. Die App speichert unter
+`python packaging/build.py` baut App und Setup nach `dist/`. Die App speichert unter
 `%LOCALAPPDATA%\While Submerged`. Eigene Skripte können die ganze Python-Standardbibliothek
 nutzen, aber keine zusätzlich installierten Pakete (z. B. numpy).
 
@@ -103,8 +103,8 @@ Alle Funktionen stehen im Spiel im Reiter **Handbuch**.
 - `game/desktop.py`: alles, was vom Betriebssystem abhängt, `packaging/`: Bauplan der App
 - `web/`: 3D-Oberfläche. `js/scene.js` Spielfeld, `js/models.js` Modelle, `js/environment.js`
   und `js/nature.js` Umgebung, `js/shaders.js`, `js/textures.js` und `js/post.js` Oberflächen und
-  Licht, `js/audio.js` Musik und Effekte, `js/main.js` Anzeigen. Alles entsteht im Code, es gibt
-  keine Modell-, Bild- oder Tondateien
+  Licht, `js/audio.js` Musik und Effekte, `js/main.js` Anzeigen. Modelle, Meer und Töne entstehen im Code, dafür gibt es
+  keine Dateien. Nur Stahl und Papier der Fenster (`web/surfaces/`) sind Bilder, berechnet von `packaging/surfaces.py`
 - `web/vendor/`: Three.js, CodeMirror und Schriften (Lizenzen in `LICENSES.txt`)
 - `extras/`: **Spoiler:** beste Farm für volle Upgrades
 - `tests/`: Tests. **Spoiler:** `solution_bot.py` spielt das ganze Spiel durch.
