@@ -5,7 +5,7 @@ Was in einer Übungsdatei steht, läuft nie auf der Farm des Spielers. Deshalb a
 import datetime
 
 from . import balance as B
-from . import missions, solutions
+from . import missions, projects, solutions
 from .world import World
 
 PREFIX = "practice_"
@@ -21,7 +21,7 @@ def file_name(mission):
 
 
 def by_key(key):
-    return next((m for m in missions.MISSIONS if m.key == key), None)
+    return next((m for m in (*missions.MISSIONS, *projects.PROJECTS) if m.key == key), None)
 
 
 def mission_of(name):
@@ -39,9 +39,8 @@ def ripen(world):
 def field(mission, seed=None):
     """Ein Spielfeld, wie es in diesem Moment des Spiels aussieht. Alles ist reif, damit schon der erste Start etwas bringt."""
     world = World(seed)
-    for before in missions.MISSIONS:
-        if before is mission:
-            break
+    done = projects.needs(mission) if isinstance(mission, projects.Project) else missions.MISSIONS.index(mission)
+    for before in missions.MISSIONS[:done]:
         if before.upgrade:
             world.levels[before.upgrade] = before.level
             if not mission.upgrade:

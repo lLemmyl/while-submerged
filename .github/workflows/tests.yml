@@ -133,6 +133,10 @@ jobs:
         if: "!cancelled() && matrix.part == 'safety'"
       - run: node tests/clicks/riddles.mjs ${{ matrix.lang }} 700x560
         if: "!cancelled() && matrix.part == 'safety'"
+      - run: node tests/clicks/projects.mjs ${{ matrix.lang }} 1400x850
+        if: "!cancelled() && matrix.part == 'safety'"
+      - run: node tests/clicks/projects.mjs ${{ matrix.lang }} 700x560
+        if: "!cancelled() && matrix.part == 'safety'"
       - run: node tests/clicks/desk.mjs ${{ matrix.lang }} 1400x850
         if: "!cancelled() && matrix.part == 'safety'"
       - run: node tests/clicks/desk.mjs ${{ matrix.lang }} 960x600

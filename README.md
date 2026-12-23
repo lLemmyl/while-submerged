@@ -46,7 +46,7 @@ graphics to keep the game smooth. F2 opens photo mode.
 
 Never programmed before? No problem: a short introduction shows you the essentials when you first start, and the handbook contains a
 Python course from zero up to recursion and path finding, answers to common problems and a search. Stuck? “Help” (F1) reads your
-code, tells you what is wrong and has an explanation, hints and a solution for every mission. Short puzzles in the menu train reading code. Already know how to program?
+code, tells you what is wrong and has an explanation, hints and a solution for every mission. Short puzzles in the menu train reading code, and small projects let you find your own way. Already know how to program?
 A switch in the menu skips the exercises.
 
 ## About the Windows app

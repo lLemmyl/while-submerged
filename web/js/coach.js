@@ -126,16 +126,16 @@ export class Coach {
     const parts = [], solved = this.step > m.hints.length, row = el('div', { className: 'coach-buttons' });
     if (this.step) parts.push(el('h3', { textContent: tr('Tipps', 'Hints') }));
     m.hints.slice(0, this.step).forEach((hint, i) => parts.push(el('p', {}, el('b', { textContent: `${i + 1}. ` }), hint)));
-    if (solved) parts.push(el('h3', { textContent: tr('Lösung, Zeile für Zeile erklärt', 'Solution, explained line by line') }), this.solution(m));
+    if (solved) parts.push(el('h3', { textContent: m.project ? tr('So könnte es gehen, es gibt viele andere Wege', 'One way to do it, there are many others') : tr('Lösung, Zeile für Zeile erklärt', 'Solution, explained line by line') }), this.solution(m));
     if (solved) {
       for (const [name, code] of m.copies) {
-        const copy = el('button', { type: 'button', textContent: name ? tr(`${name} kopieren`, `Copy ${name}`) : tr('Lösung kopieren', 'Copy solution'), onclick: async () => {
+        const copy = el('button', { type: 'button', textContent: name ? tr(`${name} kopieren`, `Copy ${name}`) : m.project ? tr('Beispiel kopieren', 'Copy example') : tr('Lösung kopieren', 'Copy solution'), onclick: async () => {
           if (await this.copy(code)) copy.textContent = tr('Kopiert', 'Copied');
         } });
         row.append(copy);
       }
     } else if (this.step < m.hints.length || m.solution) {
-      row.append(el('button', { type: 'button', className: 'primary', textContent: this.step >= m.hints.length ? tr('Lösung zeigen', 'Show solution')
+      row.append(el('button', { type: 'button', className: 'primary', textContent: this.step >= m.hints.length ? m.project ? tr('Ein Beispiel zeigen', 'Show an example') : tr('Lösung zeigen', 'Show solution')
         : this.step ? tr('Noch ein Tipp', 'Another hint') : tr('Gib mir einen Tipp', 'Give me a hint'),
       onclick: () => {
         this.step += 1;

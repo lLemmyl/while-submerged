@@ -121,6 +121,7 @@ FEATS = (
     ("again", ("Übung macht den Meister", "Practice makes perfect"), ("Wiederhole 5 Missionen an einem späteren Tag.", "Repeat 5 missions on a later day."), 5, lambda w, r: sum(times > 0 for _, times in w.practised.values())),
     ("smart", ("Köpfchen", "Sharp mind"), ("Löse 5 Aufgaben zum Nachdenken.", "Solve 5 “Think smart” missions."), 5, lambda w, r: _done(w, lambda m: m.smart)),
     ("riddles", ("Scharfer Blick", "A keen eye"), ("Löse 10 Rätsel.", "Solve 10 puzzles."), 10, lambda w, r: len(w.riddles)),
+    ("projects", ("Eigene Ideen", "Your own ideas"), ("Schaffe 5 Projekte.", "Finish 5 projects."), 5, lambda w, r: len(w.projects)),
     ("signals", ("Alle Funkrätsel", "Every radio puzzle"), ("Löse jede Art von Funkrätsel einmal.", "Solve every kind of radio puzzle once."), sum(map(len, puzzles.TASKS.values())), lambda w, r: len(w.kinds)),
     ("surface", ("Zurück am Licht", "Back to the light"), ("Tauche auf.", "Reach the surface."), 1, lambda w, r: w.won_at is not None),
     ("station", ("Zuhause in der Tiefe", "At home in the deep"), ("Baue die Tiefseestation.", "Build the deep-sea station."), 1, lambda w, r: w.station_at is not None),

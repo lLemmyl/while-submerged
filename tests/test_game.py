@@ -1327,6 +1327,85 @@ class RiddleTests(unittest.TestCase):
         self.assertNotIn("solution", shown)
 
 
+class ProjectTests(unittest.TestCase):
+    """Projekte: Jeder Weg zum Ergebnis gilt, halbe Sachen nicht."""
+    # Fast fertig, aber eine Forderung fehlt
+    UNFINISHED = {
+        "report_home": ["for i in range(5):\n    collect()\n    wait(4)\nprint(count(Item.NODULE))", "print('Hi')\nfor i in range(5):\n    collect()\nprint(count(Item.NODULE))",
+                        "print('Hi')\nfor i in range(5):\n    collect()\n    wait(4)", "print('Hi')\nwhile True:\n    collect()\n    wait(4)"],
+        "round_trip": ["for i in range(2):\n    move(North)\n    collect()\nfor i in range(2):\n    move(South)\n    collect()", "for i in range(3):\n    collect()\n    move(North)\n    collect()\n    move(East)"],
+        "careful": ["for i in range(4):\n    collect()\n    move(North)\nprint(4)", "print(0)"],
+        "shift": ["collect()\nbuild(Thing.DRILL)\nwait(12)\ncollect()\nprint(count(Item.ORE))"],
+        "two_columns": ["while True:\n    collect()\n    build(Thing.DRILL)\n    wait(8)\n    collect()\n    move(East)\n    collect()\n    move(West)"],
+        "mirror": ["for i in range(5):\n    collect()\n    build(Thing.DRILL)\n    move(North)", "print('Hi')"],
+        "dive_log": ["print(45, 120, 3)", "dives = [12, 31, 8, 24, 45]\nprint(max(dives), sum(dives))"],
+        "treasure": ["while move(North):\n    salvage()\nprint(get_x(), get_y())"],
+        "inventory": ["print(25)", "for i in range(5):\n    print(look())\n    move(North)"],
+        "teamwork": ["def work():\n    while True:\n        collect()\n        move(North)\n\nlaunch(work)\nwork()", "while True:\n    collect()\n    build(Thing.DRILL)\n    wait(10)"],
+        "messenger": ["print('dive at dawn')", "text = 'dive at dawn'\nprint(text[::-1])"],
+        "bars": ["for item in (Item.NODULE, Item.ORE, Item.CRYSTAL):\n    print('#' * (count(item) // 50))", "print('######')\nprint('####')\nprint('##')"],
+        "quiz": ["for i in range(3):\n    input('?')\nprint(0)", "print(input('?'))"],
+        "aquarium": ["class Fish:\n    def eat(self):\n        print('Yum')\n\nFish().eat()\nFish().eat()", "print('a')\nprint('b')\nprint('c')"],
+    }
+    # Ganz anders gelöst, auch richtig
+    OTHER = {
+        "round_trip": ["for way in [North, North, East, East, South, South, West, West]:\n    move(way)\n    collect()"],
+        "careful": ["got = 0\nfor way in [North, East, South, West]:\n    if can_collect():\n        collect()\n        got = got + 1\n    move(way)\nprint(f'{got} new')"],
+        "mirror": ["for y in range(5):\n    for x in range(5):\n        if x in (0, 4):\n            remove()\n            build(Thing.DRILL)\n        move(East)\n    while move(West):\n        pass\n    move(North)"],
+        "dive_log": ["dives = [21, 7, 9, 30, 3, 50]\ndives.sort()\nprint(dives[-1])\ntotal = 0\nfor d in dives:\n    total += d\nprint(total)\nprint(len([d for d in dives if d > 20]))"],
+        "messenger": ["message = 'treasure at noon'\nsecret = message[::-1]\nprint('Secret:', secret)\nprint('Message:', secret[::-1])"],
+        "bars": ["rows = sorted([count(Item.NODULE), count(Item.ORE), count(Item.CRYSTAL)], reverse=True)\nfor n in rows:\n    print('=' * round(n / 25), n)"],
+    }
+
+    def judge(self, project, code):
+        name = practice.file_name(project)
+        return trials.attempt(project, {name: code}, name)
+
+    def test_solutions_and_other_ways_count(self):
+        from game import projects
+        order = [projects.needs(p) for p in projects.PROJECTS]
+        self.assertEqual(order, sorted(order))   # das Fenster nennt danach das nächste
+        self.assertFalse(set(projects.BY_KEY) & {m.key for m in missions.MISSIONS})
+        for project in projects.PROJECTS:
+            for code in (project.solution, *self.OTHER.get(project.key, ())):
+                with self.subTest(project.key, code=code):
+                    self.assertIsNone(self.judge(project, code))
+
+    def test_unfinished_work_does_not_count(self):
+        from game import projects
+        self.assertEqual(set(self.UNFINISHED), set(projects.BY_KEY))
+        for project in projects.PROJECTS:
+            for code in self.UNFINISHED[project.key]:
+                with self.subTest(project.key, code=code):
+                    verdict = self.judge(project, code)
+                    self.assertTrue(verdict)
+                    self.assertNotIn("error", verdict)
+
+    def test_texts(self):
+        from game import projects
+        for language in ("de", "en"):
+            with unittest.mock.patch.object(lang, "current", language):
+                for project in projects.overview():
+                    self.assertTrue(project["reward"], project["key"])
+                    self.assertEqual(len(project["hints"]), 3)
+                    self.assertLess(len(project["text"]), 300, project["key"])
+                    self.assertNotRegex(project["text"], r"\w\(|Thing\.|Item\.")   # Aufgaben ohne Code
+
+    def test_reward_only_once_and_saved(self):
+        from game import projects
+        world, project = World(), projects.BY_KEY["report_home"]
+        projects.finish(world, project)
+        have = dict(world.items)
+        self.assertEqual(have["nodule"], projects.reward(project)["nodule"])
+        projects.finish(world, project)
+        self.assertEqual(world.items, have)
+        data = json.loads(json.dumps(world.to_dict()))
+        self.assertEqual(World.from_dict(data).projects, {"report_home"})
+        self.assertEqual(World.from_dict({**data, "projects": 7}).projects, set())
+        del data["projects"]
+        self.assertEqual(World.from_dict(data).projects, set())   # alte Spielstände
+
+
 class NewsTests(unittest.TestCase):
     def test_only_new_features_since_the_old_version(self):
         from game import news

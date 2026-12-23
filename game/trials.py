@@ -1413,3 +1413,183 @@ def recipe(runs, _):
     found = [e["value"] for e in runs[0].all("get_recipe") if e["args"][0] == "engine"]
     want(found, "Gefragt ist der Bauplan für den Motor, also Item.ENGINE.", "The recipe for the engine is wanted, so Item.ENGINE.")
     amounts(runs[0], found[0])
+
+
+# ------------------------------------------------------------- Projekte (projects.py): nur das Ergebnis zählt
+def harvests(run, item):
+    return [e for e in run.events if e["op"] == "collect" and e["gain"].get(item)]
+
+
+@check("report_home")
+def report_home(runs, _):
+    run = runs[0]
+    prints(run)
+    want(run.all("print", "collect")[0]["op"] == "print", "Zuerst soll deine Drohne dich begrüßen.", "First your drone should greet you.")
+    got = len(harvests(run, "nodule"))
+    want(got >= 5, f"Deine Drohne hat erst {got} von 5 Knollen gesammelt. Lass ihr nach jedem Sammeln Zeit, damit etwas nachwächst.",
+         f"Your drone has only collected {got} of 5 nodules. Give it time after each collect so that something grows back.")
+    ends(run)
+    want(run.all("print", "collect")[-1]["op"] == "print" and shown_in(run.lines[-1], run.world.items["nodule"]),
+         "Zeig ganz am Ende an, wie viele Knollen jetzt im Lager sind.", "Show at the very end how many nodules are in the store now.")
+
+
+@check("round_trip")
+def round_trip(runs, _):
+    run = runs[0]
+    ends(run)
+    places = len({(e["x"], e["y"]) for e in harvests(run, "nodule")})
+    want(places >= 6, f"Gesammelt hat deine Drohne auf {places} verschiedenen Feldern. Es sollen mindestens 6 sein.", f"Your drone collected on {places} different tiles. It should be at least 6.")
+    want(run.spot == (0, 0), "Am Ende soll deine Drohne wieder dort stehen, wo sie losgefahren ist.", "At the end your drone should be back where it started.")
+
+
+@check("careful", scenes=(None, unripe))
+def careful(runs, _):
+    ends(*runs)
+    want(all(all(r.values("collect")) for r in runs), "Deine Drohne sammelt auch dort, wo nichts reif ist.", "Your drone also collects where nothing is ripe.")
+    want(all(len(re.sub("c", "", r.path())) >= 3 for r in runs), "Deine Drohne soll über mindestens vier Felder fahren.", "Your drone should travel over at least four tiles.")
+    want(len(harvests(runs[0], "nodule")) > 0, "Ist etwas reif, soll deine Drohne es einsammeln.", "If something is ripe, your drone should collect it.")
+    for run in runs:
+        shown(run, sum(e["gain"]["nodule"] for e in harvests(run, "nodule")), "In der Ausgabe steht noch nicht, wie viele Knollen neu dazugekommen sind.",
+              "The output does not show yet how many nodules are new.")
+
+
+@check("shift", limit=120)
+def shift(runs, _):
+    run = runs[0]
+    ore, nodules = len(harvests(run, "ore")), len(harvests(run, "nodule"))
+    want(ore >= 2, f"Erz hat deine Drohne bisher {ore}-mal gefördert. Es soll zweimal sein.", f"So far your drone has mined ore {ore}×. It should be twice.")
+    want(nodules >= 10, f"Nebenbei sind {nodules} Knollen zusammengekommen. Es sollen mindestens 10 sein.", f"{nodules} nodules were collected on the side. It should be at least 10.")
+    want(run.ended, "Nach zwei Minuten arbeitet deine Drohne immer noch. Sie soll vorher fertig sein.", "After two minutes your drone is still working. It should be finished before that.")
+    shown(run, run.world.items["ore"], "Zeig am Ende an, wie viel Erz im Lager ist.", "Show at the end how much ore is in the store.")
+
+
+@check("two_columns", limit=240)
+def two_columns(runs, _):
+    run = runs[0]
+    mine = {(e["x"], e["y"]) for e in harvests(run, "ore")}
+    want(len({x for x, _ in mine}) <= 1, "Dein Bergwerk soll nur in einer einzigen Spalte stehen.", "Your mine should only be in a single column.")
+    want(len(mine) >= 3, f"Erz kommt bisher von {len(mine)} Feldern des Bergwerks. Es sollen mindestens 3 sein.", f"So far ore comes from {len(mine)} tiles of the mine. It should be at least 3.")
+    column = next(iter(mine))[0]
+    garden = Counter(e["x"] for e in harvests(run, "nodule") if e["x"] != column)
+    most = max(garden.values(), default=0)
+    want(most >= 8, f"Aus dem Garten kamen {most} Knollen. Es sollen mindestens 8 sein, alle aus derselben Spalte.", f"{most} nodules came from the garden. It should be at least 8, all from the same column.")
+
+
+@check("mirror", limit=900)
+def mirror(runs, _):
+    run = runs[0]
+    ends(run)
+    rows = [[cell.kind == "drill" for cell in row] for row in run.world.cells]
+    drills = sum(map(sum, rows))
+    want(drills >= 6, f"In deinem Muster stehen {drills} Bohrer. Es sollen mindestens 6 sein.", f"Your pattern has {drills} drills. It should be at least 6.")
+    want(sum(map(len, rows)) - drills >= 6, "Mindestens 6 Felder sollen ohne Bohrer bleiben, sonst sieht man kein Muster.", "At least 6 tiles should stay without a drill, otherwise there is no pattern to see.")
+    odd = next((y for y, row in enumerate(rows) if row != row[::-1]), None)
+    want(odd is None, f"In Zeile {odd} sieht es links anders aus als rechts. Gezählt wird ab 0, von unten.", f"In row {odd} the left looks different from the right. Rows are counted from 0, starting at the bottom.")
+
+
+@check("dive_log")
+def dive_log(runs, source):
+    run = runs[0]
+    lists = source.numbers(5)
+    want(lists, "Dein Programm braucht eine Liste mit mindestens fünf Tiefen.", "Your program needs a list with at least five depths.")
+    prints(run)
+    depths = max(lists, key=lambda found: sum(run.shows(n) for n in _facts(found)))
+    deepest, total, deep = _facts(depths)
+    want(run.shows(deepest), "In der Ausgabe fehlt noch, wie tief der tiefste Tauchgang war.", "The output does not show yet how deep the deepest dive was.")
+    want(run.shows(total), "In der Ausgabe fehlt noch, wie tief alle zusammen waren.", "The output does not show yet how deep all of them were together.")
+    want(run.shows(deep), "In der Ausgabe fehlt noch, wie viele Tauchgänge tiefer als 20 Meter gingen.", "The output does not show yet how many dives went deeper than 20 metres.")
+
+
+def _facts(depths):
+    return tidy(max(depths)), tidy(sum(depths)), sum(n > 20 for n in depths)
+
+
+@check("treasure", scenes=(relic(2, 1), both(relic(1, 3), at(-1, -1)), relic(4, 3)), limit=600)
+def treasure(runs, _):
+    want(all(harvests_of(r) for r in runs), "Deine Drohne findet das Wrack noch nicht überall im Gebiet.", "Your drone does not find the wreck everywhere in the area yet.")
+    ends(*runs)
+    for run in runs:
+        found = harvests_of(run)[0]
+        want(run.shows(found["x"]) and run.shows(found["y"]), "In der Ausgabe fehlen noch die Spalte und die Zeile, in der das Wrack lag.",
+             "The output does not show yet in which column and row the wreck was.")
+
+
+def harvests_of(run):
+    return run.gained("relic")
+
+
+@check("inventory", scenes=(both(device("drill", 1), device("drill", 3)), both(device("crystal", 0), device("drill", 2), device("crystal", 4), device("crystal", 3))), limit=600)
+def inventory(runs, _):
+    ends(*runs)
+    want(not any(r.all("collect", "remove", "build") for r in runs), "Bei der Inventur soll deine Drohne nichts verändern, nur nachsehen.", "During the inventory your drone should not change anything, only look.")
+    for run in runs:
+        prints(run)
+        numbers = Counter(cell.kind for row in run.world.cells for cell in row)
+        want(all(run.shows(n) for n in numbers.values()), "Die Zahlen stimmen noch nicht ganz. Zählt deine Drohne wirklich jedes Feld, und jedes nur einmal?",
+             "The numbers are not quite right yet. Does your drone really count every tile, and each one only once?")
+
+
+@check("teamwork", limit=120)
+def teamwork(runs, _):
+    run = runs[0]
+    crew = {e["drone"] for e in run.events if e["op"] == "collect"}
+    want(len(crew) > 1, "Bisher arbeitet nur eine Drohne. Starte eine zweite.", "So far only one drone is working. Launch a second one.")
+    ore, nodules = (Counter(e["drone"] for e in harvests(run, item)) for item in ("ore", "nodule"))
+    pairs = [(a, b) for a in crew for b in crew if a != b and ore[a] >= 2 and nodules[b] >= 8]
+    want(pairs, "Eine Drohne soll mindestens zwei Ladungen Erz fördern und eine andere mindestens 8 Knollen sammeln. In zwei Minuten reicht es noch nicht.",
+         "One drone should mine at least two loads of ore and another one collect at least 8 nodules. Two minutes are not enough yet.")
+    want(any(not run.tiles(a) & run.tiles(b) for a, b in pairs), "Beide Drohnen arbeiten noch auf denselben Feldern. Gib jeder ihren eigenen Teil.", "Both drones still work on the same tiles. Give each one its own part.")
+
+
+@check("messenger")
+def messenger(runs, source):
+    run = runs[0]
+    prints(run)
+    texts = sorted((t.strip() for t in source.literals(str) if len(re.findall(r"[^\W\d_]", t)) >= 4), key=len, reverse=True)
+    secret, readable = [], []
+    for i, line in enumerate(run.lines):
+        rest = line
+        for t in texts:   # was so im Programm steht, ist nicht geheim, auch nicht die Beschriftung davor
+            rest = rest.replace(t, "")
+        if len(re.findall(r"\w", rest)) >= 4:
+            secret.append(i)
+        elif rest != line:
+            readable.append(i)
+    want(secret, "Dein Programm zeigt noch keinen geheimen Text an.", "Your program does not show any secret text yet.")
+    want(any(i > secret[0] for i in readable), "Nach dem geheimen Text soll deine Nachricht noch einmal lesbar erscheinen.", "After the secret text your message should appear readable once more.")
+
+
+@check("bars", scenes=(items(nodule=300, ore=600, crystal=1000), items(nodule=900, ore=200, crystal=500)))
+def bars(runs, _):
+    for run in runs:
+        prints(run)
+        long = [max((len(m[0]) for m in re.finditer(r"([^\s\w])\1+|([^\W\d])\2\2+", line)), default=0) for line in run.lines]
+        long = [n for n in long if n]
+        want(len(long) == 3, f"Es sollen drei Zeilen mit einem Balken sein. Bei dir sind es {len(long)}.", f"There should be three lines with a bar. Yours has {len(long)}.")
+        want(long == sorted(long, reverse=True), "Der längste Balken soll oben stehen.", "The longest bar should be at the top.")
+        stock = sorted((run.world.items[i] for i in ("nodule", "ore", "crystal")), reverse=True)
+        want(runs[0].text != runs[1].text, "Deine Balken sind immer gleich, egal was im Lager ist.", "Your bars are always the same, no matter what is in the store.")
+        want(all(abs(n - long[0] * have / stock[0]) <= 1.5 for n, have in zip(long, stock)), "Die Längen passen noch nicht zu den Mengen. Doppelt so viel soll auch doppelt so lang sein.",
+             "The lengths do not match the amounts yet. Twice as much should also be twice as long.")
+
+
+@check("quiz", starts=2)
+def quiz(runs, _):
+    for run in runs:
+        asked = len(run.all("input"))
+        want(asked >= 3, f"Dein Quiz stellt {asked} Fragen. Es sollen mindestens 3 sein.", f"Your quiz asks {asked} questions. It should be at least 3.")
+        ends(run)
+        want(run.all("print", "input")[-1]["op"] == "print" and re.search(r"\d", run.text), "Zeig am Ende an, wie viele Antworten richtig waren.", "Show at the end how many answers were right.")
+    kept = [n for text in runs[0].files.values() for n in re.findall(r"\d+", text)]
+    want(kept, "Dein Bestwert steht noch in keiner Datei.", "Your best score is not in any file yet.")
+    want(any(runs[1].shows(n) for n in kept), "Beim zweiten Start zeigt dein Quiz den Bestwert aus der Datei noch nicht an.", "When started a second time, your quiz does not show the best score from the file yet.")
+
+
+@check("aquarium")
+def aquarium(runs, source):
+    run = runs[0]
+    plans = {n.name: sum(isinstance(part, ast.FunctionDef) and not part.name.startswith("__") for part in n.body) for n in source.nodes if isinstance(n, ast.ClassDef)}
+    want(plans, "Dein Aquarium braucht einen eigenen Bauplan.", "Your aquarium needs a blueprint of its own.")
+    want(max(plans.values()) >= 2, "Deine Tiere sollen mindestens zwei Dinge können.", "Your animals should be able to do at least two things.")
+    want(sum(isinstance(n, ast.Call) and getattr(n.func, "id", None) in plans for n in source.nodes) >= 2, "In deinem Aquarium sollen mindestens zwei Tiere leben.", "At least two animals should live in your aquarium.")
+    want(len(set(run.lines)) >= 3, "Lass deine Tiere mehr erzählen: mindestens drei verschiedene Zeilen.", "Let your animals tell you more: at least three different lines.")
