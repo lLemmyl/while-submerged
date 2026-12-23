@@ -78,6 +78,8 @@ Your scripts are .py files in the “scripts” folder. The menu at the top righ
 | Ctrl+F | Search
 | Ctrl+Space | Autocomplete
 
+All keys, and what the mouse can do, are in the menu at the top right under “Keys and mouse”.
+
 # Camera
 Drag with the mouse to turn the view, use the wheel to zoom, double-click to reset. Point at a tile to see its temperature, frequency and yield.
 

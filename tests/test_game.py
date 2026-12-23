@@ -853,6 +853,13 @@ class CoachTests(CodeCase):
         self.assertIn("nicht in der Schleife", coach.diagnose(
             self.look("loop", "for i in range(3):\n    wait(1)\ncollect()"))["title"])
 
+    def test_a_raw_material_has_no_recipe(self):
+        """Fehlen beim Motor Perlen, bricht auch unsere Lösung ab. Die Hilfe sagt dann, was los ist."""
+        source, world = practice.by_key("engine").solution, World(seed=1)
+        error = {"type": "AttributeError", "msg": "'NoneType' object has no attribute 'items'", "file": "main.py", "line": 2, "hint": ""}
+        found = coach.diagnose(self.look("engine", source, world, ran={"main.py": source}, error=error))
+        self.assertIn("fehlt ein Rohstoff", found["title"])
+
     def test_receive_without_signal(self):
         source = "task, data = receive()\nprint(task)"
         error = {"type": "TypeError", "msg": "cannot unpack non-iterable NoneType object", "file": "main.py", "line": 1, "hint": ""}
@@ -2096,6 +2103,16 @@ class ServerTests(unittest.TestCase):
             self.assertEqual(server.Game().run, game.run)
             self.assertEqual([n for n in os.listdir(os.path.join(folder, "runs"))], [game.run])
 
+    def test_resources_appear_when_needed(self):
+        from game import server
+        world, game = World(), server.Game
+        known = lambda: game._known(SimpleNamespace(world=world), World())  # noqa: E731
+        self.assertEqual(known(), ["nodule"])
+        world.levels["drills"] = 1
+        self.assertEqual(known(), ["nodule", "ore"])
+        world.total["relic"] = 1   # schon einmal gehabt, etwa als Belohnung
+        self.assertEqual(known(), ["nodule", "ore", "relic"])
+
     def test_feedback(self):
         from game import desktop, server
         details = self.call("feedback", kind="idea", text="", preview=True, graphics="high:1")[1]["details"]
@@ -2128,6 +2145,16 @@ class ServerTests(unittest.TestCase):
         with answer((desktop.FEEDBACK, page)):
             self.call("feedback", kind="idea", text="ohne Angaben", extra=False)
         self.assertNotIn(desktop.FEEDBACK_FIELDS["details"], sent[-1])
+        # Das Programm geht nur auf Wunsch mit, und die Vorschau zeigt genau, was gesendet wird
+        self.call("save_script", name="main.py", content="print('mein Programm')\n")
+        self.assertNotIn("mein Programm", details)
+        preview = self.call("feedback", kind="bug", text="", preview=True, extra=False, script="main.py")[1]["details"]
+        self.assertIn("mein Programm", preview)
+        self.assertNotIn(desktop.VERSION, preview)
+        with answer((desktop.FEEDBACK, page)):
+            self.call("feedback", kind="bug", text="mit Programm", extra=False, script="main.py")
+        self.assertEqual(sent[-1][desktop.FEEDBACK_FIELDS["details"]][0], preview)
+        self.assertEqual(self.call("feedback", kind="bug", text="x", preview=True, script="../save.json")[0], 400)
         with open(os.path.join(server.DATA, "feedback", sorted(os.listdir(os.path.join(server.DATA, "feedback")))[0]),
                   encoding="utf-8") as f:
             self.assertIn("ä" * 3900, f.read())

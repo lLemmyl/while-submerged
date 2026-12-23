@@ -575,14 +575,14 @@ function showMissions() {
   const place = taskNumber() ?? game.missions.length - 1, prize = (i) => (game.missions[i].reward.length ? ` · ${tr('Belohnung', 'Reward')}: ${rewardText([i])}` : '');
   box.querySelector('.missions-list').replaceChildren(...[...sections].map(([name, list]) => {
     const done = list.filter((i) => i < now && !state.skipped.includes(i)).length, missed = list.filter((i) => i < now && state.skipped.includes(i)).length;
-    return el('details', { open: list.includes(place) }, el('summary', {}, name, el('small', {}, `${done} ${tr('von', 'of')} ${list.length}`,
+    return el('details', { open: list.includes(place), now: list.includes(place) }, el('summary', {}, name, el('small', {}, `${done} ${tr('von', 'of')} ${list.length}`,
       ...(missed ? [el('em', { textContent: tr(`${missed} übersprungen`, `${missed} skipped`) })] : []))),
     ...(list[0] <= now ? [el('p', { className: 'story', textContent: game.missions[list[0]].story })] : []),
     ...['surface', 'station'].filter((key) => state[key === 'surface' ? 'won' : 'station'] !== null && list.some((i) => game.missions[i].key === key)).map((key) => el('button', { type: 'button', className: 'again',
       textContent: `${tr('Noch einmal ansehen', 'Watch again')}: ${game.endings[key][1]}`, onclick: () => { box.close(); finale(key, true); } })),
     el('ul', {}, ...list.map((i) => {
       const m = game.missions[i], skipped = i < now && state.skipped.includes(i), kind = i > now ? 'later' : i === now ? 'now' : skipped ? 'skipped' : 'done';
-      const row = el('li', { className: kind }, el('span', {}, m.title, el('small', { textContent: { later: tr('kommt noch', 'still to come'), now: tr('deine Mission', 'your mission'), skipped: tr('übersprungen', 'skipped'), done: tr('geschafft', 'done') }[kind] + (kind === 'now' || kind === 'skipped' ? prize(i) : '') })));
+      const row = el('li', { className: kind, index: i }, el('span', {}, m.title, el('small', { textContent: { later: tr('kommt noch', 'still to come'), now: tr('deine Mission', 'your mission'), skipped: tr('übersprungen', 'skipped'), done: tr('geschafft', 'done') }[kind] + (kind === 'now' || kind === 'skipped' ? prize(i) : '') })));
       if (i < now && !m.upgrade) {
         const text = skipped ? tr('Nachholen', 'Catch up') : tr('Noch einmal', 'Do it again');
         const button = el('button', { type: 'button', textContent: text, onclick: () => { box.close(); openPractice(i); } });
@@ -592,8 +592,36 @@ function showMissions() {
       return row;
     })));
   }));
+  const find = $('#missions-find input'), filters = [...$('#missions-find').querySelectorAll('button')], empty = el('p', { className: 'nothing', textContent: tr('Dazu gibt es keine Mission.', 'There is no mission for that.') });
+  const words = (m) => [m.title, m.text, m.teaches, ...m.concepts.map((page) => page[0]), ...m.names.flat()].join(' ').toLowerCase();
+  box.querySelector('.missions-list').prepend(empty);
+  let filter = 0;
+  const search = () => {
+    const wanted = find.value.trim().toLowerCase().split(/\s+/).filter(Boolean), all = !wanted.length && !filter;
+    let hits = 0;
+    for (const part of box.querySelectorAll('.missions-list details')) {
+      let here = 0;
+      for (const row of part.querySelectorAll('li')) {
+        const m = game.missions[row.index];
+        row.hidden = !(wanted.every((word) => words(m).includes(word)) && (filter !== 1 || m.challenge) && (filter !== 2 || row.className === 'skipped'));
+        if (!row.hidden) here++;
+      }
+      part.hidden = !here;
+      part.open = all ? part.now : here > 0;
+      part.classList.toggle('found', !all);   // dann ohne Logbuch dazwischen
+      hits += here;
+    }
+    empty.hidden = hits > 0;
+    filters.forEach((button, i) => { button.ariaPressed = String(i === filter); });
+  };
+  find.value = '';
+  find.oninput = search;
+  filters.forEach((button, i) => { button.onclick = () => { filter = i; search(); }; });
+  filters[2].hidden = !state.skipped.some((i) => i < now);
+  search();
   sound.open();
   box.showModal();
+  box.querySelector('.missions-list').focus();
   box.querySelector('li.now, details[open]')?.scrollIntoView({ block: 'center' });
 }
 
@@ -1374,16 +1402,34 @@ function buildSplit() {
   };
 }
 
+// ---------------------------------------------------------------- Tasten
+function showKeys() {
+  const mac = /Mac/.test(navigator.platform), ctrl = mac ? '⌘' : tr('Strg', 'Ctrl'), shift = tr('Umschalt', 'Shift'), space = tr('Leertaste', 'Space');
+  const groups = [
+    [tr('Programm', 'Program'), [['F5', tr('Starten oder weiterlaufen lassen', 'Start or continue')], [`${shift}+F5`, tr('Stoppen', 'Stop')], ['F10', tr('Anhalten, dann Zeile für Zeile', 'Pause, then line by line')], ['F1', tr('Hilfe zur Mission', 'Help with the mission')]]],
+    [tr('Beim Schreiben', 'While writing'), [[`${ctrl}+Z`, tr('Rückgängig', 'Undo')], [mac ? `${shift}+⌘+Z` : `${ctrl}+Y`, tr('Doch wieder so', 'Redo')], ['Tab', tr('Einrücken oder Vorschlag annehmen', 'Indent or accept a suggestion')], [`${shift}+Tab`, tr('Weniger einrücken', 'Indent less')],
+      [`${mac ? tr('Ctrl', 'Ctrl') : ctrl}+${space}`, tr('Vorschläge zeigen', 'Show suggestions')], [`${ctrl}+${tr('#', '/')}`, tr('Zeilen zur Notiz machen und zurück', 'Turn lines into notes and back')], [`${ctrl}+F`, tr('Suchen und ersetzen', 'Search and replace')], [`${ctrl}+S`, tr('Speichern, geschieht auch von selbst', 'Save, also happens by itself')]]],
+    [tr('Fenster', 'Windows'), [['F11', tr('Vollbild', 'Full screen')], ['F2', tr('Fotomodus', 'Photo mode')], ['Esc', tr('Schließen, was gerade offen ist', 'Close whatever is open')]]],
+    [tr('Maus und Finger', 'Mouse and fingers'), [[tr('Ziehen', 'Drag'), tr('Ansicht drehen', 'Turn the view')], [tr('Mausrad, zwei Finger', 'Wheel, two fingers'), tr('Näher heran oder weiter weg', 'Closer or further away')], [tr('Doppelklick', 'Double-click'), tr('Ansicht zurücksetzen', 'Reset the view')],
+      [tr('Auf ein Feld zeigen', 'Point at a tile'), tr('Temperatur, Frequenz und Ertrag sehen', 'See temperature, frequency and yield')], [`${ctrl}+${tr('Mausrad', 'wheel')}`, tr('Upgrades größer oder kleiner', 'Upgrades larger or smaller')]]]];
+  const box = $('#keys');
+  box.querySelector('.keys-list').replaceChildren(...groups.flatMap(([title, rows]) => [el('h3', { textContent: title }), el('dl', {}, ...rows.map(([keys, what]) => el('div', {}, el('dt', {}, ...(keys.includes('+') ? keys.split('+') : [keys]).map((key) => el('kbd', { textContent: key }))), el('dd', { textContent: what }))))]));
+  box.querySelector('.close').onclick = () => box.close();
+  $('#menu').hidden = true;
+  sound.open();
+  box.showModal();
+}
+
 // ---------------------------------------------------------------- Feedback
 function buildFeedback() {
-  const box = $('#feedback'), text = box.querySelector('textarea'), kind = box.querySelector('select'), extra = box.querySelector('input');
+  const box = $('#feedback'), text = box.querySelector('textarea'), kind = box.querySelector('select'), [extra, program] = box.querySelectorAll('input');
   const send = box.querySelector('.primary'), note = box.querySelector('.feedback-note'), details = box.querySelector('pre');
-  const body = (preview) => ({ kind: kind.value, text: text.value, extra: extra.checked, preview,
+  const body = (preview) => ({ kind: kind.value, text: text.value, extra: extra.checked, script: program.checked ? current : null, preview,
     graphics: `${scene.governor.id}, ${$('#quality').value}, ${innerWidth}x${innerHeight}` });
-  const refresh = guard(async () => { details.textContent = (await api('feedback', { ...body(true), extra: true })).details; });
+  const refresh = guard(async () => { details.textContent = (await api('feedback', body(true))).details; details.hidden = !details.textContent; });
   const ready = () => { send.disabled = !text.value.trim(); note.textContent = ''; };
   text.oninput = ready;
-  extra.onchange = () => { details.hidden = !extra.checked; };
+  extra.onchange = program.onchange = refresh;
   box.querySelector('[data-cancel]').onclick = () => box.close();
   box.querySelector('form').onsubmit = async (e) => {
     e.preventDefault();
@@ -1402,9 +1448,10 @@ function buildFeedback() {
     } catch (error) { note.textContent = error.message; }
     send.disabled = !text.value.trim();
   };
-  $('#open-feedback').onclick = () => {
+  $('#open-feedback').onclick = async () => {
     $('#menu').hidden = true;
-    details.hidden = !extra.checked;
+    program.checked = false;
+    await guard(save)();   // angehängt wird, was gespeichert ist
     ready();
     box.showModal();
     text.focus();
@@ -1586,6 +1633,16 @@ async function start() {
     choice.onchange = () => { store.set(name, choice.value); apply(); };
     apply();
   }
+  const still = $('#still'), limit = $('#limit'), system = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const calm = () => { scene.reduced = still.checked; document.documentElement.classList.toggle('still', still.checked); };
+  still.checked = store.get('still', system ? '1' : '0') === '1';
+  still.onchange = () => { store.set('still', still.checked ? '1' : '0'); calm(); };
+  calm();
+  limit.value = store.get('limit', '0');
+  if (!limit.value) limit.value = '0';
+  limit.onchange = () => { store.set('limit', limit.value); scene.limit = Number(limit.value); };
+  scene.limit = Number(limit.value);
+  $('#open-keys').onclick = showKeys;
   $('#quality').onchange = (e) => { store.set('quality', e.target.value); scene.setQuality(e.target.value, store.get('quality-auto', undefined)); showQuality(scene.governor); };
   const fullscreen = guard(async () => {
     if (game.window) await api('fullscreen');

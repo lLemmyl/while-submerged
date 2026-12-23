@@ -82,6 +82,8 @@ Deine Skripte liegen als .py-Dateien im Ordner „scripts“. Das Menü oben rec
 | Strg+F | Suchen
 | Strg+Leer | Vervollständigen
 
+Alle Tasten und was die Maus kann, stehen im Menü oben rechts unter „Tasten und Maus“.
+
 # Kamera
 Ziehen mit der Maus dreht die Ansicht, das Mausrad zoomt, ein Doppelklick setzt sie zurück. Wenn du auf ein Feld zeigst, siehst du Temperatur, Frequenz und Ertrag.
 

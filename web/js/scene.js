@@ -147,7 +147,8 @@ export class Scene {
     this.mode = 'menu';           // 'play', 'menu' (Kamerafahrt) oder 'photo' (frei)
     this.cinema = 1;
     this.middle = null;          // Bildmitte des Spielfelds in Pixeln
-    this.reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;   // Schalter „Weniger Bewegung“
+    this.limit = this.due = 0;   // höchstens so viele Bilder pro Sekunde, 0 = ohne Grenze
 
     let r;
     try { r = this.renderer = new T.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); } catch (e) {
@@ -545,10 +546,16 @@ export class Scene {
       else if (dt >= 0.03) this.quick = 0;
     }
     if (this.governor.tired && now < this.resume) return;
+    const limited = this.limit && !this.governor.tired;
+    if (limited) {   // Wunsch des Spielers. Gemessen wird trotzdem jedes Bild des Bildschirms, sonst hielte die Automatik die Pausen für Ruckeln
+      this.adapt(dt);
+      if (now < this.due - 0.003) return;
+      this.due = Math.max(this.due + 1 / this.limit, now);
+    }
     dt = this.owed;
     this.owed = 0;
     this.drew = true;
-    this.adapt(dt);
+    if (!limited) this.adapt(dt);
     const step = Math.min(dt, 0.05);
     uniforms.uTime.value += step;
     const time = uniforms.uTime.value;
