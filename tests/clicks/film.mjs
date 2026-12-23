@@ -4,10 +4,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { open, sleep, until } from './browser.mjs';
+import { open, sleep } from './browser.mjs';
+import { build, closeWindows, masterFarm, ROOT, SHARP } from './stage.mjs';
 
 const lang = process.argv[2] ?? 'en', scene = Number(process.argv[3] ?? -1);
-const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..'), RESULTS = path.join(ROOT, 'tests/results');
+const RESULTS = path.join(ROOT, 'tests/results');
 const TOUR = `def column():
     for i in range(get_size() - 1):
         collect()
@@ -19,33 +20,11 @@ while True:
     move(East)
     move(North)
 `;
-// Für die Farmen: ausgebaute Upgrades (siehe balance.py), volles Lager, keine Fenster mit Erklärungen
-const PREPARE = `
-import json, os, sys
-sys.path.insert(0, sys.argv[1])
-from game import balance, missions, world
-from game.desktop import VERSION
-data, levels = sys.argv[2], json.loads(sys.argv[3])
-path = os.path.join(data, "save.json")
-w = world.World.from_dict(json.load(open(path, encoding="utf-8")))
-if levels is None:
-    levels = {key: len(upgrade[3]) for key, upgrade in balance.UPGRADES.items()}
-    w.mission, w.won_at, w.station_at = len(missions.MISSIONS), 40000, 80000
-    w.items.update({item: 5_000_000 for item in w.items})
-w.levels.update(levels)
-w._resize(balance.SIZES[w.levels["size"]])
-json.dump({"app": VERSION, "name": "Test", **w.to_dict()}, open(path, "w", encoding="utf-8"))
-path = os.path.join(data, "settings.json")
-settings = json.load(open(path, encoding="utf-8"))
-json.dump({**settings, "experienced": True, "explain": False}, open(path, "w", encoding="utf-8"))
-`;
-// Das Programm ohne seine deutschen Kommentare
-const plain = source => source.replace(/^ *""".*?"""\n/gms, '').replace(/^ *#.*\n/gm, '').replace(/ *#.*$/gm, '').replace(/\n{2,}/g, '\n\n').trimStart();
 // Mission, Programm, Sekunden vor der Aufnahme, Sekunden Aufnahme nach dem Start
 const SCENES = [
   { mission: 'loop', code: 'while True:\n    collect()', typed: true, seconds: 4.5 },
   { mission: 'tour', code: TOUR, levels: { size: 2, speed: 5 }, before: 1, seconds: 6 },
-  { mission: 'station', code: plain(fs.readFileSync(path.join(ROOT, 'extras/meisterfarm.py'), 'utf8')).replaceAll('ZIEL', lang === 'en' ? 'GOAL' : 'ZIEL'), levels: null, before: 40, seconds: 8.5 },
+  { mission: 'station', code: masterFarm(lang), levels: null, before: 40, seconds: 8.5 },
 ];
 
 if (scene < 0) {
@@ -66,13 +45,10 @@ print(len(frames), "Bilder,", sum(times) / 1000, "Sekunden,", os.path.getsize(sy
 }
 
 const { mission, code, typed, levels, before = 0, seconds } = SCENES[scene];
-const { command, ev, click, type, close } = await open({ name: `film_${lang}_${scene}`, lang, mission, speed: '1', size: '960x600', minutes: 3,
-  prepare: data => levels !== undefined && execFileSync(process.env.PYTHON ?? 'python', ['-B', '-X', 'utf8', '-c', PREPARE, ROOT, data, JSON.stringify(levels)], { stdio: 'inherit' }) });
+const { command, ev, click, type, close } = await open({ name: `film_${lang}_${scene}`, lang, mission, speed: '1', size: '960x600', minutes: 3, before: SHARP,
+  prepare: data => levels !== undefined && build(data, levels) });
 await click('#play');
-// Fenster wie „Das ist neu“ und die Erklärung der Mission schließen
-await until(() => ev(`(() => { const d = document.querySelector('dialog[open]'); d?.close(); return !d && document.body.classList.contains('wide') === false; })()`), 3000);
-await sleep(2500);
-await ev(`(() => { for (const d of document.querySelectorAll('dialog[open]')) d.close(); const t = document.querySelector('#tour:not([hidden]) button'); t?.click(); })()`);
+await closeWindows(ev);
 await type(typed ? ' ' : code);
 await sleep(300);
 await ev(`document.querySelector('.cm-scroller').scrollTop = 0`);

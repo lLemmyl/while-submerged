@@ -13,6 +13,7 @@ in Kapitel 2 zurück in die Tiefe, um eine Tiefseestation zu bauen.
 - **Echtes Python**, keine ausgedachte Sprache. Was du lernst, kannst du überall benutzen. Programme ohne Drohne speicherst du als Datei, und sie laufen auch ohne das Spiel.
 - **Eine Hilfe, die deinen Code liest**, dir sagt, woran es hakt, und die Lösung erst ganz am Ende zeigt.
 - **Läuft ohne Internet**, ohne Konto, ohne Werbung. Deutsch und Englisch.
+- **Für Lehrkräfte:** [Themen, ein Vorschlag für den Ablauf und die Installation](docs/teachers.de.md).
 
 | Erklärt, bevor du es brauchst | Hilfe, wenn du festhängst | Viel zum Freischalten |
 |---|---|---|
@@ -71,6 +72,7 @@ nutzen, aber keine zusätzlich installierten Pakete (z. B. numpy).
 | Kristalle | Gruppen bilden, Dictionaries, Häufigkeiten zählen |
 | Funkbojen | Rätsel lösen: Cäsar-Code, Klammern, Primzahlen, Labyrinth |
 | Sonar | Position aus Entfernungen berechnen |
+| Ausguck | auf Ereignisse reagieren |
 | Flotte | mehrere Drohnen gleichzeitig |
 | Muscheln (Kapitel 2) | Sortieren |
 | Handel (Kapitel 2) | Preise verfolgen, Höchststände erkennen |

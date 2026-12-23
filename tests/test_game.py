@@ -1869,6 +1869,50 @@ class NewsTests(unittest.TestCase):
                 self.assertLess(len(german), 220, german)   # kurz, es ist ein Fenster und kein Handbuch
 
 
+class PageTests(unittest.TestCase):
+    """READMEs, Lehrerseite und Webseite stimmen mit dem Spiel überein."""
+    PAGES = {"README.md": 1, "docs/teachers.md": 1, "docs/index.html": 1, "README.de.md": 0, "docs/teachers.de.md": 0, "docs/de.html": 0}
+
+    def read(self, page):
+        with open(os.path.join(ROOT, page), encoding="utf-8") as file:
+            return file.read()
+
+    def test_numbers(self):
+        from game import projects, riddles
+        for page, english in self.PAGES.items():
+            self.assertIn(f"{len(missions.MISSIONS)} {('kleine Missionen', 'small missions')[english]}", self.read(page), page)
+        for page, english in (("docs/teachers.md", 1), ("docs/teachers.de.md", 0)):
+            text = self.read(page)
+            self.assertIn(f"{len(riddles.RIDDLES)} {('Rätsel', 'puzzles')[english]}", text)
+            self.assertIn(f"{len(projects.PROJECTS)} {('kleine Projekte', 'small projects')[english]}", text)
+            self.assertIn(f"{len(missions.SECTIONS)} {('Abschnitten', 'sections')[english]}", text)
+
+    def test_teachers_see_every_section(self):
+        amount, section = Counter(), None
+        for mission in missions.MISSIONS:
+            section = missions.SECTIONS.get(mission.key, section)
+            amount[section] += 1
+        for page, english in (("docs/teachers.md", 1), ("docs/teachers.de.md", 0)):
+            rows = re.findall(r"(?m)^\| ([^|*]+) \| (\d+) \| [^|]+ \|\r?$", self.read(page))
+            self.assertEqual([(name, int(number)) for name, number in rows],
+                             [(names[english], number) for names, number in amount.items()])
+
+    def test_links_and_pictures_exist(self):
+        for page in self.PAGES:
+            text, folder = self.read(page), os.path.dirname(os.path.join(ROOT, page))
+            for link in re.findall(r"\]\(([^)]+)\)", text) + re.findall(r'(?:href|src|srcset)="([^"]+)"', text):
+                blob = "https://github.com/lLemmyl/while-submerged/blob/main/"
+                if link.startswith(blob):
+                    path = os.path.join(ROOT, link.removeprefix(blob))
+                elif re.match("https?:", link):
+                    continue
+                else:
+                    path = os.path.join(folder, link.split("#")[0])
+                self.assertTrue(os.path.exists(path), f"{page}: {link}")
+        for name in re.findall(r"url\(([^)]+)\)", self.read("docs/site.css")):
+            self.assertTrue(os.path.exists(os.path.join(ROOT, "docs", name)), name)
+
+
 CARGO = practice.by_key("cargo").solution
 
 
