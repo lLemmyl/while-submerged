@@ -12,6 +12,13 @@ const save = () => JSON.parse(fs.readFileSync(path.join(data, 'save.json'), 'utf
 const calm = () => ev(`(() => { for (const d of document.querySelectorAll('dialog[open]')) d.close(); document.querySelector('#tour:not([hidden]) button')?.click(); })()`);
 /** Klick in die Leiste. Fenster mit Erklärungen gehen nach einem Sprung erst etwas später auf */
 const tap = async (selector) => { await until(async () => { await calm(); return ev(`!document.querySelector('dialog[open]')`); }, 3000); return click(selector); };
+/** Klappt die Leiste auf oder zu. Geht genau beim Klick ein Fenster auf, schluckt es ihn: dann noch einmal, wie ein Mensch auch */
+const fold = (closed) => until(async () => {
+  const done = () => ev(`document.querySelector('.dev-body').hidden === ${closed}`);
+  if (await done()) return true;
+  await tap('#dev > button');
+  return until(done, 2000);
+}, 30000);
 const chosen = () => ev(`document.querySelector('#dev select').value`);
 /** Knopf der Leiste mit dieser Aufschrift, mit der Maus */
 const press = async (label) => {
@@ -44,8 +51,7 @@ T('Leiste ist da', await until(() => ev(`document.readyState === 'complete' && d
 await sleep(1500);
 if (await ev(`!document.querySelector('#start').hidden`)) await shot('startseite');
 T('Keine Einführung im Entwicklermodus', await ev(`document.querySelector('#tour').hidden`));
-await tap('#dev > button');
-if (await ev(`document.querySelector('.dev-body').hidden`)) await tap('#dev > button');
+T('Leiste lässt sich zuklappen und wieder öffnen', (await fold(true)) && (await fold(false)));
 await shot('leiste');
 T('Leiste passt in der Breite', await ev(`(() => { const b = document.querySelector('.dev-body'); return [...b.querySelectorAll('button, select, label')].every((e) => e.getBoundingClientRect().right <= b.getBoundingClientRect().right); })()`));
 
@@ -59,7 +65,7 @@ if (only !== 'buttons') {
     if (!(await until(async () => (await text('#mission')).includes(title), 45000, 40))) wrong.push([key, (await text('#mission')).slice(0, 80)]);
   }
   T('Jeder Sprung zeigt seine Mission', !wrong.length, wrong);
-  await until(() => ev(`document.querySelector('#concept').open`), 6000);
+  await until(() => ev(`document.querySelector('#concept').open`), 15000);
   await quiet();
 }
 
@@ -109,10 +115,10 @@ if (only !== 'jump') {
 }
 
 // --- Leiste zuklappen, zurück zum eigenen Spiel
-await tap('#dev > button');
+await fold(true);
 T('Zugeklappt ist nur die Überschrift da', (await ev(`document.querySelector('#dev').offsetHeight`)) < 50);
 await shot('zugeklappt');
-await tap('#dev > button');
+await fold(false);
 await press(german ? 'Zurück zu meinem Spiel' : 'Back to my game');
 T('Zurück: Leiste ist weg', await until(() => ev(`document.readyState === 'complete' && document.querySelector('#dev')?.hidden && /\\d/.test(document.querySelector('#version').textContent)`), 90000));
 await sleep(1500);
