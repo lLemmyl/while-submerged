@@ -60,6 +60,15 @@ class Stopwatch {
   }
 }
 
+/** Leuchtende Kugel, oben heller als unten: So wirkt sie rund, obwohl sie keinen Schatten kennt. */
+function bulb(radius) {
+  const g = new T.SphereGeometry(radius, 20, 14), p = g.attributes.position, c = [];
+  for (let i = 0; i < p.count; i++) { const v = 0.42 + 0.78 * T.MathUtils.smoothstep(p.getY(i) / radius - p.getX(i) / radius * 0.35, -1, 0.9); c.push(v, v, v); }
+  g.setAttribute('color', new T.Float32BufferAttribute(c, 3));
+  g.deleteAttribute('uv');
+  return g;
+}
+
 /** Sammelt pro Bild alle Instanzen einer Geometrie ein. */
 class Batch {
   constructor(scene, geometry, material, count, shadow = true) {
@@ -244,7 +253,7 @@ export class Scene {
     this.drillBits = new Batch(this.scene, drillBit(), metal, CELLS);
     this.cores = new Batch(this.scene, drillCore(), new T.MeshBasicMaterial(), CELLS, false);
     this.beacons = new Batch(this.scene, beaconBody(), metal, CELLS);
-    this.bulbs = new Batch(this.scene, new T.SphereGeometry(0.05, 18, 12), new T.MeshBasicMaterial(), CELLS, false);
+    this.bulbs = new Batch(this.scene, bulb(0.05), new T.MeshBasicMaterial({ vertexColors: true }), CELLS, false);
     this.crystals = new Batch(this.scene, crystalGeometry(), seaMaterial(standard({ vertexColors: true, roughness: 0.12,
       metalness: 0.05, flatShading: true, envMapIntensity: 2.2 }), { caustics: '0.3',
       fragment: `vec3 eye = normalize(vViewPosition); float rim = pow(clamp(1.0 - abs(dot(normalize(normal), eye)), 0.0, 1.0), 2.0);
@@ -817,9 +826,10 @@ export class Scene {
         const bob = Math.sin(time * 1.3 + i) * 0.04;
         this.beacons.add(wx, ty + TOP, wz, bob, time * 0.2, bob, spring, spring, spring, color.setRGB(1, 1, 1));
         const blink = ready ? 2.2 + Math.sin(now * 7) * 1.4 : 0.6;
-        if (ready) color.setRGB(0.01 * blink, 0.46 * blink, 0.36 * blink); else color.setRGB(1.1, 0.07, 0.03);
+        if (ready) color.setRGB(0.004 * blink, 0.25 * blink, 0.17 * blink); else color.setRGB(1.1, 0.07, 0.03);
         const size = spring * (ready ? 1.25 : 1);
-        this.bulbs.add(wx + bob * 0.6, ty + TOP + 0.65 * spring, wz - bob * 0.6, 0, 0, 0, size, size, size, color);
+        const high = 0.645 * spring, spin = time * 0.2;   // sitzt fest auf der Spitze des schwankenden Masts
+        this.bulbs.add(wx - high * bob * Math.cos(spin), ty + TOP + high, wz + high * bob * (1 + Math.sin(spin)), 0, 0, 0, size, size, size, color);
         if (ready && Math.random() < dt * 0.9) this.ring(wx, 0.72, wz, color.clone().multiplyScalar(0.4), 1.5, 1.3);
         gauge = load;
         if (!ready) color.setRGB(0.1, 0.5, 0.55);
