@@ -340,6 +340,7 @@ Aktuelle Stufe, 0 heißt gesperrt.
 | Upgrade.MARKET | Handelsfunk
 | Upgrade.WORKSHOP | Werkstatt
 | Upgrade.STATION | Tiefseestation
+| Upgrade.OUTER_FIELD | Außenfeld
 
 Die Königsdisziplin: ein einziges Skript, das das ganze Spiel von Anfang bis Ende alleine spielt.
 """),

@@ -124,6 +124,8 @@ Der Name muss genau stimmen, ohne .py. Steht in der Datei unten eine Endlosschle
 Sieh auf die Mission oben rechts. Die Balken zeigen, welcher Rohstoff noch fehlt. Geht es nicht voran, hilft oft ein billiges Upgrade.
 ? Ich kann schon programmieren, das ist mir zu viel Erklärung
 Schalte im Menü oben rechts „Ich kann schon programmieren“ ein. Dann fallen die Übungen weg, Erklärungen bleiben zugeklappt, und der Hilfe-Knopf meldet sich nicht mehr von selbst. Mit „Weiter vorn einsteigen“ gleich darunter überspringst du auch die ersten Käufe: Ein paar Fragen schlagen dir eine passende Stelle vor.
+? Die Station steht. Und jetzt?
+Dann beginnt das freie Spiel. Jeden Tag wartet eine neue Aufgabe, dazu setzt du dir eigene Ziele, und das Spiel zählt mit. Beides findest du auf der Missionskarte unter „Ziele“ und im Spielmenü. Eine angefangene Aufgabe verfällt nicht. Mit dem Upgrade „Außenfeld“ wächst dein Gebiet noch einmal.
 ? Ist mein Fortschritt sicher?
 Ja. Das Spiel speichert von selbst. Beim Zurücksetzen und vor jedem Update legt es eine Sicherung an. Auch „Neues Spiel“ überschreibt nichts: Dein altes Spiel findest du im Hauptmenü unter „Spiel laden“. Nur was du dort löschst, ist endgültig weg.
 ? Die Schrift ist mir zu klein
@@ -252,6 +254,8 @@ The name has to match exactly, without .py. Is there an endless loop at the bott
 Look at the mission at the top right. The bars show which resource is still missing. If you make no progress, a cheap upgrade often helps.
 ? I can already program, this is too much explaining
 Turn on “I can already program” in the menu at the top right. The exercises are then skipped, explanations stay folded, and the help button no longer speaks up by itself. “Skip ahead” right below it also skips the first purchases: a few questions suggest a fitting place for you.
+? The station is built. What now?
+Then free play begins. A new task is waiting every day, you can also set your own goals, and the game keeps count. You find both on the mission card under “Goals” and in the game menu. A task you have started does not expire. The “Outer field” upgrade makes your area grow once more.
 ? Is my progress safe?
 Yes. The game saves by itself. It makes a backup when you reset and before every update. “New game” doesn't overwrite anything either: you find your old game under “Load game” in the main menu. Only what you delete there is gone for good.
 ? The text is too small for me

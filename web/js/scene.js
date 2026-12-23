@@ -12,7 +12,7 @@ import { BASE, PARTICLE_FRAGMENT, PARTICLE_VERTEX, RAY_VERTEX, RING_FRAGMENT, SU
 import { bakeTextures } from './textures.js';
 
 export const FREQ_COLORS = ['#ffffff', '#ff5fa2', '#4f9dff', '#4fe38a', '#ffc53d'];
-const MAX = 12, CELLS = MAX * MAX, TOP = 0.08;
+const MAX = 16, CELLS = MAX * MAX, TOP = 0.08;
 const QUALITY = {
   ultra: { samples: 4, shadow: 4096, bloom: true, light: 16, lens: true, sharpen: 0.5 },
   high: { samples: 4, shadow: 2048, bloom: true, light: 9, lens: true, sharpen: 0.6 },

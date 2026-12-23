@@ -336,6 +336,7 @@ Current level, 0 means locked.
 | Upgrade.MARKET | Trade radio
 | Upgrade.WORKSHOP | Workshop
 | Upgrade.STATION | Deep-sea station
+| Upgrade.OUTER_FIELD | Outer field
 
 The ultimate challenge: a single script that plays the whole game by itself from start to finish.
 """),

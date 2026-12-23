@@ -5,7 +5,7 @@ import random
 from collections import Counter, deque
 
 from . import balance as B
-from . import feats, missions, puzzles
+from . import feats, freeplay, missions, puzzles
 from .lang import pick, tr
 
 SAVE_VERSION = 1   # erhöhen, wenn ältere Spiele neue Spielstände nicht mehr lesen könnten
@@ -60,6 +60,7 @@ class World:
         self.mission = 0                  # Nummer der aktuellen Mission
         self.skipped = set()              # Schlüssel übersprungener Missionen, zum Nachholen
         self.record = feats.Record()      # Statistik, Erfolge, Sterne
+        self.free = freeplay.Free()       # Tagesaufgabe und eigenes Ziel nach der Station
         self.riddles = set()              # gelöste Rätsel, siehe riddles.py
         self.projects = set()             # geschaffte Projekte, siehe projects.py
         self.practised = {}               # Mission -> (Tag, wie oft aufgefrischt), siehe practice.refresh
@@ -204,8 +205,8 @@ class World:
             return False
         self._pay(cost)
         self.levels[key] += 1
-        if key == "size":
-            self._resize(B.SIZES[self.levels["size"]])
+        if key in ("size", "outer_field"):
+            self._resize(B.SIZES[self.levels["size"]] + B.OUTER_FIELD * self.levels["outer_field"])
         if key == "cooling":
             for y in range(self.size):
                 for x in range(self.size):
@@ -524,7 +525,7 @@ class World:
                 "levels": self.levels, "won_at": self.won_at, "solved": self.solved, "kinds": sorted(self.kinds),
                 "missions": missions.finished(self.mission), "skipped": sorted(self.skipped), "attempts": sorted(self.attempts),
                 "record": self.record.to_dict(), "practised": self.practised, "riddles": sorted(self.riddles), "projects": sorted(self.projects), "refreshed": self.refreshed,
-                "station_at": self.station_at, "glut": self.glut,
+                "station_at": self.station_at, "free": self.free.to_dict(), "glut": self.glut,
                 "relic": self.relic, "drone": [d.x, d.y],
                 "cells": [[c.to_list() for c in row] for row in self.cells]}
 
@@ -552,6 +553,7 @@ class World:
             setattr(w, name, {key for key in solved if isinstance(key, str)} if isinstance(solved, list) else set())
         w.refreshed, w.attempts = data.get("refreshed", 0), set(data.get("attempts", ()))
         w.station_at = data.get("station_at")
+        w.free = freeplay.Free.from_dict(data.get("free"))
         w.kinds = set(data.get("kinds", ()))
         w.glut = {k: tuple(v) for k, v in data.get("glut", {}).items()}
         for name in ("items", "total", "levels"):

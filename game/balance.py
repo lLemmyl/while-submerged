@@ -79,6 +79,7 @@ GROWTH_FACTOR = 0.8          # Knollen brauchen je Stufe nur noch 80 % der Zeit
 COOLING_FACTOR = 1.25        # Bohrer halten je Stufe 25 % länger durch
 
 SIZES = [3, 4, 5, 6, 8, 10, 12]
+OUTER_FIELD = 2              # so viele Reihen und Spalten kommen je Stufe des Außenfelds dazu
 FLEET = [1, 2, 3, 4, 6, 8, 12]
 SPEED_FACTOR = 1.35
 PUZZLE_REWARD = {1: 4, 2: 12, 3: 32, 4: 90}
@@ -198,4 +199,9 @@ UPGRADES = {
                 ("Das zweite große Ziel: ein Zuhause auf dem Meeresgrund.",
                  "The second big goal: a home on the seabed."),
                 [{"pearl": 1000, "coin": 1000, "relic": 400, "module": 6}], ["workshop"]),
+    # Freies Spiel nach der Station, siehe freeplay.py
+    "outer_field": ("OUTER_FIELD", ("Außenfeld", "Outer field"),
+                    ("Die Station leuchtet noch mehr Meeresgrund aus: Je Stufe kommen zwei Reihen und zwei Spalten dazu.",
+                     "The station lights up even more seabed: each level adds two rows and two columns."),
+                    [{"pearl": 3000, "coin": 3000, "module": 3}, {"pearl": 8000, "coin": 6000, "module": 8}], ["station"]),
 }

@@ -29,6 +29,8 @@ export const STICKERS = {
   bolt: ['#ffe14d', 11, ['Blitz', 'Lightning'], [[[0.3, 1], [-0.55, -0.12], [0.02, -0.12]], [[0.02, -0.12], [-0.02, 0.14], [0.55, 0.14]], [[-0.02, 0.14], [0.55, 0.14], [-0.3, -1], [-0.02, -0.12]]]],
   gem: ['#c79bff', 14, ['Kristall', 'Crystal'], [[[-0.55, 0.75], [0.55, 0.75], [1, 0.25], [0, -1], [-1, 0.25]]]],
   crown: ['#ffcf3f', 18, ['Krone', 'Crown'], [[[-0.9, -0.6], [0.9, -0.6], [0.9, -0.1], [-0.9, -0.1]], [[-0.9, -0.12], [-1, 0.7], [-0.3, -0.12]], [[-0.45, -0.12], [0, 0.9], [0.45, -0.12]], [[0.3, -0.12], [1, 0.7], [0.9, -0.12]]]],
+  sun: ['#ffb84a', 20, ['Sonne', 'Sun'], [Array.from({ length: 16 }, (_, i) => [Math.cos(i * Math.PI / 8) * 0.52, Math.sin(i * Math.PI / 8) * 0.52]),
+    ...Array.from({ length: 8 }, (_, i) => { const at = (a, r) => [Math.cos(i * Math.PI / 4 + a) * r, Math.sin(i * Math.PI / 4 + a) * r]; return [at(-0.24, 0.62), at(0, 1), at(0.24, 0.62)]; })]],
 };
 export const DEFAULT = { paint: 'yellow', lamp: 'warm', sticker: 'none' };
 const GROUPS = [['paint', PAINTS, ['Farbe', 'Colour']], ['lamp', LAMPS, ['Licht', 'Light']], ['sticker', STICKERS, ['Aufkleber', 'Sticker']]];

@@ -37,7 +37,7 @@ def rich_world(size_level=2, **levels):
     world = World(seed=1)
     for key in B.UPGRADES:
         world.levels[key] = 1
-    world.levels.update(growth=0, cooling=0, tuner=0)   # ändern sonst Zeiten und Zufall
+    world.levels.update(growth=0, cooling=0, tuner=0, outer_field=0)   # ändern sonst Zeiten und Zufall
     world.levels.update(levels)
     world.levels["size"] = size_level
     world._resize(B.SIZES[size_level])
@@ -1406,6 +1406,136 @@ class ProjectTests(unittest.TestCase):
         self.assertEqual(World.from_dict({**data, "projects": 7}).projects, set())
         del data["projects"]
         self.assertEqual(World.from_dict(data).projects, set())   # alte Spielstände
+
+
+class FreePlayTests(unittest.TestCase):
+    """Freies Spiel: Aufgabe des Tages, eigenes Ziel, Außenfeld."""
+
+    def setUp(self):
+        from game import freeplay
+        self.free = freeplay
+        self.day = 5 * 147000   # der erste Tag einer Runde aus fünf Arten
+        clock = unittest.mock.patch.object(freeplay, "today", lambda: self.day)
+        clock.start()
+        self.addCleanup(clock.stop)
+        self.world = rich_world()
+        self.world.station_at = 0.0
+        self.world.free.update(self.world)
+
+    def test_nothing_before_the_station(self):
+        world = World()
+        world.free.update(world)
+        self.assertIsNone(world.free.task)
+        self.assertIsNone(self.free.view(world))
+        self.assertFalse(world.free.aim(world, "total", "ore", 5))
+        self.assertFalse(world.free.swap(world))
+        self.assertFalse(world.unlock("outer_field"))
+
+    def test_every_kind_of_task_can_be_finished(self):
+        world, module = self.world, self.world.items["module"]
+        for number, kind in enumerate(self.free.ORDER):
+            with self.subTest(kind):
+                world.time += 1
+                task = world.free.task
+                self.assertEqual((task["kind"], task["done"], task["day"]), (kind, False, self.day))
+                for goal in task["goals"]:
+                    self.assertEqual(world.free.counts[0], number)
+                    if goal["kind"] == "signals":
+                        world.solved += goal["need"]
+                    else:
+                        world._gain(goal["item"], goal["need"], 0, 0)
+                    world.free.update(world)
+                self.assertTrue(task["done"])
+                self.assertTrue(all(have == need for _, have, need, _ in self.free.view(world)["goals"]))
+                self.assertEqual((world.free.counts[0], world.items["module"]), (number + 1, module + number + 1))
+                world.free.update(world)                                  # Belohnung nur einmal, die nächste erst morgen
+                self.assertEqual((world.free.counts[0], world.free.task), (number + 1, task))
+                self.day += 1
+                world.time += 100
+                world.free.update(world)
+        world.record.look(world)
+        self.assertIn("duty", world.record.earned)
+
+    def test_stock_does_not_count_and_tasks_do_not_expire(self):
+        world, task = self.world, self.world.free.task
+        self.assertTrue(all(have == 0 for _, have, _, _ in self.free.view(world)["goals"]))   # das Lager ist voll
+        self.day += 3
+        world.free.update(world)
+        self.assertIs(world.free.task, task)
+        self.assertTrue(self.free.view(world)["old"])
+        self.assertTrue(world.free.swap(world))
+        self.assertEqual(world.free.task["day"], self.day)
+        self.assertFalse(world.free.swap(world))                          # die von heute lässt sich nicht tauschen
+
+    def test_amounts_follow_the_best_minute(self):
+        self.world.record.best = dict.fromkeys(self.free.USUAL, 123456)
+        self.day += 1
+        self.world.free.swap(self.world)
+        self.assertEqual([g["need"] for g in self.world.free.task["goals"]], [110000])
+
+    def test_a_minute_is_a_minute(self):
+        world = self.world
+        world._gain("ore", 900, 0, 0)
+        self.assertTrue(world.free.aim(world, "minute", "ore", 1000))
+        world.time += 1
+        world._gain("ore", 600, 0, 0)                                     # was vorher war, zählt nicht
+        world.free.update(world)
+        self.assertEqual(self.free.view(world)["own"]["goals"][0][1], 600)
+        world.time += 61
+        world._gain("ore", 500, 0, 0)
+        world.free.update(world)
+        self.assertFalse(world.free.own["done"])
+        world.time += 30
+        world._gain("ore", 500, 0, 0)
+        world.free.update(world)
+        self.assertEqual((world.free.own["done"], world.free.counts), (True, [0, 1]))
+
+    def test_goals_are_checked(self):
+        for kind, item, amount in (("total", "ore", 0), ("total", "ore", 1.5), ("total", "ore", True), ("total", "gold", 5), ("signals", "ore", 5), ("total", "ore", 10 ** 13), ([], "ore", 5), ("total", {}, 5)):
+            with self.subTest(kind=kind, item=item, amount=amount):
+                try:
+                    self.assertFalse(self.world.free.aim(self.world, kind, item, amount))
+                except TypeError:   # unhashbar, der Server macht daraus eine Fehlermeldung
+                    pass
+        self.assertIsNone(self.world.free.own)
+
+    def test_saved_games(self):
+        world = self.world
+        world.free.aim(world, "minute", "pearl", 50)
+        data = json.loads(json.dumps(world.to_dict()))
+        again = World.from_dict(data)
+        self.assertEqual(again.free.to_dict(), world.free.to_dict())
+        for junk in (None, 7, [], {"task": 5, "own": {"goals": [], "done": False}, "counts": "x"}, {"task": {**world.free.task, "kind": "x"}, "own": {"goals": [{"kind": "total"}], "done": True}, "counts": [1, -2]}):
+            loaded = World.from_dict({**data, "free": junk})
+            self.assertEqual(loaded.free.to_dict(), {"task": None, "own": None, "counts": [0, 0]})
+            loaded.free.update(loaded)
+            self.assertIsNotNone(self.free.view(loaded))
+        del data["free"], data["levels"]["outer_field"]                   # Spielstand aus einer älteren Version
+        self.assertEqual(World.from_dict(data).levels["outer_field"], 0)
+
+    def test_outer_field(self):
+        world = World(seed=1)
+        world.items = dict.fromkeys(world.items, 10 ** 6)
+        for key in B.UPGRADES:
+            while key not in ("outer_field", "size") and world.unlock(key):
+                pass
+        for key in B.UPGRADES:                                            # manches braucht etwas, das weiter hinten steht
+            while key not in ("outer_field", "size") and world.unlock(key):
+                pass
+        self.assertIsNotNone(world.station_at)
+        world.unlock("size")
+        world.cells[0][0] = Cell("drill", 0)
+        sizes = []
+        while world.unlock("outer_field"):
+            sizes.append(world.size)
+        self.assertEqual(sizes, [6, 8])                                   # geht auch, wenn der Scheinwerfer noch klein ist
+        while world.unlock("size"):
+            pass
+        self.assertEqual((world.size, len(world.cells), {len(row) for row in world.cells}), (16, 16, {16}))
+        self.assertEqual(world.cells[0][0].kind, "drill")
+        again = World.from_dict(json.loads(json.dumps(world.to_dict())))
+        self.assertEqual(again.size, 16)
+        self.assertTrue(again.sound())
 
 
 class HeadStartTests(unittest.TestCase):
@@ -2825,7 +2955,7 @@ class MasterFarmTest(CodeCase):
                 world = World.from_dict(json.load(f))
             with open(os.path.join(folder, "scripts", "main.py"), encoding="utf-8") as f:
                 farm = f.read()
-        self.assertTrue(all(world.upgrade_cost(key) is None for key in B.UPGRADES))
+        self.assertTrue(all(world.upgrade_cost(key) is None for key in B.UPGRADES if key != "outer_field"))
         self.assertEqual(world.mission, len(missions.MISSIONS))
         before = dict(world.total)
         session, _ = self.run_code(farm, world, max_time=world.time + 150, timeout=120)
