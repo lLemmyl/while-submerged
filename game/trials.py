@@ -446,6 +446,33 @@ def loop(runs, _):
     want(len(runs[0].all("collect")) > 3 and not runs[0].ended, "Deine Drohne sammelt noch nicht ohne Ende.", "Your drone does not collect forever yet.")
 
 
+def ahoy(run, right):
+    prints(run)
+    times = run.text.count("Ahoy!")
+    want(times == right, f"„Ahoy!“ soll {right}-mal erscheinen. Bei dir sind es {times}.", f"“Ahoy!” should appear {right} times. In your program it is {times}.")
+
+
+@check("fix_loop")
+def fix_loop(runs, _):
+    ahoy(runs[0], 3)
+
+
+@check("fix_call")
+def fix_call(runs, _):
+    ahoy(runs[0], 2)
+
+
+@check("fix_name", scenes=(items(nodule=37), items(nodule=52)))
+def fix_name(runs, _):
+    for run, right in zip(runs, (42, 57)):
+        shown(run, right, "Angezeigt werden soll die Zahl der Knollen plus 5.", "It should show the number of nodules plus 5.")
+
+
+@check("fix_range")
+def fix_range(runs, _):
+    want(counted(runs[0]) == list(range(2, 21, 2)), "Angezeigt werden sollen genau 2, 4, 6 und so weiter bis 20.", "It should show exactly 2, 4, 6 and so on up to 20.")
+
+
 # ------------------------------------------------------------- Losfahren
 @check("first_move")
 def first_move(runs, _):

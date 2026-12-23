@@ -596,14 +596,15 @@ class MissionTests(CodeCase):
             found |= {"drills": {"ore"}, "crystals": {"crystal"}, "beacons": {"data"}, "sonar": {"relic"}, "mussels": {"pearl"},
                       "market": {"coin"}}.get(mission.upgrade, set())
             self.assertLessEqual(set(prize), found, mission.key)
-        # Zusammen nie mehr als gut die Hälfte vom nächsten Kauf, sonst muss niemand mehr sammeln
+        # Zusammen nie mehr als gut die Hälfte vom nächsten Kauf, sonst muss niemand mehr sammeln.
+        # Nur der Antrieb ist so billig, dass schon eine Knolle je Mission dafür reicht
         waiting = Counter()
         for mission in missions.MISSIONS:
             waiting.update(missions.REWARDS.get(mission.key, {}))
             if mission.upgrade:
                 cost = B.UPGRADES[mission.upgrade][3][mission.level - 1]
                 for item, amount in waiting.items():
-                    self.assertLessEqual(amount, max(cost[item] * 0.55, 8), (mission.key, item))
+                    self.assertLessEqual(amount, max(cost[item] * 0.55, 9), (mission.key, item))
                 waiting.clear()
         world = World()
         rates = world.rates()
@@ -1349,6 +1350,28 @@ class TrialTests(CodeCase):
     def examine(self, mission, code):
         return trials.attempt(mission, {"main.py": code, **dict(mission.files)}, "main.py")
 
+    def test_broken_programs_are_really_broken(self):
+        for mission in missions.MISSIONS:
+            if mission.starter and mission.trial:
+                with self.subTest(mission.key):
+                    broken = missions.analyse({"main.py": mission.starter})
+                    self.assertTrue(broken.broken or mission.missing(broken) or self.examine(mission, mission.starter))
+
+    def test_the_other_way_works_too(self):
+        """„Geht auch so“ darf nichts Falsches zeigen."""
+        from game import better
+        for key, (code, *texts) in better.BETTER.items():
+            mission = practice.by_key(key)
+            with self.subTest(key):
+                self.assertNotEqual(code, mission.solution)
+                self.assertTrue(all(all(pair) for pair in texts))
+                if mission.trial:
+                    self.assertIsNone(self.examine(mission, code))
+                else:
+                    session, _ = self.run_code(code, World(seed=1), bench=(mission.key, mission.bench))
+                    self.assertIsNone(session.error)
+                    self.assertTrue(session.tested and all(right for *_, right in session.tested), session.tested)
+
     def test_every_mission_has_a_check(self):
         self.assertEqual(set(trials.CHECKS), {m.key for m in missions.MISSIONS if m.trial})
 
@@ -1648,7 +1671,7 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(self.until(lambda s: s["almost"])["mission"], 1)
         self.assertIn("4 Sekunden", self.game.snapshot()["almost"])
         self.assertIn("4 Sekunden", self.call("help", name="main.py")[1]["finding"]["text"])
-        for index, mission in enumerate(("pause", "sequence", "say", "stock", "echo", "repeat", "loop"), 2):
+        for index, mission in enumerate(("pause", "sequence", "say", "stock", "echo", "repeat", "fix_loop", "loop"), 2):
             code = next(m.solution for m in missions.MISSIONS if m.key == mission)
             self.call("save_script", name="main.py", content=code)
             self.until(lambda s: mission in self.game.world.proven)    # richtig getippt ...
@@ -1659,10 +1682,10 @@ class ServerTests(unittest.TestCase):
             self.assertIsNone(state["almost"])
             self.assertEqual(missions.MISSIONS[state["mission"] - 1].key, mission)
             self.call("stop")
-        self.assertEqual((state["mission"], [(item, need) for item, _, need in state["goals"]]), (8, [("nodule", 8)]))
+        self.assertEqual((state["mission"], [(item, need) for item, _, need in state["goals"]]), (9, [("nodule", 8)]))
         self.call("save_script", name="main.py", content="")   # bleibt abgehakt
         time.sleep(0.3)
-        self.assertEqual(self.game.snapshot()["mission"], 8)
+        self.assertEqual(self.game.snapshot()["mission"], 9)
         self.call("reset_game")
 
     def test_help(self):

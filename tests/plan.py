@@ -21,7 +21,7 @@ AFFECTS = {
     "missions": rf"(?!{TEXTS})game/|web/|{CLICKS}|tests/clicks/missions\.mjs",
     "features": rf"game/|web/|{CLICKS}|tests/clicks/features\.mjs",
     "hints": rf"game/|web/|{CLICKS}|tests/clicks/hints\.mjs",
-    "safety": rf"game/|web/|{CLICKS}|tests/clicks/(safety|comfort)\.mjs",
+    "safety": rf"game/|web/|{CLICKS}|tests/clicks/(safety|comfort|learn)\.mjs",
     "story": rf"(?!{TEXTS})game/|web/|{CLICKS}|tests/clicks/story\.mjs",
     "app": rf"{APP}|game/news\.py|tests/clicks/app\.py",
     "systems": rf"{APP}|tests/test_game\.py|tests/clicks/window\.py",

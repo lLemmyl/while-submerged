@@ -12,7 +12,7 @@ const { data, say, bad, command, ev, api, click, shot, reloaded, close } = await
   name,
   lang,
   size,
-  mission: one ? 140 : 173,
+  mission: one ? 'surface' : 'station',
   speed: '4',
   minutes: 8,
 });
@@ -85,7 +85,7 @@ await shot('ending_1');
 await click('#ending .primary');
 await sleep(300);
 const facts = await ev(`[...document.querySelectorAll('.facts b')].map(n => n.textContent)`);
-T('vier Zahlen', facts.length === 4 && facts.every(Boolean) && Number(facts[1]) === (one ? 141 : 174), facts);
+T('vier Zahlen', facts.length === 4 && facts.every(Boolean) && Number(facts[1]) === (one ? 145 : 178), facts);
 T('gelernte Themen', (await ev(`document.querySelectorAll('.topics li').length`)) >= 11, await text('.topics'));
 await fits('Seite 2 passt');
 await shot('ending_2');

@@ -21,6 +21,9 @@ def save(folder, lang, number=None):
     if number is None:
         return
     import test_game
+    from game import missions
+    if not number.isdigit():   # Schlüssel einer Mission
+        number = [m.key for m in missions.MISSIONS].index(number)
     world = [w for _, w in test_game.MissionTests().worlds()][int(number)]
     world.mission = int(number)
     os.makedirs(os.path.join(folder, "scripts"), exist_ok=True)

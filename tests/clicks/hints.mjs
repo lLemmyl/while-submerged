@@ -7,7 +7,7 @@ const [, , lang = 'de', part = '1'] = process.argv;
 const { data, say, bad, command, ev, api, click, type, shot, close } = await open({
   name: `hints_${lang}_${part}`,
   lang,
-  mission: { 1: 29, 2: 26, 3: 28, 4: 44 }[part],
+  mission: { 1: 'either', 2: 'thermometer', 3: 'both', 4: 'resonance' }[part],
   speed: '4',
   size: '1366x768',
   minutes: 5,
@@ -93,13 +93,13 @@ if (part === '1') {
     calm = false;
   while (!(await ev(`document.querySelector('#stop').disabled`))) {
     const at = await api('peek');
-    early ||= at.mission !== 28 && at.running;   // das Spiel selbst fragen, die Anzeige hinkt auf langsamen Rechnern hinterher
+    early ||= at.key !== 'both' && at.running;   // das Spiel selbst fragen, die Anzeige hinkt auf langsamen Rechnern hinterher
     calm ||= L(/Läuft!/, /Running!/).test((await text('#mission-almost')) ?? '');
     await sleep(120);
   }
   T('Nicht abgehakt, solange es läuft', !early);
   T('Mission sagt: in Ruhe zusehen', calm);
-  T('Danach abgehakt', await until(async () => (await api('peek')).mission === 29, 5000));
+  T('Danach abgehakt', await until(async () => (await api('peek')).key === 'either', 5000));
   await sleep(500);
   const found = await notes();
   T('Notiz neben dem if', found.length === 1 && /← (Ja|Yes)$/.test(found[0][1]), found);
@@ -232,6 +232,6 @@ if (part === '1') {
   if (!(await ev(`document.querySelector('#stop').disabled`))) await click('#stop');
   await sleep(2500);
   await click('#run');
-  T('Mit Schleife geschafft', await until(async () => (await api('peek')).mission > 26, 30000), await text('#mission'));
+  T('Mit Schleife geschafft', await until(async () => (await api('peek')).key !== 'thermometer', 30000), await text('#mission'));
 }
 close();

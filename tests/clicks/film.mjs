@@ -43,9 +43,9 @@ json.dump({**settings, "experienced": True, "explain": False}, open(path, "w", e
 const plain = source => source.replace(/^ *""".*?"""\n/gms, '').replace(/^ *#.*\n/gm, '').replace(/ *#.*$/gm, '').replace(/\n{2,}/g, '\n\n').trimStart();
 // Mission, Programm, Sekunden vor der Aufnahme, Sekunden Aufnahme nach dem Start
 const SCENES = [
-  { mission: 7, code: 'while True:\n    collect()', typed: true, seconds: 4.5 },
-  { mission: 39, code: TOUR, levels: { size: 2, speed: 5 }, before: 1, seconds: 6 },
-  { mission: 173, code: plain(fs.readFileSync(path.join(ROOT, 'extras/meisterfarm.py'), 'utf8')).replaceAll('ZIEL', lang === 'en' ? 'GOAL' : 'ZIEL'), levels: null, before: 40, seconds: 8.5 },
+  { mission: 'loop', code: 'while True:\n    collect()', typed: true, seconds: 4.5 },
+  { mission: 'tour', code: TOUR, levels: { size: 2, speed: 5 }, before: 1, seconds: 6 },
+  { mission: 'station', code: plain(fs.readFileSync(path.join(ROOT, 'extras/meisterfarm.py'), 'utf8')).replaceAll('ZIEL', lang === 'en' ? 'GOAL' : 'ZIEL'), levels: null, before: 40, seconds: 8.5 },
 ];
 
 if (scene < 0) {
