@@ -1,3 +1,29 @@
+# 1.1.3
+
+**English:**
+- Broke your program? The game keeps the last 10 versions of every script that ran without an error. The small clock next to the files brings one back.
+- Slow motion: after “Step” your program can carry on by itself, slowly and line by line.
+- Four new missions in which you repair a broken program with a typical beginner mistake. There are now 178 missions.
+- “All missions” has a search, filters, your overall progress and “What can I do already?”, a list of all Python topics. Ten missions show you another way to solve them.
+- The upgrades can be made larger and smaller, and chapter 2 only appears after surfacing. Resources appear once you know them.
+- New in the settings: all keys on one page, less motion, and a limit of 60 or 30 frames per second.
+- If you paste code from somewhere else, the game reminds you to only start what you understand.
+- If you like, you can attach your program to your feedback. You see beforehand what is sent.
+- Fixed: too many drills burned out in the solution to “Many drills at once”. In “Build an engine”, the task now says what you need, and the help explains a missing resource.
+- Saves keep working. New missions you are already past are under “All missions”.
+
+**Deutsch:**
+- Programm kaputt gemacht? Das Spiel hebt von jedem Skript die letzten 10 Fassungen auf, die ohne Fehler liefen. Die kleine Uhr neben den Dateien holt sie zurück.
+- Zeitlupe: Nach „Schritt“ läuft dein Programm auf Wunsch von selbst weiter, langsam und Zeile für Zeile.
+- Vier neue Missionen, in denen du ein kaputtes Programm mit einem typischen Anfängerfehler reparierst. Es sind jetzt 178 Missionen.
+- „Alle Missionen“ hat eine Suche, Filter, deinen Gesamtfortschritt und „Was kann ich schon?“, eine Liste aller Python-Themen. Zu zehn Missionen gibt es einen zweiten Weg.
+- Die Upgrades lassen sich größer und kleiner stellen, und Kapitel 2 erscheint erst nach dem Auftauchen. Rohstoffe erscheinen, sobald du sie kennst.
+- Neu in den Einstellungen: alle Tasten auf einer Seite, weniger Bewegung und eine Grenze von 60 oder 30 Bildern pro Sekunde.
+- Fügst du Code von woanders ein, erinnert dich das Spiel daran, nur zu starten, was du verstehst.
+- Auf Wunsch hängst du dein Programm an dein Feedback an. Du siehst vorher, was gesendet wird.
+- Behoben: In der Lösung zu „Viele Bohrer auf einmal“ brannten zu viele Bohrer durch. Bei „Baue einen Motor“ steht jetzt, was du brauchst, und die Hilfe erklärt, wenn ein Rohstoff fehlt.
+- Spielstände laufen weiter. Neue Missionen, an denen du schon vorbei bist, stehen unter „Alle Missionen“.
+
 # 1.1.2
 
 **English:**

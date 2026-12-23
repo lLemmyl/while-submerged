@@ -70,6 +70,17 @@ NEWS = {
         ("Auch schwere Themen wie Listen und Texte übst du jetzt mit deiner Drohne im Meer. Zwei Missionen sind neu.",
          "You now practise harder topics such as lists and texts with your drone in the sea, too. Two missions are new."),
     ],
+    "1.1.3": [
+        ("Programm kaputt gemacht? Die kleine Uhr neben den Dateien holt frühere Fassungen zurück, die ohne Fehler liefen.",
+         "Broke your program? The small clock next to the files brings back earlier versions that ran without an error."),
+        ("Zeitlupe: Klick auf „Schritt“ und dann auf „Zeitlupe“. Dein Programm läuft langsam weiter, Zeile für Zeile.",
+         "Slow motion: click “Step” and then “Slow motion”. Your program carries on slowly, line by line."),
+        ("Vier neue Missionen, in denen du ein kaputtes Programm reparierst.", "Four new missions in which you repair a broken program."),
+        ("Unter „Alle Missionen“ kannst du suchen, sehen, was du schon kannst, und dir zu manchen Missionen einen zweiten Weg zeigen lassen.",
+         "Under “All missions” you can search, see what you can do already, and look at another way to solve some missions."),
+        ("Die Upgrades lassen sich größer und kleiner stellen. In den Einstellungen gibt es alle Tasten auf einer Seite, weniger Bewegung und eine Grenze für die Bildrate.",
+         "The upgrades can be made larger and smaller. The settings now have a page with all keys, less motion and a frame limit."),
+    ],
 }
 
 
