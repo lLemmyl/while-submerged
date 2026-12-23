@@ -1559,8 +1559,7 @@ function receive(next) {
   }
   if (next.error) showError(next.error);
   if (next.lab.error) showError(next.lab.error, labOutput);
-  // Einführung: Die erste Knolle ist da, also geht es weiter
-  if (tour?.running && !fresh && next.events.some(([kind]) => kind === 'gain')) setTimeout(() => { if (tour.running) tour.go(tour.index + 1); }, 1100);
+  tour?.watch(program(), !fresh && next.events.some(([kind]) => kind === 'gain'));
   if (next.update && !known) notify('Update', tr(`Version ${next.update.version} ist da`, `Version ${next.update.version} is here`), next.update.auto
     ? tr('Sie wird beim Schließen des Spiels installiert.', 'It will be installed when you close the game.') : tr('Lade sie dort herunter, wo du das Spiel herhast.', 'Download it where you got the game.'));
   if (!fresh && next.won !== null && won === null) finale('surface');

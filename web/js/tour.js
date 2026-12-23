@@ -2,6 +2,7 @@
 import { tr } from './lang.js';
 
 const PAD = 8, GAP = 18;
+const ran = () => tr('Dein Programm ist gelaufen', 'Your program has run');   // statt „Deine erste Knolle!“, falls es nichts eingesammelt hat
 
 /** Beim allerersten Start: nur, was man für die erste Mission braucht. */
 const first = () => [
@@ -12,9 +13,9 @@ const first = () => [
     text: tr('Ein Programm ist eine Liste von Befehlen für die Drohne, einer pro Zeile. collect() heißt „einsammeln“. Die beiden Klammern gehören immer dazu. Graue Zeilen mit # am Anfang sind nur Notizen für dich.',
       'A program is a list of commands for the drone, one per line. collect() is one of them. The two brackets always belong to it. Grey lines starting with # are just notes for you.') },
   { at: '#run', run: true, title: tr('Probier es aus', 'Try it out'),
-    text: tr('Klick auf „Start“. Die Drohne liest dann dein Programm von oben nach unten und führt jeden Befehl aus.',
-      'Click “Start”. The drone then reads your program from top to bottom and carries out every command.') },
-  { at: '#mission', last: true, title: tr('Deine erste Knolle!', 'Your first nodule!'),
+    text: tr('Klick auf „Start“. Die Drohne liest dann dein Programm von oben nach unten und führt jeden Befehl aus. Sobald es gelaufen ist, geht es hier von selbst weiter.',
+      'Click “Start”. The drone then reads your program from top to bottom and carries out every command. As soon as it has run, this continues by itself.') },
+  { at: '#mission', last: true, title: tr('Deine erste Knolle!', 'Your first nodule!'), without: ran(),
     text: tr('Links oben zählt das Spiel mit, was du gesammelt hast. In diesem Kasten steht immer deine nächste Aufgabe, und das Spiel merkt von selbst, wenn du sie geschafft hast. Hängst du fest, klick unten auf „Hilfe“. Jetzt bist du dran. Trau dich, kaputt gehen kann nichts!',
       'At the top left the game counts what you have collected. This box always shows your next task, and the game notices by itself when you have done it. If you get stuck, click “Help” at the bottom. Now it’s your turn. Go ahead, you can’t break anything!') },
 ];
@@ -35,7 +36,7 @@ const tips = () => ({
       'Your logbook comes with a handbook. It lists every command, plus a complete Python course without any prior knowledge. No need to read it all: just search for what you need right now.') },
 });
 
-/** Die ganze Einführung, im Menü und als Kurzfassung (short) für Leute, die schon programmieren. Jeder Schritt: Ziel (CSS-Auswahl, 'world' oder nichts), Titel, Text und bei run: der Spieler soll selbst klicken. */
+/** Die ganze Einführung, im Menü und als Kurzfassung (short) für Leute, die schon programmieren. Jeder Schritt: Ziel (CSS-Auswahl, 'world' oder nichts), Titel, Text und bei run: Weiter geht es erst, wenn der Spieler selbst auf „Start“ geklickt hat. without: Titel, falls dabei nichts eingesammelt wurde. */
 const steps = () => [
   { title: tr('Willkommen in der Tiefsee', 'Welcome to the deep sea'),
     text: tr('Erster Eintrag im Logbuch: Stromausfall, das Boot liegt auf dem Meeresgrund. Nur deine Tauchdrohne antwortet noch, und du steuerst sie mit einem Programm, das du selbst schreibst. Du hast noch nie programmiert? Genau dafür ist dieses Spiel gemacht. Ich zeige dir in zwei Minuten, wie alles funktioniert. Kannst du schon programmieren, geht es schneller.',
@@ -47,9 +48,9 @@ const steps = () => [
     text: tr('Ein Programm ist eine Liste von Befehlen, einer pro Zeile. collect() heißt „einsammeln“. Die beiden Klammern gehören immer dazu. Graue Zeilen mit # am Anfang sind nur Notizen für dich.',
       'A program is a list of commands, one per line. collect() is one of them. The two brackets always belong to it. Grey lines starting with # are just notes for you.') },
   { at: '#run', run: true, short: true, title: tr('Probier es aus', 'Try it out'),
-    text: tr('Klick auf „Start“. Die Drohne liest dann dein Programm von oben nach unten und führt jeden Befehl aus.',
-      'Click “Start”. The drone then reads your program from top to bottom and carries out every command.') },
-  { at: '#resources', title: tr('Deine erste Knolle!', 'Your first nodule!'),
+    text: tr('Klick auf „Start“. Die Drohne liest dann dein Programm von oben nach unten und führt jeden Befehl aus. Sobald es gelaufen ist, geht es hier von selbst weiter.',
+      'Click “Start”. The drone then reads your program from top to bottom and carries out every command. As soon as it has run, this continues by itself.') },
+  { at: '#resources', title: tr('Deine erste Knolle!', 'Your first nodule!'), without: ran(),
     text: tr('Dein Lager: Hier oben siehst du alles, was du gesammelt hast. Damit kaufst du später Verbesserungen für deine Drohne.',
       'Your store: up here you can see everything you have collected. Later you will use it to buy upgrades for your drone.') },
   { at: '#mission', short: true, title: tr('Das ist deine Aufgabe', 'This is your task'),
@@ -122,18 +123,35 @@ export class Tour {
     const step = this.steps[this.index = index];
     this.count.textContent = tr(`${index + 1} von ${this.steps.length}`, `${index + 1} of ${this.steps.length}`);
     this.count.hidden = this.single;
-    this.title.textContent = step.title;
+    this.title.textContent = step.without && this.got === false ? step.without : step.title;
     this.text.textContent = step.text;
     this.back.hidden = index === 0;
     this.short.hidden = index > 0 || this.single;
     this.skip.hidden = Boolean(step.last);
     this.skip.textContent = tr('Überspringen', 'Skip');
     this.next.textContent = this.single ? tr('Verstanden', 'Got it') : step.last ? tr('Los geht’s', 'Let’s go') : index === 0 ? tr('Zeig es mir', 'Show me') : tr('Weiter', 'Next');
-    this.next.className = step.run ? '' : 'primary';
+    this.next.className = 'primary';
+    this.next.hidden = Boolean(step.run);
+    if (step.run) Object.assign(this, { before: null, since: null, got: false });
+    clearTimeout(this.leaving);
+    this.leaving = null;
     document.querySelector('#panel').inert = !step.run;
     this.card.style.animation = 'none'; void this.card.offsetWidth; this.card.style.animation = '';
     this.place();
     (step.run ? document.querySelector('#run') : this.next).focus();
+  }
+
+  /** Bei „Probier es aus“ mit jeder Meldung des Spiels aufrufen. got: Gerade wurde etwas eingesammelt. */
+  watch({ start, running }, got) {
+    if (!this.running) return;
+    this.before ??= start;
+    if (start === this.before) { this.next.hidden = !running; return; }   // Läuft schon ein Programm, ist „Start“ gesperrt: Dann geht es mit „Weiter“
+    this.next.hidden = true;
+    this.got ||= got;
+    this.since ??= performance.now();
+    // Sammelt das Programm nichts ein, geht es trotzdem weiter: am Ende oder nach ein paar Sekunden
+    if (this.leaving || !(got || !running || performance.now() - this.since > 6000)) return;
+    this.leaving = setTimeout(() => { if (this.running) this.go(this.index + 1); }, 1100);
   }
 
   place() {

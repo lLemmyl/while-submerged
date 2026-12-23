@@ -106,6 +106,8 @@ if (PART === 1) {
     if (i === 2) {
       await key('F1');
       T('F1 in Einführung gesperrt', !(await vis('#coach')));
+      await sleep(1500);
+      T('Ohne „Start“ geht es nicht weiter', !(await ev(`[...document.querySelectorAll('#tour button')].some((b) => b.checkVisibility() && /Weiter|Next/.test(b.textContent))`)) && (await $t('#tour small')).startsWith('3'), await $t('#tour'));
       await click('#run');
       await until(async () => (await $t('#tour small')).startsWith('4'), 15000);
       await sleep(300);
