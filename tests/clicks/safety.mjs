@@ -87,7 +87,9 @@ await click('#open-upgrades');
 await sleep(500);
 let list = await cards();
 T('Kapitel 2 noch versteckt', list.length === 15, list.length);
-if (size !== '700x560') T('Keine Reihe abgeschnitten', list.every(c => c.y), list);
+if (size === '1400x850') T('Keine Reihe abgeschnitten', list.every(c => c.y), list);
+const letters = await ev(`(n => n.getBoundingClientRect().height / n.offsetHeight * parseFloat(getComputedStyle(n).fontSize))(document.querySelector('.node p'))`);
+T('Karten bleiben lesbar', letters >= 11.8, letters);   // offsetHeight ist gerundet. Passt nicht alles hinein, scrollt man lieber
 T('Nichts ragt aus dem Fenster', await ev(`document.querySelector('.tree-scroll').getBoundingClientRect().bottom <= document.querySelector('#upgrades').getBoundingClientRect().bottom`));
 await shot('upgrades');
 await click('#zoom button:nth-child(2)');
