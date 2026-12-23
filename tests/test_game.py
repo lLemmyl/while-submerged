@@ -1408,7 +1408,7 @@ class ProjectTests(unittest.TestCase):
         self.assertEqual(World.from_dict(data).projects, set())   # alte Spielstände
 
 
-class FreePlayTests(unittest.TestCase):
+class FreePlayTests(CodeCase):
     """Freies Spiel: Aufgabe des Tages, eigenes Ziel, Außenfeld."""
 
     def setUp(self):
@@ -1512,6 +1512,12 @@ class FreePlayTests(unittest.TestCase):
             self.assertIsNotNone(self.free.view(loaded))
         del data["free"], data["levels"]["outer_field"]                   # Spielstand aus einer älteren Version
         self.assertEqual(World.from_dict(data).levels["outer_field"], 0)
+
+    def test_a_program_can_buy_the_outer_field(self):
+        size = self.world.size
+        session, out = self.run_code("print(unlock(Upgrade.OUTER_FIELD), get_level(Upgrade.OUTER_FIELD), get_size())", self.world)
+        self.assertIsNone(session.error)
+        self.assertEqual(out, [f"True 1 {size + 2}"])
 
     def test_outer_field(self):
         world = World(seed=1)
