@@ -16,20 +16,24 @@ await clear();
 T('Gesamtfortschritt auf dem Knopf', /4\d \/ \d{3}/.test(await text('#mission-all')), await text('#mission-all'));
 
 // --- Klick, während die Erklärung aufgehen will: Er darf nicht verloren gehen
-if (await ev(`!(localStorage.getItem('explained') ?? '').endsWith(':limit')`)) {
-  await type('print("klick")');
-  await sleep(1200);
-  const [x, y] = await ev(`(() => { const r = document.querySelector('#run').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
-  const mouse = kind => command('Input.dispatchMouseEvent', { type: kind, x, y, button: 'left', buttons: 1, clickCount: 1 });
-  await mouse('mousePressed');
-  await sleep(1500);
-  T('Kein Fenster mitten im Klick', !(await ev(`document.querySelector('#concept').open`)));
-  await mouse('mouseReleased');
-  T('Der Klick kommt an', await until(async () => /klick/.test(await text('#console')), 15000), await text('#console'));
-  T('Die Erklärung kommt danach', await until(() => ev(`document.querySelector('#concept').open`), 15000));
-  await until(() => ev(`document.querySelector('#stop').disabled`), 15000);
+// Je nach Tempo des Rechners war sie schon da. Deshalb erst alles auf Anfang: Sie steht noch aus, ist zu, und gerade wurde getippt
+const mouse = (kind, [x, y]) => command('Input.dispatchMouseEvent', { type: kind, x, y, button: 'left', buttons: 1, clickCount: 1 });
+let spot = null;
+for (let i = 0; i < 10 && !spot; i++) {
   await clear();
+  await type('print("klick")' + ' '.repeat(i));
+  spot = await ev(`(() => { localStorage.removeItem('explained'); if (document.querySelector('#concept').open) return null;
+    const r = document.querySelector('#run').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
 }
+T('Erklärung steht noch aus', spot);
+await mouse('mousePressed', spot);
+await sleep(4000);   // nach anderthalb Sekunden Ruhe dürfte sie aufgehen, wenn die Maustaste nicht gedrückt wäre
+T('Kein Fenster mitten im Klick', !(await ev(`document.querySelector('#concept').open`)));
+await mouse('mouseReleased', spot);
+T('Der Klick kommt an', await until(async () => /klick/.test(await text('#console')), 15000), await text('#console'));
+T('Die Erklärung kommt danach', await until(() => ev(`document.querySelector('#concept').open`), 15000));
+await until(() => ev(`document.querySelector('#stop').disabled`), 15000);
+await clear();
 
 // --- Frühere Fassungen
 const run = async (code, result) => {

@@ -66,7 +66,8 @@ T('Noch keine Kurve', (await ev(`!document.querySelector('.wait').hidden && !doc
 await click('#progress .close');
 await type('while True:\n    wait(3)\n    collect()');
 await click('#run');
-await sleep(9000);   // gut vier Spielminuten
+await sleep(6000);
+await until(async () => (await api('progress')).minutes.length >= 4, 60000);   // auf langsamen Rechnern dauert das
 await clear();   // die Mission ist damit auch geschafft
 await click('#open-menu');
 await click('#open-progress');

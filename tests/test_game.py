@@ -1,6 +1,7 @@
 """Start: python -m pytest tests   (oder: python tests/test_game.py)"""
 import hashlib
 import http.server
+import io
 import json
 import os
 import random
@@ -1327,6 +1328,185 @@ class RiddleTests(unittest.TestCase):
         self.assertNotIn("solution", shown)
 
 
+class ProjectTests(unittest.TestCase):
+    """Projekte: Jeder Weg zum Ergebnis gilt, halbe Sachen nicht."""
+    # Fast fertig, aber eine Forderung fehlt
+    UNFINISHED = {
+        "report_home": ["for i in range(5):\n    collect()\n    wait(4)\nprint(count(Item.NODULE))", "print('Hi')\nfor i in range(5):\n    collect()\nprint(count(Item.NODULE))",
+                        "print('Hi')\nfor i in range(5):\n    collect()\n    wait(4)", "print('Hi')\nwhile True:\n    collect()\n    wait(4)"],
+        "round_trip": ["for i in range(2):\n    move(North)\n    collect()\nfor i in range(2):\n    move(South)\n    collect()", "for i in range(3):\n    collect()\n    move(North)\n    collect()\n    move(East)"],
+        "careful": ["for i in range(4):\n    collect()\n    move(North)\nprint(4)", "print(0)"],
+        "shift": ["collect()\nbuild(Thing.DRILL)\nwait(12)\ncollect()\nprint(count(Item.ORE))"],
+        "two_columns": ["while True:\n    collect()\n    build(Thing.DRILL)\n    wait(8)\n    collect()\n    move(East)\n    collect()\n    move(West)"],
+        "mirror": ["for i in range(5):\n    collect()\n    build(Thing.DRILL)\n    move(North)", "print('Hi')"],
+        "dive_log": ["print(45, 120, 3)", "dives = [12, 31, 8, 24, 45]\nprint(max(dives), sum(dives))"],
+        "treasure": ["while move(North):\n    salvage()\nprint(get_x(), get_y())"],
+        "inventory": ["print(25)", "for i in range(5):\n    print(look())\n    move(North)"],
+        "teamwork": ["def work():\n    while True:\n        collect()\n        move(North)\n\nlaunch(work)\nwork()", "while True:\n    collect()\n    build(Thing.DRILL)\n    wait(10)"],
+        "messenger": ["print('dive at dawn')", "text = 'dive at dawn'\nprint(text[::-1])"],
+        "bars": ["for item in (Item.NODULE, Item.ORE, Item.CRYSTAL):\n    print('#' * (count(item) // 50))", "print('######')\nprint('####')\nprint('##')"],
+        "quiz": ["for i in range(3):\n    input('?')\nprint(0)", "print(input('?'))"],
+        "aquarium": ["class Fish:\n    def eat(self):\n        print('Yum')\n\nFish().eat()\nFish().eat()", "print('a')\nprint('b')\nprint('c')"],
+    }
+    # Ganz anders gelöst, auch richtig
+    OTHER = {
+        "round_trip": ["for way in [North, North, East, East, South, South, West, West]:\n    move(way)\n    collect()"],
+        "careful": ["got = 0\nfor way in [North, East, South, West]:\n    if can_collect():\n        collect()\n        got = got + 1\n    move(way)\nprint(f'{got} new')"],
+        "mirror": ["for y in range(5):\n    for x in range(5):\n        if x in (0, 4):\n            remove()\n            build(Thing.DRILL)\n        move(East)\n    while move(West):\n        pass\n    move(North)"],
+        "dive_log": ["dives = [21, 7, 9, 30, 3, 50]\ndives.sort()\nprint(dives[-1])\ntotal = 0\nfor d in dives:\n    total += d\nprint(total)\nprint(len([d for d in dives if d > 20]))"],
+        "messenger": ["message = 'treasure at noon'\nsecret = message[::-1]\nprint('Secret:', secret)\nprint('Message:', secret[::-1])"],
+        "bars": ["rows = sorted([count(Item.NODULE), count(Item.ORE), count(Item.CRYSTAL)], reverse=True)\nfor n in rows:\n    print('=' * round(n / 25), n)"],
+    }
+
+    def judge(self, project, code):
+        name = practice.file_name(project)
+        return trials.attempt(project, {name: code}, name)
+
+    def test_solutions_and_other_ways_count(self):
+        from game import projects
+        order = [projects.needs(p) for p in projects.PROJECTS]
+        self.assertEqual(order, sorted(order))   # das Fenster nennt danach das nächste
+        self.assertFalse(set(projects.BY_KEY) & {m.key for m in missions.MISSIONS})
+        for project in projects.PROJECTS:
+            for code in (project.solution, *self.OTHER.get(project.key, ())):
+                with self.subTest(project.key, code=code):
+                    self.assertIsNone(self.judge(project, code))
+
+    def test_unfinished_work_does_not_count(self):
+        from game import projects
+        self.assertEqual(set(self.UNFINISHED), set(projects.BY_KEY))
+        for project in projects.PROJECTS:
+            for code in self.UNFINISHED[project.key]:
+                with self.subTest(project.key, code=code):
+                    verdict = self.judge(project, code)
+                    self.assertTrue(verdict)
+                    self.assertNotIn("error", verdict)
+
+    def test_texts(self):
+        from game import projects
+        for language in ("de", "en"):
+            with unittest.mock.patch.object(lang, "current", language):
+                for project in projects.overview():
+                    self.assertTrue(project["reward"], project["key"])
+                    self.assertEqual(len(project["hints"]), 3)
+                    self.assertLess(len(project["text"]), 300, project["key"])
+                    self.assertNotRegex(project["text"], r"\w\(|Thing\.|Item\.")   # Aufgaben ohne Code
+
+    def test_reward_only_once_and_saved(self):
+        from game import projects
+        world, project = World(), projects.BY_KEY["report_home"]
+        projects.finish(world, project)
+        have = dict(world.items)
+        self.assertEqual(have["nodule"], projects.reward(project)["nodule"])
+        projects.finish(world, project)
+        self.assertEqual(world.items, have)
+        data = json.loads(json.dumps(world.to_dict()))
+        self.assertEqual(World.from_dict(data).projects, {"report_home"})
+        self.assertEqual(World.from_dict({**data, "projects": 7}).projects, set())
+        del data["projects"]
+        self.assertEqual(World.from_dict(data).projects, set())   # alte Spielstände
+
+
+class HeadStartTests(unittest.TestCase):
+    """Weiter vorn einsteigen: Es kommt nur etwas dazu, nie geht etwas verloren."""
+
+    def test_stations(self):
+        from game import headstart, riddles
+        order = [m.key for m in missions.MISSIONS]
+        places = [s["index"] for s in headstart.overview()]
+        self.assertEqual(places, sorted(places))
+        for (key, question), place in zip(headstart.STATIONS, places):
+            self.assertIn(key, missions.SECTIONS)
+            self.assertEqual(riddles.BY_KEY[question].kind, "print")
+            self.assertLess(order.index(riddles.BY_KEY[question].after), place)   # gefragt wird nur, was man dort schon können soll
+            self.assertTrue(headstart.right(question, riddles.BY_KEY[question].shows))
+            self.assertFalse(headstart.right(question, riddles.BY_KEY[question].wrong[0]))
+        for junk in (None, [], {}, "gibt_es_nicht"):
+            self.assertFalse(headstart.right("loop_end", junk))
+        self.assertFalse(headstart.right("gibt_es_nicht", "x"))
+
+    def test_every_station_can_be_played(self):
+        from game import headstart
+        for key, _ in headstart.STATIONS:
+            with self.subTest(key):
+                world, mission = World(), practice.by_key(key)
+                self.assertTrue(headstart.begin(world, key))
+                there = practice.field(mission)
+                self.assertEqual((world.levels, world.size, dict(world.items)), (there.levels, there.size, dict(there.items)))
+                self.assertIs(missions.MISSIONS[world.mission], mission)
+                self.assertEqual(world.skipped, {m.key for m in missions.MISSIONS[:world.mission] if not m.upgrade})
+                again = World.from_dict(json.loads(json.dumps(world.to_dict())))
+                self.assertEqual((again.mission, again.skipped, again.levels), (world.mission, world.skipped, world.levels))
+                self.assertFalse(headstart.begin(world, key))            # schon da
+
+    def test_nothing_is_lost(self):
+        from game import headstart
+        world = World()
+        world.mission, world.levels["speed"], world.items["nodule"] = 20, 3, 5000
+        world.cells[0][0] = Cell("drill", 0)
+        self.assertTrue(headstart.begin(world, "edge"))
+        self.assertEqual((world.levels["speed"], world.items["nodule"], world.cells[0][0].kind), (3, 5000, "drill"))
+        self.assertNotIn("first_run", world.skipped)                    # was geschafft war, bleibt geschafft
+        self.assertFalse(headstart.begin(world, "ask"))                 # nie zurück
+        self.assertFalse(headstart.begin(world, "station"))
+        self.assertFalse(headstart.begin(world, None))
+
+
+class CrashTests(unittest.TestCase):
+    """Absturzberichte: nichts Privates, nichts ohne Ja, und das Aufschreiben selbst geht nie schief."""
+
+    def setUp(self):
+        from game import crash
+        self.crash, self.folder = crash, tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.folder, ignore_errors=True)
+        hooks = sys.excepthook, threading.excepthook
+        crash.watch(self.folder)
+
+        def restore():
+            sys.excepthook, threading.excepthook = hooks
+            crash._path = None
+        self.addCleanup(restore)
+
+    def test_errors_in_threads_are_kept_once(self):
+        def fail():
+            raise RuntimeError("Tiefe")
+        with unittest.mock.patch("sys.stderr", io.StringIO()):
+            for _ in range(2):
+                thread = threading.Thread(target=fail)
+                thread.start()
+                thread.join()
+        report = self.crash.pending()
+        self.assertEqual(report.count("RuntimeError: Tiefe"), 1)
+        self.assertIn("in fail", report)
+        from game import desktop
+        self.assertIn(desktop.VERSION, report)
+        self.crash.forget()
+        self.assertIsNone(self.crash.pending())
+        self.crash.forget()   # auch ein zweites Mal
+
+    def test_nothing_private(self):
+        import getpass
+        home, user = os.path.expanduser("~"), getpass.getuser()
+        self.crash.note("Python", f"File {home}\\x.py, {home.replace(os.sep, '/').upper()}/y, {home!r}, von {user}, http://127.0.0.1:47613/#abcDEF123_-xyz /events?token=abcDEF123_-xyz")
+        text = self.crash.pending()
+        for private in (home, home.replace(os.sep, "/"), user, "abcDEF123"):
+            self.assertNotIn(private.lower(), text.lower())
+
+    def test_long_many_and_broken(self):
+        for i in range(9):
+            self.crash.note("Oberfläche", f"Fehler {i} " + "x" * 90000)
+        self.assertLess(len(self.crash.pending()), 12000)
+        for junk in ("", "{", "7", "[1, {}]", '[{"where": 1}]'):
+            with open(os.path.join(self.folder, "crash.json"), "w", encoding="utf-8") as f:
+                f.write(junk)
+            self.assertIsNone(self.crash.pending(), junk)
+        self.crash._path = os.path.join(self.folder, "gibt", "es", "nicht")
+        self.crash.note("Python", "x")   # nicht zu schreiben: kein Fehler
+        self.crash._path = None
+        self.crash.note("Python", "x")
+        self.assertIsNone(self.crash.pending())
+
+
 class NewsTests(unittest.TestCase):
     def test_only_new_features_since_the_old_version(self):
         from game import news
@@ -1480,7 +1660,18 @@ class TrialTests(CodeCase):
                     self.assertTrue(session.tested and all(right for *_, right in session.tested), session.tested)
 
     def test_every_mission_has_a_check(self):
-        self.assertEqual(set(trials.CHECKS), {m.key for m in missions.MISSIONS if m.trial})
+        from game import projects
+        self.assertEqual(set(trials.CHECKS), {m.key for m in (*missions.MISSIONS, *projects.PROJECTS) if m.trial})
+
+    def test_no_name_is_used_twice(self):
+        """Eine zweite Funktion mit demselben Namen verdrängt die erste, ohne dass Python etwas sagt."""
+        import ast
+        folder = os.path.dirname(os.path.abspath(trials.__file__))
+        for file in sorted(os.listdir(folder)):
+            if file.endswith(".py"):
+                with open(os.path.join(folder, file), encoding="utf-8") as f:
+                    found = [node.name for node in ast.parse(f.read()).body if isinstance(node, (ast.FunctionDef, ast.ClassDef))]
+                self.assertEqual([name for name, times in Counter(found).items() if times > 1], [], file)
 
     def test_solutions_pass(self):
         for mission in missions.MISSIONS:
@@ -2410,6 +2601,31 @@ class ServerTests(unittest.TestCase):
         with open(os.path.join(server.DATA, "feedback", sorted(os.listdir(os.path.join(server.DATA, "feedback")))[0]),
                   encoding="utf-8") as f:
             self.assertIn("ä" * 3900, f.read())
+
+    def test_crash_report_needs_a_yes(self):
+        from game import crash, desktop, server
+        crash._path = os.path.join(server.DATA, "crash.json")
+        self.addCleanup(setattr, crash, "_path", None)
+        self.call("page_error", text="TypeError: x is undefined")
+        game, sent = server.Handler.game, []
+        send = lambda sort, text, details: sent.append((sort, text, details)) or len(sent) > 1   # noqa: E731  das erste Mal ohne Internet
+        self.assertIsNone(self.call("init")[1]["crashed"])   # gefragt wird erst beim nächsten Start
+        with unittest.mock.patch.object(server.Game, "_send", staticmethod(send)):
+            game.crashed = crash.pending()
+            shown = self.call("init")[1]["crashed"]
+            self.assertIn("x is undefined", shown)
+            self.assertFalse(self.call("crash_report", send=True, text="Beim Kaufen")[1]["sent"])
+            self.assertIsNotNone(crash.pending())            # nicht angekommen: später noch einmal
+            self.assertTrue(self.call("crash_report", send=True, text="Beim Kaufen")[1]["sent"])
+            self.assertEqual(sent[-1][2], shown)             # gesendet wird genau das Gezeigte
+            self.assertIn("Beim Kaufen", sent[-1][1])
+            self.assertIsNone(crash.pending())
+            self.assertFalse(self.call("crash_report", send=True)[1]["sent"])   # nichts mehr da
+            crash.note("Python", "noch einer")
+            game.crashed = crash.pending()
+            self.assertFalse(self.call("crash_report", send=False, text="x")[1]["sent"])
+            self.assertIsNone(crash.pending())
+            self.assertEqual(len(sent), 2)
 
     def test_language_can_be_changed(self):
         from game import server

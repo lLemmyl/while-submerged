@@ -45,6 +45,7 @@
         <button id="mission-end" type="button" hidden></button>
         <button id="mission-news" type="button" data-en="Explanation">Erklärung</button>
         <button id="mission-riddle" type="button" data-en="Puzzle" hidden>Rätsel</button>
+        <button id="mission-project" type="button" data-en="Project" hidden>Projekt</button>
         <button id="mission-all" type="button" data-en="All missions">Alle Missionen</button>
       </div>
     </section>
@@ -88,6 +89,7 @@
     <h3 class="shown" data-en="Your progress">Dein Fortschritt</h3>
     <button id="open-topics" type="button" data-en="What can I do already?">Was kann ich schon?</button>
     <button id="open-riddles" type="button"><span data-en="Puzzles">Rätsel</span><small></small></button>
+    <button id="open-projects" type="button"><span data-en="Projects">Projekte</span><small></small></button>
     <button id="open-progress" type="button" data-en="Statistics and achievements">Statistik und Erfolge</button>
     <h3 data-en="Display">Anzeige</h3>
     <label><span data-en="Language">Sprache</span>
@@ -120,6 +122,7 @@
     <label><span data-en="Sounds">Effekte</span><input id="effects" type="range" min="0" max="100" step="5"></label>
     <h3 data-en="Game">Spiel</h3>
     <label><span data-en="I can already program">Ich kann schon programmieren</span><input id="experienced" type="checkbox"></label>
+    <button id="open-head" type="button" data-en="Skip ahead …">Weiter vorn einsteigen …</button>
     <label><span data-en="Explain why nothing happened">Erklären, warum nichts passiert ist</span><input id="explain" type="checkbox"></label>
     <label><span data-en="Tell the story">Geschichte erzählen</span><input id="story" type="checkbox"></label>
     <label id="auto-update" hidden><span data-en="Automatic updates">Automatische Updates</span><input type="checkbox"></label>
@@ -165,6 +168,11 @@
     <div class="missions-head"><h2 id="riddles-title" data-en="Puzzles">Rätsel</h2><small></small><button class="close" type="button" aria-label="Schließen" data-en-label="Close">×</button></div>
     <div class="riddle-body" tabindex="-1"><p class="question"></p><pre class="shows"></pre><pre class="source"></pre><div class="cards"></div><p class="verdict" role="status"></p></div>
     <div class="dialog-buttons"><button type="button" data-back data-en="Back">Zurück</button><button type="button" data-next data-en="Next">Weiter</button><button type="button" class="primary"></button></div>
+  </dialog>
+  <dialog id="projects" aria-labelledby="projects-title">
+    <div class="missions-head"><h2 id="projects-title" data-en="Projects">Projekte</h2><small></small><button class="close" type="button" aria-label="Schließen" data-en-label="Close">×</button></div>
+    <p data-en="Tasks without a fixed way: only the result counts. They are voluntary and your farm carries on meanwhile.">Aufgaben ohne festen Weg: Es zählt nur das Ergebnis. Sie sind freiwillig, und deine Farm arbeitet weiter.</p>
+    <div class="projects-list" tabindex="-1"></div>
   </dialog>
   <dialog id="progress" aria-labelledby="progress-title">
     <div class="missions-head"><h2 id="progress-title" data-en="Statistics and achievements">Statistik und Erfolge</h2><button class="close" type="button" aria-label="Schließen" data-en-label="Close">×</button></div>
@@ -248,6 +256,21 @@
     <p data-en="Your text goes to the maker of this game through a Google form. It is not public, and you don’t need an account. Still, don’t write anything private.">Dein Text geht über ein Google-Formular direkt an die Person, die dieses Spiel gemacht hat. Er ist nicht öffentlich, und du brauchst kein Konto. Schreib trotzdem nichts Privates hinein.</p>
     <p class="feedback-note" role="status"></p>
     <div class="dialog-buttons"><button type="button" data-cancel data-en="Cancel">Abbrechen</button><button class="primary" data-en="Send">Senden</button></div>
+  </form></dialog>
+
+  <dialog id="head" aria-labelledby="head-title">
+    <div class="missions-head"><h2 id="head-title" data-en="Skip ahead">Weiter vorn einsteigen</h2><small></small><button class="close" type="button" aria-label="Schließen" data-en-label="Close">×</button></div>
+    <div class="head-body riddle-body" tabindex="-1"></div>
+    <div class="dialog-buttons"><button type="button" data-cancel></button><button type="button" class="primary"></button></div>
+  </dialog>
+  <dialog id="crashed" aria-labelledby="crashed-title"><form method="dialog">
+    <h2 id="crashed-title" data-en="Something went wrong last time">Beim letzten Mal ging etwas schief</h2>
+    <p data-en="Sorry about that. Your progress is still here. If you like, send a report so that the problem can be fixed. Exactly this will be sent:">Das tut uns leid. Dein Fortschritt ist noch da. Wenn du magst, schick einen Bericht, damit der Fehler behoben werden kann. Gesendet wird genau das hier:</p>
+    <pre tabindex="0"></pre>
+    <label class="wide"><span data-en="What were you doing at that moment? (optional)">Was hast du gerade gemacht? (freiwillig)</span><textarea rows="3" maxlength="2000"></textarea></label>
+    <p data-en="The report goes to the maker of this game through a Google form. It is not public. Your programs are not included.">Der Bericht geht über ein Google-Formular direkt an die Person, die dieses Spiel gemacht hat. Er ist nicht öffentlich. Deine Programme sind nicht dabei.</p>
+    <p class="feedback-note" role="status"></p>
+    <div class="dialog-buttons"><button type="button" data-no data-en="Don’t send">Nicht senden</button><button class="primary" data-en="Send">Senden</button></div>
   </form></dialog>
 
   <main id="start">

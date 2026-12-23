@@ -22,7 +22,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import balance as B
-from . import coach, course, desk, desktop, docs, docs_en, feats, lang, missions, names, news, parcel, practice, riddles, story, trials
+from . import coach, course, crash, desk, desktop, docs, docs_en, feats, headstart, lang, missions, names, news, parcel, practice, projects, riddles, story, trials
 from .engine import Session
 from .lang import pick, tr
 from .runner import API
@@ -203,6 +203,7 @@ class Game:
         self.reset = 0
         self.offered = None                 # heute angebotene Auffrischung
         self.run = None                     # Kennung des Spielstands, siehe run_folder
+        self.crashed = crash.pending()   # was beim letzten Mal schiefging
         self.experienced = load_settings()["experienced"]
         self.explain = bool(load_settings()["explain"])
         self.pace = 1                       # Zeitraffer der Farm, beginnt bei jedem Spielstart wieder normal
@@ -433,9 +434,12 @@ class Game:
         if self.training:
             if not self.trained and self.lab_code and self.training.done(self.lab_world, self.lab_code):
                 self.trained = True
-                self._explain_zero(self.training, self.lab)
-                world.learned(self.training.key)
-                world.record.star(self.training, self.lab_files)
+                if self.building:
+                    projects.finish(world, self.training)
+                else:
+                    self._explain_zero(self.training, self.lab)
+                    world.learned(self.training.key)
+                    world.record.star(self.training, self.lab_files)
                 if self.training is self.offered:
                     world.refreshed = practice.today()
         elif self.lab_code and self.focus.done(world, self.lab_code):   # in der Übungsdatei gelöst
@@ -576,6 +580,11 @@ class Game:
         """Ob statt der Farm das Übungsfeld zu sehen ist."""
         return self.training is not None and self.training.bench is None
 
+    @property
+    def building(self):
+        """Ob gerade ein Projekt offen ist statt einer früheren Mission."""
+        return isinstance(self.training, projects.Project)
+
     def _prepare_lab(self, mission):
         """Ein frisches Übungsfeld, falls diese Mission noch keins hat."""
         if self.lab_key != mission.key:
@@ -598,14 +607,17 @@ class Game:
                     raise UserError(tr("Zu dieser Mission gibt es keine Übung.", "There is no exercise for this mission."))
             else:
                 mission = practice.by_key(key)
-                if mission is None or mission.upgrade or mission not in missions.MISSIONS[:world.mission]:
+                if isinstance(mission, projects.Project):
+                    if projects.needs(mission) > world.mission:
+                        raise UserError(tr("Dieses Projekt ist noch nicht dran.", "This project is not open yet."))
+                elif mission is None or mission.upgrade or mission not in missions.MISSIONS[:world.mission]:
                     raise UserError(tr("Diese Mission kannst du noch nicht wiederholen.", "You can't repeat this mission yet."))
                 self.offered = practice.refresh(world)
                 self.lab_key = None
                 self.training, self.trained = mission, False
             self._prepare_lab(mission)
             name, scripts = practice.file_name(mission), self.scripts()
-            if self.training and mission.key not in world.attempts:   # von vorn, die alte Fassung wird aufgehoben
+            if self.training and not self.building and mission.key not in world.attempts:   # von vorn, die alte Fassung wird aufgehoben
                 old = scripts.pop(name, None)
                 world.attempts.add(mission.key)
                 world.record.peeked.discard(mission.key)   # neuer Versuch, neue Chance
@@ -660,10 +672,10 @@ class Game:
                       "beacon": B.BEACON_TIME, "mussel": B.MUSSEL_TIME, "drill": B.DRILL_HEAT_TIME},
             "lang": lang.current, "language": load_settings()["language"],
             "experienced": self.experienced, "explain": self.explain, "story": bool(load_settings()["story"]), "feats": feats.titles(), "endings": story.endings(), "trouble": missions.TROUBLE, "handbook": texts().HANDBOOK, "groups": {i: pick(t) for i, t in course.GROUPS.items()},
-            "missions": missions.overview(), "riddles": riddles.overview(),
+            "missions": missions.overview(), "riddles": riddles.overview(), "projects": projects.overview(), "stations": headstart.overview(),
             "api": api, "scripts": self.scripts(), "desk": self.desk, "notice": notice,
             "runs": len(run_ids()), "run": run_name(self.run, {"name": self.name}), "run_id": self.run,
-            "version": desktop.VERSION, "updated": self.updated, "news": news.since(self.updated) if self.updated else [],
+            "version": desktop.VERSION, "updated": self.updated, "news": news.since(self.updated) if self.updated else [], "crashed": self.crashed,
             "updates": load_settings()["updates"] if source() else None, "window": desktop.window is not None}
 
     def cmd_seen_news(self):
@@ -766,7 +778,7 @@ class Game:
         scripts, exercise, slot = self.scripts(), practice.mission_of(name), self._slot(name)
         with self.lock:
             mission, world = self.training or self.current, self.world
-            result = {"mission": missions.MISSIONS.index(mission) if mission else len(missions.MISSIONS)}
+            result = {"mission": self._numbers()[mission.key] if mission else len(missions.MISSIONS)}
             if exercise is not None and exercise is not mission or self.training and exercise is None:
                 return {**result, "finding": coach.explain_wrong_file(bool(self.training or mission and mission.bench is not None)), "steps": []}
             if exercise:
@@ -850,15 +862,34 @@ class Game:
         write_file(free_path(os.path.join(folder, time.strftime(TIME)), ".txt"), f"[{kind}]\n{full}\n")
         # Die Antworten liest nur der Entwickler, deshalb auf Deutsch
         sort = {"bug": "Fehler", "idea": "Idee", "stuck": "Nicht verstanden"}.get(kind, "Anderes")
+        return {"sent": self._send(sort, text, details), "text": full}
+
+    @staticmethod
+    def _send(sort, text, details):
+        """Schickt das Formular ab. Rückgabe: ob es wirklich ankam"""
         fields = {"kind": sort, "text": text, "details": details}
         data = urllib.parse.urlencode({desktop.FEEDBACK_FIELDS[name]: value for name, value in fields.items()}).encode()
         try:
             with urllib.request.urlopen(desktop.FEEDBACK, data, timeout=12) as answer:
                 # Geschlossene Formulare leiten um, und falsche Adressen melden trotzdem 200
-                sent = answer.url.split("?")[0].endswith("/formResponse") and b"FB_PUBLIC_LOAD_DATA_" in answer.read(2_000_000)
+                return answer.url.split("?")[0].endswith("/formResponse") and b"FB_PUBLIC_LOAD_DATA_" in answer.read(2_000_000)
         except (OSError, http.client.HTTPException):
-            sent = False
-        return {"sent": sent, "text": full}
+            return False
+
+    def cmd_page_error(self, text):
+        """In der Oberfläche ging etwas schief. Gefragt wird erst beim nächsten Start."""
+        crash.note("Oberfläche", str(text)[:8000])
+
+    def cmd_crash_report(self, send, text=""):
+        """Die Antwort auf die Frage nach einem Absturz. Kam der Bericht nicht an, fragt das Spiel beim nächsten Start noch einmal."""
+        report = self.crashed
+        if send is True and report:
+            note = str(text).strip()[:2000]
+            if not self._send("Fehler", f"Absturzbericht\n\n{note}".strip(), report):
+                return {"sent": False}
+        self.crashed = None
+        crash.forget()
+        return {"sent": bool(send is True and report)}
 
     def cmd_fullscreen(self):
         """Nur im eigenen App-Fenster, im Browser macht das die Oberfläche selbst."""
@@ -982,6 +1013,20 @@ class Game:
         self.save()
         self._switch(self._create(name))
 
+    def cmd_placement(self, question, answer):
+        """Eine Antwort aus dem Fenster „Weiter vorn einsteigen“."""
+        return {"right": headstart.right(question, answer)}
+
+    def cmd_head_start(self, key):
+        """Setzt das laufende Spiel nach vorn, siehe headstart.py."""
+        self.cmd_stop()
+        self.cmd_end_practice()
+        with self.lock:
+            if not headstart.begin(self.world, key):
+                raise UserError(tr("So weit bist du schon.", "You are already that far."))
+            self._look_again()
+        self.save()
+
     def cmd_load_game(self, run):
         self._existing(run)
         if run != self.run:
@@ -1055,13 +1100,18 @@ class Game:
             if active:
                 self._open(run)
 
+    @staticmethod
+    def _numbers():
+        """Nummern für die Oberfläche: erst alle Missionen, dahinter die Projekte."""
+        return {m.key: i for i, m in enumerate((*missions.MISSIONS, *projects.PROJECTS))}
+
     # -------------------------------------------------------------- Zustand
     def snapshot(self):
         """Alles, was die Oberfläche für das nächste Bild braucht."""
         with self.lock:
             world = self.world
             self._check_missions()
-            mission, focus, numbers = self.current, self.training or self.current, {m.key: i for i, m in enumerate(missions.MISSIONS)}
+            mission, focus, numbers = self.current, self.training or self.current, self._numbers()
             shown, slot = (self.lab_world, self.lab) if self.on_field else (world, self.farm)
             if self.on_field:   # sonst käme beim Zurückkehren alles auf einmal
                 world.moves.clear()
@@ -1088,7 +1138,7 @@ class Game:
                 "ready": bool(focus and focus.trial and focus.key in tried.proven and focus.key not in tried.shown),
                 "training": {"index": numbers[self.training.key], "done": self.trained, "field": self.on_field} if self.training else None,
                 "refresh": numbers[offer.key] if offer else None, "skipped": sorted(numbers[k] for k in world.skipped if k in numbers),
-                "earned": list(world.record.earned), "stars": dict(world.record.stars), "riddles": sorted(world.riddles),
+                "earned": list(world.record.earned), "stars": dict(world.record.stars), "riddles": sorted(world.riddles), "projects": sorted(world.projects),
                 "drones": [[d.id, d.x, d.y] for d in shown.drones.values()],
                 "cells": [[c.kind[0], round(c.t0, 3), round(c.heat, 2), round(c.heat_t, 3),
                            round(c.rate, 4), c.freq] for row in shown.cells for c in row],
@@ -1215,6 +1265,7 @@ class Server(ThreadingHTTPServer):
 
     def handle_error(self, request, client_address):
         if not isinstance(sys.exc_info()[1], ConnectionError):   # Seite mitten im Laden geschlossen: kein Fehler
+            crash.error(sys.exc_info()[1])
             super().handle_error(request, client_address)
 
 
@@ -1249,6 +1300,7 @@ def start_server():
 
 
 def main(window=True):
+    crash.watch(DATA)
     try:
         server, url = start_server()
     except SystemExit as e:

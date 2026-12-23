@@ -5,6 +5,8 @@ import { ConceptWindow } from './concept.js';
 import { Editor } from './editor.js';
 import { Ending } from './ending.js';
 import { locale, setLanguage, tr } from './lang.js';
+import { openHeadStart } from './headstart.js';
+import { showProjects } from './projects.js';
 import { Riddles } from './riddles.js';
 import { Progress } from './progress.js';
 import { Scene } from './scene.js';
@@ -125,7 +127,9 @@ function checkPaste(text) {
 
 // ----------------------------------------------------------------- Konsole
 // Die Farm und die Übung daneben haben je eine eigene Ausgabe. Zu sehen ist die des offenen Skripts.
-const isPractice = (name) => Boolean(name?.startsWith('practice_') && game.missions.some((m) => name === `practice_${m.key}.py`));
+const isPractice = (name) => Boolean(name?.startsWith('practice_') && tasks().some((m) => name === `practice_${m.key}.py`));
+/** Missionen und dahinter die Projekte, so zählt auch der Server. */
+const tasks = () => (tasks.all ??= [...game.missions, ...game.projects]);
 const farmOutput = $('#console'), labOutput = $('#console-lab');
 const outputOf = (name) => (isPractice(name) ? labOutput : farmOutput);
 /** Das Programm, zu dem das offene Skript gehört. */
@@ -259,7 +263,7 @@ function drawFiles() {
   for (const name of names) {
     if (game.desk.away.includes(name) && name !== current) continue;
     if (isPractice(name) && name !== current && name !== state?.practice) continue;
-    const tab = el('button', { type: 'button', textContent: isPractice(name) ? tr('Übung', 'Exercise') : name, title: name, onclick: () => { openScript(name); editor.focus(); } });
+    const tab = el('button', { type: 'button', textContent: isPractice(name) ? game.projects.some((p) => name === `practice_${p.key}.py`) ? tr('Projekt', 'Project') : tr('Übung', 'Exercise') : name, title: name, onclick: () => { openScript(name); editor.focus(); } });
     tab.role = 'tab';
     tab.ariaSelected = String(name === current);
     tabs.push(tab);
@@ -279,6 +283,9 @@ function drawFiles() {
     old.ariaLabel = old.title;
     tools.push(old);
   }
+  const look = [...tabs, ...tools].map((node) => node.outerHTML).join('');
+  if (drawFiles.look === look) return;   // gleiche Knöpfe nie austauschen: Ein Klick genau in dem Moment ginge ins Leere
+  drawFiles.look = look;
   $('#files').replaceChildren(...tabs);
   $('#file-tools').replaceChildren(...tools);
   $('#files [aria-selected=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -496,18 +503,18 @@ function drawMission() {
   const again = state.training, index = taskNumber(), card = `${index} ${Boolean(again)}`;
   if (drawMission.card !== card) {
     drawMission.card = card;
-    const box = $('#mission'), total = game.missions.length, m = game.missions[index], bar = el('i');
+    const box = $('#mission'), total = game.missions.length, m = tasks()[index], bar = el('i');
     const [section, place, size] = m?.section ?? [];
     bar.style.setProperty('--p', `${m ? (place - 1) / size * 100 : 100}%`);
     box.querySelector('.mission-count').replaceChildren(m ? `${section}: ${tr(`${place} von ${size}`, `${place} of ${size}`)}` : tr('Alle Missionen erfüllt', 'All missions completed'), bar,
-      ...(again ? [el('span', { className: 'badge', textContent: tr('Übung', 'Practice') })] : []),
+      ...(again && !m.project ? [el('span', { className: 'badge', textContent: tr('Übung', 'Practice') })] : []),
       ...(m?.challenge ? [el('span', { className: 'badge', textContent: tr('Köpfchen', 'Think smart') })] : []));
     $('#mission-all').replaceChildren(tr('Alle Missionen', 'All missions'), ...(state.mission == null ? [] : [el('small', { textContent: `${state.mission + 1} / ${total}` })]));
     $('#mission-all').ariaLabel = state.mission == null ? tr('Alle Missionen', 'All missions') : tr(`Alle Missionen, du bist bei Nummer ${state.mission + 1} von ${total}`, `All missions, you are at number ${state.mission + 1} of ${total}`);
-    box.querySelector('.mission-count').title = m ? tr(`Mission ${index + 1} von ${total}`, `Mission ${index + 1} of ${total}`) : '';
+    box.querySelector('.mission-count').title = m && !m.project ? tr(`Mission ${index + 1} von ${total}`, `Mission ${index + 1} of ${total}`) : '';
     box.querySelector('h2').textContent = m?.title ?? tr('Jetzt die Kür', 'The final challenge');
     box.querySelector('p').textContent = m?.text ?? tr('Schreib ein einziges Skript, das ganz allein von null bis zur Tiefseestation spielt.', 'Write a single script that plays from zero to the deep-sea station all by itself.');
-    $('#mission-news').hidden = !m;
+    $('#mission-news').hidden = !m || Boolean(m.project);
     $('#mission-news').classList.toggle('new', Boolean(m) && !again && !explained(m));
     $('#mission-buy').hidden = !m?.upgrade;
     drawFold();
@@ -518,7 +525,7 @@ function drawMission() {
   if (drawMission.goals !== key) {
     drawMission.goals = key;
     $('#mission .goals').replaceChildren(...goals.map(([item, have, need]) => {
-      const row = el('div', { className: have >= need ? 'full' : '' }, `${resources[item].name} ${game.missions[index]?.per ?? ''}`,
+      const row = el('div', { className: have >= need ? 'full' : '' }, `${resources[item].name} ${tasks()[index]?.per ?? ''}`,
         el('b', { textContent: `${number(Math.min(have, need))} ${tr('von', 'of')} ${number(need)}` }), el('i'));
       row.style.setProperty('--c', resources[item].color);
       row.style.setProperty('--p', `${Math.min(1, have / need) * 100}%`);
@@ -538,17 +545,18 @@ function drawMission() {
   drawAsk();
   drawPractice();
   drawRiddles();
+  drawProjects();
   const buy = goals.length > 0 && goals.every(([, have, need]) => have >= need);
   $('#mission-buy').classList.toggle('call', buy);
   $('#mission-buy').textContent = buy ? tr('Jetzt kaufen', 'Buy now') : tr('Upgrades öffnen', 'Open upgrades');
-  const task = game.missions[index], ready = task?.bench && !state.missing.length && !state.broken && state.practice === current;
+  const task = tasks()[index], ready = task?.bench && !state.missing.length && !state.broken && state.practice === current;
   $('#run').classList.toggle('call', !program().running && !again?.done && (again ? ready || state.ready : mission === 0 || ready || state.ready || (goals.length > 0 && !buy)));
   drawHelpButton();
   offerNews();
 }
 
 /** Eingeklappt bleibt die Karte nur für diese Mission. Bei der nächsten geht sie wieder auf, man kennt die Aufgabe ja noch nicht. */
-const foldKey = () => `${game.run_id}:${game.missions[taskNumber()]?.key ?? 'end'}`;
+const foldKey = () => `${game.run_id}:${tasks()[taskNumber()]?.key ?? 'end'}`;
 function drawFold() {
   const folded = store.get('folded') === foldKey(), button = $('#mission-fold');
   $('#mission').classList.toggle('folded', folded);
@@ -592,8 +600,8 @@ const toFarm = () => { const name = farmFile(); if (name) openScript(name); edit
 const openPractice = guard(async (index = null) => {
   await save();
   const missed = index !== null && state.skipped.includes(index);
-  const { name, content } = await api('practice', index === null ? {} : { key: game.missions[index].key });
-  if (index !== null) { labOutput.replaceChildren(); drawPractice.missed = missed ? index : null; }
+  const { name, content } = await api('practice', index === null ? {} : { key: tasks()[index].key });
+  if (index !== null) { labOutput.replaceChildren(); drawPractice.missed = missed ? index : null; drawPractice.paid = state.projects.includes(tasks()[index].key); }
   if (scripts[name] !== content) {
     scripts[name] = disk[name] = content;
     if (name === current) editor.text = content; else editor.forget(name);
@@ -611,20 +619,22 @@ const endPractice = guard(async () => {
 function drawPractice() {
   const { training, practice, refresh } = state, key = JSON.stringify([training, practice, refresh, current, game.experienced, tour.active, farmFile()]);
   if (drawPractice.key === key) return;
+  const project = tasks()[training?.index]?.project ? tasks()[training.index] : null;
   if (training?.done && drawPractice.done !== training.index) {
     sound.mission();
-    notify(tr('Übung geschafft', 'Exercise complete'), game.missions[training.index].title, tr('Das sitzt.', 'You’ve got it.'), drawPractice.missed === training.index ? rewardText([training.index]) : '');
+    if (project) notify(tr('Projekt geschafft', 'Project complete'), project.title, tr('Das hast du ganz allein gebaut.', 'You built that all by yourself.'), drawPractice.paid ? '' : rewardText([training.index]));
+    else notify(tr('Übung geschafft', 'Exercise complete'), game.missions[training.index].title, tr('Das sitzt.', 'You’ve got it.'), drawPractice.missed === training.index ? rewardText([training.index]) : '');
   }
   drawPractice.key = key;
   drawPractice.done = training?.done ? training.index : null;
   const stray = isPractice(current) && current !== practice, open = $('#mission-file');
   open.hidden = !stray && (!practice || current === practice);
-  open.textContent = practice ? tr('Übung öffnen', 'Open exercise') : tr(`Weiter in ${farmFile()}`, `Continue in ${farmFile()}`);
+  open.textContent = practice ? project ? tr('Projekt öffnen', 'Open project') : tr('Übung öffnen', 'Open exercise') : tr(`Weiter in ${farmFile()}`, `Continue in ${farmFile()}`);
   open.classList.toggle('call', !training?.done);
   open.onclick = () => (practice ? openPractice() : toFarm());
   const end = $('#mission-end');
   end.hidden = !training;
-  end.textContent = training?.done ? tr('Zurück zur Mission', 'Back to the mission') : tr('Übung beenden', 'End exercise');
+  end.textContent = training?.done ? tr('Zurück zur Mission', 'Back to the mission') : project ? tr('Projekt pausieren', 'Pause project') : tr('Übung beenden', 'End exercise');
   end.classList.toggle('call', Boolean(training?.done));
   const note = $('#mission-note');
   note.hidden = !training;
@@ -651,6 +661,26 @@ function drawRiddles() {
   button.onclick = () => riddles.open(fresh);
   $('#open-riddles').hidden = !all.length;
   $('#open-riddles small').textContent = `${all.filter(solved).length} / ${all.length}`;
+}
+
+// Projekte: genauso, nur werden sie wie eine Übung gespielt
+const openProjects = () => game.projects.filter((p) => p.after < (state.mission ?? game.missions.length));
+function drawProjects() {
+  const key = `${state.mission} ${state.projects.length} ${Boolean(state.training)}`;
+  if (drawProjects.key === key) return;
+  drawProjects.key = key;
+  const all = openProjects(), done = (p) => state.projects.includes(p.key);
+  $('#mission-project').hidden = Boolean(state.training) || !all.some((p) => p.after === state.mission - 1 && !done(p));
+  $('#open-projects').hidden = !all.length;
+  $('#open-head').hidden = !stationsAhead().length;
+  $('#open-projects small').textContent = `${all.filter(done).length} / ${all.length}`;
+}
+function openProjectList() {
+  $('#menu').hidden = true;
+  const open = openProjects(), next = game.projects[open.length], busy = tasks()[state.training?.index]?.key;
+  showProjects($('#projects'), { open, busy, done: (p) => state.projects.includes(p.key), begun: (p) => Boolean(scripts[`practice_${p.key}.py`]?.trim()),
+    prize: (p) => rewardText([tasks().indexOf(p)]), locked: next && game.missions[next.after].title,
+    start: (p) => (busy === p.key ? openPractice() : openPractice(tasks().indexOf(p))) });
 }
 
 /** Alle Missionen nach Abschnitten: frühere noch einmal machen, übersprungene nachholen. */
@@ -843,6 +873,15 @@ const setExperienced = guard(async (on) => {
   if (!keep && $('#dialog').returnValue === 'cancel') await setExplain(false);   // Esc ist kein Nein
 });
 
+/** Einstiege, die noch vor einem liegen. */
+const stationsAhead = () => game.stations.filter((s) => s.index > (state.mission ?? game.missions.length));
+function skipAhead() {
+  $('#menu').hidden = true;
+  openHeadStart($('#head'), { stations: stationsAhead(), paint, check: async (question, answer) => (await api('placement', { question, answer })).right,
+    stock: (items) => items.map(([item, amount]) => `${number(amount)} ${resources[item].name}`),
+    begin: guard(async (key) => { await save(); await api('head_start', { key }); reload(); }) });
+}
+
 const setExplain = guard(async (on) => {
   await api('set_explain', { on });
   game.explain = $('#explain').checked = on;
@@ -933,7 +972,7 @@ function startTour(full = false) {
 /** Was es für diese Missionen gibt: „+20 Knollen, +15 Erz“ */
 function rewardText(indices) {
   const sum = {};
-  for (const i of indices) for (const [item, amount] of game.missions[i].reward) sum[item] = (sum[item] ?? 0) + amount;
+  for (const i of indices) for (const [item, amount] of tasks()[i].reward) sum[item] = (sum[item] ?? 0) + amount;
   return Object.entries(sum).map(([item, amount]) => `+${number(amount)} ${resources[item].name}`).join(', ');
 }
 
@@ -1383,7 +1422,7 @@ function receive(next) {
     const old = receive.earned;
     for (const key of next.earned.filter((k) => !old.includes(k))) cheer(tr('Erfolg', 'Achievement'), game.feats[key], tr('Alle stehen im Spielmenü unter „Statistik und Erfolge“.', 'See them all in the game menu under “Statistics and achievements”.'));
     if (next.training) {   // sonst stehen die Sterne in der Meldung zur geschafften Mission
-      const { key, title } = game.missions[next.training.index], stars = newStars(next.stars[key], receive.stars[key]);
+      const { key, title } = tasks()[next.training.index], stars = newStars(next.stars[key], receive.stars[key]);
       if (stars) cheer(tr('Neuer Stern', 'New star'), title, stars);
     }
   }
@@ -1684,6 +1723,42 @@ function buildFeedback() {
   };
 }
 
+/** Nach einem Absturz: Bericht zeigen und fragen. Ohne ein Ja wird nichts gesendet. */
+function askCrash() {
+  const box = $('#crashed'), note = box.querySelector('.feedback-note'), buttons = box.querySelectorAll('button');
+  const answer = async (send) => {
+    for (const b of buttons) b.disabled = true;
+    if (send) note.textContent = tr('Einen Moment …', 'One moment …');
+    try {
+      const { sent } = await api('crash_report', { send, text: box.querySelector('textarea').value });
+      if (send && !sent) note.textContent = tr('Das Senden hat gerade nicht geklappt. Hast du Internet? Beim nächsten Start fragt das Spiel noch einmal.', 'Sending didn’t work just now. Are you online? The game will ask again the next time it starts.');
+      else box.close();
+      if (sent) notify(tr('Bericht', 'Report'), tr('Danke!', 'Thank you!'), tr('Damit lässt sich der Fehler finden.', 'This helps to track the problem down.'));
+    } catch (error) { note.textContent = error.message; }
+    for (const b of buttons) b.disabled = false;
+  };
+  box.querySelector('pre').textContent = game.crashed;
+  box.querySelector('[data-no]').onclick = () => answer(false);
+  box.querySelector('form').onsubmit = (e) => { e.preventDefault(); answer(true); };
+  box.showModal();
+  box.querySelector('pre').scrollTop = 0;
+}
+
+/** Fehler in der Oberfläche merkt sich das Spiel für den nächsten Start, siehe game/crash.py. */
+function watchErrors() {
+  let left = 3;
+  const tell = (error, place = '') => {
+    const text = `${error?.name ?? 'Error'}: ${error?.message ?? error}\n${error?.stack ?? place}`;
+    // Beim Schließen brechen Anfragen ab, und der ResizeObserver meldet nur, dass er ein Bild später dran ist
+    if (left <= 0 || /fetch|NetworkError|Load failed|AbortError|ResizeObserver/.test(text)) return;
+    left -= 1;
+    api('page_error', { text }).catch(() => {});
+  };
+  watchErrors.tell = tell;
+  addEventListener('error', (e) => tell(e.error ?? e.message, `${e.filename}:${e.lineno}`));
+  addEventListener('unhandledrejection', (e) => tell(e.reason));
+}
+
 async function start() {
   game = await api('init');
   setLanguage(game.lang);
@@ -1730,18 +1805,20 @@ async function start() {
   buildFeedback();
   buildHandbook();
   board = new Progress($('#progress'), game.items, () => state.known);
-  coach = new Coach($('.coach-body'), game.missions, { paint, showBook, tour: () => startTour(true), brief: () => game.experienced, trouble: game.trouble,
+  coach = new Coach($('.coach-body'), tasks(), { paint, showBook, tour: () => startTour(true), brief: () => game.experienced, trouble: game.trouble,
     ask: async () => { await save(); return api('help', { name: current }); },
     showLine: (file, line) => { openScript(file); editor.show(line); },
     buy: () => sheet('#upgrades', true),
     seen: guard((key) => api('peeked', { key })),
     copy: guard(async (text) => { remember(text); await navigator.clipboard.writeText(text); return true; }) });
-  tour = new Tour({ area: () => scene.free, expert: () => setExperienced(true),
+  tour = new Tour({ area: () => scene.free, expert: () => { skipAhead.offer = true; return setExperienced(true); },
     done: (finished, single) => {
       if (single) { editor.focus(); return; }
       if (!finished) store.set('tips', '');   // wer überspringt, will auch später keine Hinweise
       editor.toEnd();
       missionSince = performance.now();
+      if (skipAhead.offer && stationsAhead().length && !document.querySelector('dialog[open]')) skipAhead();
+      skipAhead.offer = false;
     } });
   riddles = new Riddles($('#riddles'), { paint, open: openRiddles, solved: () => state.riddles,
     check: async (key, answer) => { const result = await api('riddle', { key, answer }); if (result.right) sound.upgrade(); return result; },
@@ -1754,6 +1831,7 @@ async function start() {
     else if (isPractice(current) && current !== state.practice) toFarm();
     else editor.focus();
   });
+  $('#open-head').onclick = skipAhead;
   $('#experienced').checked = game.experienced;
   $('#experienced').onchange = (e) => setExperienced(e.target.checked);
   $('#explain').checked = game.explain;
@@ -1840,6 +1918,7 @@ async function start() {
   $('#mission h2').onclick = () => { if ($('#mission').classList.contains('folded')) fold(false); };
   $('#mission-all').onclick = showMissions;
   $('#missions .close').onclick = () => $('#missions').close();
+  $('#projects .close').onclick = () => $('#projects').close();
   $('#refresh [data-yes]').onclick = () => { $('#missions').close(); openPractice(state.refresh); };
   $('#refresh [data-no]').onclick = guard(() => api('skip_refresh'));
   $('#ask').onsubmit = answer;
@@ -1883,6 +1962,7 @@ async function start() {
   $('#open-keys').onclick = showKeys;
   $('#open-topics').onclick = () => { $('#menu').hidden = true; showTopics(); };
   $('#open-riddles').onclick = () => { $('#menu').hidden = true; riddles.open(); };
+  $('#open-projects').onclick = $('#mission-project').onclick = openProjectList;
   $('#open-progress').onclick = () => { $('#menu').hidden = true; showProgress(); };
   $('#slow button').onclick = () => { autoStep.on = !autoStep.on; autoStep.since = 0; };
   $('#quality').onchange = (e) => { store.set('quality', e.target.value); scene.setQuality(e.target.value, store.get('quality-auto', undefined)); showQuality(scene.governor); };
@@ -1899,7 +1979,8 @@ async function start() {
   $('#new-game').onclick = guard(() => { $('#menu').hidden = true; return showRuns(true); });
   $('#runs [data-cancel]').onclick = () => $('#runs').close();
   $('#version').textContent = `Version ${game.version}`;
-  if (game.news?.length) showNews(game.news);
+  if (game.crashed) askCrash();
+  if (game.news?.length) { if (game.crashed) $('#crashed').addEventListener('close', () => showNews(game.news), { once: true }); else showNews(game.news); }
   else if (game.updated) { api('seen_news'); notify('Update', tr(`Jetzt Version ${game.version}`, `Now version ${game.version}`), tr('Dein Fortschritt ist noch da.', 'Your progress is still here.')); }
   const updates = $('#auto-update input');
   $('#auto-update').hidden = game.updates === null;
@@ -1954,7 +2035,9 @@ async function start() {
   }, true);
 }
 
+watchErrors();
 start().catch((e) => {
+  watchErrors.tell(e);
   const graphics = /WebGL/.test(e.message);
   document.body.append(el('div', { id: 'lost', textContent: graphics ? tr('Dein Rechner kann die 3D-Grafik gerade nicht anzeigen. Meist hilft es, das System und den Treiber der Grafikkarte zu aktualisieren und neu zu starten.', 'Your computer can’t show the 3D graphics right now. Updating your system and the graphics driver and restarting usually helps.') : tr(`While Submerged konnte nicht starten: ${e.message}`, `While Submerged could not start: ${e.message}`) }));
   console.error(e);

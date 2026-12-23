@@ -12,7 +12,7 @@ import webbrowser
 from .lang import tr
 
 NAME = "While Submerged"
-VERSION = "1.1.5"
+VERSION = "1.1.6"
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # Ordner mit update.json. Nie ändern: Schon installierte Spiele suchen nur hier.
 UPDATES = "https://github.com/lLemmyl/while-submerged/releases/latest/download"
@@ -200,6 +200,9 @@ def _prepare_view():
     def failed(core, args):
         # 0 = ganzer Browser, 1 = nur die Seite. Das Spiel selbst läuft in beiden Fällen weiter.
         kind = int(args.ProcessFailedKind)
+        if kind in (0, 1):
+            from . import crash
+            crash.note("Anzeige", f"ProcessFailedKind {kind}, Reason {getattr(args, 'Reason', '?')}, ExitCode {getattr(args, 'ExitCode', '?')}")
         if kind == 1:
             core.Reload()
         elif kind == 0:

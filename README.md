@@ -46,7 +46,7 @@ graphics to keep the game smooth. F2 opens photo mode.
 
 Never programmed before? No problem: a short introduction shows you the essentials when you first start, and the handbook contains a
 Python course from zero up to recursion and path finding, answers to common problems and a search. Stuck? “Help” (F1) reads your
-code, tells you what is wrong and has an explanation, hints and a solution for every mission. Short puzzles in the menu train reading code. Already know how to program?
+code, tells you what is wrong and has an explanation, hints and a solution for every mission. Short puzzles in the menu train reading code, and small projects let you find your own way. Already know how to program?
 A switch in the menu skips the exercises.
 
 ## About the Windows app
@@ -109,6 +109,8 @@ Note: your scripts are normal Python with full access to your computer.
 Only run other people's scripts if you trust them.
 
 ## Feedback
+
+If the game ever crashes, it asks the next time whether you want to send a report and shows exactly what is in it.
 
 Found a bug or got stuck? Choose “Give feedback” in the game menu. Your message is not public, and you don’t need an account. Or open a
 public [issue](https://github.com/lLemmyl/while-submerged/issues/new/choose). Want to help? See [CONTRIBUTING.md](CONTRIBUTING.md).
