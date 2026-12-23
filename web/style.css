@@ -66,6 +66,9 @@ svg.solid { fill: currentColor; stroke: none; }
 .mission-actions .call { background: linear-gradient(180deg, #ffcb52, #ffab0f); color: #2b1a00; }
 .call { animation: call 1.5s ease-in-out infinite; }
 @keyframes call { 50% { box-shadow: 0 0 0 5px rgba(255, 183, 28, .28), 0 0 30px rgba(255, 183, 28, .75); } }
+/* Kein Programm läuft: Die Zeit im Meer steht */
+#clock { position: fixed; z-index: 4; bottom: var(--gap); left: calc((100vw - var(--panel)) / 2); translate: -50% 0; width: max-content; max-width: calc(100vw - var(--panel) - 2 * var(--gap)); min-height: 40px; display: flex; align-items: center; gap: 9px; padding: 7px 14px; border-radius: 10px; background: rgba(3, 20, 29, .78); color: var(--muted); font-size: calc(14px * var(--type)); text-align: left; animation: tour .6s ease-out; } #clock[hidden] { display: none; }
+#clock svg { flex: none; width: 17px; height: 17px; fill: none; stroke: var(--sun); stroke-width: 1.6; } #clock:hover { color: var(--text); }
 /* Ereignis im Meer. Der Strich unten zeigt, wie lange es noch da ist */
 #sea { position: fixed; left: var(--gap); z-index: 4; min-height: 40px; max-width: calc(100vw - var(--panel) - 2 * var(--gap)); display: flex; align-items: center; gap: 9px; padding: 7px 14px 9px; overflow: hidden; border: 1px solid var(--edge-strong); border-radius: 10px; background: rgba(3, 20, 29, .86); font-size: calc(14px * var(--type)); font-weight: 600; text-align: left; } #sea[hidden] { display: none; }
 #sea i { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--sun); box-shadow: 0 0 10px var(--sun); } #sea::after { content: ''; position: absolute; left: 0; bottom: 0; width: 100%; height: 3px; background: var(--sun); transform-origin: left; transform: scaleX(var(--left, 1)); transition: transform .3s linear; }

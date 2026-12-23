@@ -43,6 +43,8 @@ def tasks():
         yield f"freeplay_{lang}", ["node", os.path.join(clicks, "freeplay.mjs"), lang, size]
         yield f"surroundings_{lang}", ["node", os.path.join(clicks, "surroundings.mjs"), lang, size]
         yield f"events_{lang}", ["node", os.path.join(clicks, "events.mjs"), lang, size]
+        yield f"moments_{lang}", ["node", os.path.join(clicks, "moments.mjs"), lang, size]
+        yield f"moments_{lang}_early", ["node", os.path.join(clicks, "moments.mjs"), lang, "700x560", "early"]
         for part in ("jump", "buttons"):
             yield f"developer_{lang}_{part}", ["node", os.path.join(clicks, "developer.mjs"), lang, size, part]
         yield f"takeaway_{lang}", ["node", os.path.join(clicks, "takeaway.mjs"), lang, size]

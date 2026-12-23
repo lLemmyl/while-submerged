@@ -477,6 +477,17 @@ function drawSea() {
   box.style.setProperty('--left', event.left / 45);
 }
 
+/** Steht kein Programm im Meer am Steuer, vergeht dort keine Zeit. Am Anfang als ganzer Satz, später reicht ein kurzer Hinweis. */
+function drawClock(running) {
+  const now = performance.now();
+  if (running) drawClock.ran = now;
+  const at = state.mission ?? game.missions.length, still = view === 'play' && at > 0 && now - (drawClock.ran ?? 0) > 1200, long = at < 10 && !game.experienced;   // nicht zwischen zwei Starts aufblitzen
+  if (drawClock.key === `${still} ${long}`) return;
+  drawClock.key = `${still} ${long}`;
+  $('#clock').hidden = !still;
+  $('#clock span').textContent = long ? tr('Die Zeit steht. Sie vergeht nur, solange ein Programm läuft.', 'Time stands still. It only passes while a program is running.') : tr('Die Zeit steht', 'Time stands still');
+}
+
 function float([kind, x, y, text, color]) {
   if (kind !== 'gain') return;
   const same = floaters.find((f) => f.x === x && f.y === y && f.age < 0.15);
@@ -905,9 +916,9 @@ function drawHelpButton() {
   $('#open-coach').ariaExpanded = String(helpOpen());
 }
 
-function showBook(chapter) {
+function showBook(chapter, heading) {
   showChapter.reset();
-  showChapter(chapter);
+  showChapter(chapter, heading);
   sheet('#handbook', true);
 }
 
@@ -1088,6 +1099,7 @@ function missionDone(from, to) {
   }
   notify(tr('Mission geschafft', 'Mission complete'), done.title,
     next ? `${tr('Als Nächstes', 'Up next')}: ${next.title}${entry}` : tr('Das war die letzte.', 'That was the last one.'), [newStars(state.stars[done.key]), rewardText(passed)].filter(Boolean).join('   '));
+  if (next && to >= ASK_FROM) askSoon();
 }
 
 /** Beendet das laufende Programm und startet die Fassung, die jetzt im Editor steht. */
@@ -1450,6 +1462,7 @@ const finale = guard(async (key, again = false) => {
     scene.showAbove(false);
     show(before);
   }
+  if (key === 'station' && !again) askSoon(true);
 });
 
 /** Was am Ende eines Kapitels zusammengezählt wird: alle Missionen bis dahin, ohne die übersprungenen. */
@@ -1681,6 +1694,7 @@ function buildDeveloper() {
       [tr('Neuigkeiten', 'What’s new')]: async () => showNews((await api('dev', { action: 'news' })).news),
       [tr('Frage nach Absturz', 'Question after a crash')]: () => { game.crashed ||= tr('Nur ein Beispiel aus dem Entwicklermodus.', 'Just an example from developer mode.'); askCrash(); },
       [tr('Meldung', 'Message')]: act(() => notify(tr('Mission geschafft', 'Mission complete'), mission().title, tr('So sieht eine Meldung aus.', 'This is what a message looks like.'), '+20')),
+      [tr('Nach Feedback fragen', 'Ask for feedback')]: act(() => askFeedback()), [tr('… am Ende', '… at the end')]: act(() => askFeedback(true)),
       [tr('Hinweise', 'Tips')]: act(() => { store.set('tips', 'help,step,book,fast'); tour.tip(['help', 'step', 'book', 'fast'][buildDeveloper.tip = ((buildDeveloper.tip ?? -1) + 1) % 4]); }),
     },
   });
@@ -1824,6 +1838,7 @@ function showKeys() {
 }
 
 // ---------------------------------------------------------------- Feedback
+let openFeedback;
 function buildFeedback() {
   const box = $('#feedback'), text = box.querySelector('textarea'), kind = box.querySelector('select'), [extra, program] = box.querySelectorAll('input');
   const send = box.querySelector('.primary'), note = box.querySelector('.feedback-note'), details = box.querySelector('pre');
@@ -1841,6 +1856,7 @@ function buildFeedback() {
     try {
       const result = await api('feedback', body(false));
       if (result.sent) {
+        store.set('asked', 'sent');
         box.close();
         text.value = '';
         notify('Feedback', tr('Danke!', 'Thank you!'), tr('Deine Nachricht ist angekommen.', 'Your message has arrived.'));
@@ -1851,8 +1867,9 @@ function buildFeedback() {
     } catch (error) { note.textContent = error.message; }
     send.disabled = !text.value.trim();
   };
-  $('#open-feedback').onclick = async () => {
+  openFeedback = async (about) => {
     $('#menu').hidden = true;
+    if (about) kind.value = about;
     program.checked = false;
     await guard(save)();   // angehängt wird, was gespeichert ist
     ready();
@@ -1860,6 +1877,34 @@ function buildFeedback() {
     text.focus();
     refresh();
   };
+  $('#open-feedback').onclick = () => openFeedback();
+}
+
+// Einmal unterwegs und einmal am Ende der Geschichte fragt das Spiel nach Feedback. Wer schon geschrieben hat, wird nicht mehr gefragt
+const ASK_FROM = 26;   // Mission, ab der man genug gesehen hat, um etwas zu sagen
+let lastTouch = 0;
+async function askFeedback(end = false) {
+  store.set('asked', end ? 'end' : 'once');
+  const yes = await dialog({ title: end ? tr('Danke, dass du bis hierher getaucht bist', 'Thank you for diving all this way') : tr('Darf ich dich kurz etwas fragen?', 'May I ask you something?'),
+    text: end ? tr('Du hast eine ganze Station auf den Meeresgrund gebaut, Zeile für Zeile. Hinter diesem Spiel steckt keine Firma, sondern nur ich, und es bedeutet mir viel, dass du bis zum Schluss geblieben bist.\n\nMagst du mir erzählen, wie die Reise für dich war? Was bleibt dir in Erinnerung, und was hat dich geärgert? Ich lese jede Nachricht.',
+      'You have built a whole station on the seabed, line by line. There is no company behind this game, just me, and it means a lot to me that you stayed until the end.\n\nWould you like to tell me how the journey was for you? What will you remember, and what annoyed you? I read every message.')
+      : tr('Du bist schon ein ganzes Stück abgetaucht, und das freut mich sehr. Hinter diesem Spiel steckt keine Firma, sondern nur ich. Von hier oben sehe ich nicht, wie es dir da unten geht.\n\nMagst du mir kurz schreiben, was dir gefällt und wo du hängen geblieben bist? Ein Satz reicht. Ich lese jede Nachricht, und jede macht das Spiel ein bisschen besser.',
+        'You have already dived quite a way down, and that makes me very happy. There is no company behind this game, just me. From up here I can’t see how you are doing down there.\n\nWould you like to write me a few words about what you enjoy and where you got stuck? One sentence is enough. I read every message, and each one makes the game a little better.'),
+    ok: tr('Gern', 'Sure'), cancel: tr('Lieber nicht', 'I’d rather not') });
+  if (yes) openFeedback('other');
+}
+/** Wartet auf einen ruhigen Moment: nichts ist offen, und niemand tippt oder klickt gerade. */
+function askSoon(end = false) {
+  const asked = store.get('asked', '');
+  if (game.developer || asked === 'sent' || asked === 'end' || (asked && !end) || askSoon.waiting) return;
+  askSoon.waiting = setInterval(() => {
+    const busy = view !== 'play' || tour.active || document.hidden || document.querySelector('dialog[open]') || !$('#toast').hidden || state.training || cheers.length
+      || ['#upgrades', '#handbook', '#menu', '#coach'].some((id) => !$(id).hidden) || performance.now() - lastTouch < 6000;
+    if (busy) return;
+    clearInterval(askSoon.waiting);
+    askSoon.waiting = null;
+    askFeedback(end);
+  }, 1000);
 }
 
 /** Nach einem Absturz: Bericht zeigen und fragen. Ohne ein Ja wird nichts gesendet. */
@@ -2032,6 +2077,7 @@ async function start() {
     if (!state) return;
     let moving = 0;
     const active = state.training?.field ? state.lab : state;
+    drawClock(active.running);
     if (active.running && active.paused === null) for (const d of scene.drones.values()) moving += d.tilt > 0.3 ? 1 : 0;
     sound.moving(moving);
     drawControls();
@@ -2081,6 +2127,7 @@ async function start() {
   scene.onBuild = () => sound.build();
   for (const [key, r] of Object.entries(resources)) scene.tints[key] = r.color;
   $('#sea').onclick = () => showBook(game.handbook.length - 1);
+  $('#clock').onclick = () => showBook(0, tr('Zeit', 'Time'));
   document.addEventListener('click', (e) => { if (e.target.closest('button')) sound.click(); });
   for (const name of ['type', 'code']) {
     const choice = $(`#${name}`), apply = () => {
@@ -2169,6 +2216,7 @@ async function start() {
   addEventListener('blur', flush);
   document.documentElement.addEventListener('mouseleave', flush);
   addEventListener('keydown', (e) => { if (e.key === 'Alt') flush(); }, true);
+  for (const kind of ['keydown', 'pointerdown']) addEventListener(kind, () => { lastTouch = performance.now(); }, true);
   // Nach einem Absturz des Grafiktreibers neu aufbauen, das Programm läuft dabei weiter
   $('#world').addEventListener('webglcontextlost', (e) => e.preventDefault());
   $('#world').addEventListener('webglcontextrestored', reload);

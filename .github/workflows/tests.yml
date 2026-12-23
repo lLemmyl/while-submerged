@@ -155,6 +155,10 @@ jobs:
         if: "!cancelled() && matrix.part == 'extras'"
       - run: node tests/clicks/events.mjs ${{ matrix.lang }} 700x560
         if: "!cancelled() && matrix.part == 'extras'"
+      - run: node tests/clicks/moments.mjs ${{ matrix.lang }} 700x560
+        if: "!cancelled() && matrix.part == 'extras'"
+      - run: node tests/clicks/moments.mjs ${{ matrix.lang }} 700x560 early
+        if: "!cancelled() && matrix.part == 'extras'"
       - run: node tests/clicks/developer.mjs ${{ matrix.lang }} 700x560 jump
         if: "!cancelled() && matrix.part == 'extras'"
       - run: node tests/clicks/developer.mjs ${{ matrix.lang }} 1400x850 buttons
