@@ -479,7 +479,7 @@ button.read { flex: none; margin-left: auto; min-height: 34px; padding: 5px 13px
 
 /* ------------------------------------------------------ Entwicklermodus, absichtlich schlicht */
 #dev { position: fixed; z-index: 14; left: 10px; bottom: 10px; width: 292px; max-width: calc(100vw - 20px); max-height: calc(100vh - 150px); display: flex; flex-direction: column; background: #16181b; border: 1px solid #6b7076; color: #eceef0; font: 13px/1.4 system-ui, sans-serif; }
-.ending #dev { display: none; }
+.ending #dev { display: none; } .menu #dev { left: auto; right: 10px; }   /* im Hauptmenü stehen links Titel und Knöpfe */
 #dev button, #dev select { min-height: 30px; padding: 4px 8px; background: #2b2f34; border: 1px solid #565c63; border-radius: 2px; color: inherit; }
 #dev button:hover, #dev select:hover { background: #3a4047; } #dev > button { flex: none; border: 0; text-align: left; font-weight: 600; background: #24272b; }
 .dev-body { overflow: hidden auto; padding: 8px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; } .dev-body details { margin: 0; padding: 4px 8px 8px; background: none; border: 1px solid #3a3f45; border-radius: 0; } .dev-body summary { cursor: pointer; color: inherit; font-weight: 600; padding: 3px 0; }

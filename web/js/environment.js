@@ -94,11 +94,28 @@ const sway = (k, head = '') => /* glsl */`
   ${head}`;
 const TIP = { vertexHead: 'varying float vTip;', fragmentHead: 'varying float vTip;' };
 
+/**
+ * Schiebt einen Punkt weich um Hindernisse herum: eiförmige Körper { at, r, turn, k }, k = wie sehr sie gerade da sind.
+ * Je weiter weg, desto weniger ändert sich, deshalb gibt es nirgends einen Sprung.
+ */
+export function around(p, solids, margin = 0, sharp = 4) {
+  for (const { at, r, turn = 0, k = 1 } of solids) {
+    if (!k) continue;
+    const x = p[0] - at[0], y = p[1] - at[1], z = p[2] - at[2], c = Math.cos(turn), s = Math.sin(turn);
+    const d = Math.max(1e-3, Math.hypot((x * c - z * s) / (r[0] + margin), y / (r[1] + margin), (x * s + z * c) / (r[2] + margin)));
+    if (d > 2.5) continue;
+    const f = 1 + ((d ** sharp + 1) ** (1 / sharp) / d - 1) * k;
+    p[0] = at[0] + x * f; p[1] = at[1] + y * f; p[2] = at[2] + z * f;
+  }
+  return p;
+}
+
 export class Environment {
   constructor(scene) {
     this.group = new T.Group();
     scene.add(this.group);
     const rnd = random(11);
+    this.solids = [];            // woran Fische vorbeischwimmen und wovor die Kamera ausweicht, siehe around()
     this.sky(scene);
     this.ground();
     this.rocks(rnd);
@@ -189,6 +206,7 @@ export class Environment {
         o.rotation.set(rnd() * 0.5 - 0.25, rnd() * 6.28, rnd() * 0.5 - 0.25);
         o.position.y -= s * 0.12;
         mesh.setColorAt(i, tones[Math.floor(rnd() * 3)]);
+        if (large && s > 0.7) this.solids.push({ at: o.position.toArray(), r: o.scale.toArray().map((v) => v * 1.02), turn: o.rotation.y });
       }, large ? {} : { clump: 6, spread: 1.6 });
       mesh.castShadow = !large;
       mesh.receiveShadow = true;
@@ -222,6 +240,8 @@ export class Environment {
       scatter(forest, 34, CLEAR + 4.2, 25, rnd, (o, i) => {
         const s = 0.7 + rnd() * 0.65;
         o.scale.set(s, s * (0.8 + rnd() * 0.6), s);
+        // Zwei Büschel stünden im Hauptmenü genau hinter dem Titel, sie wachsen dafür auf der anderen Seite
+        if (o.position.x < -9.4 && o.position.x > -13.6 && o.position.z > -7.2 && o.position.z < -3.8) { o.position.x *= -1; o.position.y = height(o.position.x, o.position.z); }
         o.position.y -= 0.05;
         forest.setColorAt(i, tint.setHSL(0.16 + rnd() * 0.07, 0.62, 0.24 + rnd() * 0.08));
       }, { clump: 6, spread: 1.4 });
@@ -256,7 +276,7 @@ export class Environment {
     add(table(2), 22, ['#56688a', '#8a6a3c', '#7c4a80', '#3f7a70'], near + 0.6, 20, [0.6, 1.25], { extra: { ...TIP, vertex: 'vTip = length(position.xz);', relief: true,
       fragment: /* glsl */`{ vec2 r = rockRelief(vWorld * 1.5, nw, 1.1);   // Wuchsringe und Poren
         float rings = 0.5 + 0.5 * sin(vTip * 95.0 + r.y * 9.0); diffuseColor.rgb *= (0.30 + 0.75 * r.x) * (0.6 + 0.5 * rings);
-        nw = normalize(nw + vec3(0.0, 0.0, cos(vTip * 95.0 + r.y * 9.0) * 0.12)); }` } });
+        nw = normalize(nw + vec3(0.0, 0.0, cos(vTip * 95.0 + r.y * 9.0) * 0.12)); }`, thin: '0.05' } });
     add(sponge(4), 26, ['#d0a52e', '#b04a7c', '#4a78c8', '#c8582c'], near, 18, [0.7, 1.5]);
     add(starfish(), 34, ['#d8552c', '#c83a52', '#d89a3c', '#5a6fc0'], CLEAR - 0.4, 14, [0.6, 1.3], { sink: -0.02, cast: false });
     const tentacles = (k) => ({ ...TIP, vertex: sway('0.35', 'vTip = color.r;'),
@@ -303,6 +323,8 @@ export class Environment {
     g.position.set(x, height(x, z) + 0.62, z);
     g.rotation.set(-0.16, -0.32, 0.09);
     this.group.add(g);
+    const deck = height(x, z) + 0.62, turn = -0.32;
+    this.solids.push({ at: [x, deck, z], r: [3.7, 1.15, 1.25], turn }, { at: [x + 0.4, deck + 1.35, z + 0.1], r: [0.95, 1.15, 0.65], turn });
 
     const parts = station(), home = this.station = new T.Group();
     this.steel = seaMaterial(standard({ roughness: 0.4, metalness: 0.45 }), { relief: true,
@@ -315,6 +337,7 @@ export class Environment {
     home.visible = false;
     this.group.add(home);
     this.built = 0;
+    this.solids.push(this.home = { at: [STATION[0], home.position.y + 0.5, STATION[1] + 0.4], r: [3.9, 2.0, 2.1], k: 0 });
   }
 
   fish(rnd) {
@@ -341,16 +364,33 @@ export class Environment {
 
   /** Mantas und ein Wal ziehen weit draußen ihre Bahnen. */
   giants() {
-    const ray = seaMaterial(standard({ roughness: 0.5 }), { vertex: /* glsl */`
-      { float a = abs(position.x); transformed.y += sin(uTime * 1.5 - a * 1.5 + modelMatrix[3].y) * a * a * 0.42;
-        transformed.x *= 1.0 - 0.1 * a * abs(sin(uTime * 1.5 - a * 1.5 + modelMatrix[3].y));
-        transformed.x += sin(uTime * 1.1 + position.z * 2.0) * 0.06 * smoothstep(-0.5, -1.5, position.z); }` });
+    const ray = seaMaterial(standard({ roughness: 0.85, envMapIntensity: 0.18 }), { relief: true,
+      vertexHead: 'varying vec3 vPart; varying float vBack;', fragmentHead: 'varying vec3 vPart; varying float vBack;', vertex: /* glsl */`
+      { // Der Schlag läuft als Welle vom Körper zur Flügelspitze, die Hinterkante hinkt nach
+        vPart = position; vBack = objectNormal.y;
+        float a = abs(position.x), wave = uTime * 1.35 - a * 1.7 + position.z * 0.9 + length(modelMatrix[1]) * 9.0, lift = sin(wave) + 0.18;
+        transformed.y += lift * a * a * 0.40;
+        transformed.x *= 1.0 - 0.13 * a * lift * lift;
+        float slope = sign(position.x) * (0.80 * a * lift - 0.68 * a * a * cos(wave));
+        objectNormal = normalize(objectNormal - vec3(slope * objectNormal.y, 0.0, 0.0));
+        transformed.x += sin(uTime * 1.1 + position.z * 2.0) * 0.05 * smoothstep(-0.5, -1.5, position.z); }`, fragment: /* glsl */`
+      if (vColor.r > 0.9) {   // Rücken dunkel mit hellen Schultern, Bauch weiß mit Kiemen und Flecken
+        float a = abs(vPart.x), z = vPart.z, grain = texture2D(tRock, vPart.xz * 0.9).b, back = smoothstep(-0.12, 0.10, vBack);
+        float shoulder = smoothstep(0.10, 0.02, abs(z - 0.17 + a * 0.62 + (grain - 0.5) * 0.10)) * smoothstep(0.12, 0.22, a) * smoothstep(0.62, 0.40, a);
+        vec3 top = mix(vec3(0.013, 0.019, 0.025) * (0.7 + 0.6 * grain), vec3(0.20, 0.23, 0.24), shoulder * 0.75);
+        float gill = smoothstep(0.012, 0.004, abs(fract((z + a * 0.35) * 15.0) - 0.5) / 15.0) * smoothstep(0.02, 0.0, abs(a - 0.125 - (z - 0.1) * 0.12) - 0.035) * smoothstep(0.17, 0.15, abs(z - 0.08));
+        float edge = smoothstep(0.02, -0.16, z + 0.10 + a * 0.10) * smoothstep(0.16, 0.45, a) + smoothstep(0.72, 0.98, a);
+        float spots = smoothstep(0.70, 0.78, texture2D(tRock, vPart.xz * 1.7 + 0.3).a) * smoothstep(0.05, -0.05, z) * smoothstep(0.34, 0.2, a);
+        vec3 belly = mix(vec3(0.52, 0.56, 0.56), vec3(0.055, 0.068, 0.078), clamp(edge + gill + spots, 0.0, 1.0) * 0.9);
+        diffuseColor.rgb = mix(belly, top, back);
+        totalEmissiveRadiance += belly * vec3(0.05, 0.17, 0.20) * (1.0 - back);   // Licht, das der Meeresgrund zurückwirft
+      }` });
     const skin = seaMaterial(standard({ roughness: 0.55 }), { relief: true, vertex: /* glsl */`
         transformed.y += sin(uTime * 0.8 + position.z * 0.55) * 0.35 * smoothstep(1.0, -3.5, position.z);`,
     fragment: '{ vec2 r = rockRelief(vWorld * 0.4, nw, 0.3); diffuseColor.rgb *= 0.6 + 0.7 * r.y; }' });
     const geometry = manta();
     this.travellers = [
-      { mesh: new T.Mesh(geometry, ray), size: 1.5, speed: 0.085, at: (t) => [Math.cos(t) * 11, 3.1 + Math.sin(t * 2) * 0.7, Math.sin(t) * 6 - 9.5] },
+      { mesh: new T.Mesh(geometry, ray), size: 1.5, speed: 0.085, at: (t) => [Math.cos(t) * 13, 4.0 + Math.sin(t * 2) * 0.7, Math.sin(t) * 4.5 - 13] },
       { mesh: new T.Mesh(geometry, ray), size: 1.05, speed: 0.1, at: (t) => [Math.cos(t + 2.6) * 9 + 1, 2.2 + Math.sin(t * 2) * 0.5, Math.sin(t + 2.6) * 5 - 11] },
       { mesh: new T.Mesh(whale(), skin), size: 1.7, speed: -0.028, at: (t) => [Math.cos(t - 1.2) * 27, 9.5 + Math.sin(t * 3) * 1.2, Math.sin(t - 1.2) * 14 - 17] }];
     for (const t of this.travellers) { t.mesh.frustumCulled = false; t.mesh.scale.setScalar(t.size); this.group.add(t.mesh); }
@@ -388,7 +428,7 @@ export class Environment {
           float a = 0.10 + 0.7 * rim + veins + heart + edge; vec3 c = mix(uColor, vec3(1.0, 0.85, 0.95), heart * 0.5 + edge * 0.3);`}
           gl_FragColor = vec4(c * (1.35 + 0.35 * sin(uTime * 1.6 + uSeed)), a);
         }` });
-    const spots = [[-8, 3.4, -6.5], [8.5, 4.2, -7.5], [-11, 5, 3], [3, 5.2, -14], [-2.5, 4.4, -15.5], [12, 6, 2]];
+    const spots = [[-5.4, 5.2, -9.8], [8.5, 4.2, -7.5], [-11, 5, 3], [3, 5.2, -14], [-2.5, 4.4, -15.5], [12, 6, 2]];
     spots.forEach(([x, y, z], i) => {
       const g = new T.Group(), color = ['#b06bff', '#ff5fa8', '#3fd8ff', '#b06bff', '#ff8a5f', '#5fffd0'][i];
       for (const [geometry, t] of [[bell, false], [strand, true]]) {
@@ -422,6 +462,12 @@ export class Environment {
     this.group.add(points);
   }
 
+  /** Hält die Kamera aus Wrack, Station und Felsen heraus und über dem Grund. */
+  keepClear(p) {
+    const k = this.group.scale.x, at = around([p.x / k, p.y / k, p.z / k], this.solids, 0.55, 8);
+    p.set(at[0], Math.max(at[1], height(at[0], at[2]) + 0.45), at[2]).multiplyScalar(k);
+  }
+
   update(time, scale, dt, hasStation, camera) {
     this.group.scale.setScalar(scale);
     this.group.updateMatrixWorld();
@@ -431,11 +477,16 @@ export class Environment {
     for (const c of this.crowds) c.update(frustum);
     const at = (t, school) => [Math.cos(t) * (8.5 + school * 2) + Math.sin(t * 2.3) * 1.2,
       1.2 + school * 0.8 + Math.sin(t * 1.7 + school) * 0.7, Math.sin(t) * 3.4 - 10.5 - school];
+    this.home.k = this.built;
+    // Jeder Schwarm kennt nur die Hindernisse an seiner Bahn
+    this.reefs ??= this.schools.map((_, school) => { const way = Array.from({ length: 60 }, (_, i) => at(i * 0.105, school)); return this.solids.filter((o) => way.some((p) => Math.hypot(p[0] - o.at[0], p[2] - o.at[2]) < Math.max(o.r[0], o.r[2]) * 2 + 2)); });
     this.fishData.forEach((f, i) => {
       const s = f.school % 2 ? -1 : 1, t = (time * 0.11 + f.school * 2.1 - f.lag) * s;
+      if (!this.life.fish[f.school]) { this.fishMesh.setMatrixAt(i, dummy.matrix.makeScale(0, 0, 0)); return; }
       const a = at(t, f.school), b = at(t + 0.02 * s, f.school), pulse = 1 + 0.25 * Math.sin(time * 0.5 + f.school * 2), w = Math.sin(time * 0.9 + f.wander) * 0.12;
-      dummy.position.set(a[0] + f.dx * pulse + w, a[1] + f.dy * pulse + Math.sin(time + i) * 0.08, a[2] + f.dz * pulse);
-      dummy.lookAt(b[0] + f.dx * pulse + w * 1.4, b[1] + f.dy * pulse, b[2] + f.dz * pulse);
+      const solids = this.reefs[f.school], bob = Math.sin(time + i) * 0.08;
+      dummy.position.set(...around([a[0] + f.dx * pulse + w, a[1] + f.dy * pulse + bob, a[2] + f.dz * pulse], solids, 0.15));
+      dummy.lookAt(...around([b[0] + f.dx * pulse + w * 1.4, b[1] + f.dy * pulse + bob, b[2] + f.dz * pulse], solids, 0.15));
       dummy.scale.setScalar(f.size * this.life.fish[f.school]);
       dummy.updateMatrix();
       this.fishMesh.setMatrixAt(i, dummy.matrix);

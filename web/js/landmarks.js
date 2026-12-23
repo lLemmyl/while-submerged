@@ -1,23 +1,15 @@
 // Wahrzeichen am Rand des Spielfelds, eins je Stimmung (siehe surroundings.js). Boden bei y = 0, die Kamera schaut von +z.
 import * as T from '../vendor/three.js';
-import { cylinder, part, weld } from './models.js';
+import { cylinder, part, strut, weld } from './models.js';
 import { branching, fbm, sponge, table, tube } from './nature.js';
 
 const V = (x, y, z) => new T.Vector3(x, y, z);
-const UP = V(0, 1, 0);
-
-/** Stange von a nach b */
-function strut(a, b, r, color, sides = 6) {
-  const way = b.clone().sub(a), g = cylinder(r, r, way.length(), sides);
-  g.applyQuaternion(new T.Quaternion().setFromUnitVectors(UP, way.normalize()));
-  return part(g, color, { at: a.clone().add(b).multiplyScalar(0.5).toArray() });
-}
 
 /** Graue Form aus nature.js einfärben und hinstellen */
-function grown(g, color, x, y, z, size, lean = 0) {
+function grown(g, color, x, y, z, size, lean = 0, tilt = 0) {
   const c = new T.Color(color), p = g.attributes.color;
   for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) * c.r, p.getY(i) * c.g, p.getZ(i) * c.b);
-  return g.scale(size, size, size).rotateZ(lean).translate(x, y, z);
+  return g.scale(size, size, size).rotateZ(lean).rotateX(tilt).translate(x, y, z);
 }
 
 /** Felsbogen, von Korallen und Schwämmen bewachsen */
@@ -35,7 +27,7 @@ function arch() {
   g = weld(g.toNonIndexed());
   g.computeVertexNormals();
   return { stone: [part(g, '#6b6252'),
-    grown(table(5), '#c07a4a', -1.35, 3.05, 0.45, 0.85, 0.35), grown(sponge(9), '#e0a83a', 0.35, 3.6, 0.35, 1.0), grown(sponge(12), '#c8508a', 1.5, 3.15, 0.4, 0.8, -0.35),
+    grown(table(5), '#d08a55', -1.35, 3.0, 0.45, 0.85, 0.22, 0.42), grown(sponge(9), '#e0a83a', 0.35, 3.6, 0.35, 1.0), grown(sponge(12), '#c8508a', 1.5, 3.15, 0.4, 0.8, -0.35),
     grown(branching(6), '#e0603c', -2.75, 1.7, 0.75, 1.0, 0.5), grown(branching(4), '#a06ad8', 2.5, 1.9, 0.6, 0.9, -0.5)] };
 }
 
@@ -110,11 +102,11 @@ function buoys() {
   return { steel, light };
 }
 
-/** Alle Wahrzeichen: Form, Platz, Drehung, Größe und wie tief es versinkt, wenn es gerade nicht zu sehen ist. */
+/** Alle Wahrzeichen: Form, Platz, Drehung, Größe, solid = daran schwimmen Fische vorbei, und wie tief es versinkt, wenn es gerade nicht zu sehen ist. */
 export const LANDMARKS = [
   null,
   { make: arch, at: [2.7, -8.4], turn: -0.2, size: 0.62, height: 5.2 },
-  { make: rig, at: [2.6, -8.6], turn: 0.35, size: 0.6, height: 6.6 },
+  { make: rig, at: [2.6, -8.6], turn: 0.35, size: 0.6, height: 6.6, solid: [1.0, 3.9, 1.0] },
   { make: bones, at: [2.7, -8.5], turn: 0.2, size: 0.62, height: 3.6 },
   { make: buoys, at: [-0.1, -9.6], turn: 1.35, size: 0.75, height: 9.2 },
 ];

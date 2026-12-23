@@ -232,6 +232,18 @@ export const RING_FRAGMENT = /* glsl */`
     gl_FragColor = vec4(uColor, ring * uAlpha * 0.8);
   }`;
 
+// Markierung unter der Drohne auf großen Feldern: dunkler Grund, ruhiger Ring in ihrer Farbe, vorn eine Spitze
+export const MARK_FRAGMENT = /* glsl */`
+  varying vec2 vUv; uniform vec3 uColor; uniform float uAlpha;
+  void main() {
+    vec2 q = (vUv - 0.5) * 2.6; q.y = -q.y;
+    float r = length(q), e = fwidth(r) * 1.2, a = abs(q.x);
+    float ring = smoothstep(0.80 - e, 0.80 + e, r) * (1.0 - smoothstep(0.95 - e, 0.95 + e, r));
+    float tip = smoothstep(0.98 - e, 0.98 + e, q.y) * (1.0 - smoothstep(-e, e, a - (1.27 - q.y) * 0.75));
+    float rim = max(ring, tip), dark = 0.62 * (1.0 - smoothstep(0.80, 1.12, r));
+    gl_FragColor = vec4(mix(vec3(0.002, 0.008, 0.012), uColor, rim), max(rim * 0.95, dark) * uAlpha);
+  }`;
+
 // Offenes Wasser mit der Oberfläche darüber
 export const SKY_FRAGMENT = /* glsl */`
   varying vec3 vDir; uniform float uTime; uniform sampler2D tCaustic; uniform vec3 uWater;
