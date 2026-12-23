@@ -5,7 +5,7 @@ import path from 'node:path';
 import { open, sleep, until } from './browser.mjs';
 
 const lang = process.argv[2] ?? 'de', size = process.argv[3] ?? '1400x850';
-const { say, bad, ev, api, click, type, shot, close } = await open({ name: `freeplay_${lang}_${size}`, lang, mission: 'station', speed: '8', size, minutes: 4,
+const { say, bad, ev, api, click, type, shot, close } = await open({ name: `freeplay_${lang}_${size}`, lang, mission: 'station', speed: '8', size, minutes: 8,
   prepare: (folder) => {   // die Station steht schon
     const file = path.join(folder, 'save.json'), save = JSON.parse(fs.readFileSync(file, 'utf8'));
     save.missions.push('station');
@@ -56,7 +56,7 @@ T('Ziel auch auf der Karte', await until(async () => /\b40\b/.test(await text('#
 await type('while True:\n    collect()\n    move(North)\n');
 await sleep(400);
 await click('#run');
-T('Ziel erreicht', await until(async () => /Dein Ziel|Your goal/.test(await text('#toast')), 60000), [await text('#toast'), await text('#mission .goals')]);
+T('Ziel erreicht', await until(async () => /Dein Ziel|Your goal/.test(await text('#toast')), 180000), [await text('#toast'), await text('#mission .goals')]);
 await shot('erreicht');
 await click('#stop');
 

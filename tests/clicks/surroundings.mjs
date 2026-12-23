@@ -22,9 +22,8 @@ await ev(`document.querySelector('#concept').open && document.querySelector('#co
 await sleep(2500);
 for (const [i, name] of NAMES.entries()) {
   await ev(`window.around.index = null; window.around.set(${(i + 0.5) / NAMES.length})`);
-  await sleep(400);
-  const s = await now();
-  T(`Stimmung ${name}`, s.index === i && s.shown.every((on, k) => on === (k === i && i > 0)), s);
+  let s;   // sichtbar wird es erst mit dem nächsten Bild, und das dauert auf langsamen Rechnern
+  T(`Stimmung ${name}`, await until(async () => { s = await now(); return s.index === i && s.shown.every((on, k) => on === (k === i && i > 0)); }, 10000), s);
   await shot(name);
 }
 

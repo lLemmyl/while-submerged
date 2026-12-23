@@ -1,5 +1,5 @@
 """Deutsche Texte (englisch: docs_en.py): Handbuch, Kurzhilfe und das erste Skript."""
-from . import advanced, course, faq, missions, names, walkthroughs
+from . import advanced, course, faq, margins, missions, names, walkthroughs
 
 ENUMS = ("Item", "Thing", "Upgrade", "Direction")
 
@@ -44,14 +44,14 @@ FIRST_SCRIPT = '''# Willkommen in der Tiefe!
 collect()
 '''
 
-# Einfaches Format: "# " Überschrift, 4 Leerzeichen = Code, sonst Fließtext
+# Einfaches Format: "# " Überschrift, "~ " Randnotiz, 4 Leerzeichen = Code, sonst Fließtext
 HANDBOOK = [
     ("Erste Schritte", """# Worum geht es?
-Deine Tauchdrohne sitzt auf dem Meeresgrund fest. Du steuerst sie nur mit Code. Sammle Rohstoffe, kaufe Upgrades und automatisiere alles, bis du auftauchen kannst.
+Dein Boot liegt auf Grund, und nur die Tauchdrohne gehorcht noch. Du steuerst sie allein mit Code. Sammle Rohstoffe, kaufe Upgrades und lass immer mehr von selbst laufen, bis du auftauchen kannst.
 
 # Du weißt nicht weiter?
 Klick unten auf „Hilfe“ oder drück F1. Die Hilfe sieht sich deinen Code an und sagt dir, woran es gerade hängt. Dazu wiederholt sie kurz, was neu ist, gibt dir Tipps und zeigt dir ganz am Ende auch eine Lösung. Was ein neuer Befehl macht, steht oben in der Mission hinter „Erklärung“.
-Du hast noch nie programmiert? Dann lies die Kapitel unter „Python lernen“, immer wenn dir etwas Neues begegnet. Du musst sie nicht alle auf einmal lesen.
+Du hast noch nie programmiert? Dann lies die Kapitel unter „Python lernen“, immer wenn dir etwas Neues begegnet. Niemand liest ein Logbuch an einem Abend, also lass dir Zeit.
 Etwas klappt nicht? Im Kapitel „Was tun, wenn …?“ stehen Antworten auf die häufigsten Probleme. Verstehst du ein Wort nicht, sieh ins „Wörterbuch“. Und mit dem Suchfeld oben findest du alles.
 
 # Üben, während die Farm läuft
@@ -92,7 +92,7 @@ Alle Tasten und was die Maus kann, stehen im Menü oben rechts unter „Tasten u
 Ziehen mit der Maus dreht die Ansicht, das Mausrad zoomt, ein Doppelklick setzt sie zurück. Wenn du auf ein Feld zeigst, siehst du Temperatur, Frequenz und Ertrag.
 
 # Von vorne anfangen
-Klick im Hauptmenü auf „Neues Spiel“. Dein bisheriges Spiel bleibt dabei erhalten: Unter „Spiel laden“ kannst du jederzeit zwischen deinen Spielen wechseln und alte löschen. Jedes Spiel hat seine eigenen Skripte.
+Jede Fahrt hat ihr eigenes Logbuch: Klick im Hauptmenü auf „Neues Spiel“. Dein bisheriges Spiel bleibt dabei erhalten: Unter „Spiel laden“ kannst du jederzeit zwischen deinen Spielen wechseln und alte löschen. Jedes Spiel hat seine eigenen Skripte.
 
 Soll ein Spiel selbst wieder bei null beginnen, nimm in den Einstellungen „Spielstand zurücksetzen“.
 """),
@@ -438,7 +438,7 @@ def arrange(book, english):
     for name in walkthroughs.WALKTHROUGHS:
         title, text = parts[getattr(missions, name)]
         parts[getattr(missions, name)] = (title, text + walkthroughs.walkthrough(name, english))
-    return parts
+    return [(title, f"~ {note[english]}\n{text}") for (title, text), note in zip(parts, margins.NOTES, strict=True)]
 
 
 HANDBOOK = arrange(HANDBOOK, False)

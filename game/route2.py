@@ -51,7 +51,8 @@ MISSIONS = [
     Mission(
         "first_drill",
         ("Baue deinen ersten Bohrer", "Build your first drill"),
-        ("Baue einen Bohrer, warte 10 Sekunden und leere ihn dann.", "Build a drill, wait for 10 seconds and then empty it."),
+        ("Der Plan aus der Kiste, zum ersten Mal ausprobiert: Baue einen Bohrer, warte 10 Sekunden und leere ihn dann.", "The plan from the crate, tried out for the first time: build a drill, wait "
+                                                                     "for 10 seconds and then empty it."),
         [("Drei Schritte, drei Zeilen: bauen, warten, einsammeln. Vorher brauchst du mindestens 4 Knollen.",
           "Three steps, three lines: build, wait, collect. You need at least 4 nodules beforehand."),
          ("Der Bohrer heißt Thing.DRILL. Das kommt in die Klammern von build.", "The drill is called Thing.DRILL. That goes inside the brackets of build.")],
@@ -71,7 +72,8 @@ MISSIONS = [
            None,
            ("Du leerst ihn mit collect(), genau wie beim Einsammeln von Knollen. Danach ist das Feld wieder frei.",
             "You empty it with collect(), just like picking up nodules. After that the tile is free again."),
-           ("Wie ein Kuchen im Ofen: zu früh ist er nicht fertig, zu spät ist er verbrannt.", "Like a cake in the oven: too early and it isn't done, too late and it is burnt."))],
+           ("Wie ein Kuchen in der Kombüse: zu früh ist er nicht fertig, zu spät ist er verbrannt.", "Like a cake in the galley: too early and it isn’t "
+                                                                                              "done, too late and it is burnt."))],
         [("build(Thing.DRILL)", "Stellt den Bohrer auf. Das kostet 4 Knollen.", "Sets up the drill. This costs 4 nodules."),
          ("wait(10)", "Zeit zum Bohren. Nach 10 Sekunden ist er noch nicht zu heiß.", "Time to drill. After 10 seconds it is not too hot yet."),
          ("collect()", "Holt das Erz heraus.", "Gets the ore out.")],
@@ -79,8 +81,9 @@ MISSIONS = [
     Mission(
         "check_build",
         ("Hat das Bauen geklappt?", "Did building work?"),
-        ("Baue einen Bohrer und lass dein Programm anzeigen, ob es geklappt hat: einen Satz für Ja, einen anderen für Nein.",
-         "Build a drill and let your program show whether it worked: one sentence for yes, another one for no."),
+        ("Verlass dich nicht aufs Glück. Baue einen Bohrer und lass dein Programm anzeigen, ob es geklappt hat: einen Satz für Ja, einen anderen "
+         "für Nein.",
+         "Don’t trust to luck. Build a drill and let your program show whether it worked: one sentence for yes, another one for no."),
         [("Du kennst das schon vom Einsammeln mit if und else. Statt der alten Frage steht hinter if diesmal das Bauen selbst.",
           "You already know this from collecting with if and else. Instead of the old question, the building itself goes after if this time."),
          ("Starte es zweimal direkt hintereinander: Beim zweiten Mal steht dort schon ein Bohrer, also klappt es nicht.",
@@ -94,15 +97,18 @@ MISSIONS = [
             "schon ein Gerät auf dem Feld steht.",
             "The drone already builds in the if line. So don't write the command again below it. The answer is no if you lack nodules or if there "
             "already is a device on the tile."),
-           ("Probier den Schlüssel. Passt er, geh hinein. Sonst ruf mich an.", "Try the key. If it fits, go inside. Otherwise call me."))],
+           ("Dreh am Rad der Luke. Geht sie auf, geh hindurch. Sonst ruf mich über Funk.", "Turn the wheel on the hatch. If it opens, go through. Otherwise "
+                                                                               "call me on the radio."))],
         [("if build(Thing.DRILL):", "Baut und schaut gleich, ob es geklappt hat.", "Builds and checks right away whether it worked."),
          ("else:", "Zu wenig Knollen oder das Feld ist besetzt.", "Too few nodules, or the tile is taken.")],
         DRILLS, names=("build", "DRILL", "print"), forms=("if", "else")),
     Mission(
         "thermometer",
         ("Schau auf das Thermometer", "Look at the thermometer"),
-        ("Baue einen Bohrer und lass dir mit einer Schleife fünfmal seine Temperatur anzeigen, immer mit 2 Sekunden Pause. Leere ihn am Ende. Steht dort noch ein alter Bohrer, leere ihn zuerst.",
-         "Build a drill and use a loop to show its temperature five times, with a 2 second break each time. Empty it at the end. If there is still an old drill there, empty it first."),
+        ("Messreihe: Baue einen Bohrer und lass dir mit einer Schleife fünfmal seine Temperatur anzeigen, immer mit 2 Sekunden Pause. Leere ihn am "
+         "Ende. Steht dort noch ein alter Bohrer, leere ihn zuerst.",
+         "A series of readings: build a drill and use a loop to show its temperature five times, with a 2 second break each time. Empty it at the "
+         "end. If there is still an old drill there, empty it first."),
         [("Der Ablauf: bauen. Dann fünfmal: warten und messen. Dann einsammeln.", "The steps: build. Then five times: wait and measure. Then collect."),
          ("Warten und Anzeigen stehen eingerückt in der for-Schleife. Das Einsammeln steht darunter ohne Einrückung, weil es nur einmal passieren soll.",
           "Waiting and showing are indented inside the for loop. Collecting goes below without indentation, because it should happen only once.")],
@@ -129,8 +135,9 @@ MISSIONS = [
     Mission(
         "compare",
         ("Vergleiche zwei Zahlen", "Compare two numbers"),
-        ("Lass dein Programm nachsehen, ob du mehr als 20 Knollen hast, und dir je nachdem den einen oder den anderen Satz anzeigen.",
-         "Let your program check whether you have more than 20 nodules and show you one sentence or the other."),
+        ("Reicht der Vorrat? Lass dein Programm nachsehen, ob du mehr als 20 Knollen hast, und dir je nachdem den einen oder den anderen Satz "
+         "anzeigen.",
+         "Are the supplies sufficient? Let your program check whether you have more than 20 nodules and show you one sentence or the other."),
         [("Es ist wieder ein if mit else. Neu ist nur die Frage hinter if.", "It is an if with else again. Only the question after if is new."),
          ("Die Frage besteht aus drei Teilen: die Zahl der Knollen, das Zeichen für „größer“ und die 20.",
           "The question has three parts: the number of nodules, the sign for “greater” and the 20.")],
@@ -143,14 +150,17 @@ MISSIONS = [
             "zurückgibt.",
             "The open side always points at the bigger number: 5 > 3 and 3 < 5 are both true. The left side can also be a question that gives you a "
             "number."),
-           ("Wenn du größer als 1,40 m bist, darfst du mitfahren. Sonst nicht.", "If you are taller than 1.40 m, you may ride. Otherwise not."))],
+           ("Wenn mehr als 50 Meter Wasser über uns sind, bleibt die Luke zu. Sonst darf sie auf.", "If there are more than 50 metres of water above us, the hatch "
+                                                                                 "stays shut. Otherwise it may open."))],
         [("if count(Item.NODULE) > 20:", "Erst zählen, dann vergleichen.", "First count, then compare."), ("else:", "Es sind 20 oder weniger.", "There are 20 or fewer.")],
         DECIDING, names=("count", "NODULE"), forms=("if", "else", "compare")),
     Mission(
         "wait_until",
         ("Warte, bis er heiß ist", "Wait until it is hot"),
-        ("Baue einen Bohrer und warte genau so lange, bis er 80 Grad heiß ist. Leere ihn dann. Steht dort noch ein alter Bohrer, leere ihn zuerst.",
-         "Build a drill and wait exactly until it is 80 degrees hot. Then empty it. If there is still an old drill there, empty it first."),
+        ("„Erst messen, dann graben“, steht auf dem Plan. Baue einen Bohrer und warte genau so lange, bis er 80 Grad heiß ist. Leere ihn dann. "
+         "Steht dort noch ein alter Bohrer, leere ihn zuerst.",
+         "“Measure first, then dig,” says the plan. Build a drill and wait exactly until it is 80 degrees hot. Then empty it. If there is still an "
+         "old drill there, empty it first."),
         [("Sag es andersherum: Solange er noch kühler als 80 ist, warte ein bisschen.", "Say it the other way round: as long as it is still cooler than 80, wait a little."),
          ("Hinter while kommt der Vergleich: messen, dann < und die 80. Eingerückt darunter wartest du eine halbe Sekunde, also 0.5.",
           "After while comes the comparison: measure, then < and the 80. Indented below, wait for half a second, which is 0.5.")],
@@ -161,7 +171,8 @@ MISSIONS = [
            ("while ‹Zahl› < ‹Grenze›:\n    ‹solange das stimmt›\n‹danach›", "while ‹number› < ‹limit›:\n    ‹as long as this is true›\n‹afterwards›"),
            ("Nach jeder Runde fragt Python neu. if fragt nur ein einziges Mal, while immer wieder.",
             "Python asks again after every round. if asks only once, while asks again and again."),
-           ("Solange die Nudeln noch hart sind, koch sie weiter. Gieß sie dann ab.", "As long as the pasta is still hard, keep cooking. Then drain it.")),
+           ("Solange die Kartoffeln noch hart sind, koch sie weiter. Gieß sie dann ab.", "As long as the potatoes are still hard, keep cooking. Then "
+                                                                                     "drain them.")),
          P("", ("Kurze Pausen mit Komma", "Short breaks"),
            ("Warte in so einer Schleife immer nur kurz, sonst verpasst du den richtigen Moment.", "Only ever wait briefly in a loop like this, otherwise you miss the right moment."),
            None,
@@ -169,7 +180,7 @@ MISSIONS = [
             "gar kein Bohrer: Dann fehlten dir vermutlich 4 Knollen zum Bauen.",
             "Half a second is 0.5 in Python. If you get a message about None, there is no drill below the drone at all: you were probably short of the "
             "4 nodules for building."),
-           ("Alle paar Sekunden eine Nudel probieren.", "Try a piece of pasta every few seconds."))],
+           ("Alle paar Sekunden mit der Gabel hineinstechen.", "Poke them with a fork every few seconds."))],
         [("while measure() < 80:", "Fragt immer wieder: noch unter 80 Grad?", "Asks again and again: still below 80 degrees?"),
          ("wait(0.5)", "Ja? Dann eine halbe Sekunde warten und noch einmal messen.", "Yes? Then wait for half a second and measure again."),
          ("collect()", "Nein? Dann ist die Schleife vorbei und es wird geerntet.", "No? Then the loop is over and it is time to harvest.")],
@@ -177,8 +188,10 @@ MISSIONS = [
     Mission(
         "ore",
         ("Fördere Erz", "Mine some ore"),
-        ("Lass dein Programm ohne Ende bohren: Knolle einsammeln, Bohrer bauen, warten bis er heiß ist, leeren. Klappt das Bauen nicht, geht es einfach von vorn los.",
-         "Let your program drill forever: collect a nodule, build a drill, wait until it is hot, empty it. If building doesn't work, it simply starts over."),
+        ("Schichtbetrieb. Lass dein Programm ohne Ende bohren: Knolle einsammeln, Bohrer bauen, warten bis er heiß ist, leeren. Klappt das Bauen "
+         "nicht, geht es einfach von vorn los.",
+         "Shift work. Let your program drill forever: collect a nodule, build a drill, wait until it is hot, empty it. If building doesn’t work, "
+         "it simply starts over."),
         [("Du hast alle Teile schon geschrieben. Ganz außen steht while True:, darin erst einsammeln und dann das if mit dem Bauen.",
           "You have already written all the parts. On the very outside goes while True:, inside it first collect and then the if with the building."),
          ("Warten und Leeren gehören in das if, denn ohne Bohrer gibt es nichts zu messen. Das sind die drei Zeilen aus der letzten Mission, nur weiter eingerückt.",
@@ -191,7 +204,9 @@ MISSIONS = [
             "while True:\n    ‹every round›\n    if ‹did it work?›:\n        while ‹not there yet?›:\n            ‹wait a moment›\n        ‹done, harvest›"),
            ("Bau es von außen nach innen und starte nach jedem Stück kurz, ob es noch läuft. So findest du Fehler sofort, statt sie später zu suchen.",
             "Build it from the outside in, and after every piece run it to see if it still works. That way you find mistakes right away instead of searching later."),
-           ("Jeden Morgen: Wenn Milch da ist, koch sie. Solange sie kalt ist, warte. Trink sie dann.", "Every morning: if there is milk, heat it. As long as it is cold, wait. Then drink it."))],
+           ("Jeden Morgen: Wenn noch Tee da ist, koch welchen. Solange er zu heiß ist, warte. Trink ihn dann.", "Every morning: if there is tea left, make "
+                                                                                                       "some. As long as it is too hot, wait. Then "
+                                                                                                       "drink it."))],
         [("while True:", "Immer wieder.", "Again and again."), ("collect()", "Holt nebenbei Knollen für den nächsten Bohrer.", "Gets nodules for the next drill along the way."),
          ("if build(Thing.DRILL):", "Nur wenn wirklich ein Bohrer steht, geht es hier hinein.", "It only goes in here if there really is a drill."),
          ("while measure() < 80:", "Warten, bis er heiß ist.", "Wait until it is hot."), ("collect()", "Ernten. Dann beginnt die nächste Runde.", "Harvest. Then the next round begins.")],
@@ -199,8 +214,10 @@ MISSIONS = [
     Mission(
         "meanwhile",
         ("Nutze die Wartezeit", "Make use of the waiting time"),
-        ("Während der Bohrer bohrt, steht deine Drohne nur herum. Schreib ein Programm, das Erz und Knollen gleichzeitig bringt, sodass beide Balken voll werden.",
-         "While the drill is running, your drone just stands around. Write a program that gets ore and nodules at the same time, so that both bars fill up."),
+        ("Notiert: Während der Bohrer bohrt, steht die Drohne nur herum. Schreib ein Programm, das Erz und Knollen gleichzeitig bringt, sodass "
+         "beide Balken voll werden.",
+         "Noted: while the drill is running, the drone just stands around. Write a program that gets ore and nodules at the same time, so that "
+         "both bars fill up."),
         [("Statt zu warten kann die Drohne eine Runde fahren und Knollen sammeln. Kommt sie zurück, ist der Bohrer heiß.",
           "Instead of waiting, the drone can do a lap and collect nodules. When it comes back, the drill is hot."),
          ("Auf dem Feld mit dem Bohrer darfst du unterwegs nicht einsammeln, sonst leerst du ihn zu früh. Lass das collect() dort also weg.",
@@ -216,7 +233,8 @@ MISSIONS = [
             "Wie viele Felder schaffst du also, bis er heiß ist?",
             "Write down how long things take. The drill needs 10 to 15 seconds. Travelling and collecting once takes less than one. So how many tiles can "
             "you visit before it is hot?"),
-           ("Nudeln aufsetzen. Tisch decken, während sie kochen. Nudeln abgießen.", "Put the pasta on. Set the table while it cooks. Drain the pasta."))],
+           ("Kartoffeln aufsetzen. Kojen machen, während sie kochen. Kartoffeln abgießen.", "Put the potatoes on. Make the bunks while they cook. Drain "
+                                                                                    "the potatoes."))],
         [("collect()", "Holt die Knolle auf dem Bohrerfeld.", "Gets the nodule on the drill tile."), ("build(Thing.DRILL)", "Der Bohrer fängt an zu arbeiten.", "The drill starts working."),
          ("for i in range(3):", "Drei kleine Runden, so lange braucht er ungefähr.", "Three small laps, that is roughly how long it takes."),
          ("move(West)", "Zurück am Bohrer. Hier wird mit Absicht nicht gesammelt.", "Back at the drill. No collecting here, on purpose."),
@@ -225,7 +243,9 @@ MISSIONS = [
     Mission(
         "light",
         ("Kaufe den Scheinwerfer", "Buy the floodlights"),
-        ("Kaufe den Scheinwerfer. Dann siehst du mehr Meeresgrund und hast mehr Felder.", "Buy the floodlights. You will see more seabed and have more tiles."),
+        ("Hinter dem Lichtkegel ist alles schwarz. Kaufe den Scheinwerfer. Dann siehst du mehr Meeresgrund und hast mehr Felder.", "Beyond the beam of light everything is black. Buy the "
+                                                                                          "floodlights. You will see more seabed and have more "
+                                                                                          "tiles."),
         [("Er kostet 50 Knollen. Dein Rundweg bringt die schnell zusammen.", "They cost 50 nodules. Your lap gets them quickly."),
          ("Im Code heißt er Upgrade.SIZE. Du kannst ihn aber auch anklicken.", "In code they are called Upgrade.SIZE. But you can also click.")],
         f"while True:\n{LAP}    unlock(Upgrade.SIZE)",
@@ -235,13 +255,14 @@ MISSIONS = [
            None,
            ("Alte Programme laufen weiter. Aber ein fester Weg führt danach nicht mehr über alle Felder. Wie du das löst, kommt gleich.",
             "Old programs keep running. But a fixed path no longer covers all tiles afterwards. You will soon learn how to solve that."),
-           ("Mehr Garten heißt mehr Äpfel, aber auch mehr Weg.", "A bigger garden means more apples, but also more walking."))],
+           ("Ein größeres Boot hat mehr Platz, aber auch mehr Deck zum Schrubben.", "A bigger boat has more room, but also more deck to scrub."))],
         [("while True:", "Dein Rundweg.", "Your lap."), ("unlock(Upgrade.SIZE)", "Kauft, sobald es reicht.", "Buys as soon as it can.")],
         MOVING, upgrade="size"),
     Mission(
         "size",
         ("Leuchte mehr Meeresgrund aus", "Light up more seabed"),
-        ("Kaufe den Scheinwerfer ein zweites Mal. Diesmal kostet er auch Erz.", "Buy the floodlights a second time. This time they cost ore, too."),
+        ("Da draußen ist noch mehr. Kaufe den Scheinwerfer ein zweites Mal. Diesmal kostet er auch Erz.", "There is more out there. Buy the floodlights a second time. This "
+                                                                                "time they cost ore, too."),
         [("Du hast schon ein Programm, das Knollen und Erz gleichzeitig bringt.", "You already have a program that gets nodules and ore at the same time."),
          ("Häng an das Ende der Runde eine Zeile zum Einkaufen an. Sie muss zu while True: gehören, nicht zur for-Schleife.",
           "Add a shopping line at the end of the round. It has to belong to while True:, not to the for loop.")],
@@ -253,7 +274,7 @@ MISSIONS = [
             "while True:\n    for i in range(‹how often›):\n        ‹in every small round›\n    ‹only once per big round›"),
            ("4 Leerzeichen: gehört zu while True:. 8 Leerzeichen: gehört zur for-Schleife darin. Lies dein Programm nach dem Einbauen einmal laut vor.",
             "4 spaces: belongs to while True:. 8 spaces: belongs to the for loop inside. Read your program out loud once after adding something."),
-           ("Jeden Tag dreimal Zähne putzen und einmal den Müll rausbringen.", "Every day, brush your teeth three times and take out the rubbish once."))],
+           ("Jeden Tag dreimal auf den Kompass sehen und einmal die Pumpe prüfen.", "Every day, look at the compass three times and check the pump once."))],
         [("while True:", "Dein Programm mit Bohrer und Rundweg.", "Your program with drill and lap."),
          ("unlock(Upgrade.SIZE)", "Einmal je großer Runde: versuchen zu kaufen.", "Once per big round: try to buy.")],
         MOVING, upgrade="size", level=2),
@@ -261,8 +282,10 @@ MISSIONS = [
     Mission(
         "edge",
         ("Fahr bis zum Rand", "Travel to the edge"),
-        ("Lass die Drohne nach oben fahren und auf jedem Feld sammeln, bis es nicht mehr weitergeht. Du sollst nicht wissen müssen, wie viele Felder es sind.",
-         "Let the drone travel up and collect on every tile until it can't go any further. You should not have to know how many tiles there are."),
+        ("Wie groß das Gebiet ist, weiß noch niemand genau. Lass die Drohne nach oben fahren und auf jedem Feld sammeln, bis es nicht mehr "
+         "weitergeht. Du sollst nicht wissen müssen, wie viele Felder es sind.",
+         "Nobody knows exactly how big the area is yet. Let the drone travel up and collect on every tile until it can’t go any further. You "
+         "should not have to know how many tiles there are."),
         [("Es sind zwei Zeilen: eine while-Schleife und darin das Einsammeln.", "It is two lines: a while loop and the collecting inside it."),
          ("Hinter while kommt diesmal kein Vergleich, sondern das Fahren selbst. Es antwortet ja schon mit Ja oder Nein.",
           "This time there is no comparison after while, but the travelling itself. It already answers with yes or no.")],
@@ -275,15 +298,16 @@ MISSIONS = [
             "Startfeld wird nicht gesammelt, denn die Schleife beginnt mit Fahren.",
             "The drone already moves in the while line. So don't write move() again inside the loop, or it will skip every second tile. It does not collect on "
             "the starting tile, because the loop begins with moving."),
-           ("Geh Stufen hinauf, solange noch eine kommt.", "Climb stairs for as long as there is another step."))],
+           ("Klettere die Leiter hinauf, solange noch eine Sprosse kommt.", "Climb the ladder for as long as there is another rung."))],
         [("while move(North):", "Fahren und gleich fragen, ob es geklappt hat.", "Move and immediately ask whether it worked."),
          ("collect()", "Läuft auf jedem neuen Feld. Am Rand ist Schluss.", "Runs on every new tile. It ends at the edge.")],
         MOVING, names=("move", "collect"), forms=("edge",)),
     Mission(
         "own_command",
         ("Erfinde einen eigenen Befehl", "Invent a command of your own"),
-        ("Erfinde einen Befehl, der einsammelt und dann 4 Sekunden wartet. Benutz ihn danach zweimal.",
-         "Invent a command that collects and then waits for 4 seconds. Then use it twice."),
+        ("An Bord hat jeder Handgriff einen kurzen Namen. Erfinde einen Befehl, der einsammelt und dann 4 Sekunden wartet. Benutz ihn danach "
+         "zweimal.",
+         "On board, every routine has a short name. Invent a command that collects and then waits for 4 seconds. Then use it twice."),
         [("Der erste Teil ist die Anleitung: def, ein Name, Klammern, Doppelpunkt. Eingerückt darunter die beiden Zeilen.",
           "The first part is the instructions: def, a name, brackets, colon. The two lines go below it, indented."),
          ("Der zweite Teil steht darunter und ist nicht eingerückt: zweimal dein Name, jedes Mal mit Klammern.",
@@ -297,23 +321,25 @@ MISSIONS = [
             "ihn aus.",
             "Below def there are only the instructions, nothing happens yet. The drone carries them out once the name with brackets stands further down, without "
             "indentation."),
-           ("„Kaffee kochen“ heißt: Wasser aufsetzen, Pulver hinein, aufgießen. Und jetzt: Kaffee kochen!",
-            "“Make coffee” means: boil water, add powder, pour. And now: make coffee!")),
+           ("„Klar zum Tauchen“ heißt: Luke zu, Lichter an, Tanks füllen. Und jetzt: Klar zum Tauchen!",
+            "“Prepare to dive” means: hatch shut, lights on, fill the tanks. And now: prepare to dive!")),
          P("", ("Warum das so praktisch ist", "Why this is so useful"),
            ("Du denkst dir eine Sache einmal aus, probierst sie aus und musst danach nie wieder über die Einzelheiten nachdenken.",
             "You think something through once, try it out and never have to think about the details again."),
            None,
            ("Gib deinen Befehlen Namen, die sagen, was sie tun. Dann liest sich ein langes Programm wie eine kurze Aufgabenliste.",
             "Give your commands names that say what they do. Then a long program reads like a short to-do list."),
-           ("Auf der Liste steht „Kuchen backen“, nicht jedes einzelne Ei.", "The list says “bake a cake”, not every single egg."))],
+           ("Im Dienstplan steht „Motor warten“, nicht jede einzelne Schraube.", "The duty roster says “service the engine”, not every single screw."))],
         [("def harvest():", "Ab hier kennt die Drohne einen neuen Befehl. Ausgeführt wird er noch nicht.", "From here on the drone knows a new command. It is not carried out yet."),
          ("harvest()", "Jetzt schon: einsammeln und warten.", "Now it is: collect and wait."), ("harvest()", "Und noch einmal, mit nur einer Zeile.", "And once more, with just one line.")],
         DEFINING, names=("collect", "wait"), forms=("own",)),
     Mission(
         "column",
         ("Ein Befehl für eine ganze Spalte", "One command for a whole column"),
-        ("Erfinde einen Befehl, der eine Spalte bis ganz nach oben und wieder bis ganz nach unten fährt und überall sammelt. Benutz ihn dann.",
-         "Invent a command that travels a column all the way up and all the way back down and collects everywhere. Then use it."),
+        ("Neuer Eintrag im Befehlsbuch: Erfinde einen Befehl, der eine Spalte bis ganz nach oben und wieder bis ganz nach unten fährt und überall "
+         "sammelt. Benutz ihn dann.",
+         "A new entry in the book of commands: invent a command that travels a column all the way up and all the way back down and collects "
+         "everywhere. Then use it."),
         [("In deinem Befehl stehen zwei Schleifen untereinander: eine bis zum oberen Rand, eine bis zum unteren.",
           "Your command contains two loops, one below the other: one to the upper edge, one to the lower edge."),
          ("Beide while-Zeilen sind 4 Leerzeichen eingerückt, die collect() darunter 8. Ganz unten steht dann ohne Einrückung der Name.",
@@ -326,15 +352,16 @@ MISSIONS = [
             "def ‹name›():\n    while ‹can I go on?›:\n        ‹on the way›\n    while ‹can I go back?›:\n        ‹on the way›\n\n‹name›()"),
            ("Die zweite Schleife beginnt erst, wenn die erste zu Ende ist. Nimm hier kein while True:, denn das würde nie fertig.",
             "The second loop only starts once the first one has ended. Don't use while True: here, because that would never finish."),
-           ("„Treppe putzen“: Wisch jede Stufe bis ganz oben. Geh dann wieder runter.", "“Clean the stairs”: wipe every step to the top. Then go back down."))],
+           ("„Leiter putzen“: Wisch jede Sprosse bis ganz oben. Kletter dann wieder runter.", "“Clean the ladder”: wipe every rung to the top. Then "
+                                                                                        "climb back down."))],
         [("def column():", "Der neue Befehl für eine Spalte.", "The new command for a column."), ("while move(North):", "Bis ganz nach oben.", "All the way up."),
          ("while move(South):", "Danach bis ganz nach unten.", "Then all the way down."), ("column()", "Los geht’s.", "Off it goes.")],
         DEFINING, tours=True, forms=("edge",)),
     Mission(
         "at_edge",
         ("Eine Spalte weiter", "One column further"),
-        ("Fahr ein Feld nach rechts. Geht das nicht, weil dort der Rand ist, soll die Drohne bis ganz nach links zurückfahren.",
-         "Travel one tile to the right. If that doesn't work because of the edge, the drone should go all the way back to the left."),
+        ("Fahr ein Feld nach rechts. Geht das nicht, weil dort der Rand ist, soll die Drohne kehrtmachen und bis ganz nach links zurückfahren.",
+         "Travel one tile to the right. If that doesn’t work because of the edge, the drone should turn around and go all the way back to the left."),
         [("Beginne mit if und frag, ob das Fahren nach rechts nicht geklappt hat.", "Begin with if and ask whether moving right has not worked."),
          ("Hinter if steht not und dann das Fahren nach East. Darunter, eingerückt, die Schleife bis zum linken Rand.",
           "After if goes not and then the move to East. Below it, indented, the loop to the left edge.")],
@@ -345,15 +372,17 @@ MISSIONS = [
            ("if not ‹Befehl oder Frage›:\n    ‹wenn es nicht geklappt hat›", "if not ‹command or question›:\n    ‹if it did not work›"),
            ("not steht vor der Frage, mit einem Leerzeichen dazwischen. Der Befehl wird trotzdem ausgeführt: Die Drohne versucht also erst zu fahren.",
             "not goes in front of the question, with a space in between. The command is still carried out: the drone does try to move first."),
-           ("Wenn die Tür nicht aufgeht, nimm den Hintereingang.", "If the door does not open, use the back entrance."))],
+           ("Wenn die vordere Luke nicht aufgeht, nimm die hintere.", "If the front hatch does not open, use the rear one."))],
         [("if not move(East):", "Fährt nach rechts. Nur wenn das nicht ging, kommt das Eingerückte dran.", "Moves right. Only if that did not work, the indented part runs."),
          ("while move(West):", "Zurück bis zum linken Rand.", "Back to the left edge.")],
         MOVING, names=("move",), forms=("if", "not", "edge")),
     Mission(
         "tour",
         ("Fahr das ganze Gebiet ab", "Cover the whole area"),
-        ("Verbinde die letzten beiden Missionen: Deine Drohne soll ohne Ende Spalte für Spalte abfahren, egal wie groß das Gebiet ist.",
-         "Combine the last two missions: your drone should work through column after column forever, no matter how big the area is."),
+        ("Jetzt kommt die große Runde. Verbinde die letzten beiden Missionen: Die Drohne soll ohne Ende Spalte für Spalte abfahren, egal wie groß "
+         "das Gebiet ist.",
+         "Now for the grand tour. Combine the last two missions: the drone should work through column after column forever, no matter how big the "
+         "area is."),
         [("Oben steht dein Befehl für eine Spalte. Darunter kommt while True:, und darin nur zwei Dinge: Spalte abfahren und eine Spalte weiter.",
           "Your command for a column goes at the top. Below it goes while True:, containing just two things: do the column, and go one column further."),
          ("„Eine Spalte weiter“ sind genau die drei Zeilen aus der letzten Mission, nur 4 Leerzeichen weiter eingerückt.",
@@ -369,7 +398,7 @@ MISSIONS = [
             "Befehl einmal ein, bevor die Drohne losfährt.",
             "The instructions with def always go at the top, the program that uses them goes below. To include the very first tile, collect once in your command "
             "before the drone sets off."),
-           ("Für immer: eine Reihe Rasen mähen, dann zur nächsten Reihe.", "Forever: mow one row of the lawn, then go to the next row."))],
+           ("Für immer: eine Planke schrubben, dann zur nächsten Planke.", "Forever: scrub one plank, then go to the next plank."))],
         [("def column():", "Dein Befehl für eine Spalte.", "Your command for a column."), ("while True:", "Das eigentliche Programm. Es ist kurz, weil der Befehl die Arbeit macht.",
           "The actual program. It is short because the command does the work."),
          ("if not move(East):", "Nächste Spalte. Am rechten Rand geht es zurück nach links.", "Next column. At the right edge it goes back to the left.")],
@@ -377,7 +406,9 @@ MISSIONS = [
     Mission(
         "limit",
         ("Kauf nur bis zu einer Stufe", "Buy only up to a level"),
-        ("Dein Programm soll „Tempo“ kaufen, aber nur, solange es noch unter Stufe 3 ist.", "Your program should buy “Speed”, but only while it is still below level 3."),
+        ("Mit den Vorräten haushalten: Dein Programm soll „Tempo“ kaufen, aber nur, solange es noch unter Stufe 3 ist.", "Be careful with your supplies: your program should "
+                                                                                            "buy “Speed”, but only while it is still below level "
+                                                                                            "3."),
         [("Das ist ein if mit einem Vergleich. Links steht die Frage nach der Stufe, rechts die 3.", "This is an if with a comparison. The question for the level goes on the left, the 3 on the right."),
          ("Tempo heißt im Code Upgrade.SPEED. Du brauchst es zweimal: in der Frage und beim Kaufen.", "Speed is called Upgrade.SPEED in code. You need it twice: in the question and for buying.")],
         "if get_level(Upgrade.SPEED) < 3:\n    unlock(Upgrade.SPEED)",
@@ -386,15 +417,18 @@ MISSIONS = [
            ("get_level(Upgrade.‹NAME›)", "get_level(Upgrade.‹NAME›)"),
            ("Ohne so eine Grenze kauft dein Programm immer weiter und gibt Rohstoffe aus, die du eigentlich für etwas anderes sparen willst.",
             "Without a limit like this your program keeps buying and spends resources that you actually want to save for something else."),
-           ("Wenn im Schrank weniger als drei Packungen stehen, kauf eine nach.", "If there are fewer than three packs in the cupboard, buy another one."))],
+           ("Wenn weniger als drei Dosen im Vorratsschrank stehen, kauf eine nach.", "If there are fewer than three tins in the storeroom, buy "
+                                                                                  "another one."))],
         [("if get_level(Upgrade.SPEED) < 3:", "Nur wenn die Stufe noch zu niedrig ist …", "Only if the level is still too low …"),
          ("unlock(Upgrade.SPEED)", "… wird versucht zu kaufen.", "… it tries to buy.")],
         SHOPPING, names=("get_level", "unlock"), forms=("if", "compare")),
     Mission(
         "look",
         ("Was steht hier?", "What is here?"),
-        ("Lass dein Programm nachsehen, ob unter der Drohne ein Bohrer steht. Wenn ja, soll es dir das sagen, sonst etwas anderes.",
-         "Let your program check whether there is a drill below the drone. If so, it should tell you, otherwise say something else."),
+        ("Das Wasser ist trüb. Lass dein Programm nachsehen, ob unter der Drohne ein Bohrer steht. Wenn ja, soll es dir das sagen, sonst etwas "
+         "anderes.",
+         "The water is murky. Let your program check whether there is a drill below the drone. If so, it should tell you, otherwise say something "
+         "else."),
         [("Die Frage hinter if besteht aus drei Teilen: hinsehen, das doppelte Gleichheitszeichen und der Bohrer.",
           "The question after if has three parts: look, the double equals sign and the drill."),
          ("Der Bohrer heißt wie beim Bauen Thing.DRILL. Danach kommen ein print() für Ja und mit else eins für Nein.",
@@ -412,14 +446,16 @@ MISSIONS = [
            ("if ‹eine Sache› == ‹andere Sache›:\n    ‹wenn sie gleich sind›", "if ‹one thing› == ‹other thing›:\n    ‹if they are equal›"),
            ("Achtung, leicht zu verwechseln: Ein = legt etwas in eine Variable. Zwei == stellen eine Frage.",
             "Careful, easy to mix up: one = puts something into a variable. Two == ask a question."),
-           ("Ist das dein Koffer? Dann nimm ihn mit.", "Is this your suitcase? Then take it along."))],
+           ("Ist das deine Koje? Dann leg dich hin.", "Is this your bunk? Then lie down."))],
         [("if look() == Thing.DRILL:", "Hinsehen und vergleichen.", "Look and compare."), ("else:", "Alles andere, zum Beispiel eine Knolle.", "Anything else, for example a nodule.")],
         MOVING, names=("look", "DRILL"), forms=("if", "equal")),
     Mission(
         "longer",
         ("Dein erstes langes Programm", "Your first long program"),
-        ("Baue in jeder Spalte unten einen Bohrer, sammle auf dem Weg nach oben und unten Knollen und leere den Bohrer, wenn du zurück bist. So werden beide Balken voll.",
-         "Build a drill at the bottom of every column, collect nodules on the way up and down and empty the drill when you are back. That fills both bars."),
+        ("Tagesplan für die Drohne: Baue in jeder Spalte unten einen Bohrer, sammle auf dem Weg nach oben und unten Knollen und leere den Bohrer, "
+         "wenn du zurück bist. So werden beide Balken voll.",
+         "The drone’s plan for the day: build a drill at the bottom of every column, collect nodules on the way up and down and empty the drill "
+         "when you are back. That fills both bars."),
         [("Fang mit dem Programm an, das schon das ganze Gebiet abfährt. Was muss anders werden? Nur der Befehl für die Spalte.",
           "Start with the program that already covers the whole area. What has to change? Only the command for the column."),
          ("In der Spalte baust du als Erstes einen Bohrer. Auf dem Weg nach unten darf die Drohne ihn aber nicht zu früh leeren.",
@@ -438,7 +474,10 @@ MISSIONS = [
             "gut geplant.",
             "A command of your own may use other commands of your own. Ask yourself about each one: what does it do? Where is the drone afterwards? If you can answer both, "
             "it is well planned."),
-           ("Umzug: Kisten packen, Wagen beladen, fahren, ausladen. Jeder Punkt ist eine kleine Aufgabe für sich.", "Moving house: pack boxes, load the van, drive, unload. Every item is a small task of its own.")),
+           ("Auslaufen: Vorräte laden, Luken prüfen, Leinen los, Kurs setzen. Jeder Punkt ist eine kleine Aufgabe für sich.", "Setting sail: load supplies, "
+                                                                                                                    "check the hatches, cast off, "
+                                                                                                                    "set a course. Every item is a "
+                                                                                                                    "small task of its own.")),
          P("", ("Wenn es nicht klappt", "When it doesn't work"),
            ("Das passiert allen, auch Profis, und zwar ständig. Wichtig ist, dass du nicht rätst, sondern nachsiehst.",
             "This happens to everyone, even professionals, all the time. The important thing is to check instead of guessing."),
@@ -447,7 +486,8 @@ MISSIONS = [
             "print() anzeigen, was du nicht glaubst. Und viertens: Die Hilfe liest deinen Code und sagt dir, wo es hakt.",
             "First: try every command on its own by calling only that one. Second: press “Step” (F10), then only one line runs at a time. Third: use print() to show "
             "whatever you can't believe. And fourth: the help reads your code and tells you where the problem is."),
-           ("Das Licht geht nicht? Erst die Birne prüfen, dann den Schalter, dann die Sicherung.", "The light doesn't work? Check the bulb first, then the switch, then the fuse."))],
+           ("Eine Lampe bleibt dunkel? Erst die Birne prüfen, dann den Schalter, dann die Sicherung.", "A lamp stays dark? Check the bulb first, then "
+                                                                                                   "the switch, then the fuse."))],
         [("def harvest():", "Die kleine Aufgabe: ein Feld ernten.", "The small task: harvest one tile."),
          ("if look() == Thing.DRILL:", "Nur beim Bohrer wird gewartet. Bei Knollen geht es sofort weiter.", "It only waits at a drill. For nodules it carries on at once."),
          ("def column():", "Die größere Aufgabe: eine Spalte. Sie benutzt harvest().", "The bigger task: a column. It uses harvest()."),
@@ -458,7 +498,8 @@ MISSIONS = [
     Mission(
         "resonance",
         ("Kaufe die Resonanz", "Buy resonance"),
-        ("Damit züchtest du Kristalle. Große Gruppen bringen besonders viel.", "It lets you grow crystals. Large groups are worth a lot more."),
+        ("In der Felsspalte leuchtet etwas. Mit der Resonanz züchtest du Kristalle. Große Gruppen bringen besonders viel.", "Something is glowing in the crevice. Resonance lets you grow "
+                                                                               "crystals. Large groups are worth a lot more."),
         [("Dein langes Programm bringt schon Erz und Knollen. Lass es laufen und schau in dein Lager: Was davon kommt zu langsam?",
           "Your long program already gets ore and nodules. Let it run and look at your stock: which of them comes in too slowly?"),
          ("Es sind die Knollen, weil jeder Bohrer 4 davon kostet. Bau deshalb nur noch Bohrer, solange dir Erz fehlt: ein if vor dem Bauen, mit weniger als 200 Erz als Frage.",
@@ -472,7 +513,7 @@ MISSIONS = [
            ("Fehlt dir beim Warten etwas, frag dich: Was bremst gerade? Sind es Knollen, hilft der „Greifarm“. Ist es die Zeit, hilft „Tempo“. Kauf das, was bremst.",
             "If it takes too long, ask yourself: what is holding me back? If it is nodules, the “Grabber arm” helps. If it is time, “Speed” helps. Buy whatever is "
             "holding you back."),
-           ("Ein Haus bekommt erst einen Balkon und später einen Wintergarten.", "A house first gets a balcony and later a conservatory."))],
+           ("Ein Boot bekommt erst ein Bullauge und später eine zweite Kabine.", "A boat first gets a porthole and later a second cabin."))],
         [("def harvest():", "Dein langes Programm, mit einer Änderung.", "Your long program, with one change."),
          ("if count(Item.ORE) < 200:", "Genug Erz? Dann keine Knollen mehr für Bohrer ausgeben.", "Enough ore? Then stop spending nodules on drills."), ("if get_level(Upgrade.SPEED) < 3:", "Nebenbei Tempo, aber nur bis Stufe 3.", "Speed along the way, but only up to level 3."),
          ("unlock(Upgrade.CRYSTALS)", "Danach wird für die Resonanz gespart.", "After that it saves up for resonance.")],
@@ -481,7 +522,8 @@ MISSIONS = [
     Mission(
         "first_crystal",
         ("Züchte einen Kristall", "Grow a crystal"),
-        ("Baue einen Kristall, warte, bis er reif ist, und ernte ihn.", "Build a crystal, wait until it is ripe and harvest it."),
+        ("Erster Versuch im Kristallgarten: Baue einen Kristall, warte, bis er reif ist, und ernte ihn.", "First attempt in the crystal garden: build a crystal, wait until it is "
+                                                                        "ripe and harvest it."),
         [("Das sind dieselben drei Schritte wie bei deinem ersten Bohrer.", "These are the same three steps as with your first drill."),
          ("Gebaut wird Thing.CRYSTAL. Er braucht 5 Sekunden.", "Build Thing.CRYSTAL. It needs 5 seconds.")],
         "build(Thing.CRYSTAL)\nwait(5)\ncollect()",
@@ -498,8 +540,8 @@ MISSIONS = [
     Mission(
         "frequency",
         ("Ändere die Frequenz", "Change the frequency"),
-        ("Baue einen Kristall, lass dir seine Frequenz anzeigen, schalte ihn einmal weiter und zeig sie noch einmal an.",
-         "Build a crystal, show its frequency, switch it once and show the frequency again."),
+        ("Jeder Kristall klingt anders. Baue einen, lass dir seine Frequenz anzeigen, schalte ihn einmal weiter und zeig sie noch einmal an.",
+         "Every crystal sounds different. Build one, show its frequency, switch it once and show the frequency again."),
         [("Vier Zeilen: bauen, messen und anzeigen, umschalten, messen und anzeigen.", "Four lines: build, measure and show, switch, measure and show."),
          ("Zum Messen nimmst du denselben Befehl wie beim Bohrer.", "Use the same command for measuring as with the drill.")],
         "build(Thing.CRYSTAL)\nprint(measure())\ntune()\nprint(measure())",
@@ -509,14 +551,15 @@ MISSIONS = [
            "tune()",
            ("Nach der 4 kommt wieder die 1. measure() zeigt dir bei einem Kristall keine Temperatur, sondern seine Frequenz.",
             "After 4 it starts again at 1. At a crystal, measure() does not tell you a temperature but its frequency."),
-           ("Schalte den Fernseher auf den nächsten Sender.", "Switch the TV to the next channel."))],
+           ("Dreh das Funkgerät einen Kanal weiter.", "Turn the radio to the next channel."))],
         [("print(measure())", "Die Frequenz vorher.", "The frequency before."), ("tune()", "Eine Stelle weiter.", "One step further."),
          ("print(measure())", "Und nachher.", "And after.")],
         CRYSTALS, names=("CRYSTAL", "measure", "tune", "print")),
     Mission(
         "tune_to",
         ("Stell ihn auf 1", "Set it to 1"),
-        ("Baue einen Kristall und schalte so lange weiter, bis seine Frequenz 1 ist.", "Build a crystal and keep switching until its frequency is 1."),
+        ("Ada schreibt vom „richtigen Ton“. Baue einen Kristall und schalte so lange weiter, bis seine Frequenz 1 ist.", "Ada writes about “the right note”. Build a crystal and "
+                                                                                       "keep switching until its frequency is 1."),
         [("Sag es andersherum: Solange die Frequenz nicht 1 ist, schalte weiter.", "Say it the other way round: as long as the frequency is not 1, keep switching."),
          ("Hinter while stehen drei Dinge: messen, das Zeichen für „ungleich“, die 1.", "After while go three things: measure, the sign for “not equal”, the 1.")],
         "build(Thing.CRYSTAL)\nwhile measure() != 1:\n    tune()",
@@ -527,14 +570,16 @@ MISSIONS = [
             "schon die 1, passiert gar nichts.",
             "Write an exclamation mark directly followed by an equals sign. The nice thing: you don't have to know beforehand how often to switch. If it is already 1, "
             "nothing happens at all."),
-           ("Solange nicht dein Lieblingssender läuft, schalte weiter.", "As long as it is not your favourite channel, keep switching."))],
+           ("Solange nicht die Leitstelle zu hören ist, dreh weiter.", "As long as you can’t hear control, keep turning."))],
         [("while measure() != 1:", "Noch nicht die 1?", "Not 1 yet?"), ("tune()", "Dann eins weiter, und noch einmal nachmessen.", "Then one further, and measure again.")],
         CRYSTALS, names=("CRYSTAL", "measure", "tune"), looped=("tune",), forms=("unequal",)),
     Mission(
         "crystal_column",
         ("Züchte eine ganze Spalte", "Grow a whole column"),
-        ("Bepflanze eine ganze Spalte mit Kristallen auf Frequenz 1 und ernte sie dann alle auf einmal. Fang ganz unten an.",
-         "Plant a whole column with crystals on frequency 1 and then harvest all of them at once. Start at the very bottom."),
+        ("Im Chor klingen sie am besten. Bepflanze eine ganze Spalte mit Kristallen auf Frequenz 1 und ernte sie dann alle auf einmal. Fang ganz "
+         "unten an.",
+         "They sound best as a choir. Plant a whole column with crystals on frequency 1 and then harvest all of them at once. Start at the very "
+         "bottom."),
         [("Pack das Pflanzen in einen eigenen Befehl: erst einsammeln, was dort liegt. Wenn das Bauen klappt, auf 1 stellen.",
           "Put the planting into a command of your own: first collect what is there. If building works, set it to 1."),
          ("Darunter: einmal pflanzen. Dann nach oben bis zum Rand und auf jedem Feld pflanzen. Am Ende 5 Sekunden warten und ein einziges Mal einsammeln.",
@@ -549,7 +594,7 @@ MISSIONS = [
             "def ‹plant one tile›():\n    ‹make room›\n    if ‹building works›:\n        ‹set it to 1›\n\n‹first tile›\nwhile ‹can I go on?›:\n    ‹next tile›\n‹wait and harvest›"),
            ("Gewartet wird nur einmal ganz am Ende, nicht bei jedem Kristall. Der letzte braucht noch seine 5 Sekunden, die anderen sind dann längst reif.",
             "Wait only once at the very end, not at every crystal. The last one still needs its 5 seconds, the others are long ripe by then."),
-           ("Alle Plätzchen aufs Blech, dann einmal backen. Nicht jedes einzeln.", "Put all cookies on the tray, then bake once. Not one at a time."))],
+           ("Alle Brötchen aufs Blech, dann einmal backen. Nicht jedes einzeln.", "All the rolls on the tray, then bake once. Not one at a time."))],
         [("def plant():", "Macht aus einem Feld einen Kristall mit Frequenz 1.", "Turns a tile into a crystal on frequency 1."),
          ("if build(Thing.CRYSTAL):", "Nur wenn gebaut wurde, gibt es etwas zum Einstellen.", "Only if it was built is there something to set."),
          ("plant()", "Das unterste Feld.", "The bottom tile."), ("while move(North):", "Alle Felder darüber.", "All tiles above."),
@@ -558,7 +603,8 @@ MISSIONS = [
     Mission(
         "way_back",
         ("Fahr zurück, ohne etwas zu tun", "Go back without doing anything"),
-        ("Fahr ganz nach unten, ohne unterwegs irgendetwas einzusammeln.", "Travel all the way down without collecting anything on the way."),
+        ("Stille Rückfahrt, damit die Kristalle in Ruhe wachsen: Fahr ganz nach unten, ohne unterwegs irgendetwas einzusammeln.", "A silent trip back, so that the crystals can grow in peace: travel all "
+                                                                           "the way down without collecting anything on the way."),
         [("Die while-Zeile kennst du schon. Nur: Was schreibst du darunter, wenn nichts passieren soll?", "You already know the while line. But what do you write below it if nothing should happen?"),
          ("Dafür gibt es ein einziges Wort aus vier Buchstaben, ohne Klammern: pass", "There is a single four-letter word for that, without brackets: pass")],
         "while move(South):\n    pass",
@@ -570,14 +616,16 @@ MISSIONS = [
             "Rückweg nicht geerntet werden.",
             "pass is written without brackets. It fits here because the travelling already happens in the while line. What it is good for: half-finished groups of crystals should "
             "not be harvested on the way back."),
-           ("Geh die Treppe runter. Auf den Stufen musst du nichts tun.", "Go down the stairs. You don't have to do anything on the steps."))],
+           ("Kletter die Leiter runter. Auf den Sprossen musst du nichts tun.", "Climb down the ladder. You don’t have to do anything on the rungs."))],
         [("while move(South):", "Fährt, solange es geht.", "Travels for as long as it can."), ("pass", "Unterwegs passiert absichtlich nichts.", "Nothing happens on the way, on purpose.")],
         MOVING, names=("move",), forms=("edge", "pass")),
     Mission(
         "crystals",
         ("Züchte eine Kristallgruppe", "Grow a crystal group"),
-        ("Bepflanze das ganze Gebiet mit Kristallen auf derselben Frequenz und ernte alles auf einmal. Der Balken zeigt, wie viel deine größte Ernte gebracht hat.",
-         "Plant the whole area with crystals on the same frequency and harvest everything at once. The bar shows how much your biggest harvest got you."),
+        ("Bepflanze das ganze Gebiet mit Kristallen auf derselben Frequenz und ernte alles auf einmal. Das gibt ein Leuchten! Der Balken zeigt, "
+         "wie viel deine größte Ernte gebracht hat.",
+         "Plant the whole area with crystals on the same frequency and harvest everything at once. What a glow that will be! The bar shows how "
+         "much your biggest harvest got you."),
         [("Nimm dein Programm, das alle Spalten abfährt. Statt zu sammeln, wird jetzt gepflanzt. Auf allen Wegen, auf denen nichts passieren soll, steht pass.",
           "Take your program that covers all columns. Instead of collecting, it now plants. Wherever nothing should happen on the way, write pass."),
          ("Eine Spalte geht so: ohne etwas zu tun ganz nach unten fahren, pflanzen, dann bis oben auf jedem Feld pflanzen.",
@@ -594,7 +642,7 @@ MISSIONS = [
            None,
            ("Die Mühe ist in allen drei Fällen fast gleich. Nur die Idee ist besser. Damit die Gruppe heil bleibt, darf die Drohne unterwegs nichts ernten.",
             "The effort is almost the same in all three cases. Only the idea is better. To keep the group intact, the drone must not harvest anything on the way."),
-           ("Fünf volle Kisten in einer Fahrt statt fünf Fahrten mit je einer.", "Five full boxes in one trip instead of five trips with one each."))],
+           ("Fünf volle Kisten in einer Fahrt statt fünf Fahrten mit je einer.", "Five full crates in one trip instead of five trips with one each."))],
         [("def plant():", "Ein Feld bepflanzen, wie in der Mission davor.", "Plant one tile, as in the mission before."), ("def column():", "Eine Spalte, von unten nach oben.", "One column, from bottom to top."),
          ("while True:", "Spalte für Spalte.", "Column after column."), ("if not move(East):", "Rechts angekommen: Alles ist bepflanzt.", "Reached the right side: everything is planted."),
          ("collect()", "Erntet die ganze Gruppe auf einmal.", "Harvests the whole group at once."), ("while move(West):", "Zurück an den Anfang, für die nächste Ernte.", "Back to the start for the next harvest.")],
@@ -603,7 +651,9 @@ MISSIONS = [
     Mission(
         "counting",
         ("Zähl die Runden", "Count the rounds"),
-        ("Lass eine Schleife fünfmal laufen und in jeder Runde anzeigen, die wievielte es ist.", "Let a loop run five times and show the number of the round each time."),
+        ("Jeder Tauchgang bekommt im Logbuch eine Nummer. Lass eine Schleife fünfmal laufen und in jeder Runde anzeigen, die wievielte es ist.", "Every dive gets a number in the logbook. Let a "
+                                                                                                 "loop run five times and show the number of the "
+                                                                                                 "round each time."),
         [("Es sind zwei Zeilen. Die Zahl der Runde steckt schon in der for-Zeile, hinter dem Namen i.", "It is two lines. The number of the round is already in the for line, behind the name i."),
          ("In den Klammern von print() steht nur dieser Name, ohne Anführungszeichen.", "Only that name goes inside the brackets of print(), without quotation marks.")],
         "for i in range(5):\n    print(i)",
@@ -615,13 +665,14 @@ MISSIONS = [
             "anderen Namen nehmen.",
             "Careful, Python starts counting at 0! Five rounds give you 0, 1, 2, 3 and 4. That is useful, because the tiles in the game also start at 0. You can use any other "
             "name instead of i."),
-           ("Nenn mir die Nummer jeder Runde, während du läufst.", "Tell me the number of each lap while you run."))],
+           ("Nenn mir die Nummer jedes Tauchgangs, bevor es losgeht.", "Tell me the number of each dive before it starts."))],
         [("for i in range(5):", "i ist erst 0, dann 1, dann 2, dann 3, dann 4.", "i is first 0, then 1, then 2, then 3, then 4."), ("print(i)", "Zeigt, was gerade in i steckt.", "Shows what is in i right now.")],
         LOOPING, names=("range", "print"), forms=("counter",)),
     Mission(
         "count_from",
         ("Fang bei 1 an", "Start at 1"),
-        ("Lass dein Programm von 1 bis 5 zählen statt von 0 bis 4.", "Let your program count from 1 to 5 instead of from 0 to 4."),
+        ("Tag 0 gibt es in keinem Logbuch. Lass dein Programm von 1 bis 5 zählen statt von 0 bis 4.", "No logbook has a day 0. Let your program count from 1 to 5 instead of from 0 "
+                                                                     "to 4."),
         [("Es ist dasselbe Programm wie eben. Nur in den Klammern von range stehen jetzt zwei Zahlen.", "It is the same program as before. Only now there are two numbers inside the brackets of range."),
          ("Die zweite Zahl selbst kommt nicht mehr dran. Damit die 5 noch dabei ist, muss dort also 6 stehen.", "The second number itself is not included. So for the 5 to be there, it has to say 6.")],
         "for i in range(1, 6):\n    print(i)",
@@ -630,13 +681,14 @@ MISSIONS = [
            ("for ‹Name› in range(‹Anfang›, ‹Ende›):\n    ‹etwas mit der Zahl›", "for ‹name› in range(‹start›, ‹end›):\n    ‹something with the number›"),
            ("Das „davor“ ist gewöhnungsbedürftig, aber merk dir nur: Das Ende ist die erste Zahl, die nicht mehr drankommt. So kannst du später zum Beispiel die erste Spalte auslassen.",
             "The “before” takes getting used to, but just remember: the end is the first number that is not included. Later you can use this to skip the first column, for example."),
-           ("Lies die Seiten 3 bis 9, bei 10 hörst du auf.", "Read pages 3 to 9, and stop at 10."))],
+           ("Lies im Logbuch die Seiten 3 bis 9, bei 10 hörst du auf.", "Read pages 3 to 9 of the logbook, and stop at 10."))],
         [("for i in range(1, 6):", "Anfang 1, und vor der 6 ist Schluss.", "Start at 1, and stop before 6.")],
         LOOPING, names=("range", "print"), forms=("counter", "from_one")),
     Mission(
         "position",
         ("Wo bin ich?", "Where am I?"),
-        ("Lass deine Drohne anzeigen, in welcher Spalte und in welcher Zeile sie gerade steht.", "Let your drone show which column and which row it is in."),
+        ("Ohne Position kein Kurs. Lass deine Drohne anzeigen, in welcher Spalte und in welcher Zeile sie gerade steht.", "No course without a position. Let your drone "
+                                                                                                 "show which column and which row it is in."),
         [("Zwei Zeilen, zwei Fragen, zweimal anzeigen.", "Two lines, two questions, shown twice."), ("Die Klammern der beiden Fragen bleiben leer.", "The brackets of both questions stay empty.")],
         "print(get_x())\nprint(get_y())",
         [P("get_x get_y", ("get_x() und get_y(): der Standort", "get_x() and get_y(): the position"),
@@ -644,13 +696,14 @@ MISSIONS = [
             "Every tile has two numbers. get_x() tells you the column, counted from the left. get_y() tells you the row, counted from the bottom."),
            ("get_x()\nget_y()", "get_x()\nget_y()"),
            ("Gezählt wird ab 0: Ganz links unten ist Spalte 0, Zeile 0. Merkhilfe: x geht quer, y geht hoch.", "Counting starts at 0: the bottom left corner is column 0, row 0. To remember: x goes across, y goes up."),
-           ("Wie beim Schachbrett: Feld c4 ist Spalte c, Zeile 4.", "Like on a chessboard: square c4 is column c, row 4."))],
+           ("Wie auf der Seekarte: Feld C4 ist Spalte C, Zeile 4.", "Like on a sea chart: square C4 is column C, row 4."))],
         [("print(get_x())", "Die Spalte.", "The column."), ("print(get_y())", "Die Zeile.", "The row.")],
         MOVING, names=("get_x", "get_y", "print")),
     Mission(
         "go_east",
         ("Fahr in Spalte 2", "Travel to column 2"),
-        ("Fahr nach rechts, bis die Drohne in Spalte 2 steht, egal wie weit links sie losfährt.", "Travel right until the drone is in column 2, no matter how far left it starts."),
+        ("Neuer Kurs: Fahr nach rechts, bis die Drohne in Spalte 2 steht, egal wie weit links sie losfährt.", "New course: travel right until the drone is in "
+                                                                                                  "column 2, no matter how far left it starts."),
         [("Solange die Spalte kleiner als 2 ist: ein Feld nach rechts.", "As long as the column is less than 2: one tile to the right."),
          ("Das ist wieder while mit einem Vergleich. Links steht die Frage nach der Spalte.", "This is while with a comparison again. The question for the column goes on the left.")],
         "while get_x() < 2:\n    move(East)",
@@ -659,14 +712,16 @@ MISSIONS = [
            ("while ‹wo bin ich?› < ‹wo will ich hin?›:\n    ‹ein Schritt in die richtige Richtung›", "while ‹where am I?› < ‹where do I want to go?›:\n    ‹one step in the right direction›"),
            ("Steht die Drohne schon in Spalte 2 oder weiter rechts, passiert nichts. Nach links fährt sie so also nicht, das kommt später dazu.",
             "If the drone is already in column 2 or further right, nothing happens. So this does not take it to the left, that comes later."),
-           ("Solange du noch nicht an der Ampel bist, geh einen Schritt.", "As long as you are not at the traffic lights yet, take a step."))],
+           ("Solange du noch nicht an der Boje bist, schwimm einen Zug.", "As long as you are not at the buoy yet, swim one stroke."))],
         [("while get_x() < 2:", "Noch zu weit links?", "Still too far left?"), ("move(East)", "Dann ein Feld nach rechts und neu fragen.", "Then one tile to the right, and ask again.")],
         NESTED, names=("get_x",), looped=("move",), forms=("until", "compare")),
     Mission(
         "with_value",
         ("Ein Befehl mit einer Angabe", "A command that takes a value"),
-        ("Erfinde einen Befehl zum Ernten, dem man in den Klammern sagt, wie viele Sekunden er vorher warten soll. Benutz ihn zweimal mit verschiedenen Zahlen.",
-         "Invent a command for harvesting that takes the number of seconds to wait in its brackets. Use it twice with different numbers."),
+        ("Mal eilt es, mal nicht. Erfinde einen Befehl zum Ernten, dem man in den Klammern sagt, wie viele Sekunden er vorher warten soll. Benutz "
+         "ihn zweimal mit verschiedenen Zahlen.",
+         "Sometimes you are in a hurry, sometimes not. Invent a command for harvesting that takes the number of seconds to wait in its brackets. "
+         "Use it twice with different numbers."),
         [("In der def-Zeile steht in den Klammern diesmal ein Name, zum Beispiel seconds. Denselben Namen benutzt du darunter beim Warten.",
           "This time there is a name inside the brackets of the def line, for example seconds. Use the same name below for waiting."),
          ("Beim Benutzen schreibst du statt des Namens eine Zahl in die Klammern.", "When using the command, write a number in the brackets instead of the name.")],
@@ -677,7 +732,7 @@ MISSIONS = [
            ("def ‹befehl›(‹angabe›):\n    ‹etwas mit der Angabe tun›\n\n‹befehl›(‹Wert›)", "def ‹command›(‹input›):\n    ‹do something with the input›\n\n‹command›(‹value›)"),
            ("Der Name in der def-Zeile ist eine Variable, die nur in diesem Befehl gilt. Gefüllt wird sie erst beim Benutzen, mit dem Wert, den du dann hineinschreibst.",
             "The name in the def line is a variable that only exists inside this command. It only gets filled when you use the command, with the value you write there."),
-           ("„Koch Eier“, aber wie lange? „Koch Eier, 5 Minuten!“", "“Boil eggs”, but for how long? “Boil eggs, 5 minutes!”"))],
+           ("„Tauchen!“ Aber wie tief? „Tauchen, 30 Meter!“", "“Dive!” But how deep? “Dive, 30 metres!”"))],
         [("def harvest(seconds):", "seconds ist ein Platzhalter. Welche Zahl darin steckt, ist noch offen.", "seconds is a placeholder. Which number it holds is still open."),
          ("wait(seconds)", "Wartet so lange, wie beim Benutzen angegeben wurde.", "Waits for as long as was given when using it."),
          ("harvest(4)", "Hier ist seconds gleich 4.", "Here seconds is 4."), ("harvest(2)", "Und hier ist es 2.", "And here it is 2.")],
@@ -685,8 +740,10 @@ MISSIONS = [
     Mission(
         "go",
         ("Fahr zu jedem Feld", "Travel to any tile"),
-        ("Erfinde einen Befehl, der zu einem beliebigen Feld fährt. Er bekommt zwei Angaben: die Spalte und die Zeile. Probier ihn aus.",
-         "Invent a command that travels to any tile. It takes two values: the column and the row. Try it out."),
+        ("Ab heute reicht ein Ziel auf der Karte. Erfinde einen Befehl, der zu einem beliebigen Feld fährt. Er bekommt zwei Angaben: die Spalte "
+         "und die Zeile. Probier ihn aus.",
+         "From today a spot on the map is enough. Invent a command that travels to any tile. It takes two values: the column and the row. Try it "
+         "out."),
         [("Die Schleife für „zu weit links“ hast du schon geschrieben. Jetzt steht statt der 2 der Name der Angabe dort, zum Beispiel x.",
           "You have already written the loop for “too far left”. Now instead of the 2, the name of the input goes there, for example x."),
          ("Es gibt vier Fälle: zu weit links, zu weit rechts, zu weit unten, zu weit oben. Das sind vier while-Schleifen untereinander, alle fast gleich.",
@@ -698,14 +755,17 @@ MISSIONS = [
            ("def ‹befehl›(‹erste›, ‹zweite›):\n    ‹etwas mit beiden tun›\n\n‹befehl›(‹Wert›, ‹anderer Wert›)", "def ‹command›(‹first›, ‹second›):\n    ‹do something with both›\n\n‹command›(‹value›, ‹other value›)"),
            ("Die Reihenfolge zählt: Der erste Wert landet im ersten Namen, der zweite im zweiten. Heb dir diesen Befehl gut auf, du wirst ihn ab jetzt in fast jedem Programm brauchen.",
             "The order matters: the first value ends up in the first name, the second in the second. Keep this command safe, from now on you will need it in almost every program."),
-           ("Ein Taxi: Straße und Hausnummer sagen, den Rest macht der Fahrer.", "A taxi: say the street and the number, the driver does the rest."))],
+           ("Ein Kurs: Richtung und Entfernung sagen, den Rest macht das Ruder.", "A course: give the direction and the distance, the helm does the "
+                                                                                 "rest."))],
         [*GO[3], ("go(2, 1)", "Probefahrt: Spalte 2, Zeile 1.", "Test drive: column 2, row 1.")],
         NESTED, names=("get_x", "get_y"), forms=("go",)),
     Mission(
         "every_row",
         ("Besuche jede Zeile", "Visit every row"),
-        ("Fahr mit deinem neuen Befehl alle Felder der ersten Spalte ab und sammle überall. Die Anzahl der Zeilen soll dein Programm selbst herausfinden.",
-         "Use your new command to visit all tiles of the first column and collect everywhere. Your program should find out the number of rows by itself."),
+        ("Kontrollfahrt: Fahr mit deinem neuen Befehl alle Felder der ersten Spalte ab und sammle überall. Die Anzahl der Zeilen soll dein "
+         "Programm selbst herausfinden.",
+         "Inspection round: use your new command to visit all tiles of the first column and collect everywhere. Your program should find out the "
+         "number of rows by itself."),
         [("Unter deinen Befehl kommt eine for-Schleife. In ihre Klammern kommt statt einer Zahl die Frage nach der Größe.", "Below your command goes a for loop. Instead of a number, the question for the size goes inside its brackets."),
          ("Nenn die Variable der Schleife y. Dann fährst du in jeder Runde zu Spalte 0, Zeile y.", "Call the variable of the loop y. Then in every round travel to column 0, row y.")],
         f"{GO[1]}\nfor y in range(get_size()):\n    go(0, y)\n    collect()",
@@ -715,14 +775,16 @@ MISSIONS = [
            ("for ‹zeile› in range(get_size()):\n    ‹etwas mit dieser Zeile›", "for ‹row› in range(get_size()):\n    ‹something with this row›"),
            ("Jetzt zahlt es sich aus, dass Python ab 0 zählt: Bei Größe 5 bekommst du 0 bis 4, und genau so heißen auch die Zeilen.",
             "Now it pays off that Python starts at 0: with size 5 you get 0 to 4, and that is exactly what the rows are called."),
-           ("Klingel an jeder Tür in diesem Stockwerk, egal wie viele es sind.", "Ring every doorbell on this floor, no matter how many there are."))],
+           ("Klopf an jede Kabinentür in diesem Gang, egal wie viele es sind.", "Knock on every cabin door in this passage, no matter how many "
+                                                                                 "there are."))],
         [known(GO), ("for y in range(get_size()):", "y ist erst 0, dann 1, und so weiter bis zur obersten Zeile.", "y is first 0, then 1, and so on up to the top row."),
          ("go(0, y)", "Spalte 0, und jedes Mal eine Zeile höher.", "Column 0, and one row higher each time.")],
         NESTED, names=("get_size", "collect"), looped=("get_size", "collect"), forms=("go", "counter")),
     Mission(
         "all_tiles",
         ("Besuche jedes Feld", "Visit every tile"),
-        ("Fahr jetzt nicht nur eine Spalte ab, sondern alle. Sammle auf jedem Feld.", "Now visit not just one column but all of them. Collect on every tile."),
+        ("Kein weißer Fleck mehr auf der Karte: Fahr jetzt nicht nur eine Spalte ab, sondern alle. Sammle auf jedem Feld.", "No blank spots left on the map: now visit not just one "
+                                                                                      "column but all of them. Collect on every tile."),
         [("Pack die Schleife aus der letzten Mission in eine zweite Schleife, die die Spalten durchgeht.", "Put the loop from the last mission inside a second loop that goes through the columns."),
          ("Nenn die äußere Variable x. Innen fährst du dann nicht mehr zu Spalte 0, sondern zu Spalte x.", "Call the outer variable x. Inside, you no longer travel to column 0 but to column x.")],
         f"{GO[1]}\nfor x in range(get_size()):\n    for y in range(get_size()):\n        go(x, y)\n        collect()",
@@ -732,14 +794,15 @@ MISSIONS = [
            ("for ‹spalte› in range(‹wie viele›):\n    for ‹zeile› in range(‹wie viele›):\n        ‹für jedes einzelne Feld›",
             "for ‹column› in range(‹how many›):\n    for ‹row› in range(‹how many›):\n        ‹for every single tile›"),
            ("Beide Schleifen brauchen verschiedene Namen, sonst kommen sie sich in die Quere.", "The two loops need different names, otherwise they get in each other's way."),
-           ("Für jedes Stockwerk: Klingel an jeder Tür.", "For every floor: ring every doorbell."))],
+           ("Für jedes Deck: Klopf an jede Kabinentür.", "For every deck: knock on every cabin door."))],
         [known(GO), ("for x in range(get_size()):", "Die äußere Schleife: Spalte für Spalte.", "The outer loop: column by column."),
          ("for y in range(get_size()):", "Die innere: in jeder Spalte alle Zeilen.", "The inner one: all rows of each column."), ("go(x, y)", "So kommt jedes Feld genau einmal dran.", "That way every tile gets exactly one turn.")],
         NESTED, names=("get_size",), looped=("collect",), forms=("go", "nested")),
     Mission(
         "every_second",
         ("Nur jede zweite Zahl", "Only every second number"),
-        ("Zähl von 0 bis 9, aber zeig nur jede zweite Zahl an: 0, 2, 4, 6 und 8.", "Count from 0 to 9, but only show every second number: 0, 2, 4, 6 and 8."),
+        ("Strom sparen, nur jede zweite Lampe bleibt an. Zähl von 0 bis 9, aber zeig nur jede zweite Zahl an: 0, 2, 4, 6 und 8.", "To save power, only every second lamp stays on. Count from 0 "
+                                                                                   "to 9, but only show every second number: 0, 2, 4, 6 and 8."),
         [("Die Schleife kennst du. Neu ist ein if darin, das nur die geraden Zahlen durchlässt.", "You know the loop. The new part is an if inside it that only lets even numbers through."),
          ("Gerade ist eine Zahl, wenn beim Teilen durch 2 nichts übrig bleibt, der Rest also gleich 0 ist.", "A number is even if nothing is left over when dividing by 2, so the remainder equals 0.")],
         "for i in range(10):\n    if i % 2 == 0:\n        print(i)",
@@ -751,15 +814,17 @@ MISSIONS = [
             "gegenseitig auf.",
             "While counting, the remainder goes back and forth: 0, 1, 0, 1. That gives you “every second one”. You will soon need this for drills, because direct neighbours heat "
             "each other up."),
-           ("Beim Abzählen: ich, du, ich, du.", "Counting off: me, you, me, you."))],
+           ("Beim Einteilen der Wachen: ich, du, ich, du.", "Sharing out the watches: me, you, me, you."))],
         [("for i in range(10):", "Alle Zahlen von 0 bis 9.", "All numbers from 0 to 9."), ("if i % 2 == 0:", "Kein Rest? Dann ist sie gerade.", "No remainder? Then it is even."),
          ("print(i)", "Ungerade Zahlen kommen hier nie an.", "Odd numbers never get here.")],
         NESTED, names=("range", "print"), forms=("counter", "if", "second")),
     Mission(
         "clear",
         ("Mach ein Feld frei", "Clear a tile"),
-        ("Erfinde einen Befehl, der das Feld unter der Drohne immer frei macht: Erst einsammeln. Klappt das nicht, wird abgebaut, was dort steht.",
-         "Invent a command that always clears the tile below the drone: first collect. If that doesn't work, take down whatever is there."),
+        ("Klar Schiff! Erfinde einen Befehl, der das Feld unter der Drohne immer frei macht: Erst einsammeln. Klappt das nicht, wird abgebaut, was "
+         "dort steht.",
+         "All hands, clean up! Invent a command that always clears the tile below the drone: first collect. If that doesn’t work, take down "
+         "whatever is there."),
         [("Auch das Einsammeln antwortet mit Ja oder Nein. Du brauchst also ein if mit not.", "Collecting also answers with yes or no. So you need an if with not."),
          ("Die Anleitung hat drei Zeilen: def, if not und darunter das Abbauen. Vergiss nicht, den Befehl danach zu benutzen.", "The instructions have three lines: def, if not, and the removing below. Don't forget to use the command afterwards.")],
         f"{CLEAR[1]}\nclear()",
@@ -769,13 +834,14 @@ MISSIONS = [
            "remove()",
            ("Versuch deshalb immer erst einzusammeln. Wozu das Ganze? Steht auf einem Feld noch etwas Altes, kannst du dort nichts Neues bauen. Mit diesem Befehl bist du das Problem los.",
             "So always try to collect first. What is it for? If something old is still on a tile, you can't build anything new there. This command gets rid of the problem."),
-           ("Räum den Tisch ab. Lässt sich etwas nicht mehr essen, wirf es weg.", "Clear the table. If something can't be eaten any more, throw it away."))],
+           ("Räum das Deck auf. Was sich nicht mehr reparieren lässt, wirf weg.", "Tidy up the deck. If something can’t be repaired any more, "
+                                                                                  "throw it away."))],
         [*CLEAR[3], ("clear()", "Ausprobieren, am besten auf einem Feld mit einem halbfertigen Kristall.", "Try it out, ideally on a tile with a half-grown crystal.")],
         DRILLS, names=("collect", "remove"), forms=("own", "not")),
     Mission(
         "drill_field",
         ("Viele Bohrer auf einmal", "Many drills at once"),
-        ("Ein Bohrer allein bringt zu wenig. Stell zehn auf und fahr sie im Kreis ab, bis der Balken voll ist.", "A single drill is not enough. Set up ten and do the rounds until the bar is full."),
+        ("Ein Bohrer allein bringt zu wenig. Stell zehn auf und fahr sie auf deiner Runde ab, bis der Balken voll ist.", "A single drill is not enough. Set up ten and do the rounds until the bar is full."),
         [("Du brauchst keine Wartezeit mehr! Bis die Drohne beim zehnten Bohrer war, ist der erste heiß. Leg vorher etwa 200 Knollen zurück.",
           "You don't need to wait any more! By the time the drone has reached the tenth drill, the first one is hot. Save up about 200 nodules first."),
          ("Teil 1: ein Befehl für ein einzelnes Feld. Steht dort ein Bohrer, warte, solange er unter 60 Grad ist. Mach das Feld dann frei und bau einen neuen.",
@@ -791,20 +857,23 @@ MISSIONS = [
             "Diese Idee wird dir noch oft begegnen.",
             "How many are enough? Just so many that the first one is ready when you return. With too few you wait, with too many they burn out. Ten is a good number once “Speed” is at level 2 or higher. You will "
             "meet this idea again and again."),
-           ("Eine Köchin hat vier Töpfe auf dem Herd und rührt reihum.", "A cook has four pots on the stove and stirs them in turn.")),
+           ("In der Kombüse stehen vier Töpfe auf dem Herd, und einer rührt reihum.", "There are four pots on the galley stove, and one person stirs them in "
+                                                                         "turn.")),
          P("", ("Das Schachbrett", "The chessboard"),
            ("Bohrer direkt nebeneinander heizen sich gegenseitig auf. Deshalb bleibt zwischen ihnen immer ein Feld frei.", "Drills right next to each other heat each other up. So there is always one free tile between them."),
            ("if (‹spalte› + ‹zeile›) % 2 == 0:\n    ‹nur auf den weißen Feldern›", "if (‹column› + ‹row›) % 2 == 0:\n    ‹only on the white squares›"),
            ("Zähl Spalte und Zeile zusammen. Ist das Ergebnis gerade, ist es ein weißes Feld. Die Klammern sorgen dafür, dass erst zusammengezählt und dann geteilt wird.",
             "Add up the column and the row. If the result is even, it is a white square. The brackets make sure that it adds first and divides afterwards."),
-           ("Setz dich nur auf jeden zweiten Platz.", "Only sit on every second seat."))],
+           ("Beleg nur jede zweite Koje.", "Only use every second bunk."))],
         NOTES["drill_field"],
         DRILLS, rate={"ore": 150}),
     Mission(
         "choose",
         ("Was fehlt am meisten?", "What is needed most?"),
-        ("Lass dein Programm nachsehen, was du gerade am dringendsten brauchst: Hast du unter 100 Knollen, soll es „Knollen“ anzeigen. Sonst, bei unter 100 Erz, „Erz“. Und sonst „Kristalle“.",
-         "Let your program check what you need most: if you have fewer than 100 nodules, it should show “nodules”. Otherwise, with less than 100 ore, “ore”. And otherwise “crystals”."),
+        ("Lagebericht: Was brauchst du gerade am dringendsten? Hast du unter 100 Knollen, soll dein Programm „Knollen“ anzeigen. Sonst, bei unter "
+         "100 Erz, „Erz“. Und sonst „Kristalle“.",
+         "Status report: what do you need most right now? If you have fewer than 100 nodules, your program should show “nodules”. Otherwise, with "
+         "less than 100 ore, “ore”. And otherwise “crystals”."),
         [("Es sind drei Möglichkeiten, also drei Teile: if, elif und else. Unter jedem steht ein print().", "There are three options, so three parts: if, elif and else. Below each of them goes a print()."),
          ("Hinter if und elif steht jeweils ein Vergleich mit der 100. Erz heißt im Code Item.ORE.", "After if and elif goes a comparison with 100 each. Ore is called Item.ORE in code.")],
         'if count(Item.NODULE) < 100:\n    print("Nodules")\nelif count(Item.ORE) < 100:\n    print("Ore")\nelse:\n    print("Crystals")',
@@ -815,15 +884,22 @@ MISSIONS = [
             "if ‹first question›:\n    ‹first case›\nelif ‹second question›:\n    ‹second case›\nelse:\n    ‹none of them›"),
            ("Es läuft immer nur ein einziger Teil. Deshalb ist die Reihenfolge wichtig: Das Dringendste kommt nach oben. elif ist kurz für „else if“.",
             "Only ever one part runs. That is why the order matters: the most urgent case goes first. elif is short for “else if”."),
-           ("Wenn es brennt, ruf die Feuerwehr. Sonst, wenn jemand verletzt ist, hol ein Pflaster. Sonst trink in Ruhe Tee.",
-            "If there is a fire, call the fire brigade. Otherwise, if someone is hurt, get a plaster. Otherwise have a quiet cup of tea."))],
+           ("Wenn es brennt, lösch das Feuer. Sonst, wenn Wasser eindringt, hol die Pumpe. Sonst trink in Ruhe Tee.",
+            "If there is a fire, put it out. Otherwise, if water is coming in, get the pump. Otherwise have a quiet cup of tea."))],
         [("if count(Item.NODULE) < 100:", "Zuerst das Wichtigste: Knollen braucht man für alles.", "The most important thing first: you need nodules for everything."),
          ("elif count(Item.ORE) < 100:", "Wird nur gefragt, wenn genug Knollen da sind.", "Only asked if there are enough nodules."), ("else:", "Von beidem ist genug da.", "There is enough of both.")],
         DECIDING, names=("count", "NODULE"), forms=("if", "elif", "else", "compare")),
     Mission(
         "buoy",
         ("Kaufe die Funkboje", "Buy the radio buoy"),
-        ("Sie empfängt verschlüsselte Signale, die du mit Python löst. Dafür brauchst du viel Erz und viele Kristalle.", "It receives coded signals that you solve with Python. For that you need lots of ore and crystals."),
+        ("Mit ihr kannst du endlich nach oben rufen. Sie empfängt verschlüsselte Signale, die du mit Python löst. Dafür brauchst du viel Erz und "
+         "viele Kristalle.", "With it you can finally "
+                                                                                                                         "call the surface. It "
+                                                                                                                         "receives coded signals "
+                                                                                                                         "that you solve with "
+                                                                                                                         "Python. For that you "
+                                                                                                                         "need lots of ore and "
+                                                                                                                         "crystals."),
         [("Du hast schon alle Bausteine: einen Befehl für Knollen, einen für Erz, einen für Kristalle. Lass sie stehen und lösch nur die letzte Zeile, mit der du ausprobiert hast.",
           "You already have all the parts: one command for nodules, one for ore, one for crystals. Keep them and only delete the last line that you used for trying things out."),
          ("Das Hauptprogramm ist dann kurz: while True:, darin dein „Was fehlt am meisten?“ mit if, elif und else. Statt etwas anzuzeigen, rufst du den passenden Befehl auf.",
@@ -838,7 +914,9 @@ MISSIONS = [
             "def ‹job›():\n    ‹already tested›\n\ndef ‹other_job›():\n    ‹also tested›\n\nwhile True:\n    if ‹is the most important thing missing?›:\n        ‹job›()\n    else:\n        ‹other_job›()\n    ‹try to buy›"),
            ("Wichtig: In den Befehlen darf kein while True: stehen. Sie sollen eine Runde arbeiten und dann fertig sein, damit das Hauptprogramm neu entscheiden kann.",
             "Important: there must not be a while True: inside the commands. They should work for one round and then be done, so that the main program can decide again."),
-           ("Eine Chefin macht nicht alles selbst. Sie sieht nach, was fehlt, und sagt, wer dran ist.", "A boss doesn't do everything herself. She checks what is missing and says whose turn it is."))],
+           ("Auf der Brücke macht niemand alles selbst. Man sieht nach, was fehlt, und sagt, wer dran ist.", "Nobody on the bridge does everything "
+                                                                                                        "alone. You check what is missing and say "
+                                                                                                        "whose turn it is."))],
         NOTES["buoy"],
         PLANNING, upgrade="beacons"),
 ]

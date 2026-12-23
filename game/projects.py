@@ -27,8 +27,8 @@ GO = solutions.GO[1]
 PROJECTS = (
     Project(
         "report_home", ("Der erste Bericht", "The first report"),
-        ("Deine Drohne meldet sich bei dir. Erst begrüßt sie dich, dann sammelt sie mindestens fünf Knollen, und am Ende zeigt sie an, wie viele jetzt im Lager sind. Danach ist sie fertig.",
-         "Your drone reports back to you. First it greets you, then it collects at least five nodules, and at the end it shows how many are in the store now. Then it is finished."),
+        ("Erste Meldung an Bord. Erst begrüßt dich die Drohne, dann sammelt sie mindestens fünf Knollen, und am Ende zeigt sie an, wie viele jetzt im Lager sind. Danach ist sie fertig.",
+         "First report on board. First the drone greets you, then it collects at least five nodules, and at the end it shows how many are in the store now. Then it is finished."),
         [("Drei Teile nacheinander: begrüßen, sammeln, zählen. Bau erst einen und probier ihn aus.", "Three parts, one after the other: greet, collect, count. Build one first and try it out."),
          ("Der mittlere Teil wiederholt sich fünfmal. Vergiss die Pause nicht, sonst ist noch nichts nachgewachsen.", "The middle part repeats five times. Don't forget the break, otherwise nothing has grown back yet."),
          ("Der Bericht soll erst nach der Schleife kommen. Schreib ihn deshalb wieder ganz an den linken Rand.", "The report should only come after the loop. So write it at the left edge again.")],
@@ -78,8 +78,8 @@ PROJECTS = (
         GO + "\n\nfor x in range(get_size()):\n    for y in range(get_size()):\n        if y % 2 == 0:\n            go(x, y)\n            if not collect():\n                remove()\n            build(Thing.DRILL)", after="choose"),
     Project(
         "dive_log", ("Das Tauchbuch", "The dive log"),
-        ("Schreib die Tiefen von mindestens fünf Tauchgängen in eine Liste, denk sie dir ruhig aus. Dein Programm wertet sie aus: Wie tief war der tiefste, wie tief waren alle zusammen, und wie viele gingen tiefer als 20 Meter?",
-         "Write the depths of at least five dives into a list, feel free to make them up. Your program evaluates them: how deep was the deepest, how deep were all of them together, and how many went deeper than 20 metres?"),
+        ("Das Tauchbuch: Schreib die Tiefen von mindestens fünf Tauchgängen in eine Liste, denk sie dir ruhig aus. Dein Programm wertet sie aus: Wie tief war der tiefste, wie tief waren alle zusammen, und wie viele gingen tiefer als 20 Meter?",
+         "The dive log: write the depths of at least five dives into a list, feel free to make them up. Your program evaluates them: how deep was the deepest, how deep were all of them together, and how many went deeper than 20 metres?"),
         [("Zwei der drei Antworten geben dir fertige Befehle für Listen.", "Ready-made commands for lists give you two of the three answers."),
          ("Für die dritte gehst du die Liste durch und zählst mit, sobald eine Zahl größer als 20 ist.", "For the third one, go through the list and keep count whenever a number is greater than 20."),
          ("Der Zähler fängt vor der Schleife bei 0 an, und gezeigt wird er danach.", "The counter starts at 0 before the loop, and it is shown afterwards.")],
@@ -131,8 +131,8 @@ PROJECTS = (
         '        bar = bar + "#"\n    print(bar, name)', after="top_three"),
     Project(
         "quiz", ("Dein eigenes Quiz", "Your own quiz"),
-        ("Bau ein Quiz mit mindestens drei Fragen. Am Ende zeigt es, wie viele Antworten richtig waren, und merkt sich deinen Bestwert in einer Datei. Beim nächsten Start weiß es ihn noch und zeigt ihn an.",
-         "Build a quiz with at least three questions. At the end it shows how many answers were right and remembers your best score in a file. The next time you start it, it still knows the score and shows it."),
+        ("Quizabend an Bord! Bau ein Quiz mit mindestens drei Fragen. Am Ende zeigt es, wie viele Antworten richtig waren, und merkt sich deinen Bestwert in einer Datei. Beim nächsten Start weiß es ihn noch und zeigt ihn an.",
+         "Quiz night on board! Build a quiz with at least three questions. At the end it shows how many answers were right and remembers your best score in a file. The next time you start it, it still knows the score and shows it."),
         [("Ein Befehl, der eine Frage stellt und die Antwort vergleicht, erspart dir viel Tipparbeit.", "A command that asks a question and compares the answer saves you a lot of typing."),
          ("Beim ersten Start gibt es die Datei noch nicht. Darauf hast du schon einmal reagiert.", "At the first start the file does not exist yet. You have dealt with that before."),
          ("Schreib den Bestwert nur neu in die Datei, wenn du ihn übertroffen hast.", "Only write the best score to the file again if you have beaten it.")],
@@ -141,8 +141,8 @@ PROJECTS = (
         'with open("best.txt", "w") as file:\n    file.write(f"{best}")\nprint(f"{points} right, best score {best}")', after="start_count"),
     Project(
         "aquarium", ("Das Aquarium", "The aquarium"),
-        ("Bau ein Aquarium aus eigenen Bauplänen: mindestens zwei Tiere, die sich etwas merken und mindestens zwei Dinge können, zum Beispiel fressen und erzählen, wie es ihnen geht. Lass etwas mit ihnen passieren und zeig es an.",
-         "Build an aquarium from blueprints of your own: at least two animals that remember something and can do at least two things, for example eat and tell you how they feel. Let something happen to them and show it."),
+        ("Leben für die leeren Fenster: Bau ein Aquarium aus eigenen Bauplänen: mindestens zwei Tiere, die sich etwas merken und mindestens zwei Dinge können, zum Beispiel fressen und erzählen, wie es ihnen geht. Lass etwas mit ihnen passieren und zeig es an.",
+         "Life for the empty windows: build an aquarium from blueprints of your own: at least two animals that remember something and can do at least two things, for example eat and tell you how they feel. Let something happen to them and show it."),
         [("Ein einziger Bauplan reicht für beliebig viele Tiere.", "A single blueprint is enough for any number of animals."),
          ("Was sich ein Tier merkt, bekommt es beim Bauen, zum Beispiel seinen Namen und wie hungrig es ist.", "What an animal remembers is given to it when it is built, for example its name and how hungry it is."),
          ("Steck alle Tiere in eine Liste, dann kannst du sie in einer Schleife füttern und erzählen lassen.", "Put all animals into a list, then you can feed them and let them talk in a loop.")],

@@ -125,6 +125,14 @@ NEWS = {
         ("Das Meer verändert sich, je weiter du kommst: anderes Licht, andere Farben und immer wieder etwas Neues am Horizont.",
          "The sea changes the further you get: different light, different colours and something new on the horizon every now and then."),
     ],
+    "1.1.9": [
+        ("Das Spiel sieht ganz neu aus: Du bedienst ein altes U-Boot aus Stahl und schlägst in einem abgegriffenen Logbuch nach. Alles ist noch da, wo du es kennst.",
+         "The game has a completely new look: you operate an old submarine made of steel and look things up in a worn logbook. Everything is still where you know it."),
+        ("Die Texte klingen jetzt nach Logbuch: Die Geschichte erzählst du selbst, Tag für Tag, und am Rand stehen kleine Notizen von Bord.",
+         "The texts now read like a logbook: you tell the story yourself, day by day, and there are little notes from on board in the margins."),
+        ("Ein Schild „Die Zeit steht“ zeigt dir, dass deine Farm wartet, solange kein Programm läuft.",
+         "A sign saying “Time stands still” shows you that your farm waits while no program is running."),
+    ],
 }
 
 

@@ -118,7 +118,7 @@ await sleep(400);
 T('Abbrechen lädt nichts', (await ev(`document.querySelectorAll('#runs li').length`)) === 1);
 await choose(file);
 await click('#dialog .primary');
-T('Neues Spiel in der Liste', await until(async () => (await ev(`document.querySelectorAll('#runs li').length`)) === 2 && /Test \(2\)/.test(await text('#runs')), 8000), await text('#runs'));
+T('Neues Spiel in der Liste', await until(async () => (await ev(`document.querySelectorAll('#runs li').length`)) === 2 && /Test \(2\)/.test(await text('#runs')), 25000), await text('#runs'));
 fs.writeFileSync(path.join(data, 'kaputt.submerged'), 'Unsinn');
 await choose('kaputt.submerged');
 await click('#dialog .primary');

@@ -1,0 +1,37 @@
+"""Handschriftliche Randnotiz oben in jedem Kapitel des Handbuchs, in derselben Reihenfolge wie dort (Deutsch, Englisch).
+
+Nur Stimmung: Etwas zum Programmieren darf nie nur hier stehen. Nichts verraten, was in der Geschichte erst später kommt.
+"""
+NOTES = (
+    ("Dieses Buch gehört an Bord. Wer es findet: bitte trocken halten.", "This book belongs on board. If you find it, please keep it dry."),
+    ("Ruhig bleiben. Fast alles hier lässt sich reparieren.", "Stay calm. Nearly everything down here can be repaired."),
+    ("Wer ein Wort nicht kennt, fragt nach. Das ist auf jedem Boot so.", "If you don’t know a word, ask. It is like that on every boat."),
+    ("Jede große Fahrt beginnt damit, dass jemand die Leinen losmacht.", "Every great voyage begins with somebody casting off."),
+    ("Was nicht aufgeschrieben wird, ist am nächsten Morgen vergessen.", "What is not written down is forgotten by the next morning."),
+    ("Die Schraube dreht sich auch ohne Applaus, Runde für Runde.", "The propeller keeps turning without applause, round after round."),
+    ("Backbord oder Steuerbord? Hauptsache, jemand entscheidet.", "Port or starboard? What matters is that somebody decides."),
+    ("Ein kurzer Befehl, und alle an Bord wissen, was zu tun ist.", "One short command, and everyone on board knows what to do."),
+    ("Ohne Ladeliste findet hier unten niemand etwas wieder.", "Without a cargo list nobody finds anything again down here."),
+    ("Ein Leck findet man nicht mit Schimpfen, sondern mit der Taschenlampe.", "You don’t find a leak by swearing, you find it with a torch."),
+    ("Erst die Karte, dann der Motor.", "First the map, then the engine."),
+    ("Ein Funkspruch ist auch nur eine Kette aus Buchstaben.", "A radio message is just a chain of letters, too."),
+    ("Kein weißer Fleck mehr auf der Karte. Das war ein guter Tag.", "No blank spots left on the map. That was a good day."),
+    ("Gutes Werkzeug gibt man weiter.", "Good tools are passed on."),
+    ("Aufräumen kostet eine Stunde und spart zehn.", "Tidying up takes an hour and saves ten."),
+    ("Wer systematisch sucht, muss nicht zweimal tauchen.", "If you search properly, you don’t have to dive twice."),
+    ("Immer einen zweiten Plan in der Tasche haben. Der erste wird nass.", "Always keep a second plan in your pocket. The first one gets wet."),
+    ("Auch auf dem Trockenen kann man weiterlernen.", "You can keep learning on dry land, too."),
+    ("Diese Seite hat die meisten Kaffeeflecken. Das sagt alles.", "This page has the most coffee stains. That says it all."),
+    ("Langsam anfahren, dann bleibt der Sand liegen und die Sicht klar.", "Start slowly, then the sand stays down and the view stays clear."),
+    ("Geduld! Heißes Metall verzeiht keine Eile.", "Patience! Hot metal does not forgive haste."),
+    ("Nachts leuchten sie so hell, dass man dabei lesen kann.", "At night they glow so brightly that you can read by them."),
+    ("Es rauscht. Und dann, ganz leise, ist da jemand.", "Static. And then, very quietly, somebody is there."),
+    ("Zuerst auf Papier lösen. Der Funk läuft nicht weg.", "Solve it on paper first. The radio won’t run away."),
+    ("Stille an Bord! Wer etwas finden will, muss horchen.", "Silence on board! If you want to find something, you have to listen."),
+    ("Zu zweit ist die Tiefe nur noch halb so dunkel.", "With two of you the deep is only half as dark."),
+    ("Kauf nur, was du auch einbauen kannst.", "Only buy what you can also install."),
+    ("Sie wachsen langsam. Es hat ja auch niemand gedrängelt.", "They grow slowly. But then, nobody was rushing them."),
+    ("Der Preis ist wie das Wetter: Abwarten hilft.", "Prices are like the weather: waiting helps."),
+    ("Zweimal messen, einmal sägen.", "Measure twice, cut once."),
+    ("Heute eine Schildkröte gesehen. Sie hatte es nicht eilig.", "Saw a turtle today. It was in no hurry."),
+)

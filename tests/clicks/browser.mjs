@@ -23,7 +23,7 @@ export async function until(check, ms, step = 150) {
   }
 }
 
-export async function open({ name, lang, mission, speed, size = '1400x850', minutes, before, prepare }) {
+export async function open({ name, lang, mission, speed, size = '1400x850', minutes, before, prepare, asked = 'end' }) {
   const [width, height] = size.split('x').map(Number);
   const results = path.join(HERE, '../results', name),
     data = fs.mkdtempSync(path.join(os.tmpdir(), 'submerged-'));
@@ -195,6 +195,8 @@ export async function open({ name, lang, mission, speed, size = '1400x850', minu
     })()`;
     await command('Page.addScriptToEvaluateOnNewDocument', { source });
   }
+  // Die einmalige Frage nach Feedback käme sonst irgendwann mitten in einen Test
+  await command('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.getItem('asked') ?? localStorage.setItem('asked', '${asked}'); } catch {}` });
   if (before) await command('Page.addScriptToEvaluateOnNewDocument', { source: before });
   await command('Page.navigate', { url: url.trim() });
   if (!(await ready())) bad('Hauptmenü wird nicht fertig');

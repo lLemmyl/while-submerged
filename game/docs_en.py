@@ -43,11 +43,11 @@ collect()
 
 HANDBOOK = [
     ("First steps", """# What is this about?
-Your diving drone is stranded on the seabed. You control it with code only. Gather resources, buy upgrades and automate everything until you can surface.
+Your boat is lying on the seabed, and only the diving drone still obeys. You control it with code alone. Gather resources, buy upgrades and let more and more run by itself until you can surface.
 
 # Stuck?
 Click “Help” at the bottom or press F1. It looks at your code and tells you what is holding you up. It also briefly repeats what is new, gives you hints and, at the very end, shows you a solution. What a new command does is explained behind “Explanation” in the mission at the top.
-Never programmed before? Then read the chapters under “Learn Python” whenever you meet something new. You don’t have to read them all at once.
+Never programmed before? Then read the chapters under “Learn Python” whenever you meet something new. Nobody reads a logbook in one evening, so take your time.
 Something does not work? The chapter “What if …?” has answers to the most common problems. If you don’t know a word, look it up in the “Glossary”. And the search box at the top finds everything.
 
 # Practising while the farm runs
@@ -88,7 +88,7 @@ All keys, and what the mouse can do, are in the menu at the top right under “K
 Drag with the mouse to turn the view, use the wheel to zoom, double-click to reset. Point at a tile to see its temperature, frequency and yield.
 
 # Starting over
-Click “New game” in the main menu. Your current game is kept: under “Load game” you can switch between your games at any time and delete old ones. Every game has its own scripts.
+Every voyage has its own logbook: click “New game” in the main menu. Your current game is kept: under “Load game” you can switch between your games at any time and delete old ones. Every game has its own scripts.
 
 If a game itself should start from zero again, use “Reset a game” in the settings.
 """),

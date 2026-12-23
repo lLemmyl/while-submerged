@@ -6,6 +6,7 @@
   <title>While Submerged</title>
   <link rel="icon" href="icon.png">
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="surfaces.css">
   <script type="module" src="js/main.js"></script>
 </head>
 <body class="menu wide">
@@ -15,6 +16,7 @@
 
   <header id="resources" aria-label="Rohstoffe" data-en-label="Resources"></header>
   <button id="sea" type="button" title="Im Handbuch nachlesen" data-en-label="Read about it in the handbook" hidden><i></i><span role="status"></span></button>
+  <button id="clock" type="button" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 3h10M5 17h10M6 3c0 4 4 5 4 7s-4 3-4 7M14 3c0 4-4 5-4 7s4 3 4 7"/></svg><span></span></button>
   <div id="toast" role="status" hidden></div>
 
   <aside id="panel" class="quiet">
@@ -172,7 +174,7 @@
   <dialog id="topics" aria-labelledby="topics-title">
     <div class="missions-head"><h2 id="topics-title" data-en="What can I do already?">Was kann ich schon?</h2><button class="close" type="button" aria-label="Schließen" data-en-label="Close">×</button></div>
     <div class="total"><span></span><i></i></div>
-    <p data-en="Click a topic to read its explanation again.">Klick auf ein Thema, um die Erklärung noch einmal zu lesen.</p>
+    <p data-en="Everything your logbook knows so far. Click a topic to read its explanation again.">Alles, was dein Logbuch bisher weiß. Klick auf ein Thema, um die Erklärung noch einmal zu lesen.</p>
     <div class="topics-list" tabindex="-1"></div>
   </dialog>
 
@@ -183,7 +185,7 @@
   </dialog>
   <dialog id="projects" aria-labelledby="projects-title">
     <div class="missions-head"><h2 id="projects-title" data-en="Projects">Projekte</h2><small></small><button class="close" type="button" aria-label="Schließen" data-en-label="Close">×</button></div>
-    <p data-en="Tasks without a fixed way: only the result counts. They are voluntary and your farm carries on meanwhile.">Aufgaben ohne festen Weg: Es zählt nur das Ergebnis. Sie sind freiwillig, und deine Farm arbeitet weiter.</p>
+    <p data-en="Pages for your own ideas: there is no fixed way, only the result counts. They are voluntary and your farm carries on meanwhile.">Seiten für eigene Ideen: Es gibt keinen festen Weg, nur das Ergebnis zählt. Sie sind freiwillig, und deine Farm arbeitet weiter.</p>
     <div class="projects-list" tabindex="-1"></div>
   </dialog>
   <dialog id="free" aria-labelledby="free-title">
@@ -199,7 +201,7 @@
         </form></section>
       <section class="free-room"><h3 data-en="More room">Mehr Platz</h3><p data-en="The “Outer field” upgrade makes your area bigger than ever, up to 16 by 16. Programs that ask for the size work there right away.">Das Upgrade „Außenfeld“ macht dein Gebiet größer als je zuvor, bis 16 mal 16. Programme, die nach der Größe fragen, laufen dort sofort.</p>
         <div class="free-foot"><button type="button" data-upgrades data-en="Open upgrades">Upgrades öffnen</button></div></section>
-      <section><h3 data-en="The final challenge">Die Kür</h3><p data-en="Write a single script that plays from zero to the deep-sea station all by itself. A new game in the main menu is the place for it.">Schreib ein einziges Skript, das ganz allein von null bis zur Tiefseestation spielt. Dafür gibt es im Hauptmenü ein neues Spiel.</p></section>
+      <section><h3 data-en="The final challenge">Die Kür</h3><p data-en="The whole voyage in a single script: it plays from zero to the deep-sea station all by itself. A new game in the main menu is the place for it.">Die ganze Fahrt in einem einzigen Skript: Es spielt ganz allein von null bis zur Tiefseestation. Dafür gibt es im Hauptmenü ein neues Spiel.</p></section>
     </div>
   </dialog>
   <dialog id="look" aria-labelledby="look-title">
@@ -226,7 +228,7 @@
       <p class="reading" role="status"></p>
       <div class="chart"><small class="top-label"></small><div><svg viewBox="0 0 600 150" preserveAspectRatio="none" role="img" tabindex="0"></svg><i class="dot" hidden></i></div>
         <small class="axis"><span class="from"></span><span data-en="now">jetzt</span></small></div>
-      <p class="wait" data-en="Let a program run for a few minutes, then a curve appears here.">Lass ein Programm ein paar Minuten laufen, dann erscheint hier eine Kurve.</p>
+      <p class="wait" data-en="Nothing recorded yet. Let a program run for a few minutes, then a curve appears here.">Noch nichts aufgezeichnet. Lass ein Programm ein paar Minuten laufen, dann erscheint hier eine Kurve.</p>
       <h3 class="feats-title"></h3>
       <ul class="feats"></ul>
     </div>
@@ -253,7 +255,7 @@
   <dialog id="missions" aria-labelledby="missions-title">
     <div class="missions-head"><h2 id="missions-title" data-en="All missions">Alle Missionen</h2><button class="close" type="button" aria-label="Schließen" data-en-label="Close">×</button></div>
     <div id="missions-total" class="total"><span></span><i></i></div>
-    <p data-en="You can do any mission you have passed once more. That has no effect on your farm.">Was du hinter dir hast, kannst du jederzeit noch einmal machen. Deine Farm bleibt dabei, wie sie ist.</p>
+    <p data-en="Everything done on board so far is listed here. You can do it again at any time, and your farm stays as it is.">Alles, was an Bord schon erledigt ist, steht hier. Du kannst es jederzeit noch einmal machen, deine Farm bleibt dabei, wie sie ist.</p>
     <div id="missions-find"><input type="search" spellcheck="false" autocomplete="off" placeholder="Suchen, zum Beispiel range" aria-label="Missionen suchen" data-en-label="Search, for example range">
       <div role="group"><button type="button" data-en="All">Alle</button><button type="button" data-en="Think smart">Köpfchen</button><button type="button" data-en="Skipped">Übersprungen</button></div></div>
     <div id="refresh" hidden><span></span><button type="button" data-yes data-en="Practise">Üben</button><button type="button" data-no data-en="Not today">Heute nicht</button></div>
@@ -266,10 +268,10 @@
       <h2 id="concept-title"></h2><p class="what"></p>
       <section><h3 data-en="How to write it">So schreibst du es</h3><pre></pre><small data-en="You fill in the highlighted gaps yourself.">Die farbigen Lücken füllst du selbst.</small></section>
       <p class="how"></p>
-      <div class="words"><h3 data-en="An example in words">Ein Beispiel in Worten</h3><p></p></div>
+      <div class="words"><h3 data-en="Noted in the margin">Am Rand notiert</h3><p></p></div>
       <div class="names"><h3 data-en="What it is called in code">So heißt es im Code</h3><p></p></div>
     </div>
-    <p class="concept-end" data-en="Now try it yourself. If you get stuck, “Help” gives you hints, and the solution only at the very end.">Versuch es jetzt selbst. Kommst du nicht weiter, gibt dir „Hilfe“ Tipps und erst ganz am Ende die Lösung.</p>
+    <p class="concept-end" data-en="Enough reading, now it’s your turn. If you get stuck, “Help” gives you hints, and the solution only at the very end.">Genug gelesen, jetzt bist du dran. Kommst du nicht weiter, gibt dir „Hilfe“ Tipps und erst ganz am Ende die Lösung.</p>
     <div class="dialog-buttons"><button type="button" data-book data-en="Handbook">Handbuch</button><button type="button" data-back data-en="Back">Zurück</button><button type="button" class="primary"></button></div>
   </dialog>
 
@@ -315,6 +317,7 @@
     <div class="dialog-buttons"><button type="button" data-no data-en="Don’t send">Nicht senden</button><button class="primary" data-en="Send">Senden</button></div>
   </form></dialog>
 
+  <aside id="dev" aria-label="Entwicklermodus" data-en-label="Developer mode" hidden></aside>
   <main id="start">
     <h1>While<br>Submerged</h1>
     <p class="tagline" data-en="Code your way back to the light">Programmier dich zurück ans Licht</p>

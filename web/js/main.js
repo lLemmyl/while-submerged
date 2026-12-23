@@ -2,6 +2,7 @@
 import { Sound } from './audio.js';
 import { Coach, prose } from './coach.js';
 import { ConceptWindow } from './concept.js';
+import { DeveloperBar } from './developer.js';
 import { Editor } from './editor.js';
 import { Ending } from './ending.js';
 import { locale, setLanguage, tr } from './lang.js';
@@ -476,6 +477,17 @@ function drawSea() {
   box.style.setProperty('--left', event.left / 45);
 }
 
+/** Steht kein Programm im Meer am Steuer, vergeht dort keine Zeit. Am Anfang als ganzer Satz, später reicht ein kurzer Hinweis. */
+function drawClock(running) {
+  const now = performance.now();
+  if (running) drawClock.ran = now;
+  const at = state.mission ?? game.missions.length, still = view === 'play' && at > 0 && now - (drawClock.ran ?? 0) > 1200, long = at < 10 && !game.experienced;   // nicht zwischen zwei Starts aufblitzen
+  if (drawClock.key === `${still} ${long}`) return;
+  drawClock.key = `${still} ${long}`;
+  $('#clock').hidden = !still;
+  $('#clock span').textContent = long ? tr('Die Zeit steht. Sie vergeht nur, solange ein Programm läuft.', 'Time stands still. It only passes while a program is running.') : tr('Die Zeit steht', 'Time stands still');
+}
+
 function float([kind, x, y, text, color]) {
   if (kind !== 'gain') return;
   const same = floaters.find((f) => f.x === x && f.y === y && f.age < 0.15);
@@ -521,8 +533,10 @@ function dressDrone() {
   scene.dress(look, LAMPS[look.lamp][0], state.levels);
 }
 
+let devMood = null;   // im Entwicklermodus gewählte Stimmung
 /** Wie weit man im Spiel ist, 0 bis 1, gemessen an den Abschnitten. */
 function journey() {
+  if (devMood !== null) return devMood;
   const sections = [...new Set(game.missions.map((m) => m.section[0]))];
   return state.mission == null ? 1 : sections.indexOf(game.missions[state.mission].section[0]) / sections.length;
 }
@@ -656,8 +670,8 @@ function drawPractice() {
   const project = tasks()[training?.index]?.project ? tasks()[training.index] : null;
   if (training?.done && drawPractice.done !== training.index) {
     sound.mission(tasks()[training.index]?.challenge ? 'smart' : '');
-    if (project) notify(tr('Projekt geschafft', 'Project complete'), project.title, tr('Das hast du ganz allein gebaut.', 'You built that all by yourself.'), drawPractice.paid ? '' : rewardText([training.index]));
-    else notify(tr('Übung geschafft', 'Exercise complete'), game.missions[training.index].title, tr('Das sitzt.', 'You’ve got it.'), drawPractice.missed === training.index ? rewardText([training.index]) : '');
+    if (project) notify(tr('Projekt geschafft', 'Project complete'), project.title, tr('Das kommt ins Logbuch: ganz allein gebaut.', 'One for the logbook: built all by yourself.'), drawPractice.paid ? '' : rewardText([training.index]));
+    else notify(tr('Übung geschafft', 'Exercise complete'), game.missions[training.index].title, tr('Das sitzt. Abgehakt im Logbuch.', 'You’ve got it. Ticked off in the logbook.'), drawPractice.missed === training.index ? rewardText([training.index]) : '');
   }
   drawPractice.key = key;
   drawPractice.done = training?.done ? training.index : null;
@@ -902,9 +916,9 @@ function drawHelpButton() {
   $('#open-coach').ariaExpanded = String(helpOpen());
 }
 
-function showBook(chapter) {
+function showBook(chapter, heading) {
   showChapter.reset();
-  showChapter(chapter);
+  showChapter(chapter, heading);
   sheet('#handbook', true);
 }
 
@@ -925,9 +939,10 @@ const setExperienced = guard(async (on) => {
 const stationsAhead = () => game.stations.filter((s) => s.index > (state.mission ?? game.missions.length));
 function skipAhead() {
   $('#menu').hidden = true;
-  openHeadStart($('#head'), { stations: stationsAhead(), paint, check: async (question, answer) => (await api('placement', { question, answer })).right,
+  const ahead = stationsAhead(), past = !ahead.length;   // am Ende angekommen: nur im Entwicklermodus zu öffnen, dann mit allen
+  openHeadStart($('#head'), { stations: past ? game.stations : ahead, paint, check: async (question, answer) => (await api('placement', { question, answer })).right,
     stock: (items) => items.map(([item, amount]) => `${number(amount)} ${resources[item].name}`),
-    begin: guard(async (key) => { await save(); await api('head_start', { key }); reload(); }) });
+    begin: guard(async (key) => { await save(); await (past ? api('dev', { action: 'jump', key }) : api('head_start', { key })); reload(); }) });
 }
 
 const setExplain = guard(async (on) => {
@@ -1084,6 +1099,7 @@ function missionDone(from, to) {
   }
   notify(tr('Mission geschafft', 'Mission complete'), done.title,
     next ? `${tr('Als Nächstes', 'Up next')}: ${next.title}${entry}` : tr('Das war die letzte.', 'That was the last one.'), [newStars(state.stars[done.key]), rewardText(passed)].filter(Boolean).join('   '));
+  if (next && to >= ASK_FROM) askSoon();
 }
 
 /** Beendet das laufende Programm und startet die Fassung, die jetzt im Editor steht. */
@@ -1238,10 +1254,12 @@ function drawLinks() {
     const a = nodes[need].node, b = n.node;
     const x1 = a.offsetLeft + a.offsetWidth, y1 = a.offsetTop + a.offsetHeight / 2;
     const x2 = b.offsetLeft, y2 = b.offsetTop + b.offsetHeight / 2, m = (x1 + x2) / 2;
-    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    path.setAttribute('d', `M${x1} ${y1}C${m} ${y1} ${m} ${y2} ${x2} ${y2}`);
-    if (state.levels[need]) path.setAttribute('class', 'on');
-    paths.push(path);
+    for (const kind of ['pipe', 'shine', ...(state.levels[need] ? ['on'] : [])]) {   // Rohr, Glanz darauf, und bei gekauften fließt es
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      path.setAttribute('d', `M${x1} ${y1}C${m} ${y1} ${m} ${y2} ${x2} ${y2}`);
+      path.setAttribute('class', kind);
+      paths.push(path);
+    }
   }
   $('#links').replaceChildren(...paths);
 }
@@ -1362,7 +1380,7 @@ function buildHandbook() {
     place.classList.add('hit');
   };
   // Jeder Abschnitt und jede Frage ist ein eigener Treffer
-  const sections = game.handbook.flatMap(([title, text], chapter) => text.split(/^(?=[#?] )/m).map((part) => {
+  const sections = game.handbook.flatMap(([title, text], chapter) => text.split(/^(?=[#?] )/m).filter((part) => !part.startsWith('~ ')).map((part) => {
     const [first, ...rest] = part.split('\n'), heading = /^[#?] /.test(first) ? first.slice(2) : '';
     return { chapter, title, heading, question: first.startsWith('? '), head: `${title} ${heading}`.toLowerCase(), body: rest.join(' ').toLowerCase() };
   }));
@@ -1446,6 +1464,7 @@ const finale = guard(async (key, again = false) => {
     scene.showAbove(false);
     show(before);
   }
+  if (key === 'station' && !again) askSoon(true);
 });
 
 /** Was am Ende eines Kapitels zusammengezählt wird: alle Missionen bis dahin, ohne die übersprungenen. */
@@ -1464,7 +1483,8 @@ function chapterFacts(key) {
 
 // ------------------------------------------------------------------- Ablauf
 function receive(next) {
-  const fresh = !state, won = state?.won, station = state?.station, known = state?.update;
+  // Ein anderer Spielstand oder ein Sprung im Entwicklermodus: Dann gibt es nichts zu feiern
+  const place = (s) => s.reset.split(':')[0], fresh = !state || place(state) !== place(next), won = state?.won, station = state?.station, known = state?.update;
   if (state && next.reset !== state.reset) { mission = undefined; $('#toast').hidden = true; for (const k in shown) shown[k] = null; }
   if (state && next.size !== state.size && !next.cells) return;   // unvollständig, das nächste Bild kommt gleich
   state = { ...state, ...next };
@@ -1519,10 +1539,10 @@ function receive(next) {
 }
 
 function layout() {
-  const g = 14, bottom = innerHeight - g;
+  const g = 14, rim = view === 'play' ? $('#resources').offsetLeft - g : 0, bottom = innerHeight - g - rim;   // rim: so breit ist der Rahmen um die Welt
   if (view !== 'play') { scene.free = { x: g, y: g, w: innerWidth - 2 * g, h: bottom - g }; return; }
-  const left = $('#panel').offsetLeft, top = $('#resources').getBoundingClientRect().bottom;
-  let x = g;
+  const left = $('#panel').offsetLeft - rim, top = $('#resources').getBoundingClientRect().bottom;
+  let x = g + rim;
   if (helpOpen()) {   // Die Rohstoffe bleiben sichtbar, und die Welt rückt neben die Hilfe, wenn Platz ist
     const sheetBox = $('#coach');
     sheetBox.style.top = `${Math.round(top) + 10}px`;
@@ -1550,7 +1570,7 @@ function show(next) {
   // Das Bild wird erst schmaler, wenn die Konsole es ganz verdeckt
   clearTimeout(wideTimer);
   if (play) wideTimer = setTimeout(() => body.remove('wide'), scene.reduced ? 0 : 800); else body.add('wide');
-  if (play && state.mission === 0 && !store.get('tour') && before === 'menu') setTimeout(() => { if (view === 'play' && !tour.active) startTour(); }, 900);
+  if (play && state.mission === 0 && !store.get('tour') && !game.developer && before === 'menu') setTimeout(() => { if (view === 'play' && !tour.active) startTour(); }, 900);
   if (play) editor.focus();
   else if (next === 'menu') { drawStart(); $('#play').focus(); }
   if (before === 'photo') Object.assign(scene.orbit, { goalPitch: Math.max(0.6, scene.orbit.goalPitch), goalZoom: 1 });
@@ -1611,6 +1631,76 @@ async function newGame() {
   await changeRun('new_game', { name });
   store.set('script', 'main.py');
   reload();
+}
+
+// ------------------------------------------------------- Entwicklermodus
+/** Fünf Klicks auf die Versionsnummer öffnen ihn. Er hat einen eigenen Spielstand. */
+function watchVersion() {
+  let clicks = 0, timer;
+  $('#version').onclick = guard(async () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => { clicks = 0; }, 2000);
+    if (++clicks < 5 || game.developer) return;
+    clicks = 0;
+    $('#menu').hidden = true;
+    const yes = await dialog({ title: tr('Entwicklermodus', 'Developer mode'), ok: tr('Öffnen', 'Open'),
+      text: tr('Zum Ausprobieren: Hier kannst du zu jeder Mission springen und alles sofort freischalten. Der Entwicklermodus hat einen eigenen Spielstand. Dein eigenes Spiel bleibt, wie es ist.',
+        'For trying things out: here you can jump to any mission and unlock everything right away. Developer mode has its own saved game. Your own game stays as it is.') });
+    if (yes === null) return;
+    await changeRun('developer', { on: true });
+    store.set('script', 'main.py');
+    reload();
+  });
+}
+
+function buildDeveloper() {
+  const dev = guard((action, value = null, key = null) => api('dev', { action, value, key }));
+  const play = () => { if (view !== 'play') show('play'); };
+  const act = (open) => () => { play(); open(); };
+  const mission = () => game.missions[state.mission ?? game.missions.length - 1];
+  const bar = new DeveloperBar($('#dev'), game, {
+    dev, state: () => state, folded: store.get('dev') === 'folded', remember: (folded) => store.set('dev', folded ? 'folded' : ''),
+    jump: guard(async (key) => {
+      await save();
+      for (const seen of ['explained', 'told']) store.set(seen, '');
+      if (isPractice(current)) toFarm();
+      await api('dev', { action: 'jump', key });
+      farmOutput.replaceChildren();
+      labOutput.replaceChildren();
+      play();
+    }),
+    solve: guard(async (start) => {
+      const { text, files, practice, buy } = await api('dev', { action: 'solve' });
+      if (text == null) return;
+      play();
+      await api('stop', {});
+      await save();
+      for (const [name, content] of files) await api('save_script', { name, content });
+      await syncScripts();
+      if (practice && current !== state.practice) await openPractice(); else if (!practice && isPractice(current)) toFarm();
+      editor.text = text;
+      await save();
+      if (start) setTimeout(guard(async () => { await run(); if (buy) await api('unlock', { key: buy }); }), 400);   // erst wenn die Seite weiß, dass das alte Programm steht
+    }),
+    mood: (value) => { devMood = value; sound.setMood(journey()); scene.setSea(journey()); },
+    leave: guard(async () => { await changeRun('developer', { on: false }); store.set('script', 'main.py'); location.reload(); }),
+    sounds: { ...Object.fromEntries(['click', 'open', 'launch', 'halt', 'build', 'error', 'ping', 'upgrade', 'unlocked', 'visit', 'whale', 'rise'].map((name) => [name, () => sound[name]()])),
+      ...Object.fromEntries(['nodule', 'ore', 'crystal', 'data', 'relic', 'pearl'].map((item) => [`gain ${item}`, () => sound.gain(item)])),
+      mission: () => sound.mission(), 'mission section': () => sound.mission('section'), 'mission smart': () => sound.mission('smart') },
+    scenes: {
+      [tr('Auftauchen', 'Surfacing')]: () => finale('surface'), [tr('Station', 'Station')]: () => finale('station'),
+      [tr('Logbuch und Erklärung', 'Logbook and explanation')]: act(() => { store.set('told', ''); openNews(state.mission ?? 0, true); }),
+      [tr('Einführung', 'Introduction')]: act(() => startTour(true)),
+      [tr('Geht auch so', 'Another way')]: act(() => showBetter(mission().better ? mission() : game.missions.find((m) => m.better))),
+      [tr('Weiter vorn einsteigen', 'Skip ahead')]: act(skipAhead),
+      [tr('Neuigkeiten', 'What’s new')]: async () => showNews((await api('dev', { action: 'news' })).news),
+      [tr('Frage nach Absturz', 'Question after a crash')]: () => { game.crashed ||= tr('Nur ein Beispiel aus dem Entwicklermodus.', 'Just an example from developer mode.'); askCrash(); },
+      [tr('Meldung', 'Message')]: act(() => notify(tr('Mission geschafft', 'Mission complete'), mission().title, tr('So sieht eine Meldung aus.', 'This is what a message looks like.'), '+20')),
+      [tr('Nach Feedback fragen', 'Ask for feedback')]: act(() => askFeedback()), [tr('… am Ende', '… at the end')]: act(() => askFeedback(true)),
+      [tr('Hinweise', 'Tips')]: act(() => { store.set('tips', 'help,step,book,fast'); tour.tip(['help', 'step', 'book', 'fast'][buildDeveloper.tip = ((buildDeveloper.tip ?? -1) + 1) % 4]); }),
+    },
+  });
+  setInterval(() => bar.draw(), 300);
 }
 
 /** Liste aller Spielstände: zum Laden und Löschen, oder aus den Einstellungen zum Zurücksetzen. */
@@ -1750,6 +1840,7 @@ function showKeys() {
 }
 
 // ---------------------------------------------------------------- Feedback
+let openFeedback;
 function buildFeedback() {
   const box = $('#feedback'), text = box.querySelector('textarea'), kind = box.querySelector('select'), [extra, program] = box.querySelectorAll('input');
   const send = box.querySelector('.primary'), note = box.querySelector('.feedback-note'), details = box.querySelector('pre');
@@ -1767,6 +1858,7 @@ function buildFeedback() {
     try {
       const result = await api('feedback', body(false));
       if (result.sent) {
+        store.set('asked', 'sent');
         box.close();
         text.value = '';
         notify('Feedback', tr('Danke!', 'Thank you!'), tr('Deine Nachricht ist angekommen.', 'Your message has arrived.'));
@@ -1777,8 +1869,9 @@ function buildFeedback() {
     } catch (error) { note.textContent = error.message; }
     send.disabled = !text.value.trim();
   };
-  $('#open-feedback').onclick = async () => {
+  openFeedback = async (about) => {
     $('#menu').hidden = true;
+    if (about) kind.value = about;
     program.checked = false;
     await guard(save)();   // angehängt wird, was gespeichert ist
     ready();
@@ -1786,6 +1879,34 @@ function buildFeedback() {
     text.focus();
     refresh();
   };
+  $('#open-feedback').onclick = () => openFeedback();
+}
+
+// Einmal unterwegs und einmal am Ende der Geschichte fragt das Spiel nach Feedback. Wer schon geschrieben hat, wird nicht mehr gefragt
+const ASK_FROM = 26;   // Mission, ab der man genug gesehen hat, um etwas zu sagen
+let lastTouch = 0;
+async function askFeedback(end = false) {
+  store.set('asked', end ? 'end' : 'once');
+  const yes = await dialog({ title: end ? tr('Danke, dass du bis hierher getaucht bist', 'Thank you for diving all this way') : tr('Darf ich dich kurz etwas fragen?', 'May I ask you something?'),
+    text: end ? tr('Du hast eine ganze Station auf den Meeresgrund gebaut, Zeile für Zeile. Hinter diesem Spiel steckt keine Firma, sondern nur ich, und es bedeutet mir viel, dass du bis zum Schluss geblieben bist.\n\nMagst du mir erzählen, wie die Reise für dich war? Was bleibt dir in Erinnerung, und was hat dich geärgert? Ich lese jede Nachricht.',
+      'You have built a whole station on the seabed, line by line. There is no company behind this game, just me, and it means a lot to me that you stayed until the end.\n\nWould you like to tell me how the journey was for you? What will you remember, and what annoyed you? I read every message.')
+      : tr('Du bist schon ein ganzes Stück abgetaucht, und das freut mich sehr. Hinter diesem Spiel steckt keine Firma, sondern nur ich. Von hier oben sehe ich nicht, wie es dir da unten geht.\n\nMagst du mir kurz schreiben, was dir gefällt und wo du hängen geblieben bist? Ein Satz reicht. Ich lese jede Nachricht, und jede macht das Spiel ein bisschen besser.',
+        'You have already dived quite a way down, and that makes me very happy. There is no company behind this game, just me. From up here I can’t see how you are doing down there.\n\nWould you like to write me a few words about what you enjoy and where you got stuck? One sentence is enough. I read every message, and each one makes the game a little better.'),
+    ok: tr('Gern', 'Sure'), cancel: tr('Lieber nicht', 'I’d rather not') });
+  if (yes) openFeedback('other');
+}
+/** Wartet auf einen ruhigen Moment: nichts ist offen, und niemand tippt oder klickt gerade. */
+function askSoon(end = false) {
+  const asked = store.get('asked', '');
+  if (game.developer || asked === 'sent' || asked === 'end' || (asked && !end) || askSoon.waiting) return;
+  askSoon.waiting = setInterval(() => {
+    const busy = view !== 'play' || tour.active || document.hidden || document.querySelector('dialog[open]') || !$('#toast').hidden || state.training || cheers.length
+      || ['#upgrades', '#handbook', '#menu', '#coach'].some((id) => !$(id).hidden) || performance.now() - lastTouch < 6000;
+    if (busy) return;
+    clearInterval(askSoon.waiting);
+    askSoon.waiting = null;
+    askFeedback(end);
+  }, 1000);
 }
 
 /** Nach einem Absturz: Bericht zeigen und fragen. Ohne ein Ja wird nichts gesendet. */
@@ -1941,7 +2062,7 @@ async function start() {
       drawTree();
       const compact = state.known.length > 5, narrow = compact || $('#resources').offsetWidth < 760;
       $('#resources').classList.toggle('compact', compact);
-      const tight = !compact && $('#resources').offsetWidth / state.known.length < 110;   // dort passt keine siebenstellige Zahl neben das Symbol
+      const tight = $('#resources').offsetWidth / state.known.length < (compact ? 62 : 110);   // dort passt keine siebenstellige Zahl neben das Symbol
       if (tight !== Boolean(drawResources.tight)) {
         drawResources.tight = tight;
         $('#resources').classList.toggle('tight', tight);
@@ -1958,6 +2079,7 @@ async function start() {
     if (!state) return;
     let moving = 0;
     const active = state.training?.field ? state.lab : state;
+    drawClock(active.running);
     if (active.running && active.paused === null) for (const d of scene.drones.values()) moving += d.tilt > 0.3 ? 1 : 0;
     sound.moving(moving);
     drawControls();
@@ -2007,6 +2129,7 @@ async function start() {
   scene.onBuild = () => sound.build();
   for (const [key, r] of Object.entries(resources)) scene.tints[key] = r.color;
   $('#sea').onclick = () => showBook(game.handbook.length - 1);
+  $('#clock').onclick = () => showBook(0, tr('Zeit', 'Time'));
   document.addEventListener('click', (e) => { if (e.target.closest('button')) sound.click(); });
   for (const name of ['type', 'code']) {
     const choice = $(`#${name}`), apply = () => {
@@ -2071,7 +2194,9 @@ async function start() {
   $('#move-game').onclick = guard(() => { $('#menu').hidden = true; return showRuns(false); });
   $('#new-game').onclick = guard(() => { $('#menu').hidden = true; return showRuns(true); });
   $('#runs [data-cancel]').onclick = () => $('#runs').close();
-  $('#version').textContent = `Version ${game.version}`;
+  $('#version').textContent = `Version ${game.version} · © 2026 lLemmyl`;
+  watchVersion();
+  if (game.developer) buildDeveloper();
   if (game.crashed) askCrash();
   if (game.news?.length) { if (game.crashed) $('#crashed').addEventListener('close', () => showNews(game.news), { once: true }); else showNews(game.news); }
   else if (game.updated) { api('seen_news'); notify('Update', tr(`Jetzt Version ${game.version}`, `Now version ${game.version}`), tr('Dein Fortschritt ist noch da.', 'Your progress is still here.')); }
@@ -2093,6 +2218,7 @@ async function start() {
   addEventListener('blur', flush);
   document.documentElement.addEventListener('mouseleave', flush);
   addEventListener('keydown', (e) => { if (e.key === 'Alt') flush(); }, true);
+  for (const kind of ['keydown', 'pointerdown']) addEventListener(kind, () => { lastTouch = performance.now(); }, true);
   // Nach einem Absturz des Grafiktreibers neu aufbauen, das Programm läuft dabei weiter
   $('#world').addEventListener('webglcontextlost', (e) => e.preventDefault());
   $('#world').addEventListener('webglcontextrestored', reload);

@@ -36,6 +36,7 @@ export function prose(text, paint) {
     }
     if (line.startsWith('# ')) blocks = result;
     if (line.startsWith('# ')) blocks.push(el('h3', { textContent: line.slice(2) }));
+    else if (line.startsWith('~ ')) blocks.push(el('p', { className: 'note', textContent: line.slice(2) }));   // Randnotiz aus margins.py
     else if (line) blocks.push(el('p', { textContent: line }));
   }
   flush();

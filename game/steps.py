@@ -15,7 +15,8 @@ ONE_MORE = P(
      "Den Einkaufszettel lässt du beim Ausprobieren weg, er kommt erst beim Kaufen wieder dazu.",
      "First copy everything that already works into one file. Then add the new command, then the elif, and at the end one line to try it out. "
      "Leave out the shopping list while you try things out. It comes back when you buy."),
-    ("Ein neues Gericht auf der Karte: Die Küche bleibt, es kommt nur ein Rezept dazu.", "A new dish on the menu: the kitchen stays, there is just one more recipe."))
+    ("Ein neues Gericht auf dem Speiseplan: Die Kombüse bleibt, es kommt nur ein Rezept dazu.", "A new dish on the menu: the galley stays, there is just "
+                                                                                         "one more recipe."))
 
 
 def step(key, title, text, hints, pages, book, **needs):
@@ -45,14 +46,15 @@ BEFORE = {
                  "denn jeder soll nach einer Runde fertig sein.",
                  "For three missions you make the parts, then you put them together. Stay in the same file. Important: there is no while True: inside the parts, "
                  "because each one should be done after one round."),
-                ("Ein Regal: erst ein Brett gerade anschrauben, dann das nächste.", "A shelf: screw on one board straight, then the next."))],
+                ("Ein Regal für die Kajüte: erst ein Brett gerade anschrauben, dann das nächste.", "A shelf for the cabin: screw on one board straight, then the "
+                                                                                    "next."))],
              NESTED, names=("get_size",), looped=("collect", "move"), forms=("go", "own", "nested")),
         step("part_ore",
              ("Baustein 2: Erz", "Part 2: ore"),
-             ("Der zweite Baustein ist ein Befehl, der eine einzige Runde um deine zehn Bohrer fährt. Lass ihn zweimal hintereinander laufen: "
-              "In der ersten Runde baut er sie auf, in der zweiten bringt er Erz.",
-              "The second part is a command that does a single round past your ten drills. Let it run twice in a row: "
-              "in the first round it sets them up, in the second it brings ore."),
+             ("Baustein zwei ist ein Befehl für den Bohrdienst: Er fährt eine einzige Runde um deine zehn Bohrer. Lass ihn zweimal hintereinander "
+              "laufen: In der ersten Runde baut er sie auf, in der zweiten bringt er Erz.",
+              "Part two is a command for drill duty: it does a single round past your ten drills. Let it run twice in a row: in the first round it "
+              "sets them up, in the second it brings ore."),
              [("Das hast du bei „Viele Bohrer auf einmal“ schon geschrieben. Kopier die beiden Befehle dafür unter deinen ersten Baustein.",
                "You already wrote this in “Many drills at once”. Copy the two commands for it below your first part."),
               ("Nur das Ende ändert sich: Statt der Endlosschleife rufst du den Befehl zweimal auf. Die Zeile für die Knollen brauchst du beim Ausprobieren nicht.",
@@ -63,12 +65,14 @@ BEFORE = {
                 ("‹baustein›()\n‹baustein›()", "‹part›()\n‹part›()"),
                 ("Bohrer kosten Knollen, etwa 40 für alle zehn. Hast du zu wenig, lass vorher deinen ersten Baustein laufen.",
                  "Drills cost nodules, about 40 for all ten. If you have too few, let your first part run beforehand."),
-                ("Eine Schicht arbeiten, dann übernimmt die nächste.", "Work one shift, then the next one takes over."))],
+                ("Eine Wache gehen, dann übernimmt die nächste Person.", "Stand one watch, then the next person takes over."))],
              DRILLS, names=("DRILL",), looped=("build",), forms=("go", "own", "nested")),
         step("part_crystals",
              ("Baustein 3: Kristalle", "Part 3: crystals"),
-             ("Der dritte Baustein ist ein Befehl, der alle Felder außer Spalte 0 mit Kristallen bepflanzt, alle auf Frequenz 1. Dann wartet er und erntet alle auf einmal. Benutz ihn einmal.",
-              "The third part is a command that plants crystals on all tiles except column 0, all on frequency 1. Then it waits and harvests all of them at once. Use it once."),
+             ("Baustein drei ist dein Kristallgarten: ein Befehl, der alle Felder außer Spalte 0 mit Kristallen bepflanzt, alle auf Frequenz 1. "
+              "Dann wartet er und erntet alle auf einmal. Benutz ihn einmal.",
+              "Part three is your crystal garden: a command that plants crystals on all tiles except column 0, all on frequency 1. Then it waits "
+              "and harvests all of them at once. Use it once."),
              [("Teil es wieder auf: ein kleiner Befehl für ein einziges Feld, ein großer für alle Felder.", "Split it again: a small command for a single tile, a big one for all tiles."),
               ("Der kleine macht das Feld frei und baut. Hat das geklappt, schaltet er weiter, bis die Frequenz 1 ist.",
                "The small one clears the tile and builds. If that worked, it keeps tuning until the frequency is 1."),
@@ -81,16 +85,18 @@ BEFORE = {
                  "def ‹one_tile›():\n    ‹what happens on one tile›\n\ndef ‹all_tiles›():\n    for ‹tile› in ‹all tiles›:\n        ‹travel there›\n        ‹one_tile›()\n    ‹wait and harvest›"),
                 ("Ein Kristall kostet 2 Knollen und 4 Erz. Für ein ganzes Feld brauchst du also einen Vorrat. Fehlt etwas, lass vorher deine anderen Bausteine laufen.",
                  "A crystal costs 2 nodules and 4 ore. So you need a stock for a whole area. If something is missing, let your other parts run beforehand."),
-                ("Ein Beet: Du weißt, wie man eine Pflanze setzt. Jetzt machst du das für jede Stelle.", "A flower bed: you know how to plant one. Now you do that for every spot."))],
+                ("Du weißt, wie man eine Schraube festzieht. Jetzt machst du das für jede Schraube an der Luke.", "You know how to tighten one screw. Now "
+                                                                                                         "you do that for every screw on the "
+                                                                                                         "hatch."))],
              CRYSTALS, names=("CRYSTAL",), looped=("build", "tune"), forms=("go", "own", "nested")),
     ],
     "fleet": [
         step("part_get",
              ("Ein Befehl, der alles besorgt", "One command that gets everything"),
-             ("Gib deinem großen Programm ein neues Herzstück: einen Befehl, der einen Rohstoff und eine Menge bekommt und so lange arbeitet, bis genug davon da ist. "
-              "Fehlt ihm dafür etwas anderes, holt er das zuerst. Lass ihn 300 Kristalle mehr besorgen, als du gerade hast.",
-              "Give your big program a new heart: a command that takes a resource and an amount and works until there is enough of it. "
-              "If it needs something else for that, it gets that first. Let it get 300 more crystals than you have right now."),
+             ("Dein großes Programm bekommt ein neues Herz: einen Befehl, der einen Rohstoff und eine Menge bekommt und arbeitet, bis genug davon "
+              "da ist. Fehlt ihm dafür etwas anderes, holt er das zuerst. Lass ihn 300 Kristalle mehr besorgen, als du gerade hast.",
+              "Your big program gets a new heart: a command that takes a resource and an amount and works until there is enough of it. If it needs "
+              "something else for that, it gets that first. Let it get 300 more crystals than you have right now."),
              [("Erweitere deinen Befehl aus „Sammle, bis es reicht“: In der Schleife fragst du mit if und elif, welcher Rohstoff es ist, und rufst den passenden Baustein auf.",
                "Extend your command from “Gather until there is enough”: inside the loop, use if and elif to ask which resource it is, and call the right part."),
               ("Vor dem Erz besorgt er sich selbst 100 Knollen, vor den Kristallen Knollen und Erz, vor den Daten Kristalle und Erz.",
@@ -103,14 +109,17 @@ BEFORE = {
                  "def ‹get›(‹what›, ‹how much›):\n    while ‹not enough yet›:\n        if ‹what› == Item.‹ONE›:\n            ‹how to get it›\n        elif ‹what› == Item.‹TWO›:\n            ‹get›(Item.‹ONE›, ‹stock needed for it›)\n            ‹how to get it›"),
                 ("Die Befehle für Knollen, Erz, Kristalle und Daten hast du schon. Neu ist nur, dass einer davon jetzt den Überblick behält.",
                  "You already have the commands for nodules, ore, crystals and data. The only new thing is that one of them now keeps track."),
-                ("Kuchen? Dafür brauche ich Eier. Also erst Eier besorgen, dann backen.", "Cake? I need eggs for that. So get eggs first, then bake."))],
+                ("Brot? Dafür brauche ich Mehl. Also erst Mehl besorgen, dann backen.", "Bread? I need flour for that. So get flour first, then "
+                                                                                          "bake."))],
              FUNCTIONS_2, names=("count",), looped=("build", "tune", "collect"), forms=("parameter", "elif", "recursion")),
     ],
     "radio_3": [
         step("part_cipher",
              ("Dein großes Programm lernt dazu", "Your big program learns more"),
-             ("Bau die drei neuen Rätsel in dein großes Programm ein: „sort“, „count“ und „caesar“. Lass es dann 100 Daten mehr besorgen, als du gerade hast.",
-              "Build the three new puzzles into your big program: “sort”, “count” and “caesar”. Then let it get 100 more data than you have right now."),
+             ("Alles Gelernte kommt ins große Programm. Bau die drei neuen Rätsel ein: „sort“, „count“ und „caesar“. Lass es dann 100 Daten mehr "
+              "besorgen, als du gerade hast.",
+              "Everything you have learned goes into the big program. Build in the three new puzzles: “sort”, “count” and “caesar”. Then let it "
+              "get 100 more data than you have right now."),
              [("Du änderst nur eine einzige Stelle: den Befehl, der die Rätsel löst. Dort kommen drei Fälle dazu. Alles andere bleibt.",
                "You only change a single place: the command that solves the puzzles. Add three cases there. Everything else stays."),
               ("Aus „Knack die Geheimschrift“ hast du alle drei schon. Vergiss nicht, auch den Befehl zum Entschlüsseln mitzunehmen.",
@@ -123,14 +132,16 @@ BEFORE = {
                 None,
                 ("Solange der Befehl gleich heißt und dieselben Angaben bekommt, kannst du sein Inneres ändern, wie du willst. Genau so arbeiten große Teams an einem Programm.",
                  "As long as the command keeps its name and takes the same values, you can change its inside however you like. That is exactly how big teams work on one program."),
-                ("Eine neue Glühbirne: Die Lampe bleibt hängen.", "A new light bulb: the lamp stays where it is."))],
+                ("Eine neue Birne für den Scheinwerfer: Die Halterung bleibt dran.", "A new bulb for the floodlight: the mount stays on."))],
              SIGNALS, names=("receive", "send", "count"), looped=("send",), forms=("recursion", "elif", "letters", "return")),
     ],
     "surface": [
         step("part_answers",
              ("Alle Rätsel in einem Programm", "All puzzles in one program"),
-             ("Bau auch „primes“ und „brackets“ in dein großes Programm ein und lass es damit 100 Daten mehr besorgen, als du gerade hast.",
-              "Build “primes” and “brackets” into your big program as well and let it get 100 more data than you have right now."),
+             ("Der Funkraum wird fertig: Bau auch „primes“ und „brackets“ in dein großes Programm ein und lass es damit 100 Daten mehr besorgen, "
+              "als du gerade hast.",
+              "The radio room is nearly complete: build “primes” and “brackets” into your big program as well and let it get 100 more data than "
+              "you have right now."),
              [("Wie beim letzten Mal: Nur der Befehl, der die Rätsel löst, bekommt zwei neue Fälle.", "Just like last time: only the command that solves the puzzles gets two new cases."),
               ("Kopier aus „Alle Primzahlen“ und „Passen die Klammern?“ auch die Befehle mit, die dabei helfen. Danach kennt dein Programm acht Rätsel.",
                "From “All the primes” and “Do the brackets match?”, also copy the commands that help with them. After that your program knows eight puzzles."),
@@ -141,12 +152,13 @@ BEFORE = {
                 None,
                 ("Halte dich an eine Reihenfolge: oben die kleinen Helfer, darunter die Bausteine, die sie benutzen, ganz unten das Hauptprogramm. Eine Zeile mit # davor hilft dir beim Wiederfinden.",
                  "Stick to an order: small helpers at the top, below them the parts that use them, the main program at the very bottom. A line starting with # helps you find things again."),
-                ("Eine Werkzeugwand: Jedes Werkzeug hat seinen Platz.", "A tool wall: every tool has its place."))],
+                ("Die Werkzeugwand im Maschinenraum: Jedes Werkzeug hat seinen Platz.", "The tool wall in the engine room: every tool has its place."))],
              SIGNALS, names=("receive", "send", "count", "replace"), looped=("send", "append"), forms=("recursion", "elif", "yesno", "return")),
         step("part_relics",
              ("Relikte auf Bestellung", "Relics on demand"),
-             ("Jetzt soll dein großes Programm auch Relikte besorgen können. Lass es 20 mehr holen, als du gerade hast.",
-              "Now your big program should be able to get relics as well. Let it get 20 more than you have right now."),
+             ("Der Kapsel fehlen vor allem Relikte. Bring deinem großen Programm bei, auch sie zu besorgen. Lass es 20 mehr holen, als du gerade "
+              "hast.",
+              "What the capsule lacks most is relics. Teach your big program to get them as well. Let it get 20 more than you have right now."),
              [("Deine beiden Befehle für die Wracks aus „Finde Wracks schneller“ passen unverändert hinein.", "Your two commands for the wrecks from “Find wrecks faster” fit in without changes."),
               ("Beim Besorgen kommt ein elif dazu: Ist Item.RELIC gefragt, sucht die Drohne ein Wrack. Vorher muss sie dafür nichts holen.",
                "Getting things needs one more elif: if Item.RELIC is wanted, the drone looks for a wreck. It doesn't have to get anything beforehand.")],
@@ -155,8 +167,10 @@ BEFORE = {
     "workshop": [
         step("part_pearls",
              ("Perlen auf Bestellung", "Pearls on demand"),
-             ("Bring deinem großen Programm die Muscheln bei: eine Reihe bauen, sortieren, ernten. Lass es 100 Perlen mehr besorgen, als du gerade hast.",
-              "Teach your big program about mussels: build a row, sort it, harvest it. Let it get 100 more pearls than you have right now."),
+             ("Gartenarbeit für dein großes Programm. Bring ihm die Muscheln bei: eine Reihe bauen, sortieren, ernten. Lass es 100 Perlen mehr "
+              "besorgen, als du gerade hast.",
+              "Gardening for your big program. Teach it about mussels: build a row, sort it, harvest it. Let it get 100 more pearls than you have "
+              "right now."),
              [("Mach aus deiner sortierten Muschelreihe einen eigenen Befehl, ohne Endlosschleife. Er beginnt in Spalte 1, denn in Spalte 0 stehen die Bojen.",
                "Turn your sorted row of mussels into a command of its own, without an endless loop. It starts in column 1, because the buoys stand in column 0."),
               ("Vor dem Bauen braucht er Vorrat. Lass das Besorgen vorher 12.000 Kristalle und 600 Knollen holen, das reicht für jede Reihe.",
@@ -165,8 +179,10 @@ BEFORE = {
              [ONE_MORE], MUSSELS, names=("swap", "MUSSEL"), looped=("build", "swap"), forms=("recursion", "elif")),
         step("part_coins",
              ("Münzen auf Bestellung", "Coins on demand"),
-             ("Jetzt fehlen noch die Münzen. Dein großes Programm soll Waren besorgen und verkaufen, wenn sie teuer sind. Lass es 200 Münzen mehr verdienen, als du gerade hast.",
-              "Now only the coins are missing. Your big program should get goods and sell them when they are expensive. Let it earn 200 more coins than you have right now."),
+             ("Jetzt fehlt noch die Bordkasse. Dein großes Programm soll Waren besorgen und verkaufen, wenn sie teuer sind. Lass es 200 Münzen "
+              "mehr verdienen, als du gerade hast.",
+              "Now only the ship’s cash box is missing. Your big program should get goods and sell them when they are expensive. Let it earn 200 "
+              "more coins than you have right now."),
              [("Aus dem Handeln mit mehreren Waren wird ein Befehl, der alle Waren einmal durchgeht und dann eine Sekunde wartet. Die Endlosschleife fällt weg.",
                "Trading with several goods becomes a command that goes through all goods once and then waits for a second. The endless loop goes away."),
               ("Bevor er nach dem Preis fragt, besorgt er sich die Ware. So steht er nie mit leeren Händen da.", "Before asking for the price, it gets the goods. That way it never stands there empty-handed."),
@@ -188,7 +204,10 @@ BEFORE = {
                  "def ‹make›(‹what›):\n    for ‹part›, ‹amount› in ‹recipe›:\n        ‹get›(‹part›, ‹amount›)\n    ‹put it together›\n\ndef ‹get›(‹what›, ‹how much›):\n    while ‹not enough yet›:\n        if ‹raw material?›:\n            ‹fetch it›\n        else:\n            ‹make›(‹what›)"),
                 ("Dreh dich im Kopf nicht im Kreis. Prüf nur zwei Dinge: Bittet das Herstellen um das richtige Teil? Und landet das Besorgen am Ende immer bei einem Rohstoff?",
                  "Don't go round in circles in your head. Just check two things: does making ask for the right part? And does getting always end up at a raw material?"),
-                ("Die Köchin fragt den Einkäufer nach Brot. Gibt es keins, bittet er sie, erst eins zu backen.", "The cook asks the buyer for bread. If there is none, the buyer asks her to bake some first."))],
+                ("Die Kombüse fragt das Lager nach Brot. Gibt es keins, bittet das Lager sie, erst eins zu backen.", "The galley asks the store for "
+                                                                                                                 "bread. If there is none, the "
+                                                                                                                 "store asks the galley to bake "
+                                                                                                                 "some first."))],
              WORKSHOP, names=("craft", "get_recipe"), looped=("craft",), forms=("elif", "else", "recursion", "pairs")),
     ],
 }

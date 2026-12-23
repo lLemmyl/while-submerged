@@ -22,7 +22,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import balance as B
-from . import coach, course, crash, desk, desktop, docs, docs_en, feats, freeplay, headstart, lang, missions, names, news, parcel, practice, projects, riddles, sea, story, takeaway, trials
+from . import coach, course, crash, desk, desktop, developer, docs, docs_en, feats, freeplay, headstart, lang, missions, names, news, parcel, practice, projects, riddles, sea, story, takeaway, trials
 from .engine import Session
 from .lang import pick, tr
 from .runner import API
@@ -207,6 +207,7 @@ class Game:
         self.experienced = load_settings()["experienced"]
         self.explain = bool(load_settings()["explain"])
         self.pace = 1                       # Zeitraffer der Farm, beginnt bei jedem Spielstart wieder normal
+        self.rush = 1                       # noch schneller, nur im Entwicklermodus
         runs, last = run_ids(), load_settings()["run"]
         self.updated = self._open(last if last in runs else runs[0] if runs else FIRST_RUN)
         self.updater = Updater(DATA)
@@ -233,6 +234,7 @@ class Game:
                 self.run = before
                 raise
             self.name = None                # vom Spieler vergeben
+            self.developer = False          # ob das der Spielstand des Entwicklermodus ist, siehe developer.py
             self.world = self._load()
             self.farm, self.lab = Slot(), Slot()
             self.versions = Versions(os.path.join(run_folder(run), "versions"), write_file, read_file)
@@ -295,6 +297,7 @@ class Game:
             data = json.loads(read_file(self.save_file))
             world = World.from_dict(data)
             self.name = data.get("name")
+            self.developer = data.get("developer") is True
             return world
         except Exception:   # beschädigte Dateien können überall im Aufbau scheitern
             backup = free_path(self.save_file, ".defekt")
@@ -307,11 +310,15 @@ class Game:
                 f"The save file was damaged, so a new game begins. The old file is here:\n\n{backup}")
             return World()
 
+    @staticmethod
+    def _save_data(name, world, dev=False):
+        return {"app": desktop.VERSION, "name": name, **({"developer": True} if dev else {}), **world.to_dict()}
+
     def save(self):
         with self.saving:
             with self.lock:
                 path = self.save_file
-                data = json.dumps({"app": desktop.VERSION, "name": self.name, **self.world.to_dict()})
+                data = json.dumps(self._save_data(self.name, self.world, self.developer))
             write_file(path, data)
 
     def try_save(self):
@@ -449,7 +456,7 @@ class Game:
             world.mission += 1
             self._look_again()
         before, mission = self.focus, self.current
-        missions.advance(world, self.code, self.experienced)
+        missions.advance(world, self.code, self.experienced and not self.developer)   # dort soll jede Mission stehen bleiben, zu der man springt
         if mission is not self.current and mission.key not in world.skipped:
             world.record.star(mission, self.farm_files[1] if self.farm_files else {n: self.farm.ran.get(n, "") for n in self.farm.used} if self.farm.ran else None)
         if mission is not self.current and mission.key in world.proven and mission.key not in world.skipped:
@@ -672,7 +679,7 @@ class Game:
             "times": {"nodule": B.NODULE_TIME, "crystal": B.CRYSTAL_TIME,
                       "beacon": B.BEACON_TIME, "mussel": B.MUSSEL_TIME, "drill": B.DRILL_HEAT_TIME},
             "lang": lang.current, "language": load_settings()["language"],
-            "experienced": self.experienced, "explain": self.explain, "story": bool(load_settings()["story"]), "feats": feats.titles(), "endings": story.endings(), "trouble": missions.TROUBLE, "handbook": texts().HANDBOOK, "groups": {i: pick(t) for i, t in course.GROUPS.items()},
+            "developer": self.developer, "experienced": self.experienced, "explain": self.explain, "story": bool(load_settings()["story"]), "feats": feats.titles(), "endings": story.endings(), "trouble": missions.TROUBLE, "handbook": texts().HANDBOOK, "groups": {i: pick(t) for i, t in course.GROUPS.items()},
             "missions": missions.overview(), "riddles": riddles.overview(), "projects": projects.overview(), "stations": headstart.overview(),
             "api": api, "scripts": self.scripts(), "desk": self.desk, "notice": notice,
             "runs": len(run_ids()), "run": run_name(self.run, {"name": self.name}), "run_id": self.run,
@@ -745,14 +752,14 @@ class Game:
 
     def _pace(self):
         """Der gewählte Zeitraffer, aber nie mehr, als sich dieser Spielstand schon verdient hat."""
-        return min(self.pace, self.world.fastest)
+        return self.rush if self.developer and self.rush > 1 else min(self.pace, self.world.fastest)
 
     def cmd_set_pace(self, pace):
         """Zeitraffer: Die Farm läuft so viel schneller. Übungen bleiben, wie sie sind."""
         if type(pace) is not int or not 1 <= pace <= self.world.fastest:
             raise UserError("Unknown speed.")
         with self.lock:
-            self.pace = pace
+            self.pace, self.rush = pace, 1
             if self.farm.running:
                 self.farm.session.set_pace(self._pace())
 
@@ -943,7 +950,7 @@ class Game:
             raise UserError(tr("Diesen Spielstand gibt es nicht mehr.", "This game no longer exists."))
         return run
 
-    def _create(self, name=""):
+    def _create(self, name="", dev=False):
         """Legt einen leeren Spielstand an, ohne zu ihm zu wechseln."""
         name = "".join(c for c in " ".join(str(name or "").split()) if c.isprintable())[:40].strip()
         if not name:
@@ -955,8 +962,7 @@ class Game:
         try:
             os.makedirs(os.path.join(folder, "scripts"))
             write_file(os.path.join(folder, "scripts", "main.py"), texts().FIRST_SCRIPT)
-            write_file(os.path.join(folder, "save.json"),
-                       json.dumps({"app": desktop.VERSION, "name": name, **World().to_dict()}))
+            write_file(os.path.join(folder, "save.json"), json.dumps(self._save_data(name, World(), dev)))
         except OSError:
             shutil.rmtree(folder, ignore_errors=True)
             raise
@@ -1064,6 +1070,80 @@ class Game:
             self.save()
             self._switch(run)
 
+    # ----------------------------------------------------- Entwicklermodus
+    def _is_developer(self, run):
+        try:
+            return json.loads(read_file(os.path.join(run_folder(run), "save.json"))).get("developer") is True
+        except (OSError, ValueError, AttributeError):
+            return False
+
+    def cmd_developer(self, on=True):
+        """Wechselt in den Spielstand des Entwicklermodus oder zurück zu dem davor. Das eigene Spiel bleibt, wie es ist."""
+        if bool(on) == self.developer:
+            return
+        self.cmd_stop()
+        self.save()
+        self.rush = 1
+        if on:
+            store_setting(played=self.run)
+            run = next((r for r in run_ids() if self._is_developer(r)), None) or self._create(tr("Entwicklermodus", "Developer mode"), dev=True)
+        else:
+            before, runs = load_settings().get("played"), [r for r in run_ids() if not self._is_developer(r)]
+            run = before if before in runs else runs[0] if runs else self._create()
+        self._switch(run)
+
+    def cmd_dev(self, action, value=None, key=None):
+        """Ein Knopf im Entwicklermodus, siehe developer.py."""
+        if not self.developer:
+            raise UserError(tr("Das geht nur im Entwicklermodus.", "This only works in developer mode."))
+        if action in ("jump", "level", "levels", "done", "stock"):
+            self.cmd_stop()
+        if action == "jump":
+            self.cmd_end_practice()
+        try:
+            with self.lock:
+                result = self._dev(action, value, key)
+        except (KeyError, ValueError, TypeError, IndexError, AttributeError):
+            raise UserError("Unknown action.") from None
+        self.try_save()
+        return result
+
+    def _dev(self, action, value, key):
+        world = self.world
+        if action == "jump":
+            self.world = developer.jump(world, key)
+            self.reset += 1        # die Oberfläche fängt neu an, statt alles Übersprungene zu feiern
+            self._look_again()
+        elif action == "level":
+            developer.level(world, key, value)
+        elif action == "levels":
+            for name, (_, _, _, costs, _) in B.UPGRADES.items():
+                developer.level(world, name, len(costs) if value else 0)
+            self.reset += 1
+        elif action == "solve":
+            return developer.solve(world)
+        elif action == "news":
+            return {"news": news.since("0")}
+        elif action == "done":
+            developer.everything(world, value)
+            self.reset += 1        # sonst käme für jeden Erfolg eine Meldung
+        elif action == "stock":
+            developer.stock(world, value)
+        elif action == "forward":
+            developer.forward(world, value)
+        elif action == "event":
+            developer.event(world, key)
+        elif action == "refresher":
+            developer.refresher(world)
+        elif action == "daily":
+            developer.daily(world)
+        elif action == "rush":
+            self.rush = 20 if value else 1
+            if self.farm.running:
+                self.farm.session.set_pace(self._pace())
+        else:
+            raise ValueError(action)
+
     def cmd_delete_game(self, run):
         """Löscht Spielstand und Skripte endgültig. Beim ersten bleibt backups/ liegen, weil er in DATA selbst liegt."""
         self._existing(run)
@@ -1106,12 +1186,13 @@ class Game:
             self.cmd_stop()
             self.save()
         with self.saving, self.lock:
-            name = self.name
+            name, dev = self.name, self.developer
             if not active:
                 try:
-                    name = json.loads(read_file(save)).get("name")
+                    data = json.loads(read_file(save))
+                    name, dev = data.get("name"), data.get("developer") is True
                 except (OSError, ValueError, AttributeError):
-                    name = None   # beschädigt
+                    name, dev = None, False   # beschädigt
             shutil.copyfile(save, save + ".backup")
             if scripts:
                 target = free_path(os.path.join(folder, "scripts_backup", time.strftime(TIME)))
@@ -1126,7 +1207,7 @@ class Game:
                         pass   # gibt es noch nicht, oder ein anderes Programm hat etwas davon offen
                 os.makedirs(code, exist_ok=True)
                 write_file(os.path.join(code, "main.py"), texts().FIRST_SCRIPT)
-            write_file(save, json.dumps({"app": desktop.VERSION, "name": name, **World().to_dict()}))
+            write_file(save, json.dumps(self._save_data(name, World(), dev)))
             if active:
                 self._open(run)
 
