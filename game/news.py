@@ -99,6 +99,14 @@ NEWS = {
         ("Statistik, Erfolge und „Was kann ich schon?“ stehen jetzt im Spielmenü.",
          "Statistics, achievements and “What can I do already?” are now in the game menu."),
     ],
+    "1.1.6": [
+        ("14 freie Projekte, zum Beispiel ein Spiegelmuster aus Bohrern, eine Geheimschrift oder dein eigenes Quiz. Es zählt nur das Ergebnis, den Weg suchst du dir aus. Du findest sie im Spielmenü unter „Dein Fortschritt“.",
+         "14 free projects, for example a mirror pattern of drills, a secret code or your own quiz. Only the result counts, you choose the way. You find them in the game menu under “Your progress”."),
+        ("Du kannst schon programmieren? Mit „Weiter vorn einsteigen“ in den Einstellungen schlagen dir ein paar Fragen eine passende Stelle vor.",
+         "Already know how to program? With “Skip ahead” in the settings, a few questions suggest a fitting place for you."),
+        ("Geht im Spiel selbst etwas schief, fragt es beim nächsten Start, ob du einen Bericht schicken möchtest. Ohne dein Ja wird nichts gesendet.",
+         "If something goes wrong in the game itself, it asks at the next start whether you want to send a report. Nothing is sent without your yes."),
+    ],
 }
 
 

@@ -1,3 +1,19 @@
+# 1.1.6
+
+**English:**
+- 14 free projects, for example a mirror pattern of drills, a secret code or your own quiz. Only the result counts, you choose the way. You find them in the game menu under “Your progress”.
+- Skip ahead: if you can already program, a few questions suggest a fitting place to start, with the upgrades and resources you would have there. You can catch up on whatever you skip.
+- If something goes wrong in the game itself, it asks at the next start whether you want to send a report. You see exactly what it contains, and nothing is sent without your yes.
+- Fixed: a click right after creating a script could get lost.
+- Saves keep working.
+
+**Deutsch:**
+- 14 freie Projekte, zum Beispiel ein Spiegelmuster aus Bohrern, eine Geheimschrift oder dein eigenes Quiz. Es zählt nur das Ergebnis, den Weg suchst du dir aus. Du findest sie im Spielmenü unter „Dein Fortschritt“.
+- Weiter vorn einsteigen: Kannst du schon programmieren, schlagen dir ein paar Fragen eine passende Stelle vor, samt den Upgrades und Vorräten, die du dort hättest. Was du überspringst, kannst du nachholen.
+- Geht im Spiel selbst etwas schief, fragt es beim nächsten Start, ob du einen Bericht schicken möchtest. Du siehst genau, was darin steht, und ohne dein Ja wird nichts gesendet.
+- Behoben: Ein Klick direkt nach dem Anlegen eines Skripts konnte verloren gehen.
+- Spielstände laufen weiter.
+
 # 1.1.5
 
 **English:**

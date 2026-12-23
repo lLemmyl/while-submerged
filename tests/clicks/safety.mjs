@@ -18,11 +18,11 @@ T('Gesamtfortschritt auf dem Knopf', /4\d \/ \d{3}/.test(await text('#mission-al
 // --- Klick, während die Erklärung aufgehen will: Er darf nicht verloren gehen
 if (await ev(`!(localStorage.getItem('explained') ?? '').endsWith(':limit')`)) {
   await type('print("klick")');
-  await sleep(1200);
+  // Sofort drücken und lange halten: Nach anderthalb Sekunden Ruhe dürfte das Fenster aufgehen, auch auf einem trägen Rechner
   const [x, y] = await ev(`(() => { const r = document.querySelector('#run').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
   const mouse = kind => command('Input.dispatchMouseEvent', { type: kind, x, y, button: 'left', buttons: 1, clickCount: 1 });
   await mouse('mousePressed');
-  await sleep(1500);
+  await sleep(3000);
   T('Kein Fenster mitten im Klick', !(await ev(`document.querySelector('#concept').open`)));
   await mouse('mouseReleased');
   T('Der Klick kommt an', await until(async () => /klick/.test(await text('#console')), 15000), await text('#console'));
