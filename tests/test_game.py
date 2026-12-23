@@ -1559,7 +1559,18 @@ class TrialTests(CodeCase):
                     self.assertTrue(session.tested and all(right for *_, right in session.tested), session.tested)
 
     def test_every_mission_has_a_check(self):
-        self.assertEqual(set(trials.CHECKS), {m.key for m in missions.MISSIONS if m.trial})
+        from game import projects
+        self.assertEqual(set(trials.CHECKS), {m.key for m in (*missions.MISSIONS, *projects.PROJECTS) if m.trial})
+
+    def test_no_name_is_used_twice(self):
+        """Eine zweite Funktion mit demselben Namen verdrängt die erste, ohne dass Python etwas sagt."""
+        import ast
+        folder = os.path.dirname(os.path.abspath(trials.__file__))
+        for file in sorted(os.listdir(folder)):
+            if file.endswith(".py"):
+                with open(os.path.join(folder, file), encoding="utf-8") as f:
+                    found = [node.name for node in ast.parse(f.read()).body if isinstance(node, (ast.FunctionDef, ast.ClassDef))]
+                self.assertEqual([name for name, times in Counter(found).items() if times > 1], [], file)
 
     def test_solutions_pass(self):
         for mission in missions.MISSIONS:
