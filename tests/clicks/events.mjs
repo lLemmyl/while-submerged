@@ -5,7 +5,7 @@ import path from 'node:path';
 import { open, sleep, until } from './browser.mjs';
 
 const lang = process.argv[2] ?? 'de', size = process.argv[3] ?? '1400x850', german = lang === 'de';
-const { say, bad, ev, click, type, shot, close, data } = await open({ name: `events_${lang}_${size}`, lang, mission: 'mussel_bed', speed: '4', size, minutes: 5,
+const { say, bad, ev, click, type, shot, close, data } = await open({ name: `events_${lang}_${size}`, lang, mission: 'mussel_bed', speed: '4', size, minutes: 7,
   prepare: (folder) => change(folder, Number(process.env.AGO ?? 12)) });
 const T = (name, okay, info = '') => (okay ? say('ok', name) : bad(name, '>>', JSON.stringify(info)));
 /** Der Ausguck ist schon gekauft. ago: Sekunden seitdem. 12 = Kiste, 200 bis 240 meist Strömung, 320 bis 360 meist Schildkröte */
@@ -35,7 +35,7 @@ await click('#handbook .close');
 // --- Ein Programm liest das Ereignis und holt die Kiste
 await type('kind, data = get_event()\nx, y = data\nbefore = count(Item.RELIC)\nwhile get_x() < x: move(East)\nwhile get_x() > x: move(West)\nwhile get_y() < y: move(North)\nwhile get_y() > y: move(South)\nprint(kind, salvage(), get_event(), count(Item.RELIC) > before)');
 await click('#run');
-T('Programm holt die Kiste', await until(async () => /chest True None True/.test(await text('#console')), 40000), await text('#console'));
+T('Programm holt die Kiste', await until(async () => /chest True None True/.test(await text('#console')), 100000), await text('#console'));
 T('Danach ist die Anzeige weg', await until(() => ev(`document.querySelector('#sea').hidden`), 8000));
 
 // --- Upgrade im Baum

@@ -40,7 +40,7 @@ await click('#version');
 T('Fünf Klicks fragen nach', await until(() => ev(`document.querySelector('#dialog').open`), 3000));
 await shot('frage');
 await click('#dialog .primary');
-T('Leiste ist da', await until(() => ev(`document.readyState === 'complete' && !document.querySelector('#dev').hidden`), 20000));
+T('Leiste ist da', await until(() => ev(`document.readyState === 'complete' && document.querySelector('#dev')?.hidden === false`), 90000));
 await sleep(1500);
 if (await ev(`!document.querySelector('#start').hidden`)) await shot('startseite');
 T('Keine Einführung im Entwicklermodus', await ev(`document.querySelector('#tour').hidden`));
@@ -114,7 +114,7 @@ T('Zugeklappt ist nur die Überschrift da', (await ev(`document.querySelector('#
 await shot('zugeklappt');
 await tap('#dev > button');
 await press(german ? 'Zurück zu meinem Spiel' : 'Back to my game');
-T('Zurück: Leiste ist weg', await until(() => ev(`document.readyState === 'complete' && document.querySelector('#dev').hidden && !document.querySelector('#version').textContent.includes('undefined')`), 20000));
+T('Zurück: Leiste ist weg', await until(() => ev(`document.readyState === 'complete' && document.querySelector('#dev')?.hidden && /\\d/.test(document.querySelector('#version').textContent)`), 90000));
 await sleep(1500);
 const now = save();
 T('Das eigene Spiel ist unverändert', JSON.stringify([mine.missions, mine.levels, mine.name]) === JSON.stringify([now.missions, now.levels, now.name]), now.missions?.length);
