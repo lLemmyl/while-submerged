@@ -293,6 +293,8 @@ export class Sound {
   }
 
   click() { if (this.ready('click', 0.03)) { this.play({ f: 620, to: 940, length: 0.06, level: 0.07, wet: 0.12 }); } }
+  /** Papier: ein kurzes Rascheln, dann legt sich die Seite */
+  page() { if (this.ready('page', 0.12)) { this.burst(2600, 5200, 0.2, 0.09); this.burst(1500, 700, 0.34, 0.07); } }
   open() { if (this.ready('open', 0.1)) { this.burst(300, 1500, 0.25, 0.35); this.play({ f: 392, length: 0.25, level: 0.04 }); } }
   /** Etwas treibt vorbei: zwei weiche Rufe aus der Ferne */
   visit() { if (this.ready('visit', 2)) [[0, 7], [0.5, 9]].forEach(([at, k]) => this.play({ at, f: hertz(note(k)), to: hertz(note(k)) * 1.02, attack: 0.08, length: 0.9, level: 0.07, wet: 1.2 })); }

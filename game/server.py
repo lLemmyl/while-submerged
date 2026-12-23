@@ -691,7 +691,7 @@ class Game:
             "times": {"nodule": B.NODULE_TIME, "crystal": B.CRYSTAL_TIME,
                       "beacon": B.BEACON_TIME, "mussel": B.MUSSEL_TIME, "drill": B.DRILL_HEAT_TIME},
             "lang": lang.current, "language": load_settings()["language"],
-            "developer": self.developer, "experienced": self.experienced, "explain": self.explain, "story": bool(load_settings()["story"]), "feats": feats.titles(), "endings": story.endings(), "trouble": missions.TROUBLE, "handbook": texts().HANDBOOK, "groups": {i: pick(t) for i, t in course.GROUPS.items()},
+            "developer": self.developer, "experienced": self.experienced, "explain": self.explain, "story": bool(load_settings()["story"]), "feats": feats.titles(), "endings": story.endings(), "trouble": missions.TROUBLE, "handbook": texts().HANDBOOK, "groups": {i: pick(t) for i, t in course.GROUPS.items()}, "pictures": course.PICTURES,
             "missions": missions.overview(), "riddles": riddles.overview(), "projects": projects.overview(), "stations": headstart.overview(),
             "api": api, "scripts": self.scripts(), "desk": self.desk, "notice": notice,
             "runs": len(run_ids()), "run": run_name(self.run, {"name": self.name}), "run_id": self.run,

@@ -297,6 +297,15 @@ if (PART === 3) {
       )),
     );
   T('Handbuch ohne Überlauf', !wide.length, wide);
+  await sleep(1000);
+  T('Umgeblättertes bleibt nicht liegen', (await ev(`document.querySelectorAll('.leaf').length`)) === 0);
+  await click('#handbook .leafing .before');
+  await sleep(1000);
+  T('Zurückblättern', (await ev(`[...document.querySelectorAll('#handbook nav button')].findIndex((b) => b.ariaCurrent === 'true')`)) === n - 2);
+  await ev(`document.querySelectorAll('#handbook .register button')[1].click()`);
+  await sleep(1000);
+  T('Register springt ins Kapitel', (await ev(`document.querySelector('#handbook .chapter h2').textContent === document.querySelectorAll('#handbook nav button')[3].textContent`)));
+  T('Zeichnung geladen', await until(() => ev(`document.querySelector('#handbook .drawing').naturalWidth > 100`), 5000));
   await shot('book');
   for (const [q, w] of en
     ? [

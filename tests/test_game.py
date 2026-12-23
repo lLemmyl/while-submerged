@@ -1033,6 +1033,11 @@ class CoachTests(CodeCase):
             self.assertEqual(left, [], mission.key)
         for book in (docs.HANDBOOK, docs_en.HANDBOOK):
             self.assertLess(max(course.GROUPS), len(book))
+            self.assertEqual(len(course.PICTURES), len(book))   # jedes Kapitel hat seine Zeichnung
+
+    def test_every_drawing_exists(self):
+        folder = os.path.join(ROOT, "web", "drawings")
+        self.assertEqual({f"{name}.webp" for name in (*course.PICTURES, "boat")}, set(os.listdir(folder)))
 
     def test_tables_are_complete(self):
         """Tabellen stehen Zeile für Zeile als „| Wort | Bedeutung“ im Text, nie als Leerzeichen-Spalten."""

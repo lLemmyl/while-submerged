@@ -8,6 +8,7 @@ import { Ending } from './ending.js';
 import { locale, setLanguage, tr } from './lang.js';
 import { openHeadStart } from './headstart.js';
 import { badge } from './badges.js';
+import { drawing, turnPage } from './book.js';
 import { bars, FreePlay } from './freeplay.js';
 import { showProjects } from './projects.js';
 import { showTakeaway } from './takeaway.js';
@@ -808,12 +809,13 @@ function showMissions() {
     const done = list.filter((i) => i < now && !state.skipped.includes(i)).length, missed = list.filter((i) => i < now && state.skipped.includes(i)).length;
     return el('details', { open: list.includes(place), now: list.includes(place) }, el('summary', {}, name, el('small', {}, `${done} ${tr('von', 'of')} ${list.length}`,
       ...(missed ? [el('em', { textContent: tr(`${missed} übersprungen`, `${missed} skipped`) })] : []))),
-    ...(list[0] <= now ? [el('p', { className: 'story', textContent: game.missions[list[0]].story })] : []),
+    ...(list[0] <= now ? [el('div', { className: 'story' }, drawing(game.pictures[list.map((i) => game.missions[i].book).find((book) => book != null)] ?? 'boat'), el('p', { textContent: game.missions[list[0]].story }),
+      ...(done === list.length ? [el('b', { className: 'stamp', textContent: tr('Kapitel geschafft', 'Chapter done') })] : []))] : []),
     ...['surface', 'station'].filter((key) => state[key === 'surface' ? 'won' : 'station'] !== null && list.some((i) => game.missions[i].key === key)).map((key) => el('button', { type: 'button', className: 'again',
       textContent: `${tr('Noch einmal ansehen', 'Watch again')}: ${game.endings[key][1]}`, onclick: () => { box.close(); finale(key, true); } })),
     el('ul', {}, ...list.map((i) => {
       const m = game.missions[i], skipped = i < now && state.skipped.includes(i), kind = i > now ? 'later' : i === now ? 'now' : skipped ? 'skipped' : 'done';
-      const row = el('li', { className: kind, index: i }, el('span', {}, m.title, el('small', { textContent: { later: tr('kommt noch', 'still to come'), now: tr('deine Mission', 'your mission'), skipped: tr('übersprungen', 'skipped'), done: tr('geschafft', 'done') }[kind] + (kind === 'now' || kind === 'skipped' ? prize(i) : '') })));
+      const row = el('li', { className: kind, index: i }, el('span', {}, m.title, el('small', { className: kind === 'done' ? 'stamp' : '', textContent: { later: tr('kommt noch', 'still to come'), now: tr('deine Mission', 'your mission'), skipped: tr('übersprungen', 'skipped'), done: tr('geschafft', 'done') }[kind] + (kind === 'now' || kind === 'skipped' ? prize(i) : '') })));
       if (kind === 'done' && m.stars) {
         const mine = state.stars[m.key] ?? '';
         row.firstChild.append(el('small', { className: 'stars', title: tr('Selbst gelöst: ohne die Lösung anzusehen. Kurz gefasst: höchstens so viele Anweisungen wie die Lösung.', 'Solved on your own: without looking at the solution. Kept short: no more statements than the solution.') },
@@ -921,7 +923,7 @@ function openNews(index = taskNumber(), told = false) {
   if (index === mission) store.set('explained', newsKey(m));
   $('#mission-news').classList.remove('new');
   sound.open();
-  news.open(m.concepts, m.book == null ? null : () => showBook(m.book), m.challenge, m.names, story);
+  news.open(m.concepts, m.book == null ? null : () => showBook(m.book), m.challenge, m.names, story, game.pictures[m.book]);
 }
 
 // Was die Hand gerade macht: Geht mitten in einem Klick ein Fenster auf, kommt der Klick nie an
@@ -971,7 +973,7 @@ function drawHelpButton() {
 function showBook(chapter, heading) {
   sheet('#handbook', true);   // zuerst, denn wo eine Überschrift steht, weiß der Browser erst im offenen Fenster
   showChapter.reset();
-  showChapter(chapter, heading);
+  showChapter(chapter, heading, false);
 }
 
 /** Für Leute, die schon programmieren: keine Übungen, Erklärungen zugeklappt, kein Leuchten. */
@@ -1433,12 +1435,26 @@ let showChapter;
 // Wörter, die in einer Frage nichts über das Thema verraten
 const FILLERS = new Set('wie was wer wo ist sind der die das den dem ein eine einen einem und oder ich mir mich mein meine kann man nicht komme macht mache geht zu zum im in auf mit von für how what why where who the a an and or is are do does did not can can\u2019t my me to in on with of for it'.split(' '));
 function buildHandbook() {
-  const nav = $('#handbook nav'), article = $('#handbook article'), field = $('#handbook-search'), found = $('#handbook-found'), buttons = [];
+  const nav = $('#handbook nav'), article = $('#handbook article'), field = $('#handbook-search'), found = $('#handbook-found'), tabs = $('#handbook .register'), buttons = [], starts = Object.keys(game.groups).map(Number), groupOf = (index) => starts.findLast((i) => i <= index);
+  let open = -1;
+  /** Kopf eines Kapitels: wo man ist, der Titel und eine Zeichnung */
+  const chapter = (index) => el('header', { className: 'chapter' }, el('div', {}, el('small', { textContent: game.groups[groupOf(index)] }), el('h2', { textContent: game.handbook[index][0] })), drawing(game.pictures[index]));
+  /** Unten auf jeder Seite geht es weiter und zurück */
+  const turnTo = (index) => el('footer', { className: 'leafing' }, ...[[index - 1, 'before'], [index + 1, 'after']].filter(([i]) => game.handbook[i]).map(([i, className]) =>
+    el('button', { type: 'button', className, onclick: () => { show(i); article.focus({ preventScroll: true }); } }, el('small', { textContent: className === 'before' ? tr('Zurück', 'Back') : tr('Weiter', 'Next') }), game.handbook[i][0])));
   /** heading: dorthin blättern, eine Frage klappt dabei auf */
-  const show = showChapter = (index, heading) => {
+  const show = showChapter = (index, heading, turn = true) => {
+    const fill = () => {
+      article.replaceChildren(chapter(index), ...prose(game.handbook[index][1], paint), turnTo(index));
+      article.scrollTop = 0;
+    };
+    if (index === open || !turn) fill();
+    else { turnPage(article, fill, index > open); sound.page(); }
+    open = index;
     buttons.forEach((b, i) => { b.ariaCurrent = String(i === index); });
-    article.replaceChildren(...prose(game.handbook[index][1], paint));
-    article.scrollTop = 0;
+    [...tabs.children].forEach((tab, i) => { tab.ariaCurrent = String(starts[i] === groupOf(index)); });
+    $('#handbook').style.setProperty('--read', index / (game.handbook.length - 1));   // so dick liegen die Seiten links
+    if (!nav.hidden) buttons[index]?.scrollIntoView({ block: 'center' });
     const place = heading && [...article.querySelectorAll('h3, summary')].find((node) => node.textContent === heading);
     if (!place) return;
     if (place.tagName === 'SUMMARY') place.parentNode.open = true;
@@ -1477,6 +1493,12 @@ function buildHandbook() {
     if (game.groups[i]) nav.append(el('h3', { textContent: game.groups[i] }));
     nav.append(buttons[i] = el('button', { type: 'button', textContent: title, onclick: () => show(i) }));
   });
+  tabs.replaceChildren(...starts.map((i) => el('button', { type: 'button', textContent: game.groups[i], onclick: () => show(i) })));
+  const fit = () => {   // ein abgeschnittener Name hilft niemandem, dann lieber ohne Register
+    tabs.classList.toggle('tight', [...tabs.children].some((tab) => tab.scrollHeight > tab.clientHeight + 1));
+  };
+  new ResizeObserver(fit).observe(tabs);
+  document.fonts.addEventListener('loadingdone', fit);
   show(0);
 }
 
