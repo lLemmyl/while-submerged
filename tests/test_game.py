@@ -2722,6 +2722,22 @@ class ServerTests(unittest.TestCase):
             self.assertFalse(self.game.snapshot()["log"])   # nur einmal
         self.call("set_explain", on=True)
 
+    def test_an_error_is_not_called_nothing(self):
+        """Nach einem Fehler steht dort nur der Fehler, nicht auch noch „Dein Programm ist fertig, hat aber nichts getan“."""
+        for code in ("collect(", "collct()", "print(1/0)"):
+            self.call("save_script", name="main.py", content=code)
+            self.call("run", name="main.py")
+            log = []
+
+            def broken(state):
+                log.extend(state["log"])
+                return state["error"]
+            self.until(broken)
+            for _ in range(8):   # so lange, bis die Erklärung sonst käme
+                time.sleep(0.2)
+                log += self.game.snapshot()["log"]
+            self.assertFalse([text for kind, text in log if kind == "why"], code)
+
     def test_a_solved_mission_is_not_called_nothing(self):
         """Die Lösung stimmt, aber gerade war nichts reif: Dann darf danach nicht „Es ist nichts passiert“ dastehen."""
         for key in ("pause", "go_east", "clear"):

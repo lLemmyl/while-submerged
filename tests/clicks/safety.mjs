@@ -48,8 +48,11 @@ const run = async (code, result) => {
   await clear();
 };
 await run('print("eins")\nprint("zwei")', /zwei/);
+// Merkt sich in jedem Bild, wo „Erklär mir den Fehler“ steht: Verrutscht der Knopf, klickt man daneben
+await ev(`(() => { window.spots = new Set(); (function look() { const b = document.querySelector('#console button:not(.back)'); if (b && /Erklär|Explain/.test(b.textContent)) spots.add(Math.round(b.getBoundingClientRect().y)); requestAnimationFrame(look); })(); })()`);
 await run('print("eins")\nprint(zwei)', /NameError/);
-T('Nach einem Fehler wird die alte Fassung angeboten', await until(() => vis('#console button.back'), 8000), await text('#console'));
+T('Nach einem Fehler wird die alte Fassung angeboten', await until(() => ev(`document.querySelector('#console button.back')?.checkVisibility({ visibilityProperty: true })`), 8000), await text('#console'));
+T('Der Knopf daneben ist dabei nicht verrutscht', (await ev('spots.size')) === 1, await ev('[...spots]'));
 await click('#console button.back');
 await until(() => ev(`document.querySelector('#versions').open`), 5000);
 T('Fassung mit Vorschau', /print\("zwei"\)/.test(await text('.versions-code')) && (await ev(`document.querySelectorAll('.versions-code .new').length`)) === 1, await text('.versions-code'));

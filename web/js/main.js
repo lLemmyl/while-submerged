@@ -161,11 +161,14 @@ function showError(error, output = farmOutput) {
   if (!helpOpen() || !here) {
     output.append(el('button', { type: 'button', textContent: tr('Erklär mir den Fehler', 'Explain this error'), onclick: () => toggleHelp(true) }));
     const name = current;
-    if (here && !isPractice(name)) guard(async () => {   // nur anbieten, wenn es eine andere Fassung gibt, die lief
-      if (!(await api('versions', { name })).versions.some((v) => !v.open && !sameCode(v.text, editor.text)) || current !== name) return;
-      output.append(el('button', { type: 'button', className: 'back', textContent: tr('Zurück zu einer Fassung, die lief', 'Back to a version that worked'), onclick: guard(showVersions) }));
-      output.scrollTop = output.scrollHeight;
-    })();
+    if (here && !isPractice(name)) {   // nur anbieten, wenn es eine andere Fassung gibt, die lief. Der Platz ist von Anfang an frei, sonst verrutscht der Knopf darüber beim Klicken
+      const back = el('button', { type: 'button', className: 'back', textContent: tr('Zurück zu einer Fassung, die lief', 'Back to a version that worked'), onclick: guard(showVersions) });
+      back.style.visibility = 'hidden';
+      output.append(back);
+      guard(async () => {
+        if ((await api('versions', { name })).versions.some((v) => !v.open && !sameCode(v.text, editor.text)) && current === name) back.style.visibility = '';
+      })();
+    }
     output.scrollTop = output.scrollHeight;
   }
   if (here) setTimeout(() => tip('help'), 1200);
