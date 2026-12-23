@@ -1,0 +1,114 @@
+"""Startet das Spiel in seinem echten Fenster und bedient es: für Linux und macOS, wo es kein Edge gibt.
+
+python tests/clicks/window.py          prüft den Quelltext (braucht pywebview)
+python tests/clicks/window.py app      prüft die fertige App in dist/, gebaut mit packaging/build.py
+"""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+PACKED = "WHILE_SUBMERGED_CHILD" in os.environ   # läuft gerade im Python der fertigen App, siehe packaging/app.py
+problems = []
+
+
+def check(name, okay, info=""):
+    print("ok    " if okay else "FEHLER", name, "" if okay else info, flush=True)
+    if not okay:
+        problems.append(name)
+
+
+def app():
+    """Lässt die fertige App dieses Skript selbst ausführen, mit allem, was in ihr steckt."""
+    parts = ["While Submerged.app", "Contents", "MacOS"] if sys.platform == "darwin" else ["While Submerged"]
+    program = os.path.join(ROOT, "dist", *parts, "While Submerged" + (".exe" if os.name == "nt" else ""))
+    return subprocess.run([program, os.path.abspath(__file__)], env=dict(os.environ, WHILE_SUBMERGED_CHILD="1"), timeout=300).returncode
+
+
+def drive(desktop, game):
+    """Läuft neben dem Fenster und bedient es."""
+    def ev(code):
+        return desktop.window.evaluate_js(code)
+
+    def until(code, seconds):
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            value = ev(code)
+            if value:
+                return value
+            time.sleep(0.3)
+        return None
+
+    try:
+        end = time.monotonic() + 60
+        while desktop.window is None and time.monotonic() < end:
+            time.sleep(0.1)
+        check("Fenster geht auf", desktop.window is not None and desktop.window.events.loaded.wait(60))
+        ev("window.lost = []; addEventListener('error', (e) => lost.push(e.message)); addEventListener('unhandledrejection', (e) => lost.push(String(e.reason))); 1")
+        state = until("document.querySelector('#lost')?.textContent || (document.querySelector('#play').disabled ? '' : 'bereit')", 120)
+        if state != "bereit" and ev("document.createElement('canvas').getContext('webgl2')?.isContextLost() ?? true"):
+            # Etwa die Intel-Macs von GitHub: Ohne Grafik geht nur die Meldung und alles, was nicht zeichnet
+            print("       Dieser Rechner kann kein 3D, geprüft wird nur der Rest", flush=True)
+            check("Verständliche Meldung statt 3D", "3D-Grafik" in (state or ""), state)
+            game().cmd_run("main.py")
+            end = time.monotonic() + 40
+            while not game().world.total["nodule"] and time.monotonic() < end:
+                time.sleep(0.3)
+            check("Programm läuft, Drohne sammelt", game().world.total["nodule"] > 0)
+            return
+        check("Hauptmenü ist bereit", state == "bereit", state)
+        print("       Grafik:", ev("(() => { const g = document.querySelector('#world').getContext('webgl2'), i = g.getExtension('WEBGL_debug_renderer_info');"
+                                    " return g.getParameter(i ? i.UNMASKED_RENDERER_WEBGL : g.RENDERER); })()"), flush=True)
+        ev("document.querySelector('#play').click(); 1")
+        check("Einführung erscheint", until("Boolean(document.querySelector('#tour:not([hidden]) button'))", 20))
+        ev("document.querySelector('#tour button').click(); 1")
+        time.sleep(1)
+        ev("document.querySelector('#run').click(); 1")
+        # collect() bringt Knollen, damit ist die erste Mission geschafft
+        check("Programm läuft, Drohne sammelt", until("/2 (von|of)/.test(document.querySelector('#mission').textContent)", 40), ev("document.querySelector('#mission').textContent"))
+        check("Bild wird gezeichnet", until("window.drawn = (window.drawn ?? 0) + 1, requestAnimationFrame(() => { window.frame = true; }), window.frame", 10))
+        check("Keine Fehler auf der Seite", ev("lost.length") == 0, ev("lost.join(' | ')"))
+    except Exception as error:
+        check("Bedienung", False, repr(error))
+    finally:
+        if desktop.window is not None:
+            desktop.window.destroy()
+
+
+def main():
+    if sys.argv[1:] == ["app"]:
+        return app()
+    if PACKED:
+        del os.environ["WHILE_SUBMERGED_CHILD"]
+        sys.frozen = True
+    else:
+        sys.path.insert(0, ROOT)
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as data:
+        os.environ["SUBMERGED_DATA"] = data
+        with open(os.path.join(data, "settings.json"), "w", encoding="utf-8") as f:
+            json.dump({"language": "de", "updates": False}, f)
+        from game import desktop, server
+        check("Geprüft wird " + ("die fertige App" if PACKED else "der Quelltext"), desktop.ROOT.startswith(ROOT) and desktop.FROZEN == PACKED, desktop.ROOT)
+        # Fernsteuern geht nur mit eval(), das die Seite sonst aus gutem Grund verbietet
+        send = server.Handler.send_header
+        server.Handler.send_header = lambda self, key, value: None if key == "Content-Security-Policy" else send(self, key, value)
+        driver = threading.Thread(target=drive, args=(desktop, lambda: server.Handler.game), daemon=True)
+        driver.start()
+        desktop.open_browser = lambda *_: check("Eigenes Fenster statt Browser", False)
+        server.main()
+        with open(os.path.join(data, "save.json"), encoding="utf-8") as f:
+            saved = json.load(f)
+            check("Gespeichert", saved["total"]["nodule"] > 0, saved["total"])
+    print(f"{len(problems)} FEHLER" if problems else "ALLES OK", flush=True)
+    return len(problems)
+
+
+if __name__ == "__main__":
+    code = main()
+    sys.stdout.flush()
+    os._exit(min(code, 1))   # nicht auf Reste der Browser-Engine warten

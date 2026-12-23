@@ -6,7 +6,7 @@
 resources, buy upgrades and automate everything until you can build the escape pod and surface. After that, chapter 2
 takes you back down to build a deep-sea station.
 
-![The seabed with a working farm, next to it the program that runs it](docs/farm-en.jpg)
+![Short film: typing a first loop, a drone covering the whole area, and later a whole fleet at work](docs/play-en.webp)
 
 - **Made for people who have never programmed.** 174 small missions, each with at most one new thing, all explained first.
 - **With a story:** your boat is stuck on the seabed, right next to an ancient submarine full of secrets. You can switch it off.
@@ -28,6 +28,16 @@ close it. Your progress and your programs stay. So there is no need to download 
 
 The setup is not signed with a paid certificate, so Windows may show a blue “Windows protected your PC” window. Click
 “More info” and then “Run anyway”. If you would rather not, start the game from the source code instead.
+
+## Download (Linux and macOS)
+
+Get the `.tar.gz` file for your system from the [latest release](https://github.com/lLemmyl/while-submerged/releases/latest) and unpack it.
+
+- **Linux** (64-bit, about as new as Ubuntu 22.04 or newer): start `While Submerged` in the unpacked folder.
+- **Mac** (`AppleSilicon` for an M1 or newer, otherwise `Intel`): drag “While Submerged” into “Applications” and open it. The app is not signed with a
+  paid Apple certificate, so macOS blocks it the first time. Go to System Settings → Privacy & Security, scroll down and click “Open Anyway”.
+
+These versions are new. They tell you when there is an update, but you download it yourself. Your progress stays.
 
 ## Start from the source code
 

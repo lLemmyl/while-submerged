@@ -888,6 +888,9 @@ def explain_habits(s):
     world = s.world
     since = world.time - min(60.0, s.seconds)
     seen = Counter(what for at, what in world.habits if at >= since)
+    # Arbeitet das Programm zwischendurch woanders, brennen die alten Bohrer durch. Das ist kein Fehler, wenn es sonst
+    # rechtzeitig kommt. Deshalb zählen die geleerten seit dem Start, nicht nur die der letzten Minute
+    drilled = sum(what == ("drilled",) for at, what in world.habits if at >= world.time - s.seconds)
     for (what, *rest), times in seen.most_common():
         name = rest[0] if rest else None
         # None heißt „kann ich noch nicht“. Das ist in Ordnung, solange andere Rätsel klappen
@@ -899,7 +902,7 @@ def explain_habits(s):
                               f"The buoy has rejected it {times} times lately. Use print() to show the puzzle and your answer and work "
                               "it out by hand once. The handbook explains every puzzle step by step."), book=missions.SIGNALS)
         # Ohne neue Bohrer sind es nur Reste von früher, die gerade weggeräumt werden
-        if what == "burnt" and times >= 2 and times > seen["drilled",] and seen["built", "drill"] >= 2:
+        if what == "burnt" and times >= 2 and times > drilled and seen["built", "drill"] >= 2:
             return finding(tr("Deine Bohrer brennen durch", "Your drills are burning out"),
                            tr("Bei 100 Grad ist alles Erz weg. Deine Drohne kommt zu spät zurück. Warte nur bis etwa 70 Grad, stell "
                               "weniger Bohrer auf und nie zwei direkt nebeneinander.",

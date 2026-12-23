@@ -405,9 +405,8 @@ if (PART === 3) {
   await click('#open-menu');
   await sleep(250);
   await click('#experienced');
-  await sleep(500);
-  T('Könner-Schalter', JSON.parse(fs.readFileSync(d + '/settings.json')).experienced === true);
-  T('Könner werden einmal nach den Erklärungen gefragt', await vis('#dialog'));
+  T('Könner-Schalter', await until(() => JSON.parse(fs.readFileSync(d + '/settings.json')).experienced === true, 10000));
+  T('Könner werden einmal nach den Erklärungen gefragt', await until(() => vis('#dialog'), 10000));
   await shot('explain');
   await click('#dialog [data-cancel]');
   const explains = on => until(async () => JSON.parse(fs.readFileSync(d + '/settings.json')).explain === on && (await ev(`document.querySelector('#explain').checked`)) === on, 10000);

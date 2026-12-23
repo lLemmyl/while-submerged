@@ -5,6 +5,7 @@ für das System, auf dem das Skript läuft. Unter Windows entstehen ein Setup un
 """
 import glob
 import os
+import platform
 import shutil
 import subprocess
 import sys
@@ -16,6 +17,8 @@ from game.desktop import NAME, VERSION  # noqa: E402
 
 BUILD, DIST = os.path.join(ROOT, "build"), os.path.join(ROOT, "dist")
 PACKAGES = ["pyinstaller==6.22.3", "pywebview==6.2.1", "pillow==13.0.0", "tzdata", "cryptography"]
+if sys.platform.startswith("linux"):   # Dort gibt es keine Browser-Engine, auf die man sich verlassen kann, also kommt eine mit (ab 6.12 ein eigenes Paket)
+    PACKAGES += ["QtPy==2.4.3", "PySide6-Essentials==6.11.3", "PySide6-Addons==6.11.3"]
 # Dateien aus dem Internet markiert Windows. Ohne diese Erlaubnis lädt .NET sie nicht, und statt
 # des App-Fensters ginge nur ein Edge-Fenster auf.
 DOTNET_CONFIG = """<?xml version="1.0" encoding="utf-8"?>
@@ -72,7 +75,7 @@ def main():
     licences()
     subprocess.run([python, "-m", "PyInstaller", "--noconfirm", "--log-level", "WARN", "--distpath", DIST,
                     "--workpath", os.path.join(BUILD, "pyinstaller"), os.path.join(HERE, "app.spec")], check=True)
-    system = {"win32": "Windows", "darwin": "macOS"}.get(sys.platform, "Linux")
+    system = {"win32": "Windows", "darwin": "macOS-AppleSilicon" if platform.machine() == "arm64" else "macOS-Intel"}.get(sys.platform, "Linux")
     content = NAME + ".app" if sys.platform == "darwin" else NAME
     archive = os.path.join(DIST, f"{NAME.replace(' ', '-')}-{VERSION}-{system}")
     if sys.platform == "win32":

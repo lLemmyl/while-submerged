@@ -4,6 +4,7 @@ Der Rest des Spiels kennt keine Plattform. Für ein neues System wird nur diese 
 """
 import ctypes
 import os
+import signal
 import subprocess
 import sys
 import webbrowser
@@ -51,7 +52,7 @@ def contain(process):
     """Was der Spielercode selbst startet, endet mit ihm, auch wenn das Spiel abstürzt. Der
     Rückgabewert muss so lange aufgehoben und danach an release() gegeben werden."""
     if sys.platform != "win32":
-        return None
+        return process.pid   # zugleich die Nummer seiner Prozessgruppe, siehe engine.py
     kernel = ctypes.windll.kernel32
     kernel.CreateJobObjectW.restype = ctypes.c_void_p
     job = ctypes.c_void_p(kernel.CreateJobObjectW(None, None))
@@ -64,7 +65,14 @@ def contain(process):
 
 
 def release(job):
-    if job is not None:
+    if job is None:
+        return
+    if sys.platform != "win32":
+        try:
+            os.killpg(job, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            pass   # schon alles beendet
+    else:
         ctypes.windll.kernel32.CloseHandle(job)
 
 
@@ -149,6 +157,13 @@ def run_window(url, data):
     # Musik darf im Hauptmenü ohne Klick starten
     key = "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"
     os.environ[key] = f"{os.environ.get(key, '')} --autoplay-policy=no-user-gesture-required".strip()
+    if sys.platform.startswith("linux"):
+        os.environ.setdefault("QT_API", "pyside6")
+        os.environ.setdefault("PYWEBVIEW_GUI", "qt")
+        flags = "QTWEBENGINE_CHROMIUM_FLAGS"
+        os.environ.setdefault("QTWEBENGINE_FORCE_USE_GBM", "0")   # sonst stürzt die Engine auf Rechnern ohne richtige Grafikkarte ab
+        # Viele Linux-Treiber stehen auf der Sperrliste der Engine, dann gäbe es gar kein 3D. Zu langsame Grafik fängt governor.js ab
+        os.environ[flags] = f"{os.environ.get(flags, '')} --autoplay-policy=no-user-gesture-required --ignore-gpu-blocklist".strip()
     webview = _webview()
     if webview is None:
         return False
@@ -159,8 +174,12 @@ def run_window(url, data):
                                    background_color="#03141D", text_select=True, zoomable=True)
     if sys.platform == "win32":
         _prepare_view()
-    webview.start(private_mode=False, storage_path=os.path.join(data, "window"),
-                  localization={"windows.fileFilter.allFiles": tr("Alle Dateien", "All files")})
+    try:
+        webview.start(private_mode=False, storage_path=os.path.join(data, "window"),
+                      localization={"windows.fileFilter.allFiles": tr("Alle Dateien", "All files")})
+    except webview.errors.WebViewException:   # Dem System fehlt etwas fürs eigene Fenster: dann im Browser weiter
+        window = None
+        return False
     return True
 
 

@@ -15,8 +15,35 @@ env:
   PYTHONUTF8: "1"
   NO_GPU: "1"   # die Rechner dort haben keine Grafikkarte
 jobs:
+  # Sucht aus, was laufen muss, siehe tests/plan.py. Auf main und von Hand gestartet: alles.
+  plan:
+    name: What to test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      rules: ${{ steps.plan.outputs.rules }}
+      missions: ${{ steps.plan.outputs.missions }}
+      features: ${{ steps.plan.outputs.features }}
+      app: ${{ steps.plan.outputs.app }}
+      systems: ${{ steps.plan.outputs.systems }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: plan
+        run: python3 tests/plan.py
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.head_ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+
   rules:
     name: Game rules
+    needs: plan
+    if: needs.plan.outputs.rules != '[]'
     runs-on: windows-latest
     timeout-minutes: 40
     steps:
@@ -35,23 +62,21 @@ jobs:
           SOFT_GPU: "1"
 
   missions:
-    name: Missions ${{ matrix.first }}+ (${{ matrix.lang }})
+    name: ${{ matrix.name }}
+    needs: plan
+    if: needs.plan.outputs.missions != '[]'
     runs-on: windows-latest
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        lang: [de, en]
-        first: [0, 29, 58, 87, 116, 145]   # ab 0 gezählt, der letzte Teil spielt bis zum Ende
-        include:
-          - {lang: de, size: 1400x850}
-          - {lang: en, size: 960x600}
+        include: ${{ fromJSON(needs.plan.outputs.missions) }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
-      - run: node tests/clicks/missions.mjs ${{ matrix.lang }} ${{ matrix.first }} ${{ matrix.first == 145 && 999 || 29 }} ${{ matrix.size }}
+      - run: node tests/clicks/missions.mjs ${{ matrix.lang }} ${{ matrix.first }} ${{ matrix.count }} ${{ matrix.size }}
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -60,48 +85,53 @@ jobs:
           retention-days: 14
 
   features:
-    name: Features (${{ matrix.lang }})
+    name: ${{ matrix.name }}
+    needs: plan
+    if: needs.plan.outputs.features != '[]'
     runs-on: windows-latest
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        lang: [de, en]
+        include: ${{ fromJSON(needs.plan.outputs.features) }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
       - run: node tests/clicks/features.mjs ${{ matrix.lang }} 1
+        if: "!cancelled() && matrix.part == 'features'"
       - run: node tests/clicks/features.mjs ${{ matrix.lang }} 2
-        if: "!cancelled()"
+        if: "!cancelled() && matrix.part == 'features'"
       - run: node tests/clicks/features.mjs ${{ matrix.lang }} 3
-        if: "!cancelled()"
+        if: "!cancelled() && matrix.part == 'features'"
       - run: node tests/clicks/features.mjs ${{ matrix.lang }} 4
-        if: "!cancelled()"
+        if: "!cancelled() && matrix.part == 'features'"
       - run: node tests/clicks/hints.mjs ${{ matrix.lang }} 1
-        if: "!cancelled()"
+        if: "!cancelled() && matrix.part == 'hints'"
       - run: node tests/clicks/hints.mjs ${{ matrix.lang }} 2
-        if: "!cancelled()"
+        if: "!cancelled() && matrix.part == 'hints'"
       - run: node tests/clicks/hints.mjs ${{ matrix.lang }} 3
-        if: "!cancelled()"
+        if: "!cancelled() && matrix.part == 'hints'"
       - run: node tests/clicks/hints.mjs ${{ matrix.lang }} 4
-        if: "!cancelled()"
+        if: "!cancelled() && matrix.part == 'hints'"
       - run: node tests/clicks/story.mjs ${{ matrix.lang }} 1
-        if: "!cancelled()"
+        if: "!cancelled() && matrix.part == 'story'"
       - run: node tests/clicks/story.mjs ${{ matrix.lang }} 2 960x600
-        if: "!cancelled()"
+        if: "!cancelled() && matrix.part == 'story'"
       - run: node tests/clicks/story.mjs ${{ matrix.lang }} 1 700x560 calm
-        if: "!cancelled()"
+        if: "!cancelled() && matrix.part == 'story'"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: pictures-features-${{ matrix.lang }}
+          name: pictures-${{ matrix.part }}-${{ matrix.lang }}
           path: tests/results
           retention-days: 14
 
   app:
     name: Setup, app and update
+    needs: plan
+    if: needs.plan.outputs.app != '[]'
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
@@ -117,12 +147,48 @@ jobs:
           path: tests/results
           retention-days: 14
 
-  # Auf diesen einen Namen wartet der Schutz von main. Grün nur, wenn alles andere grün ist.
+  systems:
+    name: ${{ matrix.name }}
+    needs: plan
+    if: needs.plan.outputs.systems != '[]'
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.systems) }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      # Was hier installiert ist, packt PyInstaller mit ein. So brauchen Spieler nichts davon.
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb libegl1 libgl1 libopengl0 libnss3 libasound2 libxkbcommon-x11-0 libxkbfile1 libxcb-cursor0 libxcb-icccm4 libxcb-image0 \
+            libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 libxcomposite1 libxdamage1 libxrandr2 libxtst6
+      - run: python tests/test_game.py
+        env:
+          TESTS_LIMIT: 900
+      - run: python packaging/build.py
+        if: "!cancelled()"
+      - run: ${{ runner.os == 'Linux' && 'xvfb-run -a -s "-screen 0 1440x900x24"' || '' }} python tests/clicks/window.py app
+        if: "!cancelled()"
+      - uses: actions/upload-artifact@v7
+        if: "!cancelled()"
+        with:
+          name: app-${{ matrix.system }}
+          path: dist/*.tar.gz
+          retention-days: 14
+
+  # Auf diesen einen Namen wartet der Schutz von main. Grün nur, wenn die Auswahl geklappt hat und nichts davon rot ist.
+  # Übersprungen heißt: war schon grün, und seitdem hat sich nichts geändert, was den Teil betrifft.
   tests:
     if: always()
-    needs: [rules, missions, features, app]
+    needs: [plan, rules, missions, features, app, systems]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
     steps:
-      - run: test "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped') }}" = "false"
+      - run: test "${{ needs.plan.result == 'success' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}" = "true"
