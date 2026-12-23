@@ -776,8 +776,8 @@ MISSIONS = [
         "drill_field",
         ("Viele Bohrer auf einmal", "Many drills at once"),
         ("Ein Bohrer allein bringt zu wenig. Stell zehn auf und fahr sie im Kreis ab, bis der Balken voll ist.", "A single drill is not enough. Set up ten and do the rounds until the bar is full."),
-        [("Du brauchst keine Wartezeit mehr! Bis die Drohne beim zehnten Bohrer war, ist der erste heiß. Leg vorher etwa 100 Knollen zurück.",
-          "You don't need to wait any more! By the time the drone has reached the tenth drill, the first one is hot. Save up about 100 nodules first."),
+        [("Du brauchst keine Wartezeit mehr! Bis die Drohne beim zehnten Bohrer war, ist der erste heiß. Leg vorher etwa 200 Knollen zurück.",
+          "You don't need to wait any more! By the time the drone has reached the tenth drill, the first one is hot. Save up about 200 nodules first."),
          ("Teil 1: ein Befehl für ein einzelnes Feld. Steht dort ein Bohrer, warte, solange er unter 60 Grad ist. Mach das Feld dann frei und bau einen neuen.",
           "Part 1: a command for a single tile. If there is a drill, wait as long as it is below 60 degrees. Then clear the tile and build a new one."),
          ("Teil 2: zwei Schleifen ineinander für 4 mal 5 Felder. Davon nimmst du nur jedes zweite, wie auf einem Schachbrett: wenn x + y gerade ist. Dort hinfahren und Teil 1 benutzen.",
@@ -787,9 +787,9 @@ MISSIONS = [
            ("Bisher hat eine Drohne einen Bohrer bewacht. Besser: Sie bewacht viele nacheinander. Während sie beim einen ist, arbeiten alle anderen weiter.",
             "So far one drone has watched one drill. Better: it watches many, one after the other. While it is at one, all the others keep working."),
            None,
-           ("Wie viele sind genug? So viele, dass der erste gerade fertig ist, wenn du wiederkommst. Bei zu wenigen wartest du, bei zu vielen brennen sie durch. Zehn passt gut. "
+           ("Wie viele sind genug? So viele, dass der erste gerade fertig ist, wenn du wiederkommst. Bei zu wenigen wartest du, bei zu vielen brennen sie durch. Zehn passt gut, sobald „Tempo“ mindestens auf Stufe 2 ist. "
             "Diese Idee wird dir noch oft begegnen.",
-            "How many are enough? Just so many that the first one is ready when you return. With too few you wait, with too many they burn out. Ten is a good number. You will "
+            "How many are enough? Just so many that the first one is ready when you return. With too few you wait, with too many they burn out. Ten is a good number once “Speed” is at level 2 or higher. You will "
             "meet this idea again and again."),
            ("Eine Köchin hat vier Töpfe auf dem Herd und rührt reihum.", "A cook has four pots on the stove and stirs them in turn.")),
          P("", ("Das Schachbrett", "The chessboard"),

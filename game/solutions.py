@@ -358,8 +358,9 @@ BASE = (GO, CLEAR, NODULES, DRILL, MINE, PLANT, GROW)
 RADIO = (solve(1), ANSWER, SIGNALS)
 HARD = (DECODE, PRIMES, PAIRS, solve(4), ANSWER, SIGNALS, SEARCH, WRECK)
 PARTS = {
-    "drill_field": (GO, CLEAR, DRILL, MINE, main("while True:\n    mine()\n", (
-        "while True:", "Runde für Runde. In der ersten wird nur gebaut.", "Round after round. The first one only builds."))),
+    "drill_field": (GO, CLEAR, DRILL, MINE, main("while True:\n    mine()\n    if get_level(Upgrade.SPEED) < 2:\n        unlock(Upgrade.SPEED)\n", (
+        "while True:", "Runde für Runde. In der ersten wird nur gebaut.", "Round after round. The first one only builds."), (
+        "if get_level(Upgrade.SPEED) < 2:", "Ist die Drohne noch zu langsam für zehn Bohrer? Dann kauft das Programm Tempo.", "Is the drone still too slow for ten drills? Then the program buys speed."))),
     # Zwischenschritte (steps.py): Jeder endet mit einer Zeile zum Ausprobieren
     "part_nodules": (GO, CLEAR, NODULES, main("nodules()\n", ("nodules()", "Eine Runde zum Ausprobieren.", "One round to try it out."))),
     "part_ore": (GO, CLEAR, NODULES, DRILL, MINE, main("mine()\nmine()\n", (

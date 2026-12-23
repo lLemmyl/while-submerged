@@ -21,6 +21,7 @@ AFFECTS = {
     "missions": rf"(?!{TEXTS})game/|web/|{CLICKS}|tests/clicks/missions\.mjs",
     "features": rf"game/|web/|{CLICKS}|tests/clicks/features\.mjs",
     "hints": rf"game/|web/|{CLICKS}|tests/clicks/hints\.mjs",
+    "safety": rf"game/|web/|{CLICKS}|tests/clicks/safety\.mjs",
     "story": rf"(?!{TEXTS})game/|web/|{CLICKS}|tests/clicks/story\.mjs",
     "app": rf"{APP}|game/news\.py|tests/clicks/app\.py",
     "systems": rf"{APP}|tests/test_game\.py|tests/clicks/window\.py",
@@ -36,7 +37,7 @@ def parts():
         for first in FIRST:
             yield "missions", "missions", f"Missions {first}+ ({lang})", {"first": first, "count": 999 if first == FIRST[-1] else 29, "size": SIZES[lang], "lang": lang}
     for lang in SIZES:
-        for part in ("features", "hints", "story"):
+        for part in ("features", "hints", "safety", "story"):
             yield "features", part, f"{part.capitalize()} ({lang})", {"part": part, "lang": lang}
     yield "app", "app", "Setup, app and update", {}
     # Linux: älteres System, damit die App auch auf älteren läuft
