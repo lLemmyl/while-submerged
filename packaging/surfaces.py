@@ -4,17 +4,25 @@ Nur zum Entwickeln, braucht numpy und Pillow: python packaging/surfaces.py
 Jedes Bild ist aus Höhen gerechnet, daraus kommen Licht und Schatten. Alles in doppelter Auflösung.
 """
 import os
+import sys
+import zlib
 import numpy as np
 from PIL import Image
 
 R = np.random.default_rng(7)
-OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "web", "surfaces")
+OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "web", "surfaces")
 os.makedirs(OUT, exist_ok=True)
 
 
-def noise(h, w, power=1.6, sx=1.0, sy=1.0):
-    """Nahtlos kachelbares Rauschen von 0 bis 1. sx, sy > 1 zieht es in diese Richtung lang."""
-    fy, fx = np.fft.fftfreq(h)[:, None] * h * sy, np.fft.fftfreq(w)[None] * w * sx
+def seed(name):
+    """Jedes Bild hat seinen eigenen Zufall: Wer eins ändert, ändert die anderen nicht mit."""
+    global R
+    R = np.random.default_rng(zlib.crc32(name.encode()))
+
+
+def noise(h, w, power=1.6, sx=1.0, sy=1.0, even=False):
+    """Nahtlos kachelbares Rauschen von 0 bis 1. sx, sy < 1 zieht es in diese Richtung lang. even: Flecken bleiben auch in schmalen Bildern rund."""
+    fy, fx = np.fft.fftfreq(h)[:, None] * (1024 if even else h) * sy, np.fft.fftfreq(w)[None] * (1024 if even else w) * sx
     f = np.hypot(fx, fy); f[0, 0] = 1
     a = np.fft.ifft2(np.fft.fft2(R.standard_normal((h, w))) / f ** power).real
     lo, hi = np.percentile(a, [1, 99])
@@ -43,17 +51,17 @@ def light(height, color, shine=0.35, strength=1.0, wrap=True):
     return np.clip(color * (0.34 + d[..., None]) + 255 * shine * (s - (0.89 ** 40))[..., None], 0, 255)
 
 
-def save(name, rgb, alpha=None):
+def save(name, rgb, alpha=None, quality=84):
     a = np.full(rgb.shape[:2], 255.0) if alpha is None else np.clip(alpha, 0, 1) * 255
     image = Image.fromarray(np.dstack([rgb, a]).astype("uint8"), "RGBA")
-    (image.convert("RGB") if alpha is None else image).save(f"{OUT}/{name}.webp", quality=84, alpha_quality=90, method=6)
+    (image.convert("RGB") if alpha is None else image).save(f"{OUT}/{name}.webp", quality=quality, alpha_quality=90, method=6)
 
 
-def steel(h, w, base=(150, 156, 158), rust=0.0, dark=0.0):
+def steel(h, w, base=(150, 156, 158), rust=0.0, dark=0.0, patina=1.0):
     """Farbe und Höhe von altem, gebürstetem Stahl."""
-    brushed, cloud, spots, fine = noise(h, w, 0.7, 0.04, 3), noise(h, w, 1.7), noise(h, w, 1.25), noise(h, w, 0.5)
+    brushed, cloud, spots, fine = noise(h, w, 0.7, 0.04, 3, True), noise(h, w, 1.7, even=True), noise(h, w, 1.25, even=True), noise(h, w, 0.5, even=True)
     c = np.ones((h, w, 3)) * np.array(base) * (0.80 + 0.20 * brushed + 0.26 * (cloud - .5))[..., None]
-    c = mix(c, (92, 98, 97), 0.55 * step(noise(h, w, 1.5), .62, .95))
+    c = mix(c, (92, 98, 97), 0.55 * patina * step(noise(h, w, 1.5, even=True), .62, .95))
     pits = step(spots, 0.86 - rust * .35, 1.0) * step(fine, .2, .75)
     c = mix(c, (112, 62, 32), 0.85 * pits); c = mix(c, (168, 96, 46), 0.5 * pits * step(fine, .55, .9))
     return c * (1 - dark), 0.9 * cloud * 6 + 0.35 * brushed - 1.3 * pits
@@ -69,11 +77,11 @@ def rect(h, w, inset, r):
     return d, s
 
 
-def weld(d, s, width, period=11.0):
+def weld(d, s, width, period=11.0, long=0):
     """Schweißraupe: übereinanderliegende Schuppen."""
     t = d / width
     body = np.sqrt(np.clip(1 - t * t, 0, 1))
-    f = ((s + 5.5 * t * t + 1.2 * np.sin(s / 37)) / period) % 1
+    f = ((s + 5.5 * t * t + 1.2 * np.sin(2 * np.pi * 2 * s / long if long else s / 37)) / period) % 1
     return body, body * (7.0 + 4.2 * np.sqrt(np.clip(1 - (f * 1.02) ** 2, 0, 1)))
 
 
@@ -104,44 +112,77 @@ def screws(height, color, places, r, slot=True, halo=1.0):
     return height, color
 
 
-def box(name, size, border, inset, r, weld_w=0, screw=None, inner=(38, 42, 43), base=(150, 156, 158), sunk=False, texture=.10, screw_r=12):
-    """Bild für border-image: eine aufgeschweißte oder eingelassene Platte, innen ruhig, damit Text lesbar bleibt."""
+def sheet(name, size, base, rust=0.0, contrast=1.0):
+    """Ruhige, nahtlose Fläche für das Innere eines Fensters: feiner Bürststrich, kein Fleck, an dem man die Wiederholung sieht."""
+    seed(name)
+    brushed, fine, cloud = noise(size, size, 0.7, 0.03, 3), noise(size, size, 0.35), noise(size, size, 1.0)
+    c = np.ones((size, size, 3)) * np.array(base) * (1 + contrast * (.07 * (brushed - .5) + .03 * (fine - .5) + .05 * (cloud - .5)))[..., None]
+    c = mix(c, (112, 72, 44), rust * step(cloud, .8, 1) * fine)
+    save(name, light(.35 * brushed + .25 * fine, c, .12, .4))
+
+
+def box(name, size, border, inset, r, weld_w=0, screw=None, inner=(38, 42, 43), base=(150, 156, 158), sunk=False, texture=.10, screw_r=12, hollow=False, quality=84):
+    """Bild für border-image: eine aufgeschweißte oder eingelassene Platte, innen ruhig, damit Text lesbar bleibt.
+    hollow: Die Mitte bleibt durchsichtig, dort liegt eine Fläche aus sheet(). Sonst sähe man bei großen Fenstern, wie sich das Bild wiederholt."""
+    seed(name)
     h = w = size
-    c, z = steel(h, w, base, .15); z = z * .5
+    # Der Browser reiht das Stück zwischen den Ecken aneinander. Alles wiederholt sich deshalb genau nach dieser Länge, sonst sähe man die Stöße
+    long = size - 2 * border
+    around = (np.arange(size) - border) % long
+    wrap = lambda a: a[np.ix_(around, around)]
+    grain = lambda power: wrap(noise(long, long, power, even=True))
+    c, z = (wrap(a) for a in steel(long, long, base, .15)); z = z * .5
     d, s = rect(h, w, inset, r)
-    ic, iz = steel(h, w, inner, .0)
+    ic, iz = (wrap(a) for a in steel(long, long, inner, .0))
     ic = mix(ic, inner, np.full((h, w), 1 - texture * 4))
     inside = step(-d, -1, 1)
     c = c * (1 - inside[..., None]) + ic * inside[..., None]
-    z = z * (1 - inside) + iz * .12 * inside + (-9 if sunk else 7) * step(-d, -4 if sunk else -2, 5 if sunk else 3)
+    z = z * (1 - inside) + iz * .12 * inside * (texture > 0) + (-9 if sunk else 7) * step(-d, -4 if sunk else -2, 5 if sunk else 3)
     alpha = np.ones((h, w))
     if weld_w:
-        body, bead = weld(d, s, weld_w)
+        body, bead = weld(d, s - border, weld_w, long / round(long / 11), long)
         near = step(-np.abs(d), -weld_w * 3.4, -weld_w)
-        c = mix(c, (98, 66, 46), .62 * near * noise(h, w, 1.1)); c = mix(c, (74, 82, 96), .35 * near * noise(h, w, 1.4))
+        c = mix(c, (98, 66, 46), .62 * near * grain(1.1)); c = mix(c, (74, 82, 96), .35 * near * grain(1.4))
         on = step(body, .0, .28)
-        c = mix(c, (150, 150, 146), on * .85); c = mix(c, (118, 72, 42), on * .55 * step(noise(h, w, .8), .5, .85))
+        c = mix(c, (150, 150, 146), on * .85); c = mix(c, (118, 72, 42), on * .55 * step(grain(.8), .5, .85))
         z = z * (1 - on) + bead * on
-        alpha = step(-d, -weld_w * 2.6, -weld_w * 1.1)
+        soot = grain(1.1)
+        alpha = np.where(d < 0, 1.0, on)
+    if weld_w and hollow:
+        alpha = np.maximum(on, step(d, -weld_w * 3.6, -weld_w * .8) * (.35 + .55 * soot) * (d < 0))
+        c = np.where(((d < 0) & (on < .5))[..., None], mix(np.ones((h, w, 3)) * np.array(inner) * .62, (104, 64, 40), .75 * soot), c)
+        for cx in (screw, w - screw) if screw else ():
+            for cy in (screw, h - screw):
+                y, x = np.mgrid[0:h, 0:w] + .5
+                alpha = np.maximum(alpha, step(-np.hypot(x - cx, y - cy), -screw_r - 1.5, -screw_r + .5))
+                alpha = np.maximum(alpha, .75 * step(-np.hypot(x - cx, y - cy - 2), -screw_r * 1.9, -screw_r) * (.4 + .6 * soot))
     if screw:
         z, c = screws(z, c, [(a, b) for a in (screw, w - screw) for b in (screw, h - screw)], screw_r, halo=.55)
-    save(name, light(z, c, .30, .42, False), alpha)
+    rgb = light(z, c, .30, .42, False)
+    if weld_w:   # außen kein heller Schleier, sondern der Schatten, den die Platte wirft
+        solid, fall = step(-d, -weld_w - 1.5, -weld_w + .5), np.roll(d, 4, 0) - weld_w
+        rgb = rgb * np.where(d > 0, solid, 1)[..., None]
+        alpha = np.maximum(alpha, np.where(d > 0, .62 * np.exp(-np.maximum(fall, 0) / 6) * step(-d, -inset + 1, -inset + 8), 0))
+    save(name, rgb, alpha, quality)
 
 
 # --- Altes U-Boot -------------------------------------------------------
-c, z = steel(1024, 1024, (152, 158, 160), .42)
-save("wall", light(z, c, .22, .5))
-c, z = steel(256, 1024, (176, 181, 182), .05)
-save("key", light(z, c, .25, .4))
+seed("wall")   # größer als die Codeseite je breit wird, damit sich nichts wiederholt
+c, z = steel(1536, 1536, (152, 158, 160), .42)
+save("wall", light(z, c, .22, .5), quality=78)
+seed("key")
+c, z = steel(512, 1024, (184, 189, 190), .02, patina=.35)
+scratch = step(noise(512, 1024, .45, .02, 5, True), .93, 1) * step(noise(512, 1024, 1.0, even=True), .45, .8)
+save("key", light(z * .5 - 1.6 * scratch, mix(c, (226, 230, 230), .5 * scratch), .25, .4))
+sheet("sheet", 1024, (178, 184, 186), .10)
 
-box("board", 420, 72, 30, 14, weld_w=11, screw=62, inner=(35, 39, 41))
-box("screen", 420, 60, 40, 26, inner=(13, 20, 18), sunk=True, texture=.0, screw=20, screw_r=11)
-box("plate", 460, 84, 32, 18, weld_w=12, screw=68, inner=(176, 182, 184), texture=.035, screw_r=13)
+box("board", 420, 72, 30, 14, weld_w=11, screw=62, inner=(35, 39, 41), texture=.04)
+box("screen", 420, 60, 40, 26, inner=(13, 20, 18), sunk=True, texture=.0, screw=20, screw_r=11, quality=96)
+box("plate", 460, 84, 32, 18, weld_w=12, screw=68, inner=(176, 182, 184), screw_r=13, hollow=True)
 box("counter", 260, 40, 10, 10, inner=(142, 148, 150), texture=.2, screw=26, screw_r=8)
-box("counter-dark", 260, 40, 12, 10, weld_w=0, inner=(35, 39, 41), texture=.0, screw=27, screw_r=7)
-box("counter-ready", 260, 40, 12, 10, base=(214, 160, 26), inner=(35, 39, 41), texture=.0, screw=27, screw_r=7)
 
 # Rahmen um die 3D-Welt, wie ein Bullauge aus Panzerglas: außen Wand, innen runde Ecken, Nieten ringsum, Schweißnaht am Glas
+seed("porthole")
 N, F = 960, 64
 c, z = steel(N, N, (146, 152, 154), .4)
 d, s = rect(N, N, F, 96)
@@ -157,6 +198,7 @@ shade = .62 * np.exp(np.minimum(d, 0) / 13) + .25 * np.exp(np.minimum(np.roll(d,
 save("porthole", light(z, c, .3, .45, False) * solid[..., None], np.maximum(solid, shade))
 
 # eine lose Schweißnaht quer über die Wand
+seed("weld")
 h, w = 60, 1056
 y, x = np.mgrid[0:h, 0:w] + .5
 dd = y - h / 2 + 1.6 * np.sin(2 * np.pi * x / 352)
@@ -164,15 +206,17 @@ body, bead = weld(dd, x, 11)
 near = step(-np.abs(dd), -29, -9); on = step(body, 0, .28)
 c = np.ones((h, w, 3)) * np.array((92, 62, 44)); c = mix(c, (152, 152, 148), on * .9); c = mix(c, (120, 72, 40), on * .6 * step(noise(h, w, .8), .5, .85))
 save("weld", light(bead * on, c, .35, .45), np.maximum(on, .6 * near * noise(h, w, .9)))
+seed("screw")
 z, c = screws(np.zeros((72, 72)), np.ones((72, 72, 3)) * 120., [(36, 30)], 17, halo=1)
 y, x = np.mgrid[0:72, 0:72] + .5
 save("screw", light(z, c, .35, .45, False), np.maximum(step(-np.hypot(x - 36, y - 30), -18.5, -17), .55 * step(-np.hypot((x - 36) * 1.3, y - 36), -30, -12)))
 
 # --- Bewuchs, der zeigt, dass das Boot lange unten liegt ----------------
+seed("algae")
 h, w = 320, 1024   # Algenrand: unten dicht, nach oben in Fetzen
 y = (np.mgrid[0:h, 0:w][0] + .5) / h
 edge, tuft, fine = noise(h * 2, w, 1.5, 2.2, .5)[:h], noise(h * 2, w, 1.0, 2.5, .6)[:h], noise(h * 2, w, .55, 2, .7)[:h]
-a = step(y + .62 * (edge - .5) + .30 * (tuft - .5), .60, .92)
+a = step(y + .62 * (edge - .5) + .30 * (tuft - .5), .70, .99)
 c = mix(np.ones((h, w, 3)) * np.array((58, 88, 44)), (134, 156, 70), step(tuft, .35, .9)); c = mix(c, (30, 46, 34), step(fine, .55, 1) * .8)
 save("algae", light(tuft * 9 + fine * 4 + a * 7, c, .08, .5, False), a * (.55 + .5 * fine))
 
@@ -198,15 +242,22 @@ def cluster(n, size):
         if len(out) >= n: break
     return out
 
+seed("barnacles")
 barnacles("barnacles", 300, cluster(34, 300))   # wächst aus der Ecke links oben
 barnacles("barnacles2", 200, cluster(12, 200))
 
 # --- Logbuch ------------------------------------------------------------
-fibre, cloud, spot = noise(1024, 1024, .75, .35, .7), noise(1024, 1024, 1.9), noise(1024, 1024, 1.15)
-c = np.ones((1024, 1024, 3)) * np.array((233, 216, 176)) * (.93 + .07 * fibre + .10 * (cloud - .5))[..., None]
-c = mix(c, (190, 148, 92), .34 * step(cloud, .62, 1)); c = mix(c, (150, 104, 58), .13 * step(spot, .88, 1))
-save("paper", light(fibre * .9 + cloud * 2, c, .0, .35))
+# Fasern und Flecken getrennt: Die Fasern wiederholen sich unbemerkt, die Flecken liegen als ein großes Bild darüber
+seed("paper")
+fibre, cloud = noise(1024, 1024, .75, .35, .7), noise(1024, 1024, 1.0)
+c = np.ones((1024, 1024, 3)) * np.array((235, 219, 181)) * (.94 + .06 * fibre + .03 * (cloud - .5))[..., None]
+save("paper", light(fibre * .9, c, .0, .35))
+seed("stains")
+cloud, low = noise(900, 900, 1.9), noise(900, 900, 2.2)
+c = np.ones((900, 900, 3)) * np.array((178, 130, 72))
+save("stains", c, .26 * step(cloud, .58, 1) + .12 * step(low, .55, 1), quality=70)
 
+seed("leather")
 pts = R.uniform(0, 1024, (5200, 2))
 grid = np.full((1024, 1024), 1e9); second = grid.copy()
 for px, py in pts:   # Narben im Leder: Abstand zum nächsten und übernächsten Punkt, nahtlos
@@ -221,6 +272,7 @@ c = mix(c, (150, 92, 58), .45 * step(wear, .7, 1) * grain)
 save("leather", light(grain * 3.4 + wear * 5, c, .16, .55))
 
 # Rand eines Kaffeebechers
+seed("coffee")
 y, x = np.mgrid[0:360, 0:360] + .5
 a = np.arctan2(y - 180, x - 180); q = np.hypot(x - 180, y - 180) + 3 * np.sin(a * 3) + 2 * np.sin(a * 7 + 1)
 n = noise(360, 360, 1.2)

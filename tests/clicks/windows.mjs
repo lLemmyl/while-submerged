@@ -32,6 +32,13 @@ await shut();
 await type('for y in range(3):\n    print(y)\n');
 await sleep(500);
 
+// Schrift unter 12 Pixeln und Knöpfe, die man mit dem Finger kaum trifft
+const tiny = () => ev(`(() => {
+  const wrong = new Set(), walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), seen = { visibilityProperty: true, opacityProperty: true };
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) { const e = n.parentElement; if (n.data.trim() && !e.closest('canvas, option') && e.checkVisibility(seen) && parseFloat(getComputedStyle(e).fontSize) < 12) wrong.add('Schrift: ' + n.data.trim().slice(0, 20)); }
+  for (const e of document.querySelectorAll('button, summary, select, input')) { if (!e.checkVisibility(seen) || e.closest('.tree-scroll, .cm-editor') || e.closest('label')?.offsetHeight >= 34) continue; const r = e.getBoundingClientRect(); if (r.width && Math.min(r.width, r.height) < 30) wrong.add('Knopf: ' + (e.id || e.className || e.textContent.slice(0, 16)) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height)); }
+  return [...wrong]; })()`);
+
 // --- Jedes Fenster
 const all = ['#open-menu', '#open-upgrades', '#mission-all', '#open-topics', '#open-riddles', '#open-projects', '#open-look', '#open-progress', '#open-takeaway', '#open-keys', '#open-feedback', '#open-head', '#open-versions', '#new-game'];
 const windows = async (note) => {
@@ -42,7 +49,7 @@ const windows = async (note) => {
     // Erst messen, wenn das Fenster nicht mehr hereinrutscht
     await until(() => ev(`[...document.querySelectorAll('dialog[open], #menu:not([hidden]), #upgrades:not([hidden])')].every((n) => n.getAnimations().every((a) => a.playState !== 'running'))`), 5000);
     await sleep(200);
-    wrong.push(...await look());
+    wrong.push(...await look(), ...await tiny());
     if (at === '#open-versions') T(`Leeres Fenster ist klein${note}`, await ev(`document.querySelector('#versions').offsetHeight < 260`), await ev(`document.querySelector('#versions').offsetHeight`));
     await shut();
     const moved = await ev(`[scrollX, scrollY, document.body.scrollLeft, document.body.scrollTop, document.querySelector('#panel').getBoundingClientRect().top].map(Math.round).join()`);

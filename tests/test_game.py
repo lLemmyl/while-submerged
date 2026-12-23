@@ -1983,6 +1983,12 @@ class PageTests(unittest.TestCase):
     """READMEs, Lehrerseite und Webseite stimmen mit dem Spiel überein."""
     PAGES = {"README.md": 1, "docs/teachers.md": 1, "docs/index.html": 1, "README.de.md": 0, "docs/teachers.de.md": 0, "docs/de.html": 0}
 
+    def test_every_achievement_has_a_badge(self):
+        from game import feats
+        with open(os.path.join(ROOT, "web", "js", "badges.js"), encoding="utf-8") as f:
+            signs = f.read().split("const SIGNS = {")[1].split("\n};")[0]
+        self.assertEqual(set(re.findall(r"^  (\w+): \['(?:copper|steel|brass)', 'M", signs, re.M)), {key for key, *_ in feats.FEATS})
+
     def read(self, page):
         with open(os.path.join(ROOT, page), encoding="utf-8") as file:
             return file.read()

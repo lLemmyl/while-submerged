@@ -78,7 +78,7 @@ await click('#open-coach');
 await click('#open-menu');
 await choose('#font', 'dyslexic');
 await sleep(300);
-T('Schrift geladen', await until(() => ev(`document.fonts.check('16px OpenDyslexic') && getComputedStyle(document.querySelector('#mission p')).fontFamily.startsWith('OpenDyslexic')`), 5000));
+T('Schrift geladen', await until(() => ev(`document.fonts.check('16px "Submerged Readable"') && getComputedStyle(document.querySelector('#mission p')).fontFamily.includes('Submerged Readable')`), 5000));
 await shot('schrift_menue');
 T('Menü passt', await ev(`(() => { const m = document.querySelector('#menu'); return m.scrollWidth - m.clientWidth <= 1; })()`));
 
