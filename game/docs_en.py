@@ -67,13 +67,16 @@ Time in the sea only passes while a program is running. Only game functions take
 Your program is right, but gathering takes a while? After “Your first long program” you get fast-forward: the button next to “Stop” makes your farm run twice as fast, and after “Many drills at once” even four times as fast. It does not change anything about your program. Exercises always run at normal speed.
 
 # Files
-Your scripts are .py files in the “scripts” folder. The menu at the top right opens it. You can also edit them with another program, such as VS Code, which is free and used by many people to write code. The game reloads the files as soon as you come back. Use “import name” to use functions from another file.
+Your scripts are .py files in the “scripts” folder. The menu at the top right opens it. You can also edit them with another program, such as VS Code, which is free and used by many people to write code. The game reloads the files as soon as you come back. Use “import name” to use functions from another file. If you have several, the symbol next to the + lets you sort them and put them away.
+
+To take a whole game with all its scripts to another computer, choose “Take a game with you” in the menu.
 
 # Keys
 | F1 | Help with the mission
 | F5 | Start / Continue
 | Shift+F5 | Stop
 | F10 | Pause / run one line
+| F9 | Set or remove a breakpoint
 | Ctrl+/ | Comment lines in or out
 | Ctrl+F | Search
 | Ctrl+Space | Autocomplete

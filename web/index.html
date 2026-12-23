@@ -20,6 +20,7 @@
     <div id="grip" title="Breite ändern" data-en-label="Change width"></div>
     <nav class="top">
       <div id="files" role="tablist" aria-label="Skripte" data-en-label="Scripts"></div>
+      <div id="file-tools"></div>
       <div class="views">
         <button id="open-upgrades" type="button">Upgrades<i id="badge" hidden></i></button>
         <button id="open-handbook" type="button" data-en="Handbook">Handbuch</button>
@@ -121,6 +122,7 @@
     <button id="show-tour" type="button" data-en="Introduction">Einführung</button>
     <button id="open-feedback" type="button" data-en="Give feedback">Feedback geben</button>
     <button id="to-start" type="button" data-en="Main menu">Hauptmenü</button>
+    <button id="move-game" type="button" data-en="Take a game with you">Spielstand mitnehmen</button>
     <button id="new-game" type="button" data-en="Reset a game">Spielstand zurücksetzen</button>
     <small id="version"></small>
   </section>
@@ -135,8 +137,14 @@
     <div class="dialog-buttons"><button type="button" class="primary" data-en="Got it">Verstanden</button></div>
   </dialog>
 
-  <dialog id="runs"><h2></h2><p></p><ul></ul>
-    <div class="dialog-buttons"><button type="button" data-cancel data-en="Close">Schließen</button></div>
+  <dialog id="scripts" aria-labelledby="scripts-title">
+    <div class="missions-head"><h2 id="scripts-title" data-en="Organise scripts">Skripte ordnen</h2><button class="close" type="button" aria-label="Schließen" data-en-label="Close">×</button></div>
+    <p data-en="Scripts you put away are only missing from the bar at the top. You can still use them with import.">Weggeräumte Skripte fehlen nur oben in der Leiste. Mit import kannst du sie weiter benutzen.</p>
+    <ul></ul>
+  </dialog>
+
+  <dialog id="runs"><h2></h2><p role="status"></p><ul></ul>
+    <div class="dialog-buttons"><button type="button" data-import data-en="Load from a file">Aus Datei laden</button><input type="file" accept=".submerged" hidden><button type="button" data-cancel data-en="Close">Schließen</button></div>
   </dialog>
 
   <dialog id="topics" aria-labelledby="topics-title">

@@ -428,6 +428,7 @@ Schau auch in die Zeile darüber. Fehlt dort eine Klammer, merkt Python es oft e
 
 # Schritt 2: zuschauen
 Drück F10. Jetzt läuft nur eine Zeile nach der anderen, und du siehst, was in deinen Variablen steht. Frag dich bei jeder Zeile: Passiert das, was ich erwarte?
+Ist dein Programm lang, klick auf die Nummer der Zeile, die dich interessiert. Dort hält es dann von selbst an.
 
 # Schritt 3: nachfragen
     print("Temperatur:", measure())
@@ -460,6 +461,7 @@ Look at the line above as well. If a bracket is missing there, Python often only
 
 # Step 2: watch
 Press F10. Now one line runs at a time and you can see what is in your variables. Ask yourself at every line: does this do what I expect?
+If your program is long, click the number of the line you are interested in. It will then pause there by itself.
 
 # Step 3: ask
     print("temperature:", measure())

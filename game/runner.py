@@ -137,15 +137,65 @@ def _variables(frame):
 def _trace(frame, event, arg):
     if not _is_player_file(frame.f_code.co_filename):
         return None
-    if event == "line":
-        message = {"op": "line", "a": [], "l": frame.f_lineno,
-                   "f": os.path.basename(frame.f_code.co_filename), "vars": _variables(frame)}
-        _tell(message, True)
-        reply = _exchange(message)
-        if not reply.get("step"):
-            sys.settrace(None)
-            return None
+    if event == "line" and not _pause(frame):
+        sys.settrace(None)
+        if frame.f_lineno in _targets.get(frame.f_code, ()):
+            _stops["passed"] = frame.f_code, frame.f_lineno   # sonst hielte ein Haltepunkt in dieser Zeile gleich noch einmal an
+        return None
     return _trace
+
+
+def _pause(frame):
+    """Hält vor dieser Zeile an. Gibt zurück, ob es danach im Einzelschritt weitergeht."""
+    message = {"op": "line", "a": [], "l": frame.f_lineno,
+               "f": os.path.basename(frame.f_code.co_filename), "vars": _variables(frame)}
+    _tell(message, True)
+    return bool(_exchange(message).get("step"))
+
+
+# -------------------------------------------------------------- Haltepunkte
+# Python meldet nur die Zeilen, die in _targets stehen. Der Rest des Programms läuft ungebremst weiter.
+_stops = {"wanted": {}, "passed": None, "on": False}
+_codes = {}      # Skript -> alle Codestücke darin
+_targets = {}    # Codestück -> Zeilen, vor denen angehalten wird
+
+
+def _pieces(code):
+    yield code
+    for part in code.co_consts:
+        if isinstance(part, type(code)):
+            yield from _pieces(part)
+
+
+def _set_stops(wanted=None):
+    """wanted: {Skript: [Zeile, ...]}. In Zeilen ohne Befehl, zum Beispiel else, gilt die nächste mit einem."""
+    if wanted is not None:
+        _stops["wanted"] = wanted
+    if not _stops["on"]:
+        if not any(_stops["wanted"].values()):
+            return
+        sys.monitoring.use_tool_id(sys.monitoring.DEBUGGER_ID, "While Submerged")
+        sys.monitoring.register_callback(sys.monitoring.DEBUGGER_ID, sys.monitoring.events.LINE, _at_line)
+        _stops["on"] = True
+    for file, codes in list(_codes.items()):
+        lines = {code: {line for _, _, line in code.co_lines() if line} for code in codes}
+        known = sorted(set().union(*lines.values()))
+        targets = {next((n for n in known if n >= line), None) for line in _stops["wanted"].get(file, ())}
+        for code in codes:
+            _targets[code] = lines[code] & targets
+            sys.monitoring.set_local_events(sys.monitoring.DEBUGGER_ID, code, sys.monitoring.events.LINE if _targets[code] else 0)
+    sys.monitoring.restart_events()
+
+
+def _at_line(code, line):
+    if line not in _targets.get(code, ()):
+        return sys.monitoring.DISABLE
+    passed, _stops["passed"] = _stops["passed"], None
+    # Andere Drohnen halten nicht an, und im Einzelschritt hält das Programm ohnehin vor jeder Zeile
+    if getattr(_local, "id", None) == 0 and sys.gettrace() is None and passed != (code, line):
+        frame = sys._getframe(1)
+        if _pause(frame):
+            _start_tracing(frame)
 
 
 # ---------------------------------------------------- Antworten von if und while
@@ -253,6 +303,13 @@ class _Marker:
 
 def _prepare(source, path, space):
     """Übersetzt ein Skript des Spielers. Echte Fehlermeldungen kommen dabei immer vom unveränderten Text."""
+    code = _translate(source, path, space)
+    _codes[os.path.basename(path)] = list(_pieces(code))
+    _set_stops()
+    return code
+
+
+def _translate(source, path, space):
     code = compile(source, path, "exec")
     if os.environ.get("WHILE_SUBMERGED_TRIAL"):
         return code
@@ -549,6 +606,9 @@ def _run_drone(drone, function):
 def _read_replies(stream):
     for line in stream:
         reply = json.loads(line)
+        if "stops" in reply:
+            _set_stops(reply["stops"])
+            continue
         _queues[reply["d"]].put(reply)
     os._exit(0)  # Das Spiel wurde beendet
 
@@ -602,6 +662,7 @@ def main():
     step = sys.argv[3] == "1"
     ENGLISH = sys.argv[4] == "en"
     bench = json.loads(sys.argv[5]) if len(sys.argv) > 5 else None
+    _stops["wanted"] = json.loads(os.environ.pop("WHILE_SUBMERGED_STOPS", "{}"))
 
     # Die Pipes gehören dem Spielprotokoll, der Spielercode bekommt sie nicht zu sehen
     _out = os.fdopen(os.dup(1), "wb")

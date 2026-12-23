@@ -175,9 +175,68 @@ async function save() {
   saveTimer = null;
   if (!current) return;
   const name = current, content = scripts[name] = editor.text;
-  if (content === disk[name]) return;
-  await api('save_script', { name, content });
-  disk[name] = content;
+  if (content !== disk[name]) {
+    await api('save_script', { name, content });
+    disk[name] = content;
+  }
+  if (keepDesk.waiting) await keepDesk();   // erst der Code, dann die Zeilen darin
+}
+
+/** Ordnung der Skripte und Haltepunkte speichern. */
+async function keepDesk() {
+  keepDesk.waiting = false;
+  await api('desk', game.desk);
+}
+
+/** Alle Skripte der Farm in der gewählten Reihenfolge, neue am Ende. */
+function arranged() {
+  const names = Object.keys(scripts).filter((name) => !isPractice(name)), { order } = game.desk;
+  return [...order.filter((name) => names.includes(name)), ...names.filter((name) => !order.includes(name))];
+}
+
+/** Setzt oder entfernt einen Haltepunkt, ohne Angabe in der Zeile mit dem Cursor. */
+function toggleStop(line) {
+  const done = editor.toggleStop(line);
+  sound.click();
+  if (!done) { log(tr('Ein Haltepunkt braucht eine Zeile mit Code.', 'A breakpoint needs a line with code.'), 'info'); return; }
+  if (done[1] && !store.get('stops-told')) {
+    store.set('stops-told', '1');
+    log(tr(`Haltepunkt in Zeile ${done[0]}: Dein Programm hält an, bevor es diese Zeile ausführt, und zeigt dir die Variablen. Mit „Weiter“ läuft es weiter. Noch ein Klick auf die Nummer entfernt ihn.`,
+      `Breakpoint at line ${done[0]}: your program pauses before it runs this line and shows you the variables. “Continue” lets it run on. Click the number again to remove it.`), 'info');
+  }
+}
+
+/** Skripte sortieren, wegräumen und zurückholen. Weggeräumte bleiben benutzbar, sie stehen nur nicht mehr in der Leiste. */
+function showScripts() {
+  const box = $('#scripts'), list = box.querySelector('ul');
+  const draw = (focus) => {
+    const names = arranged(), { away } = game.desk, shown = names.filter((n) => !away.includes(n));
+    const button = (text, label, onclick, props = {}) => { const b = el('button', { type: 'button', textContent: text, title: label, onclick, ...props }); b.ariaLabel = label; return b; };
+    const change = (name, what, changes) => { Object.assign(game.desk, changes); guard(keepDesk)(); drawFiles(); draw([name, what]); };
+    list.replaceChildren(...[...shown, ...names.filter((n) => away.includes(n))].map((name) => {
+      const at = shown.indexOf(name), move = (by) => () => {
+        const next = [...shown];
+        [next[at], next[at + by]] = [next[at + by], next[at]];
+        change(name, by < 0 ? 'up' : 'down', { order: [...next, ...away] });
+      };
+      const row = el('li', { className: at < 0 ? 'away' : '' },
+        el('button', { type: 'button', className: 'name', textContent: name, onclick: () => { box.close(); openScript(name); editor.focus(); } }),
+        ...(at < 0 ? [] : [button('↑', tr(`${name} nach vorn`, `Move ${name} forward`), move(-1), { className: 'up', disabled: at === 0 }),
+          button('↓', tr(`${name} nach hinten`, `Move ${name} back`), move(1), { className: 'down', disabled: at === shown.length - 1 })]),
+        name === 'main.py' ? el('span') : at < 0 ? button(tr('Zurückholen', 'Bring back'), tr(`${name} zurückholen`, `Bring back ${name}`), () => change(name, 'put', { away: away.filter((n) => n !== name) }), { className: 'put' })
+          : button(tr('Wegräumen', 'Put away'), tr(`${name} wegräumen`, `Put ${name} away`), () => change(name, 'put', { away: [...away, name] }), { className: 'put' }));
+      row.dataset.name = name;
+      return row;
+    }));
+    if (focus) {   // sonst springt der Fokus nach jedem Klick an den Anfang
+      const row = [...list.children].find((r) => r.dataset.name === focus[0]);
+      (row.querySelector(`.${focus[1]}:enabled`) ?? row.querySelector('.name')).focus();
+    }
+  };
+  draw();
+  box.querySelector('.close').onclick = () => box.close();
+  sound.open();
+  box.showModal();
 }
 
 function openScript(name) {
@@ -194,8 +253,9 @@ function openScript(name) {
 }
 
 function drawFiles() {
-  const names = Object.keys(scripts), tabs = [];
+  const names = [...arranged(), ...Object.keys(scripts).filter(isPractice)], tabs = [], tools = [];
   for (const name of names) {
+    if (game.desk.away.includes(name) && name !== current) continue;
     if (isPractice(name) && name !== current && name !== state?.practice) continue;
     const tab = el('button', { type: 'button', textContent: isPractice(name) ? tr('Übung', 'Exercise') : name, title: name, onclick: () => { openScript(name); editor.focus(); } });
     tab.role = 'tab';
@@ -206,13 +266,20 @@ function drawFiles() {
         onclick: guard(deleteScript) }));
     }
   }
-  tabs.push(el('button', { type: 'button', id: 'new-script', textContent: '+', title: tr('Neues Skript', 'New script'), onclick: guard(createScript) }));
+  tools.push(el('button', { type: 'button', id: 'new-script', textContent: '+', title: tr('Neues Skript', 'New script'), onclick: guard(createScript) }));
+  if (names.filter((name) => !isPractice(name)).length > 1) {
+    const sort = el('button', { type: 'button', id: 'open-files', title: tr('Skripte ordnen', 'Organise scripts'), onclick: showScripts }, icon('M3 5h9M3 10h9M3 15h9M15.500 4v12M13.500 14l2 2 2-2'));
+    sort.ariaLabel = sort.title;
+    tools.push(sort);
+  }
   if (current && !isPractice(current)) {
     const old = el('button', { type: 'button', id: 'open-versions', title: tr('Frühere Fassungen', 'Earlier versions'), onclick: guard(showVersions) }, icon('M4 10a6 6 0 1 1 2 4.500M4 6v4h4M10 7v3.500l2.500 1.500'));
     old.ariaLabel = old.title;
-    tabs.push(old);
+    tools.push(old);
   }
   $('#files').replaceChildren(...tabs);
+  $('#file-tools').replaceChildren(...tools);
+  $('#files [aria-selected=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 
 async function createScript() {
@@ -272,6 +339,8 @@ async function deleteScript() {
   delete scripts[name];
   delete disk[name];
   editor.forget(name);
+  delete game.desk.stops[name];
+  game.desk.away = game.desk.away.filter((n) => n !== name);
   current = null;
   openScript('main.py' in scripts ? 'main.py' : Object.keys(scripts)[0]);
 }
@@ -1337,8 +1406,8 @@ function drawStart() {
   $('#play').disabled = false;
 }
 
-function download(blob, kind = '') {
-  const link = el('a', { href: URL.createObjectURL(blob), download: `while-submerged-${kind && `${kind}-`}${new Date().toLocaleString('sv').replace(' ', '_').replaceAll(':', '-')}.png` });
+function download(blob, kind = '', name = '') {
+  const link = el('a', { href: URL.createObjectURL(blob), download: name || `while-submerged-${kind && `${kind}-`}${new Date().toLocaleString('sv').replace(' ', '_').replaceAll(':', '-')}.png` });
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 600000);   // so lange darf der Speichern-Dialog offen sein
 }
@@ -1385,7 +1454,7 @@ async function showRuns(resetting) {
   const box = $('#runs'), list = box.querySelector('ul');
   box.querySelector('h2').textContent = resetting ? tr('Spielstand zurücksetzen', 'Reset a game') : tr('Spiel laden', 'Load game');
   const note = box.querySelector('p');
-  const say = (text = '') => { note.textContent = text || (resetting ? tr('Welcher soll wieder bei null anfangen?', 'Which one should start from zero again?') : tr('Welches möchtest du spielen?', 'Which one do you want to play?')); };
+  const say = (text = '') => { note.textContent = text || (resetting ? tr('Welcher soll wieder bei null anfangen?', 'Which one should start from zero again?') : tr('Welches möchtest du spielen? Mit „Als Datei“ nimmst du eins auf einen anderen Rechner mit.', 'Which one do you want to play? “As a file” lets you take one to another computer.')); };
   const act = (action) => async () => { try { await action(); } catch (e) { say(e.message); } };
   const draw = async () => {
     const { runs } = await api('runs');
@@ -1408,6 +1477,7 @@ async function showRuns(resetting) {
             if (!r.active) { await changeRun('load_game', { run: r.id }); store.set('script', 'main.py'); reload(); }
             else { box.close(); show('play'); }
           }),
+          ...(r.state === 'ok' ? [button(tr('Als Datei', 'As a file'), () => exportRun(r))] : []),
           button(tr('Löschen', 'Delete'), () => deleteRun(r), { className: 'danger' })]));
     }));
   };
@@ -1421,6 +1491,33 @@ async function showRuns(resetting) {
     await draw();
     say(tr(`„${r.name}“ fängt wieder bei null an.`, `“${r.name}” starts from zero again.`));
   };
+  const exportRun = async (r) => {
+    if (r.active) await save();
+    const { name, data } = await api('export_game', { run: r.id });
+    const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+    download(new Blob([bytes], { type: 'application/octet-stream' }), '', `While Submerged - ${name.replace(/[\\/:*?"<>|]/g, '_')}.submerged`);
+    say(tr('Kopiere die Datei auf den anderen Rechner. Dort öffnest du sie hier mit „Aus Datei laden“. Frühere Fassungen deiner Skripte sind nicht dabei.',
+      'Copy the file to the other computer. There you open it here with “Load from a file”. Earlier versions of your scripts are not included.'));
+  };
+  const take = box.querySelector('[data-import]'), field = box.querySelector('[type=file]');
+  take.hidden = resetting;
+  take.onclick = () => field.click();
+  field.onchange = act(async () => {
+    const [file] = field.files;
+    field.value = '';
+    if (!file) return;
+    if (file.size > 3_500_000) throw new Error(tr('Diese Datei ist zu groß für einen Spielstand.', 'This file is too large for a saved game.'));
+    if (!await dialog({ title: tr('Kennst du diese Datei?', 'Do you know this file?'), ok: tr('Laden', 'Load'), careful: true,
+      text: tr('Ein Spielstand enthält Skripte, und die dürfen auf deinem Rechner alles, was du auch darfst. Das Spiel probiert sie manchmal schon aus, bevor du auf Start klickst.\n\nLade ihn nur, wenn er von dir ist oder von jemandem, dem du vertraust.',
+        'A saved game contains scripts, and they may do anything on your computer that you may do. The game sometimes tries them out before you click Start.\n\nOnly load it if it is yours or from someone you trust.') })) return;
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    let text = '';
+    for (let i = 0; i < bytes.length; i += 8192) text += String.fromCharCode(...bytes.subarray(i, i + 8192));
+    const { name } = await api('import_game', { data: btoa(text) });
+    await draw();
+    say(tr(`„${name}“ ist jetzt in der Liste. Deine anderen Spiele sind unverändert.`, `“${name}” is now in the list. Your other games are unchanged.`));
+    drawStart();
+  });
   const deleteRun = async (r) => {
     if (!await dialog({ title: tr(`„${r.name}“ löschen?`, `Delete “${r.name}”?`), ok: tr('Löschen', 'Delete'), careful: true,
       text: tr('Der Spielstand und seine Skripte werden endgültig gelöscht.', 'The game and its scripts will be deleted for good.') })) return;
@@ -1474,7 +1571,7 @@ function buildSplit() {
 function showKeys() {
   const mac = /Mac/.test(navigator.platform), ctrl = mac ? '⌘' : tr('Strg', 'Ctrl'), shift = tr('Umschalt', 'Shift'), space = tr('Leertaste', 'Space');
   const groups = [
-    [tr('Programm', 'Program'), [['F5', tr('Starten oder weiterlaufen lassen', 'Start or continue')], [`${shift}+F5`, tr('Stoppen', 'Stop')], ['F10', tr('Anhalten, dann Zeile für Zeile', 'Pause, then line by line')], ['F1', tr('Hilfe zur Mission', 'Help with the mission')]]],
+    [tr('Programm', 'Program'), [['F5', tr('Starten oder weiterlaufen lassen', 'Start or continue')], [`${shift}+F5`, tr('Stoppen', 'Stop')], ['F10', tr('Anhalten, dann Zeile für Zeile', 'Pause, then line by line')], ['F9', tr('Haltepunkt in dieser Zeile, geht auch mit einem Klick auf ihre Nummer', 'Breakpoint in this line, or click its number')], ['F1', tr('Hilfe zur Mission', 'Help with the mission')]]],
     [tr('Beim Schreiben', 'While writing'), [[`${ctrl}+Z`, tr('Rückgängig', 'Undo')], [mac ? `${shift}+⌘+Z` : `${ctrl}+Y`, tr('Doch wieder so', 'Redo')], ['Tab', tr('Einrücken oder Vorschlag annehmen', 'Indent or accept a suggestion')], [`${shift}+Tab`, tr('Weniger einrücken', 'Indent less')],
       [`${mac ? tr('Ctrl', 'Ctrl') : ctrl}+${space}`, tr('Vorschläge zeigen', 'Show suggestions')], [`${ctrl}+${tr('#', '/')}`, tr('Zeilen zur Notiz machen und zurück', 'Turn lines into notes and back')], [`${ctrl}+F`, tr('Suchen und ersetzen', 'Search and replace')], [`${ctrl}+S`, tr('Speichern, geschieht auch von selbst', 'Save, also happens by itself')]]],
     [tr('Fenster', 'Windows'), [['F11', tr('Vollbild', 'Full screen')], ['F2', tr('Fotomodus', 'Photo mode')], ['Esc', tr('Schließen, was gerade offen ist', 'Close whatever is open')]]],
@@ -1557,6 +1654,14 @@ async function start() {
     clearTimeout(saveTimer);
     saveTimer = setTimeout(guard(save), 400);
   }, (upgrade) => (state?.levels[upgrade] ? null : game.upgrades.find((u) => u.key === upgrade)?.title), checkPaste);
+  editor.stopsOf = (name) => game.desk.stops[name] ?? [];
+  editor.onNumber = toggleStop;
+  editor.onStops = (lines) => {
+    if (!current || String(lines) === String(game.desk.stops[current] ?? [])) return;
+    game.desk.stops[current] = lines;
+    keepDesk.waiting = true;
+    if (!saveTimer) guard(save)();   // beim Tippen geschieht das gleich zusammen mit dem Code
+  };
   buildResources();
   buildTree();
   dragTree();
@@ -1723,6 +1828,7 @@ async function start() {
   $('#open-scripts').onclick = guard(() => api('open_scripts'));
   $('#start-new').onclick = guard(newGame);
   $('#start-load').onclick = guard(() => showRuns(false));
+  $('#move-game').onclick = guard(() => { $('#menu').hidden = true; return showRuns(false); });
   $('#new-game').onclick = guard(() => { $('#menu').hidden = true; return showRuns(true); });
   $('#runs [data-cancel]').onclick = () => $('#runs').close();
   $('#version').textContent = `Version ${game.version}`;
@@ -1774,7 +1880,7 @@ async function start() {
       e.preventDefault();
       return;
     }
-    const action = { F1: () => toggleHelp(), F2: () => show('photo'), F5: run, 'Shift+F5': stop, F10: step, 'Strg+s': guard(save) }[key];
+    const action = { F1: () => toggleHelp(), F2: () => show('photo'), F5: run, 'Shift+F5': stop, F9: () => toggleStop(), F10: step, 'Strg+s': guard(save) }[key];
     if (action) { e.preventDefault(); if (!e.repeat || key === 'F10') action(); }
     else if (key === 'Strg+f' && !$('#handbook').hidden && !e.target.closest('#editor')) { e.preventDefault(); $('#handbook-search').select(); }
     else if (key === 'Escape' && !(e.target.id === 'handbook-search' && e.target.value)) { sheet('#upgrades', false); }

@@ -519,6 +519,15 @@ class World:
                 "relic": self.relic, "drone": [d.x, d.y],
                 "cells": [[c.to_list() for c in row] for row in self.cells]}
 
+    def sound(self):
+        """Ob ein Spielstand aus einer fremden Datei nur Bekanntes und Zahlen enthält."""
+        def fine(values, known):
+            return all(k in known and type(v) in (int, float) and 0 <= v < 1e300 for k, v in values.items())
+        drone = self.drones[0]
+        return (fine(self.items, B.ITEMS) and fine(self.total, B.ITEMS) and fine(self.levels, B.UPGRADES) and type(self.time) in (int, float)
+                and 0 <= self.time < 1e12 and 0 < self.size <= 50 and all(len(row) == self.size for row in self.cells)
+                and drone.x in range(self.size) and drone.y in range(self.size))
+
     @classmethod
     def from_dict(cls, data):
         w = cls()

@@ -47,10 +47,34 @@ const answerField = CM.StateField.define({
   provide: (f) => CM.EditorView.decorations.from(f),
 });
 
+// Haltepunkte: ein roter Punkt neben der Zeilennummer (style.css). Sie wandern mit, wenn darüber etwas dazukommt oder verschwindet
+const stops = CM.StateEffect.define();   // Zeilennummern
+const stopField = CM.StateField.define({
+  create: () => ({ at: [], set: CM.Decoration.none }),
+  update(value, tr) {
+    let { at } = value;
+    if (tr.docChanged && at.length) {
+      at = at.flatMap((from) => {
+        const start = tr.changes.mapPos(from, 1), end = tr.changes.mapPos(tr.startState.doc.lineAt(from).to, -1);
+        return start < end ? [tr.state.doc.lineAt(start).from] : [];   // sonst ist die Zeile gelöscht
+      });
+    }
+    for (const e of tr.effects) if (e.is(stops)) at = e.value.filter((n) => n <= tr.state.doc.lines).map((n) => tr.state.doc.line(n).from);
+    if (at === value.at) return value;
+    at = [...new Set(at)].sort((a, b) => a - b);
+    return { at, set: CM.Decoration.set(at.map((from) => CM.Decoration.line({ class: 'stop' }).range(from))) };
+  },
+  provide: (f) => CM.EditorView.decorations.from(f, (v) => v.set),
+});
+const stopLines = (state) => state.field(stopField).at.map((from) => state.doc.lineAt(from).number);
+
 export class Editor {
   /** locked(upgrade): Name des Upgrades, das dafür noch fehlt, sonst null. */
   constructor(parent, api, onChange, locked, onPaste = () => {}) {
     this.states = new Map();
+    this.stopsOf = () => [];     // Haltepunkte einer Datei, die gerade geöffnet wird
+    this.onStops = () => {};     // (Zeilen) nach jeder Änderung
+    this.onNumber = () => {};    // (Zeile) nach einem Klick auf die Nummer
     this.current = null;
     const byName = new Map(api.map((a) => [a.name, a]));
     const functions = api.filter((a) => a.kind === 'function').map((a) => a.name);
@@ -101,7 +125,7 @@ export class Editor {
     });
 
     this.extensions = [
-      CM.lineNumbers(), CM.highlightActiveLineGutter(), CM.highlightActiveLine(), CM.history(), CM.drawSelection(),
+      stopField, CM.lineNumbers({ domEventHandlers: { click: (view, block) => { this.onNumber(view.state.doc.lineAt(block.from).number); return true; } } }), CM.highlightActiveLineGutter(), CM.highlightActiveLine(), CM.history(), CM.drawSelection(),
       CM.dropCursor(), CM.indentOnInput(), CM.bracketMatching(), CM.closeBrackets(), CM.highlightSelectionMatches(),
       CM.autocompletion({ override: [complete, CM.localCompletionSource, CM.globalCompletion], icons: false, optionClass: (c) => (c.locked ? 'locked' : '') }),
       CM.python(), CM.indentUnit.of('    '), CM.EditorState.tabSize.of(4), CM.syntaxHighlighting(colors),
@@ -110,7 +134,12 @@ export class Editor {
       CM.EditorView.contentAttributes.of({ 'aria-label': tr('Python-Code', 'Python code') }),
       CM.EditorView.domEventHandlers({ paste: (e) => { const text = e.clipboardData?.getData('text/plain'); if (text) onPaste(text); return false; },
         drop: (e) => { const text = e.dataTransfer?.getData('text/plain'); if (text) onPaste(text); return false; } }),
-      CM.EditorView.updateListener.of((u) => { if (u.docChanged) onChange(); }),
+      CM.EditorView.updateListener.of((u) => {
+        if (u.docChanged) onChange();
+        if (u.startState.field(stopField) === u.state.field(stopField)) return;
+        const lines = stopLines(u.state);
+        if (String(lines) !== String(stopLines(u.startState))) this.onStops(lines);
+      }),
       CM.keymap.of([
         { key: 'Mod-#', run: CM.toggleComment }, { key: 'Tab', run: acceptOrIndent },
         ...CM.closeBracketsKeymap, ...CM.defaultKeymap, ...CM.searchKeymap, ...CM.historyKeymap,
@@ -122,6 +151,18 @@ export class Editor {
     this.view = new CM.EditorView({ parent });
     this.keepCursor();
   }
+
+  /** Setzt oder entfernt einen Haltepunkt. In leeren Zeilen und Notizen gilt die nächste mit Code. Gibt [Zeile, gesetzt?] zurück oder null. */
+  toggleStop(line = this.view.state.doc.lineAt(this.view.state.selection.main.head).number) {
+    const { doc } = this.view.state;
+    while (line <= doc.lines && /^\s*(#|$)/.test(doc.line(line).text)) line++;
+    if (line > doc.lines) return null;
+    const now = stopLines(this.view.state), on = !now.includes(line);
+    this.setStops(on ? [...now, line] : now.filter((n) => n !== line));
+    return [line, on];
+  }
+
+  setStops(lines) { this.view.dispatch({ effects: stops.of(lines) }); }
 
   /** Ändert sich die Höhe (ein Hinweis in der Missionskarte, der Schieber), bleibt die Zeile mit dem Cursor im Bild.
       Wer absichtlich woandershin gescrollt hat, bleibt dort. */
@@ -146,8 +187,9 @@ export class Editor {
     if (this.current) this.states.set(this.current, this.view.state);
     const known = this.states.get(name);
     this.current = name;
-    this.view.setState(known && known.doc.toString() === content ? known
-      : CM.EditorState.create({ doc: content, extensions: this.extensions }));
+    const same = known && known.doc.toString() === content;
+    this.view.setState(same ? known : CM.EditorState.create({ doc: content, extensions: this.extensions }));
+    if (!same && this.stopsOf(name).length) this.setStops(this.stopsOf(name));
     this.shown = null;
     this.mark({ running: null, failed: null });
   }
@@ -160,7 +202,8 @@ export class Editor {
   get text() { return this.view.state.doc.toString(); }
 
   set text(content) {
-    this.view.dispatch({ changes: { from: 0, to: this.view.state.doc.length, insert: content } });
+    const kept = stopLines(this.view.state);
+    this.view.dispatch({ changes: { from: 0, to: this.view.state.doc.length, insert: content }, effects: stops.of(kept.filter((n) => n <= content.split('\n').length)) });
   }
 
   mark(lines, scroll = false) {

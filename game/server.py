@@ -3,6 +3,7 @@
 Der Server ist nur auf diesem Rechner erreichbar. Jede Anfrage braucht einen zufälligen
 Schlüssel, damit keine Webseite im Browser heimlich Code ausführen kann.
 """
+import base64
 import hashlib
 import http.client
 import json
@@ -21,7 +22,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import balance as B
-from . import coach, course, desktop, docs, docs_en, lang, missions, names, news, practice, story, trials
+from . import coach, course, desk, desktop, docs, docs_en, lang, missions, names, news, parcel, practice, story, trials
 from .engine import Session
 from .lang import pick, tr
 from .runner import API
@@ -244,6 +245,7 @@ class Game:
             self.examiner = trials.Examiner(self.lock)
             self._code_state = None
             self._code_checked = 0.0
+            self.desk = self._load_desk(run)
             self.reset += 1
             self.try_save()                 # hält die Version fest, siehe _back_up
             if not self.scripts() and not self.locked:
@@ -316,6 +318,28 @@ class Game:
             pass
 
     # ------------------------------------------------------------- Skripte
+    def _load_desk(self, run):
+        """Ordnung der Skripte und Haltepunkte, siehe desk.py"""
+        folder = run_folder(run)
+        try:
+            found = os.listdir(os.path.join(folder, "scripts"))
+            return desk.clean(json.loads(read_file(os.path.join(folder, "desk.json"))), found)
+        except (OSError, ValueError):
+            return dict(desk.EMPTY)
+
+    def cmd_desk(self, **changes):
+        """order: Reihenfolge der Skripte, away: weggeräumte, stops: Haltepunkte {Skript: [Zeile, ...]}. Was fehlt, bleibt, wie es ist."""
+        with self.saving:
+            wanted = desk.clean({**self.desk, **changes}, os.listdir(self.script_folder))
+            if wanted != self.desk:
+                write_file(os.path.join(run_folder(self.run), "desk.json"), json.dumps(wanted))
+                self.desk = wanted
+        for slot in (self.farm, self.lab):
+            # Nach einer Änderung passen die Zeilen nicht mehr zu dem, was gerade läuft. Dort bleibt es beim alten Stand
+            if slot.running:
+                before, now = slot.session.stops, self.scripts()
+                slot.session.set_stops({n: (wanted["stops"] if slot.ran.get(n) == now.get(n) else before).get(n, []) for n in slot.used})
+
     def scripts(self, patient=True):
         """Alle Skripte {Name: Inhalt}. Was gerade gesperrt ist (Virenscanner, Sicherung), steht danach in self.locked."""
         names = sorted((n for n in os.listdir(self.script_folder) if n.endswith(".py")),
@@ -584,7 +608,7 @@ class Game:
             "lang": lang.current, "language": load_settings()["language"],
             "experienced": self.experienced, "explain": self.explain, "story": bool(load_settings()["story"]), "endings": story.endings(), "trouble": missions.TROUBLE, "handbook": texts().HANDBOOK, "groups": {i: pick(t) for i, t in course.GROUPS.items()},
             "missions": missions.overview(),
-            "api": api, "scripts": self.scripts(), "notice": notice,
+            "api": api, "scripts": self.scripts(), "desk": self.desk, "notice": notice,
             "runs": len(run_ids()), "run": run_name(self.run, {"name": self.name}), "run_id": self.run,
             "version": desktop.VERSION, "updated": self.updated, "news": news.since(self.updated) if self.updated else [],
             "updates": load_settings()["updates"] if source() else None, "window": desktop.window is not None}
@@ -616,6 +640,7 @@ class Game:
             raise UserError(tr("main.py kann nicht gelöscht werden.", "main.py can't be deleted."))
         os.remove(self._path(name))
         shutil.rmtree(os.path.join(self.versions.folder, name), ignore_errors=True)
+        self.cmd_desk()   # vergisst, was zu diesem Skript gehörte
 
     def cmd_run(self, name, step=False, restart=False):
         if restart:
@@ -642,7 +667,7 @@ class Game:
             world.passed.clear()
             bench = (mission.key, mission.bench) if mission and mission.bench is not None else None
             slot.session = Session(world, self.script_folder, name, step=step, lock=self.lock, bench=bench,
-                                   pace=1 if slot is self.lab else self._pace())
+                                   pace=1 if slot is self.lab else self._pace(), stops={n: self.desk["stops"].get(n, []) for n in slot.used})
 
     def _pace(self):
         """Der gewählte Zeitraffer, aber nie mehr, als sich dieser Spielstand schon verdient hat."""
@@ -831,6 +856,58 @@ class Game:
             raise
         return run
 
+    def cmd_export_game(self, run):
+        """Ein Spielstand mit allen Skripten als eine Datei, siehe parcel.py. Nicht dabei: frühere Fassungen und Sicherungen."""
+        folder = run_folder(self._existing(run))
+        if run == self.run:
+            self.save()
+        with self.saving:
+            try:
+                data = json.loads(read_file(os.path.join(folder, "save.json")))
+                World.from_dict(data)
+            except Exception:   # wie in _load
+                raise UserError(tr("Dieser Spielstand ist beschädigt.", "This game is damaged.")) from None
+            code, scripts = os.path.join(folder, "scripts"), {}
+            for name in os.listdir(code) if os.path.isdir(code) else ():
+                if name.endswith(".py") and os.path.isfile(os.path.join(code, name)):
+                    scripts[name] = read_file(os.path.join(code, name), "utf-8-sig", "replace")
+            packed = parcel.pack({**data, "name": run_name(run, data)}, self._load_desk(run), scripts)
+        return {"name": run_name(run, data), "data": base64.b64encode(packed).decode()}
+
+    def cmd_import_game(self, data):
+        """Legt aus so einer Datei einen neuen Spielstand an, ohne zu ihm zu wechseln. Vorhandene bleiben, wie sie sind."""
+        try:
+            save, order, scripts = parcel.unpack(base64.b64decode(data))
+            if save.get("version", 1) > SAVE_VERSION:
+                raise UserError(tr("Diese Datei stammt aus einer neueren Version. Bitte aktualisiere erst das Spiel.",
+                                   "This file comes from a newer version. Please update the game first."))
+            world = World.from_dict(save)
+            if not world.sound():
+                raise ValueError("strange numbers")
+            name = str(save.get("name") or "")
+        except UserError:
+            raise
+        except Exception:   # auch ein Spielstand voller Unsinn darf hier überall scheitern
+            raise UserError(tr("Diese Datei ist kein Spielstand oder beschädigt.", "This file is not a saved game or is damaged.")) from None
+        taken = {r["name"] for r in self._runs()}
+        plain, number = name, 1
+        while name in taken:
+            number += 1
+            name = f"{plain[:34]} ({number})"
+        run = self._create(name)
+        folder = run_folder(run)
+        try:
+            for file, text in scripts.items():
+                if file[:-3].lower() not in RESERVED:
+                    write_file(os.path.join(folder, "scripts", file), text)
+            write_file(os.path.join(folder, "desk.json"), json.dumps(desk.clean(order, scripts)))
+            made = json.loads(read_file(os.path.join(folder, "save.json")))
+            write_file(os.path.join(folder, "save.json"), json.dumps({"app": desktop.VERSION, "name": made["name"], **world.to_dict()}))
+        except OSError:
+            shutil.rmtree(folder, ignore_errors=True)
+            raise
+        return {"run": run, "name": made["name"]}
+
     def _switch(self, run):
         try:
             self._open(run)
@@ -859,7 +936,7 @@ class Game:
             self.cmd_stop()
         folder, runs = run_folder(run), os.path.join(DATA, "runs")
         paths = [folder] if run != FIRST_RUN else [
-            p for p in (os.path.join(folder, n) for n in ("save.json", "scripts", "versions", "save.json.backup")) if os.path.exists(p)]
+            p for p in (os.path.join(folder, n) for n in ("save.json", "scripts", "versions", "desk.json", "save.json.backup")) if os.path.exists(p)]
         # Erst beiseitelegen: Hat ein anderes Programm etwas davon offen, bleibt so alles ganz
         trash, moved = os.path.join(runs, f".trash-{secrets.token_hex(4)}"), []
         with self.saving, self.lock:
@@ -906,10 +983,11 @@ class Game:
                 for file in os.listdir(code) if os.path.isdir(code) else ():
                     if file.endswith(".py") and os.path.isfile(os.path.join(code, file)):
                         os.replace(os.path.join(code, file), os.path.join(target, file))
-                try:   # gehört zu den alten Skripten
-                    os.rename(os.path.join(folder, "versions"), os.path.join(target, "versions"))
-                except OSError:
-                    pass   # gibt es noch nicht, oder ein anderes Programm hat etwas davon offen
+                for part in ("versions", "desk.json"):   # gehört zu den alten Skripten
+                    try:
+                        os.rename(os.path.join(folder, part), os.path.join(target, part))
+                    except OSError:
+                        pass   # gibt es noch nicht, oder ein anderes Programm hat etwas davon offen
                 os.makedirs(code, exist_ok=True)
                 write_file(os.path.join(code, "main.py"), texts().FIRST_SCRIPT)
             write_file(save, json.dumps({"app": desktop.VERSION, "name": name, **World().to_dict()}))

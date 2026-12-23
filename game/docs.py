@@ -71,13 +71,16 @@ Zeit vergeht im Meer nur, solange ein Programm läuft. Nur Spielfunktionen koste
 Dein Programm stimmt, aber das Sammeln dauert? Nach „Dein erstes langes Programm“ bekommst du den Zeitraffer: Der Knopf neben „Stopp“ lässt deine Farm doppelt so schnell laufen, nach „Viele Bohrer auf einmal“ sogar viermal so schnell. An deinem Programm ändert sich dadurch nichts. Übungen laufen immer in normalem Tempo.
 
 # Dateien
-Deine Skripte liegen als .py-Dateien im Ordner „scripts“. Das Menü oben rechts öffnet ihn. Du kannst sie auch mit einem anderen Programm bearbeiten, zum Beispiel mit VS Code. Das ist kostenlos, und viele Leute programmieren damit. Das Spiel lädt die Dateien neu, sobald du zurückkommst. Mit „import name“ nutzt du Funktionen aus einer anderen Datei.
+Deine Skripte liegen als .py-Dateien im Ordner „scripts“. Das Menü oben rechts öffnet ihn. Du kannst sie auch mit einem anderen Programm bearbeiten, zum Beispiel mit VS Code. Das ist kostenlos, und viele Leute programmieren damit. Das Spiel lädt die Dateien neu, sobald du zurückkommst. Mit „import name“ nutzt du Funktionen aus einer anderen Datei. Hast du mehrere, kannst du sie über das Zeichen neben dem + sortieren und wegräumen.
+
+Ein ganzes Spiel mit allen Skripten nimmst du im Menü mit „Spielstand mitnehmen“ auf einen anderen Rechner mit.
 
 # Tasten
 | F1 | Hilfe zur Mission
 | F5 | Starten / Weiter
 | Umschalt+F5 | Stopp
 | F10 | Pause / eine Zeile ausführen
+| F9 | Haltepunkt setzen oder entfernen
 | Strg+# | Zeilen aus-/einkommentieren
 | Strg+F | Suchen
 | Strg+Leer | Vervollständigen
