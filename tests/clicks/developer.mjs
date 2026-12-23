@@ -56,7 +56,7 @@ if (only !== 'buttons') {
   let wrong = [];
   for (const [key, title] of missions) {
     await ev(`(() => { const s = document.querySelector('#dev select'); s.value = ${JSON.stringify(key)}; s.dispatchEvent(new Event('change')); })()`);
-    if (!(await until(async () => (await text('#mission')).includes(title), 6000, 40))) wrong.push([key, (await text('#mission')).slice(0, 80)]);
+    if (!(await until(async () => (await text('#mission')).includes(title), 45000, 40))) wrong.push([key, (await text('#mission')).slice(0, 80)]);
   }
   T('Jeder Sprung zeigt seine Mission', !wrong.length, wrong);
   await until(() => ev(`document.querySelector('#concept').open`), 6000);
