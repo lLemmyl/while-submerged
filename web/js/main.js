@@ -7,6 +7,7 @@ import { Editor } from './editor.js';
 import { Ending } from './ending.js';
 import { locale, setLanguage, tr } from './lang.js';
 import { openHeadStart } from './headstart.js';
+import { badge } from './badges.js';
 import { bars, FreePlay } from './freeplay.js';
 import { showProjects } from './projects.js';
 import { showTakeaway } from './takeaway.js';
@@ -1048,10 +1049,10 @@ function rewardText(indices) {
   return Object.entries(sum).map(([item, amount]) => `+${amountOf(item, amount)}`).join(', ');
 }
 
-function notify(kind, title, text, reward = '') {
+function notify(kind, title, text, reward = '', sign = null) {
   const toast = $('#toast');
   toast.classList.remove('done'); void toast.offsetWidth; toast.classList.add('done');
-  toast.replaceChildren(el('small', { textContent: kind }), el('strong', { textContent: title }), ...(reward ? [el('em', { textContent: reward })] : []), el('span', { textContent: text }));
+  toast.replaceChildren(...(sign ? [badge(sign, true)] : []), el('small', { textContent: kind }), el('strong', { textContent: title }), ...(reward ? [el('em', { textContent: reward })] : []), el('span', { textContent: text }));
   toast.hidden = false;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { toast.hidden = true; }, 5000);
@@ -1520,7 +1521,7 @@ function receive(next) {
     for (const key of next.earned.filter((k) => !old.includes(k))) {
       const extra = unlockedAt(next.earned.indexOf(key) + 1);
       cheer(tr('Erfolg', 'Achievement'), game.feats[key], extra ? tr(`Neu für deine Drohne: ${extra}. Du findest es im Spielmenü.`, `New for your drone: ${extra}. You find it in the game menu.`)
-        : tr('Alle stehen im Spielmenü unter „Statistik und Erfolge“.', 'See them all in the game menu under “Statistics and achievements”.'));
+        : tr('Alle stehen im Spielmenü unter „Statistik und Erfolge“.', 'See them all in the game menu under “Statistics and achievements”.'), '', key);
     }
     if (next.training) {   // sonst stehen die Sterne in der Meldung zur geschafften Mission
       const { key, title } = tasks()[next.training.index], stars = newStars(next.stars[key], receive.stars[key]);
@@ -2154,11 +2155,18 @@ async function start() {
   $('#open-handbook').onclick = () => sheet('#handbook');
   for (const id of ['#upgrades', '#handbook', '#coach']) $(`${id} .close`).onclick = () => sheet(id, false);
   $('#close-menu').onclick = () => { $('#menu').hidden = true; if (view === 'menu') $('#start-settings').focus(); };
-  $('#open-menu').onclick = $('#start-settings').onclick = () => { $('#menu').hidden = !$('#menu').hidden; };
+  $('#open-menu').onclick = $('#start-settings').onclick = () => {
+    // Im Spiel steht der Fortschritt oben, im Hauptmenü kommen zuerst die Einstellungen
+    if (view === 'menu') $('#version').before($('#menu-progress')); else $('#menu header').after($('#menu-progress'));
+    $('#menu').hidden = !$('#menu').hidden;
+    $('#menu').scrollTop = 0;
+  };
   for (const name of ['music', 'effects']) {
     const slider = $(`#${name}`);
     slider.value = sound.volume[name];
-    slider.oninput = () => { sound.setVolume(name, Number(slider.value)); store.set(name, slider.value); if (name === 'effects') sound.gain('nodule'); };
+    const fill = () => slider.style.setProperty('--p', `${slider.value}%`);   // so weit ist die Rille gefüllt
+    fill();
+    slider.oninput = () => { fill(); sound.setVolume(name, Number(slider.value)); store.set(name, slider.value); if (name === 'effects') sound.gain('nodule'); };
   }
   $('#play').onclick = () => show('play');
   $('#start-photo').onclick = $('#photo').onclick = () => show('photo');

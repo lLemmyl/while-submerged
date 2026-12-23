@@ -1,4 +1,5 @@
 // Fenster „Statistik und Erfolge“: Kennzahlen, Kurve der letzten Stunde, Rekorde und Erfolge.
+import { badge } from './badges.js';
 import { tr, locale } from './lang.js';
 
 const NS = 'http://www.w3.org/2000/svg', W = 600, H = 150, TOP = 12;
@@ -29,7 +30,7 @@ export class Progress {
     this.data = data;
     const { counts, stars } = data, tile = (value, text) => el('div', {}, el('b', { textContent: value }), el('small', { textContent: text }));
     this.part('.tiles').replaceChildren(tile(duration(data.time), tr('Spielzeit', 'Game time')), tile(number(counts.starts), tr('Programme gestartet', 'Programs started')),
-      tile(number(counts.fixed), tr('Fehler behoben', 'Errors fixed')), tile(number(counts.lines), tr('Zeilen Code, Rekord', 'Lines of code, record')), tile(`${stars[0]} / ${stars[1]}`, tr('Sterne ★', 'Stars ★')));
+      tile(number(counts.fixed), tr('Fehler behoben', 'Errors fixed')), tile(number(counts.lines), tr('Meiste Zeilen Code auf einmal', 'Most lines of code at once')), tile(`${stars[0]} / ${stars[1]}`, tr('Sterne ★ aus Missionen', 'Stars ★ from missions')));
     const known = this.items.filter((i) => this.known().includes(i.key)), found = known.find((i) => i.key === this.item) ?? known.find((i) => data.best[i.key]) ?? known[0];
     this.part('.pick').replaceChildren(...known.map((item) => {
       const button = el('button', { type: 'button', onclick: () => this.curve(item) }, el('i'), item.name);
@@ -42,9 +43,7 @@ export class Progress {
     this.part('.feats-title').textContent = tr(`Erfolge: ${done} von ${data.feats.length}`, `Achievements: ${done} of ${data.feats.length}`);
     this.part('.feats').replaceChildren(...[...data.feats].sort((a, b) => b.done - a.done).map((f) => {
       const share = f.need > 1 && !f.done ? [el('small', { textContent: `${number(f.have)} ${tr('von', 'of')} ${number(f.need)}` })] : [];
-      const row = el('li', { className: f.done ? 'done' : '' }, el('b', { textContent: `${f.done ? '✓ ' : ''}${f.title}` }), el('span', { textContent: f.text }), ...share);
-      if (share.length) row.style.setProperty('--p', `${f.have / f.need * 100}%`);
-      return row;
+      return el('li', { className: f.done ? 'done' : '' }, badge(f.key, f.done, f.have / f.need), el('div', {}, el('b', { textContent: `${f.done ? '✓ ' : ''}${f.title}` }), el('span', { textContent: f.text }), ...share));
     }));
     this.box.showModal();
     this.part('.progress-body').scrollTop = 0;

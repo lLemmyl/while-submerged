@@ -544,6 +544,7 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 
 ==== @fontsource/opendyslexic 5.3.1 ====
+Changed for While Submerged and therefore renamed to “Submerged Readable”: the hinting instructions and the kerning were removed (packaging/fonts.py).
 Copyright (c) 2019-07-29, Abbie Gonzalez (https://abbiecod.es|support@abbiecod.es),
 with Reserved Font Name OpenDyslexic.
 Copyright (c) 12/2012 - 2019
