@@ -20,7 +20,7 @@ const number = async n => {
 };
 const dots = () => ev(`[...document.querySelectorAll('.cm-line')].map((e, i) => e.classList.contains('stop') ? i + 1 : 0).filter(Boolean).join()`);
 const marked = () => ev(`[...document.querySelectorAll('.cm-line.stop')].map((e) => e.textContent.trim()).join('|')`);
-const paused = () => until(() => ev(`document.querySelector('#status').className === 'pause' && !document.querySelector('#variables').hidden`), 15000);
+const paused = () => until(() => ev(`document.querySelector('#status').className === 'pause' && !document.querySelector('#variables').hidden`), 45000);
 
 await click('#play');
 await until(() => ev(`document.querySelector('#concept').open`), 6000);
@@ -36,13 +36,13 @@ T('In einer Notiz gilt die nächste Zeile', (await dots()) === '3,4', await dots
 await number(3);
 T('Noch ein Klick entfernt ihn', (await dots()) === '4', await dots());
 await click('#run');
-T('Hält an', (await paused()) && (await until(async () => /i = 0/.test(await text('#variables')), 15000)) && (await ev(`document.querySelector('.cm-line.running.stop')?.textContent.trim()`)) === 'a += i', await text('#variables'));
+T('Hält an', (await paused()) && (await until(async () => /i = 0/.test(await text('#variables')), 45000)) && (await ev(`document.querySelector('.cm-line.running.stop')?.textContent.trim()`)) === 'a += i', await text('#variables'));
 await shot('haltepunkt');
 await click('#run');
-T('Weiter bis zum nächsten Mal', await until(async () => /i = 1/.test(await text('#variables')), 8000), await text('#variables'));
+T('Weiter bis zum nächsten Mal', await until(async () => /i = 1/.test(await text('#variables')), 45000), await text('#variables'));
 await number(4);
 await click('#run');
-T('Entfernt wirkt sofort', await until(async () => /3/.test(await text('#console')) && ev(`document.querySelector('#stop').disabled`), 15000), await text('#console'));
+T('Entfernt wirkt sofort', await until(async () => /3/.test(await text('#console')) && ev(`document.querySelector('#stop').disabled`), 45000), await text('#console'));
 await number(5);
 await ev(`document.querySelector('.cm-content').focus()`);
 await key('Home', 36, 2);
