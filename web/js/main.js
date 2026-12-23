@@ -283,6 +283,9 @@ function drawFiles() {
     old.ariaLabel = old.title;
     tools.push(old);
   }
+  const look = [...tabs, ...tools].map((node) => node.outerHTML).join('');
+  if (drawFiles.look === look) return;   // gleiche Knöpfe nie austauschen: Ein Klick genau in dem Moment ginge ins Leere
+  drawFiles.look = look;
   $('#files').replaceChildren(...tabs);
   $('#file-tools').replaceChildren(...tools);
   $('#files [aria-selected=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
