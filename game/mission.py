@@ -49,6 +49,7 @@ class Mission:
     tours: bool = False
     forms: tuple = ()            # Schlüssel aus checks.FORMS
     proof: Callable = None       # World -> erledigt? Für alles, was man am Code nicht sieht
+    unproven: tuple = None       # was die Hilfe sagt, wenn nur das noch fehlt: ((Titel), (Text), (Schritt))
     rate: dict = None            # Köpfchen-Aufgabe: so viel soll in einer Minute zusammenkommen
     record: dict = None          # Köpfchen-Aufgabe: so viel soll eine einzige Ernte bringen
     bench: tuple = None          # Prüfstand: ("doppelt(4) -> 8", ...) wird nach dem Programm ausprobiert. (): Es muss nur durchlaufen
@@ -113,7 +114,7 @@ class Mission:
         if self.trial and self.key not in world.shown:    # und abgehakt wird erst, wenn man es hat laufen sehen
             return False
         if self.wants_code or self.bench is not None:
-            return not self.missing(code)
+            return not self.missing(code) and bool(self.proof is None or self.proof(world))
         return bool(self.proof and self.proof(world))
 
     def goals(self, world):

@@ -2,6 +2,7 @@
 
 Texte sind Paare (deutsch, englisch).
 """
+from .lang import pick, tr
 
 ITEMS = {
     # key: (Enum-Name, Anzeigename, Farbe)
@@ -21,6 +22,16 @@ ITEMS = {
 }
 
 # Was auf einem Feld stehen kann: key -> Anzeigename. Im Code Thing.KEY
+# So heißt ein einzelnes Stück, wenn das anders ist: +1 Knolle
+ONE = {"nodule": ("Knolle", "Nodule"), "crystal": ("Kristall", "Crystal"), "relic": ("Relikt", "Relic"), "pearl": ("Perle", "Pearl"), "coin": ("Münze", "Coin"),
+       "circuit": ("Schaltkreis", "Circuit"), "engine": ("Motor", "Engine"), "module": ("Modul", "Module")}
+
+
+def amount(item, number):
+    """Zum Beispiel 1 Knolle, 20 Knollen oder 5.000 Erz"""
+    return f"{number:,} ".replace(",", tr(".", ",")) + pick(ONE[item] if number == 1 and item in ONE else ITEMS[item][1])
+
+
 THINGS = {"nodule": ("Knolle", "Nodule"), "drill": ("Bohrer", "Drill"), "crystal": ("Kristall", "Crystal"),
           "beacon": ("Funkboje", "Radio buoy"), "mussel": ("Muschel", "Mussel")}
 

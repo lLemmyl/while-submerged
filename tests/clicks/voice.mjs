@@ -66,7 +66,10 @@ await click('#open-coach');
 await until(() => seen('.coach-body p, .coach-body li'), 15000);
 await ev(`window.spoken.length = 0`);
 await click('#coach [data-read]');
-const help = await ev(`window.spoken.map((u) => u.text).filter((t) => t.length > 20)`);
+const said = () => ev(`window.spoken.map((u) => u.text).filter((t) => t.length > 20)`);
+await until(async () => (await said()).length > 0, 8000);
+await sleep(600);   // käme etwas doppelt, stünde es jetzt da
+const help = await said();
 T('Liest die Hilfe, nichts doppelt', help.length > 0 && new Set(help).size === help.length, help);
 await shot('hilfe');
 await click('#open-coach');

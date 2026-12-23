@@ -167,10 +167,11 @@ class Slot:
         if self.running:
             self.session.stop()
 
-    def state(self, drain, world, explain):
+    def state(self, drain, world, explain, examiner):
         """Was die Oberfläche über dieses Programm wissen muss. explain: siehe load_settings"""
         session, running = self.session, self.running
-        if session and not running and not session.explained:
+        # Erst abwarten, ob die Mission damit geschafft ist. „Es ist nichts passiert“ wäre dann falsch, siehe Game._solved
+        if session and not running and not session.explained and time.monotonic() - session.ended > 0.5 and not examiner.busy(self.used[0] if self.used else None):
             session.explained = True
             if explain and not session.stopped and not session.error and (why := coach.why_nothing(world, session)):
                 session.output.append(("why", why))
@@ -442,6 +443,7 @@ class Game:
         if self.training:
             if not self.trained and self.lab_code and self.training.done(self.lab_world, self.lab_code):
                 self.trained = True
+                self._solved(self.training)
                 if self.building:
                     projects.finish(world, self.training)
                 else:
@@ -452,6 +454,7 @@ class Game:
                     world.refreshed = practice.today()
         elif self.lab_code and self.focus.done(world, self.lab_code):   # in der Übungsdatei gelöst
             world.learned(self.focus.key)
+            self._solved(self.focus)
             world.record.star(self.focus, self.lab_files)
             world.mission += 1
             self._look_again()
@@ -459,10 +462,19 @@ class Game:
         missions.advance(world, self.code, self.experienced and not self.developer)   # dort soll jede Mission stehen bleiben, zu der man springt
         if mission is not self.current and mission.key not in world.skipped:
             world.record.star(mission, self.farm_files[1] if self.farm_files else {n: self.farm.ran.get(n, "") for n in self.farm.used} if self.farm.ran else None)
+        if mission is not self.current:
+            self._solved(mission)
         if mission is not self.current and mission.key in world.proven and mission.key not in world.skipped:
             self._explain_zero(mission, self.farm)
         if self.focus is not before:
             self._look_again()
+
+    def _solved(self, mission):
+        """Womit eine Mission geschafft ist, das hat etwas gebracht. Dann fragt sich niemand mehr, warum nichts passiert ist."""
+        if not mission.upgrade:
+            for slot in (self.farm, self.lab):
+                if slot.session:
+                    slot.session.explained = True
 
     def _count(self):
         """Führt die Statistik über gestartete Programme."""
@@ -673,7 +685,7 @@ class Game:
                 "doc": texts().API.get(n)} for n, v in sorted(API.items())]
         notice, self.notice = self.notice, None   # nur einmal zeigen
         return {
-            "items": [{"key": k, "name": pick(n), "code": f"Item.{code}", "color": c} for k, (code, n, c) in B.ITEMS.items()],
+            "items": [{"key": k, "name": pick(n), "one": pick(B.ONE.get(k, n)), "code": f"Item.{code}", "color": c} for k, (code, n, c) in B.ITEMS.items()],
             "upgrades": [{"key": k, "title": pick(t), "code": f"Upgrade.{code}", "text": pick(d), "costs": c, "needs": r}
                          for k, (code, t, d, c, r) in B.UPGRADES.items()],
             "times": {"nodule": B.NODULE_TIME, "crystal": B.CRYSTAL_TIME,
@@ -781,8 +793,21 @@ class Game:
         for slot in (self.farm, self.lab) if name is None else (self._slot(name),):
             slot.stop()
 
+    def _examine_now(self, patience=2.5):
+        """Wartet kurz auf den Probelauf, sonst hieße es „Dein Code sieht gut aus“, obwohl gleich herauskommt, dass etwas nicht stimmt."""
+        with self.lock:
+            self.examiner.hurry, self._code_checked = True, 0.0
+            try:
+                self._check_missions()
+            finally:
+                self.examiner.hurry = False
+            thread = self.examiner.thread
+        if thread:
+            thread.join(patience)
+
     def cmd_help(self, name):
         """Sieht nach, wo der Spieler hängt. name ist das Skript, das er gerade offen hat."""
+        self._examine_now()
         scripts, exercise, slot = self.scripts(), practice.mission_of(name), self._slot(name)
         with self.lock:
             mission, world = self.training or self.current, self.world
@@ -1254,7 +1279,7 @@ class Game:
                 "cells": [[c.kind[0], round(c.t0, 3), round(c.heat, 2), round(c.heat_t, 3),
                            round(c.rate, 4), c.freq] for row in shown.cells for c in row],
                 "moves": self._drain(shown.moves), "events": self._drain(shown.events)}
-        return {**state, **self.farm.state(self._drain, world, self.explain), "lab": self.lab.state(self._drain, self.lab_world, self.explain)}
+        return {**state, **self.farm.state(self._drain, world, self.explain, self.examiner), "lab": self.lab.state(self._drain, self.lab_world, self.explain, self.examiner)}
 
     def _known(self, shown):
         """Rohstoffe für die Leiste: jeder erst, wenn man ihn zum ersten Mal hatte oder das Upgrade dafür gekauft hat."""

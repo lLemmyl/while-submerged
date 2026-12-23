@@ -323,7 +323,7 @@ class AnswerTests(CodeCase):
                     lang.use("de")
         self.assertNotIn("wait(", self.why(both, ripe=True, items={"nodule": 612}))
         for code, rest in (("collect()", {"ripe": True}), ("print(1)", {}), ("wait(5)\n" + both, {}), ("build(Thing.DRILL)", {"drills": 1}),
-                           ("collect()\nmove(North)", {"drive": 1})):
+                           ("collect()\nmove(North)", {"drive": 1}), ("with open('log.txt', 'w') as f:\n    f.write('Ahoi')", {})):
             with self.subTest(code):
                 self.assertIsNone(self.why(code, **rest))
 
@@ -605,6 +605,10 @@ class MissionTests(CodeCase):
                     missions.advance(world, code)
                     self.assertEqual(world.mission, index, mission.key)   # richtig, aber noch nicht gestartet
                     world.shown.add(mission.key)
+                if mission.key == "first_signal":
+                    missions.advance(world, code)
+                    self.assertEqual(world.mission, index)   # gestartet, aber die Boje stand gar nicht da
+                    world.heard = True
                 if mission.bench is not None:
                     missions.advance(world, code)
                     self.assertEqual(world.mission, index, mission.key)   # Tippen allein reicht nicht
@@ -884,6 +888,7 @@ class CoachTests(CodeCase):
             world = World(seed=1)
             world.passed.add(mission.key)
             world.shown.add(mission.key)   # gestartet und zugesehen
+            world.heard = True             # und ein Signal abgeholt
             solution = {"main.py": mission.solution, **dict(mission.files)}
             self.assertTrue(all(done for _, done in coach.checklist(self.look(mission.key, solution, world, proven=True))), mission.key)
         for key, source, title in (("tested", "", "noch kein double"), ("tested", "def dubble(n):\n    return n * 2", "noch kein double"),
@@ -901,6 +906,36 @@ class CoachTests(CodeCase):
         error = {"type": "AttributeError", "msg": "'NoneType' object has no attribute 'items'", "file": "main.py", "line": 2, "hint": ""}
         found = coach.diagnose(self.look("engine", source, world, ran={"main.py": source}, error=error))
         self.assertIn("fehlt ein Rohstoff", found["title"])
+
+    def test_first_mistakes(self):
+        """Was Anfänger wirklich tippen: Der Vorschlag muss stimmen und in beiden Sprachen da sein."""
+        for source, right in (
+                ("print(Guten Morgen)", 'print("Guten Morgen")'), ("print(Hallo, wie geht es dir?)", 'print("Hallo, wie geht es dir?")'),
+                ("print('Hallo\")", "print('Hallo')"), ("print(\"Hallo')", 'print("Hallo")'), ("wait 4", "wait(4)"), ("wait('4')", "wait(4)"),
+                ("wait(4 Sekunden)", "wait(4)"), ("move North", "move(North)"), ("collect[]", "collect()"), ("move[North]", "move(North)"),
+                ("if move North:\n    collect()", "if move(North):"), ("for i in range 3:\n    collect()", "for i in range(3):"),
+                ("for in range(3):\n    collect()", "for i in range(3):"), ("repeat(5):\n    collect()", "for i in range(5):"),
+                ("count(Item.NODULE) = x", "x = count(Item.NODULE)"), ("5 = x", "x = 5"), ("x = count(NODULE)", "x = count(Item.NODULE)"),
+                ("build(DRILL)", "build(Thing.DRILL)"), ("if look() == NODULE:\n    collect()", "if look() == Thing.NODULE:"),
+                ("nodules = 3\nafter = nodule + 5", "after = nodules + 5"), ("x = 5\nprint(x Hallo)", None), ("print(1 2)", None),
+                ("if can_collect() = True:\n    collect()", "if can_collect() == True:")):
+            for language in ("de", "en"):
+                with self.subTest(source, language=language):
+                    lang.use(language)
+                    try:
+                        found = coach.diagnose(self.look("sequence", source))
+                    finally:
+                        lang.use("de")
+                    self.assertEqual(found["right"], right, found)
+
+    def test_steps_begin_with_a_capital_letter(self):
+        for mission in missions.MISSIONS:
+            for text, _ in coach.checklist(self.look(mission.key, "")):
+                word = text.split()[0]
+                self.assertTrue(not word.isalpha() or text[0].isupper() or word in ("else", "elif", "not", "in", "return", "pass", "break", "try", "global", "with", "import", "from", "class", "continue"), text)
+
+    def test_amounts(self):
+        self.assertEqual([coach.B.amount("nodule", 1), coach.B.amount("nodule", 20), coach.B.amount("ore", 5000)], ["1 Knolle", "20 Knollen", "5.000 Erz"])
 
     def test_receive_without_signal(self):
         source = "task, data = receive()\nprint(task)"
@@ -920,6 +955,9 @@ class CoachTests(CodeCase):
         code = "build(Thing.BEACON)\nwait(7)\nprint(receive())"
         found = coach.diagnose(self.look("first_signal", code, world, ran={"main.py": code}))
         self.assertIn("besetzt", found["title"])
+        world.habits.clear()
+        found = coach.diagnose(self.look("first_signal", code, world, ran={"main.py": code}))
+        self.assertIn("noch kein Signal", found["title"])
         # Ist das Programm fertig, gilt das auch für einen Bohrer. Läuft es noch, klappt es vielleicht in der nächsten Runde
         world.habits.clear()
         world.habits.append((world.time, ("full", "drill")))
@@ -2659,7 +2697,7 @@ class ServerTests(unittest.TestCase):
         """„Zwei Dinge müssen stimmen“ gleich nach der Ernte. Mit der Einstellung lässt sich das abschalten."""
         code = "if can_collect() and count(Item.NODULE) < 500:\n    collect()"
         for on in (True, False):
-            self.at("both")
+            self.at("drive")   # bei „both“ wäre damit die Mission geschafft
             self.game.world.items["nodule"] = 50
             for row in self.game.world.cells:
                 for cell in row:
@@ -2669,12 +2707,59 @@ class ServerTests(unittest.TestCase):
             self.call("save_script", name="main.py", content=code)
             self.call("run", name="main.py")
             self.game.session.thread.join(10)
-            state = self.game.snapshot()
+            time.sleep(0.6)   # erst muss klar sein, dass die Mission damit nicht geschafft ist
+            state = self.until(lambda s: not self.game.examiner.busy("main.py"))
+            state = {**state, "log": state["log"] + self.game.snapshot()["log"]}
             said = [text for kind, text in state["log"] if kind == "why"]
             self.assertEqual(len(said), on, state["log"])
             self.assertEqual([entry[:4] for entry in state["asked"]], [["main.py", 1, False, "can_collect() war Nein"]] if on else [])
             self.assertFalse(self.game.snapshot()["log"])   # nur einmal
         self.call("set_explain", on=True)
+
+    def test_a_solved_mission_is_not_called_nothing(self):
+        """Die Lösung stimmt, aber gerade war nichts reif: Dann darf danach nicht „Es ist nichts passiert“ dastehen."""
+        for key in ("pause", "go_east", "clear"):
+            self.equipped(key)
+            mission = self.game.current
+            for row in self.game.world.cells:
+                for cell in row:
+                    cell.t0 = self.game.world.time + 1000
+            self.call("save_script", name="main.py", content=mission.solution)
+            self.call("run", name="main.py")
+            log = []
+
+            def solved(state):
+                log.extend(state["log"])
+                return self.game.current is not mission
+            self.until(solved)
+            self.call("stop")
+            time.sleep(0.6)
+            log += self.game.snapshot()["log"]
+            self.assertFalse([text for kind, text in log if kind == "why"], key)
+
+    def test_the_radio_buoy_has_to_stand(self):
+        """„Empfang ein Signal“: Steht noch ein Kristall auf dem Feld, baut build() nichts, und die Mission bleibt offen."""
+        self.equipped("first_signal")
+        world = self.game.world
+        world.items.update(ore=1000, crystal=1000)
+        drone, code = world.drones[0], self.game.current.solution
+        cell = world.cells[drone.y][drone.x]
+        self.call("save_script", name="main.py", content=code)
+        for kind in ("crystal", "nodule"):
+            cell.kind, cell.t0 = kind, world.time
+            self.call("run", name="main.py")
+            self.game.session.thread.join(20)
+            if kind == "crystal":
+                self.until(lambda s: "first_signal" in world.shown)
+                self.assertEqual(self.current_key(), "first_signal")
+                self.assertIn("besetzt", self.call("help", name="main.py")[1]["finding"]["title"])
+        self.until(lambda s: self.current_key() != "first_signal")
+
+    def test_help_waits_for_the_trial(self):
+        """Gleich nach dem Tippen auf Hilfe: nicht „sieht gut aus“, wenn 3 statt 4 Sekunden dastehen."""
+        self.at("pause")
+        self.call("save_script", name="main.py", content="collect()\nwait(3)")
+        self.assertIn("4 Sekunden", self.call("help", name="main.py")[1]["finding"]["text"])
 
     def test_the_story_can_be_switched_off(self):
         self.assertTrue(self.call("init")[1]["story"])
@@ -2729,6 +2814,16 @@ class ServerTests(unittest.TestCase):
         """Beginnt ein Spiel bei dieser Mission."""
         self.call("reset_game", scripts=True)
         self.game.world.mission = [m.key for m in missions.MISSIONS].index(key)
+        return self.look_again()
+
+    def equipped(self, key):
+        """Beginnt ein Spiel bei dieser Mission, mit allen Upgrades und dem Feld, die man bis dahin hat."""
+        self.at(key)
+        there, world = practice.field(self.game.current), self.game.world
+        with self.game.lock:
+            world.levels.update(there.levels)
+            world.items.update(there.items)
+            world._resize(there.size)
         return self.look_again()
 
     def current_key(self):

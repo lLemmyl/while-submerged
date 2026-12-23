@@ -160,8 +160,8 @@ MISSIONS = [
         "price",
         ("Beobachte den Preis", "Watch the price"),
         ("Den Markt abhören: Lass dir mit einer Schleife zehnmal den Preis von Erz anzeigen, immer mit 5 Sekunden Pause.", "Listening in on the market: use a loop to "
-                                                                                                        "show the price of ore ten times, with a 5 "
-                                                                                                        "second break each time."),
+                                                                                                        "show the price of ore ten times, with a "
+                                                                                                        "5-second break each time."),
         [("Das ist derselbe Aufbau wie beim Thermometer des Bohrers.", "It is built just like the thermometer of the drill."), ("Erz heißt Item.ORE. Das kommt in die Klammern von get_price.", "Ore is called Item.ORE. That goes inside the brackets of get_price.")],
         "for i in range(10):\n    print(get_price(Item.ORE))\n    wait(5)",
         [P("get_price", ("get_price(): der aktuelle Preis", "get_price(): the current price"),

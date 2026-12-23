@@ -206,7 +206,7 @@ SENSORS = {"can_collect", "look", "count", "measure", "get_x", "get_y", "get_siz
            "get_price", "get_recipe", "get_event", "print"}   # so kurz, dass sich eine Meldung dafür nicht lohnt
 _questions = []      # siehe _Marker.ask
 _loops = []          # (Variablen, Name des Zählers, Rang)
-_told = {"at": 0.0, "answers": None, "passes": 0, "quiet": False}
+_told = {"at": 0.0, "answers": None, "passes": 0, "quiet": False, "wrote": False}
 
 
 class _Marker:
@@ -590,6 +590,9 @@ def _describe(error):
             info["calls"] = [[os.path.basename(f.filename), f.lineno, f.name]
                              for f in frames[:-1][-4:]]
     info["hint"] = tr(*HINTS.get(info["type"], ("", "")))
+    if "NoneType" in info["msg"]:
+        info["hint"] = tr("None heißt: Hier ist gerade nichts. Zum Beispiel ist noch kein Signal da, oder unter der Drohne steht keine Funkboje. Der Knopf „Hilfe“ sieht für dich nach.",
+                          "None means: there is nothing here right now. For example no signal has arrived yet, or there is no radio buoy below the drone. The “Help” button checks for you.")
     return info
 
 
@@ -607,6 +610,8 @@ def _run_drone(drone, function):
     sys.stdout.finish()
     sys.stderr.finish()
     message = {"op": "finish", "a": [error]}
+    if _told["wrote"]:
+        message["w"] = True
     _tell(message, True)
     _send(message)
 
@@ -631,6 +636,8 @@ def _open(file, mode="r", buffering=-1, encoding=None, *args, **options):
     """Wie open(), aber Umlaute überleben auch unter Windows."""
     if encoding is None and "b" not in mode:
         encoding = "utf-8"
+    if set(mode) & set("wax+"):
+        _told["wrote"] = True   # auch das ist ein Ergebnis, siehe coach.why_nothing
     return io.open(file, mode, buffering, encoding, *args, **options)
 
 

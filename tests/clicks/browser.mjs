@@ -14,12 +14,16 @@ const EDGE = [process.env['ProgramFiles(x86)'], process.env.ProgramFiles]
 
 export const sleep = ms => new Promise(done => setTimeout(done, ms));
 
+// Wartet, bis check() etwas liefert, höchstens ms. Die Rechner bei GitHub sind manchmal minutenlang bis zu fünfmal langsamer.
+// Braucht eine Abfrage deshalb ungewöhnlich lange, zählt sie nur zum Teil. Antwortet alles normal, gilt die Grenze genau.
 export async function until(check, ms, step = 150) {
-  for (const end = Date.now() + ms; ;) {
-    const value = await check();
+  const last = Date.now() + ms * 8;
+  for (let spent = 0; ;) {
+    const begin = Date.now(), value = await check();
     if (value) return value;
-    if (Date.now() > end) return null;
+    if (spent > ms || Date.now() > last) return null;
     await sleep(step);
+    spent += Math.min(Date.now() - begin, step + 100);
   }
 }
 
@@ -85,7 +89,7 @@ export async function open({ name, lang, mission, speed, size = '1400x850', minu
     bad('Zeit um');
     if (socket) await Promise.race([shot('zeit_um'), sleep(5000)]);
     close();
-  }, minutes * 60000);
+  }, minutes * 60000 * (process.env.CI ? 3 : 1));
   process.on('unhandledRejection', error => {
     bad(error?.stack ?? error);
     close();
@@ -200,6 +204,8 @@ export async function open({ name, lang, mission, speed, size = '1400x850', minu
   if (before) await command('Page.addScriptToEvaluateOnNewDocument', { source: before });
   await command('Page.navigate', { url: url.trim() });
   if (!(await ready())) bad('Hauptmenü wird nicht fertig');
+  // SLOW=10 spielt einen überlasteten Testrechner nach
+  if (process.env.SLOW) await command('Emulation.setCPUThrottlingRate', { rate: Number(process.env.SLOW) });
   say(
     'Grafik:',
     await ev(`(() => { const gl = document.createElement('canvas').getContext('webgl2');

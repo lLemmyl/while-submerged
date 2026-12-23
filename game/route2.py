@@ -107,7 +107,7 @@ MISSIONS = [
         ("Schau auf das Thermometer", "Look at the thermometer"),
         ("Messreihe: Baue einen Bohrer und lass dir mit einer Schleife fünfmal seine Temperatur anzeigen, immer mit 2 Sekunden Pause. Leere ihn am "
          "Ende. Steht dort noch ein alter Bohrer, leere ihn zuerst.",
-         "A series of readings: build a drill and use a loop to show its temperature five times, with a 2 second break each time. Empty it at the "
+         "A series of readings: build a drill and use a loop to show its temperature five times, with a 2-second break each time. Empty it at the "
          "end. If there is still an old drill there, empty it first."),
         [("Der Ablauf: bauen. Dann fünfmal: warten und messen. Dann einsammeln.", "The steps: build. Then five times: wait and measure. Then collect."),
          ("Warten und Anzeigen stehen eingerückt in der for-Schleife. Das Einsammeln steht darunter ohne Einrückung, weil es nur einmal passieren soll.",

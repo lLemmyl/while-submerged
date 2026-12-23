@@ -68,6 +68,10 @@ const stopField = CM.StateField.define({
 });
 const stopLines = (state) => state.field(stopField).at.map((from) => state.doc.lineAt(from).number);
 
+const USUAL = new Set(('and as assert break class continue def del elif else except finally for from global if import in is lambda nonlocal not or pass raise return try while with yield match case '
+  + 'True False None self abs all any bool chr dict divmod enumerate filter float format input int isinstance iter len list map max min next open ord pow print property range repr reversed round '
+  + 'set sorted staticmethod str sum super tuple type zip Exception IndexError KeyError NameError StopIteration TypeError ValueError ZeroDivisionError').split(' '));
+
 export class Editor {
   /** locked(upgrade): Name des Upgrades, das dafür noch fehlt, sonst null. */
   constructor(parent, api, onChange, locked, onPaste = () => {}) {
@@ -107,6 +111,11 @@ export class Editor {
       const options = api.map((a) => option(a, { type: a.kind, boost: 3, detail: a.doc ? a.doc[0].slice(a.name.length) : '', info: a.doc?.[1] }));
       return { from: word ? word.from : context.pos, options, validFor: /^\w*$/ };
     };
+    // Von allem, was Python kennt, nur das Übliche: compile, complex oder UnicodeTranslateError verwirren beim Tippen bloß
+    const plain = (context) => {
+      const found = CM.globalCompletion(context);
+      return found && { ...found, options: found.options.filter((o) => USUAL.has(o.label)) };
+    };
     const hover = CM.hoverTooltip((view, pos) => {
       const word = view.state.wordAt(pos);
       const entry = word && byName.get(view.state.sliceDoc(word.from, word.to));
@@ -127,7 +136,7 @@ export class Editor {
     this.extensions = [
       stopField, CM.lineNumbers({ domEventHandlers: { click: (view, block) => { this.onNumber(view.state.doc.lineAt(block.from).number); return true; } } }), CM.highlightActiveLineGutter(), CM.highlightActiveLine(), CM.history(), CM.drawSelection(),
       CM.dropCursor(), CM.indentOnInput(), CM.bracketMatching(), CM.closeBrackets(), CM.highlightSelectionMatches(),
-      CM.autocompletion({ override: [complete, CM.localCompletionSource, CM.globalCompletion], icons: false, optionClass: (c) => (c.locked ? 'locked' : '') }),
+      CM.autocompletion({ override: [complete, CM.localCompletionSource, plain], icons: false, optionClass: (c) => (c.locked ? 'locked' : '') }),
       CM.python(), CM.indentUnit.of('    '), CM.EditorState.tabSize.of(4), CM.syntaxHighlighting(colors),
       painter, hover, markField, answerField,
       CM.EditorView.theme({}, { dark: true }),

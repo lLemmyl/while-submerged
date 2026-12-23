@@ -32,6 +32,8 @@ await sleep(600);
 // --- Die Karte zeigt die Aufgabe des Tages
 T('Karte: Aufgabe des Tages', await until(async () => /Aufgabe des Tages|Task of the day/.test(await text('#mission .mission-count')), 8000), await text('#mission'));
 T('Balken und Knopf', (await ev(`document.querySelectorAll('#mission .goals > div').length`)) > 0 && await seen('#mission-free'), await text('#mission'));
+const filled = () => ev(`parseFloat(document.querySelector('#mission .mission-count i').style.getPropertyValue('--p'))`), start = await filled();
+T('Der Balken oben ist nicht schon voll', start < 60, start);
 await shot('karte');
 await click('#mission-free');
 T('Fenster offen', await until(isOpen, 5000));

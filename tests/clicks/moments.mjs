@@ -22,6 +22,7 @@ await shot('zeit_steht');
 if (early) await close();
 await click('#clock');
 T('Klick erklärt es im Handbuch', await until(() => ev(`document.querySelector('#handbook .hit')?.textContent === '${german ? 'Zeit' : 'Time'}'`), 4000));
+T('Und steht dort oben auf der Seite', await until(() => ev(`(() => { const top = document.querySelector('#handbook .hit').getBoundingClientRect().top - document.querySelector('#handbook article').getBoundingClientRect().top; return top > -5 && top < 80; })()`), 3000));
 await shot('handbuch');
 await click('#handbook .close');
 await type('wait(20)');
