@@ -14,7 +14,7 @@ import time
 from collections import Counter
 
 from . import balance as B
-from . import practice, puzzles
+from . import desktop, practice, puzzles
 from .engine import Session
 from .lang import tr
 from .practice import ripen
@@ -173,17 +173,26 @@ def broken_off(run):
 
 
 def follow(session, cancelled):
-    """Wartet, bis der Probelauf fertig ist. Auf einem langsamen Rechner darf er dauern, nur Stillstand beendet ihn. Rückgabe: ob er vorankam"""
+    """Wartet, bis der Probelauf fertig ist. Auf einem langsamen Rechner darf er dauern, nur Stillstand beendet ihn. Rückgabe: ob er vorankam
+
+    Ist der Rechner überlastet, bekommt das Programm sekundenlang keine Rechenzeit. Das ist kein Stillstand, deshalb zählt auch, wie viel es gerechnet hat."""
     begin = last = time.monotonic()
-    seen = 0
+    seen, first, since = 0, None, None
+
+    def busy(before, seconds):
+        used = desktop.effort(session._job)
+        return used is None or before is None or used - before >= seconds
+
     while session.thread.is_alive() and not cancelled():
         session.thread.join(0.02)
         now = time.monotonic()
         if len(session.trace) != seen:
-            begin, last, seen = begin if seen else now, now, len(session.trace)
-        if now - last > (SILENT if seen else START):
+            since = desktop.effort(session._job)
+            begin, first = (begin, first) if seen else (now, since)
+            last, seen = now, len(session.trace)
+        if now - last > START or seen and now - last > SILENT and busy(since, SILENT / 2):
             return False
-        if seen and now - begin > LONGEST:
+        if seen and now - begin > LONGEST and (now - begin > 3 * LONGEST or busy(first, LONGEST / 4)):
             break
     return True
 
