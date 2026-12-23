@@ -89,7 +89,7 @@ export class Ending {
       c.beginPath();
       c.rect(34, 34, WIDTH - 68, HEIGHT - 68);
       c.clip();
-      c.globalAlpha = 0.2;
+      c.globalAlpha = 0.12;
       c.globalCompositeOperation = 'multiply';
       c.drawImage(image, (WIDTH - w) / 2, (HEIGHT - h) / 2, w, h);
       c.restore();
@@ -114,8 +114,8 @@ export class Ending {
       c.fillStyle = color;
       c.fillText(text, middle, y);
     };
-    write('While Submerged', 152, 38, '#57432b');
-    write(tr('Urkunde', 'Certificate'), 272, 132, '#98251b', 'Caveat');
+    write('While Submerged', 134, 36, '#57432b');
+    write(tr('Urkunde', 'Certificate'), 276, 124, '#98251b', 'Caveat');
     write(d.chapter, 335, 34, '#26283a', undefined, 500);
     write(name || ' ', 512, 126, '#1c2f6b', 'Caveat');
     c.fillStyle = '#1c2f6b';
