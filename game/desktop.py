@@ -12,7 +12,7 @@ import webbrowser
 from .lang import tr
 
 NAME = "While Submerged"
-VERSION = "1.1.7"
+VERSION = "1.1.8"
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # Ordner mit update.json. Nie ändern: Schon installierte Spiele suchen nur hier.
 UPDATES = "https://github.com/lLemmyl/while-submerged/releases/latest/download"

@@ -13,6 +13,7 @@ takes you back down to build a deep-sea station.
 - **Real Python**, not a made-up language. What you learn works everywhere else, too. Programs without the drone can be saved as a file and run without the game.
 - **Help that reads your code**, says what is wrong and only shows the solution at the very end.
 - **Runs offline**, no account, no ads. English and German.
+- **For teachers:** [topics, a suggested schedule and installation](docs/teachers.md).
 
 | Explained before you need it | Help when you are stuck | Plenty to unlock |
 |---|---|---|
@@ -70,6 +71,7 @@ additionally installed packages (such as numpy).
 | Crystals | forming groups, dictionaries, counting |
 | Radio buoys | puzzles: Caesar cipher, brackets, prime numbers, mazes |
 | Sonar | finding a position from distances |
+| Lookout | reacting to events |
 | Fleet | several drones at once |
 | Mussels (chapter 2) | sorting |
 | Trading (chapter 2) | following prices, finding peaks |

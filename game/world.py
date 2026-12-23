@@ -5,7 +5,7 @@ import random
 from collections import Counter, deque
 
 from . import balance as B
-from . import feats, freeplay, missions, puzzles
+from . import feats, freeplay, missions, puzzles, sea
 from .lang import pick, tr
 
 SAVE_VERSION = 1   # erhöhen, wenn ältere Spiele neue Spielstände nicht mehr lesen könnten
@@ -60,6 +60,7 @@ class World:
         self.mission = 0                  # Nummer der aktuellen Mission
         self.skipped = set()              # Schlüssel übersprungener Missionen, zum Nachholen
         self.record = feats.Record()      # Statistik, Erfolge, Sterne
+        self.sea = None                   # Ereignisse im Meer, siehe sea.py
         self.free = freeplay.Free()       # Tagesaufgabe und eigenes Ziel nach der Station
         self.riddles = set()              # gelöste Rätsel, siehe riddles.py
         self.projects = set()             # geschaffte Projekte, siehe projects.py
@@ -100,6 +101,11 @@ class World:
     @property
     def max_drones(self):
         return B.FLEET[self.levels["fleet"]]
+
+    @property
+    def relics(self):
+        """So viele Relikte liegen in einem Wrack."""
+        return self.size * 2 ** (self.levels["sonar"] - 1)
 
     def neighbours(self, x, y):
         for dx, dy in DIRS.values():
@@ -144,12 +150,15 @@ class World:
                    if (x, y) != self.relic]
         self.relic = self.rng.choice(options)
 
-    def _gain(self, item, amount, x, y):
-        self.items[item] += amount
-        self.total[item] += amount
+    def _gain(self, item, amount, x, y, gift=0):
+        """gift: ein Geschenk des Meeres obendrauf. Es zählt nicht zur Leistung der Farm, also nicht für „pro Minute“ und Rekorde."""
+        self.items[item] += amount + gift
+        self.total[item] += amount + gift
+        self.events.append(("gain", x, y, f"+{amount + gift}", B.ITEMS[item][2]))
+        if not amount:
+            return
         self.gains.append((self.time, item, amount))
         self.record.gain(self.time, item, amount)
-        self.events.append(("gain", x, y, f"+{amount}", B.ITEMS[item][2]))
 
     def learned(self, key):
         """Diese Mission wurde gerade geschafft, zum ersten Mal oder noch einmal. Die Belohnung gibt es nur beim ersten Mal."""
@@ -215,6 +224,8 @@ class World:
             self.won_at = self.time
         if key == "station":
             self.station_at = self.time
+        if key == "lookout":
+            self.sea = sea.start(self)
         return True
 
     def _resize(self, size):
@@ -262,13 +273,16 @@ class World:
         self.visited.add((d.x, d.y))
         return True
 
+    def _harvest(self, item, amount, d):
+        self._gain(item, amount, d.x, d.y, sea.bonus(self, item, amount))
+
     def do_collect(self, d):
         cell = self._cell(d)
         if cell.kind == "nodule":
             if self.progress(cell) < 1:
                 return False
             cell.t0 = self.time
-            self._gain("nodule", 2 ** self.levels["nodules"], d.x, d.y)
+            self._harvest("nodule", 2 ** self.levels["nodules"], d)
             return True
         if cell.kind == "drill":
             ore = self.drill_ore(cell)
@@ -276,7 +290,7 @@ class World:
             self._clear(d)
             self.note("burnt" if burnt else "drilled")
             if ore:
-                self._gain("ore", ore, d.x, d.y)
+                self._harvest("ore", ore, d)
             elif burnt:
                 self.events.append(("gain", d.x, d.y, tr("durchgebrannt", "burnt out"), "#ff5a5a"))
             return ore > 0
@@ -289,7 +303,7 @@ class World:
                 self.cells[y][x] = Cell("nodule", self.time)
                 self.events.append(("flash", x, y, "", "#b58cff"))
             amount = len(group) ** 2 * 2 ** (self.levels["crystals"] - 1)
-            self._gain("crystal", amount, d.x, d.y)
+            self._harvest("crystal", amount, d)
             return True
         if cell.kind == "mussel":
             if self.progress(cell) < 1:
@@ -298,8 +312,7 @@ class World:
             for x in range(first, last + 1):
                 self.cells[d.y][x] = Cell("nodule", self.time)
                 self.events.append(("flash", x, d.y, "", "#ffc4dd"))
-            self._gain("pearl", (last - first + 1) ** 2 * 2 ** (self.levels["mussels"] - 1),
-                       d.x, d.y)
+            self._harvest("pearl", (last - first + 1) ** 2 * 2 ** (self.levels["mussels"] - 1), d)
             return True
         return False  # Bojen werden mit send() geleert oder mit remove() abgebaut
 
@@ -431,11 +444,18 @@ class World:
 
     def do_salvage(self, d):
         self.unlocked("salvage")
+        found = sea.catch(self, d.x, d.y)
+        if found:
+            self._gain(found[0], 0, d.x, d.y, found[1])
         if (d.x, d.y) != self.relic:
-            return False
-        self._gain("relic", self.size * 2 ** (self.levels["sonar"] - 1), d.x, d.y)
+            return bool(found)
+        self._gain("relic", self.relics, d.x, d.y)
         self._move_relic()
         return True
+
+    def do_get_event(self, d):
+        self.unlocked("get_event")
+        return sea.told(self)
 
     # ------------------------------------------------------------------ Markt
     def _glut(self, item):
@@ -525,7 +545,7 @@ class World:
                 "levels": self.levels, "won_at": self.won_at, "solved": self.solved, "kinds": sorted(self.kinds),
                 "missions": missions.finished(self.mission), "skipped": sorted(self.skipped), "attempts": sorted(self.attempts),
                 "record": self.record.to_dict(), "practised": self.practised, "riddles": sorted(self.riddles), "projects": sorted(self.projects), "refreshed": self.refreshed,
-                "station_at": self.station_at, "free": self.free.to_dict(), "glut": self.glut,
+                "station_at": self.station_at, "free": self.free.to_dict(), "sea": self.sea, "glut": self.glut,
                 "relic": self.relic, "drone": [d.x, d.y],
                 "cells": [[c.to_list() for c in row] for row in self.cells]}
 
@@ -560,6 +580,7 @@ class World:
             getattr(w, name).update(data[name])
         if "fast_forward" not in data["levels"]:
             w.levels["fast_forward"] = missions.given_pace(w)
+        w.sea = sea.load(data.get("sea"), w)
         w.relic = tuple(data["relic"])
         w.cells = [[Cell.from_list(c) for c in row] for row in data["cells"]]
         w.size = len(w.cells)

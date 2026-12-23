@@ -86,7 +86,7 @@ const cards = () => ev(`(() => { const v = document.querySelector('.tree-scroll'
 await click('#open-upgrades');
 await sleep(500);
 let list = await cards();
-T('Kapitel 2 noch versteckt', list.length === 14, list.length);
+T('Kapitel 2 noch versteckt', list.length === 15, list.length);
 if (size !== '700x560') T('Keine Reihe abgeschnitten', list.every(c => c.y), list);
 T('Nichts ragt aus dem Fenster', await ev(`document.querySelector('.tree-scroll').getBoundingClientRect().bottom <= document.querySelector('#upgrades').getBoundingClientRect().bottom`));
 await shot('upgrades');

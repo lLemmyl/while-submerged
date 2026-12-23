@@ -1,3 +1,19 @@
+# 1.1.8
+
+**English:**
+- Events in the sea: with the new “Lookout” upgrade and the command `get_event()`, your programs notice chests, turtles and currents. If you miss something, you lose nothing.
+- The sea changes the further you get: different light, different colours and new landmarks on the horizon.
+- New handbook chapter “Events in the sea”.
+- For teachers: a page with all topics, a suggested schedule and notes on installation.
+- Saves keep working.
+
+**Deutsch:**
+- Ereignisse im Meer: Mit dem neuen Upgrade „Ausguck“ und dem Befehl `get_event()` bemerken deine Programme Kisten, Schildkröten und Strömungen. Wer etwas verpasst, verliert nichts.
+- Das Meer verändert sich, je weiter du kommst: anderes Licht, andere Farben und neue Wahrzeichen am Horizont.
+- Neues Kapitel „Ereignisse im Meer“ im Handbuch.
+- Für Lehrkräfte: eine Seite mit allen Themen, einem Vorschlag für den Ablauf und Hinweisen zur Installation.
+- Spielstände laufen weiter.
+
 # 1.1.7
 
 **English:**

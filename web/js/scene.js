@@ -9,7 +9,9 @@ import { beaconBody, cornerPost, createDrone, crystalGeometry, dress, drillBit, 
 import { Post } from './post.js';
 import { BASE, PARTICLE_FRAGMENT, PARTICLE_VERTEX, RAY_VERTEX, RING_FRAGMENT, SUN, TILE, WATER, seaMaterial, uniforms }
   from './shaders.js';
+import { Surroundings } from './surroundings.js';
 import { bakeTextures } from './textures.js';
+import { Visitors } from './visitors.js';
 
 export const FREQ_COLORS = ['#ffffff', '#ff5fa2', '#4f9dff', '#4fe38a', '#ffc53d'];
 const MAX = 16, CELLS = MAX * MAX, TOP = 0.08;
@@ -129,6 +131,7 @@ class Particles {
 export class Scene {
   constructor(canvas, times) {
     this.times = times;
+    this.tints = {};             // Rohstoff -> Farbe
     this.state = null;
     this.clock = null;           // Spielzeit, die gerade gezeigt wird
     this.drones = new Map();
@@ -168,13 +171,15 @@ export class Scene {
     const baked = bakeTextures(r);
     uniforms.tSand.value = baked.sand;
     uniforms.tRock.value = baked.rock;
-    this.scene.fog = new T.FogExp2('#05303d', 0.026);   // Farbe kommt aus waterColor()
+    this.scene.fog = new T.FogExp2('#ffffff', 0.026);   // Farbe kommt aus waterColor(), hier steht nur die Färbung
     this.camera = new T.PerspectiveCamera(34, 1, 0.5, 220);
     this.reflections();
     this.lights();
     this.environment = new Environment(this.scene);
+    this.surroundings = new Surroundings(this.scene, this.environment, this.post, this.sky, this.sun);
     this.board();
     this.particles = new Particles(this.scene);
+    this.visitors = new Visitors(this);
     this.setQuality('auto');
     this.controls(canvas);
     // Gleich neu zeichnen, sonst blitzt ein leeres Bild auf
@@ -202,8 +207,10 @@ export class Scene {
   }
 
   lights() {
-    this.scene.add(new T.HemisphereLight('#2f93c9', '#0d1a26', 0.55));
-    const sun = this.sun = new T.DirectionalLight('#d2ecff', 2.3);
+    // Farbe und Stärke der beiden setzt surroundings.js
+    this.sky = new T.HemisphereLight('#ffffff', new T.Color('#0d1a26').multiplyScalar(0.55), 1);
+    this.scene.add(this.sky);
+    const sun = this.sun = new T.DirectionalLight('#ffffff', 1);
     sun.shadow.bias = -0.0006;
     sun.shadow.normalBias = 0.025;
     this.scene.add(sun, sun.target);
@@ -593,10 +600,12 @@ export class Scene {
       return;
     }
     this.moveCamera(step, time);
+    this.surroundings.update(step, this.reduced);
     if (this.state) {
       this.tick(dt);
       this.drawDrones(step, now, time);
       this.drawCells(step, now, time);
+      this.visitors.update(step, time, this.state.sea, this.state.sea?.item && this.tints[this.state.sea.item]);
     }
     for (const ring of this.rings) {
       if (!ring.active) continue;
@@ -631,6 +640,9 @@ export class Scene {
     this.horizon ??= new Horizon(this.renderer);
     await this.compile(this.level, this.horizon.scene, this.horizon.camera);
   }
+
+  /** Stimmung des Meers, part: wie weit man im Spiel ist, 0 bis 1 */
+  setSea(part) { this.surroundings.set(part); }
 
   /** Wechselt über Wasser und wieder zurück auf den Meeresgrund. */
   showAbove(on) {

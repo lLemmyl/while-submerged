@@ -33,6 +33,7 @@ API = {
     "sell": ("sell(item, menge)", "Verkauft und gibt die verdienten Münzen zurück."),
     "get_recipe": ("get_recipe(item)", "Bauplan als Dictionary {Item: Menge}, bei Rohstoffen None."),
     "craft": ("craft(item, menge)", "Baut Teile in der Werkstatt. False, wenn etwas fehlt."),
+    "get_event": ("get_event()", "Was im Meer los ist: (art, inhalt) oder None."),
 }
 
 FIRST_SCRIPT = '''# Willkommen in der Tiefe!
@@ -341,6 +342,7 @@ Aktuelle Stufe, 0 heißt gesperrt.
 | Upgrade.WORKSHOP | Werkstatt
 | Upgrade.STATION | Tiefseestation
 | Upgrade.OUTER_FIELD | Außenfeld
+| Upgrade.LOOKOUT | Ausguck
 
 Die Königsdisziplin: ein einziges Skript, das das ganze Spiel von Anfang bis Ende alleine spielt.
 """),
@@ -390,6 +392,39 @@ Baut Teile. Das geht überall und dauert 2 Sekunden je Stück, mit Tempo-Upgrade
 
 # Denkanstoß
 Ein Modul braucht einen Motor, der braucht Legierungen, die brauchen Erz. Eine Funktion, die sich selbst aufruft, löst das in wenigen Zeilen. Sie kann auch ausrechnen, wie viel Erz du insgesamt brauchst.
+"""),
+    ("Ereignisse im Meer", """# Worum geht es?
+Ab und zu treibt etwas an deiner Farm vorbei. Mit dem Upgrade „Ausguck“ erfährt dein Programm davon. Alles ist ein Geschenk: Verpasst du es, geht nichts verloren, und das Nächste kommt bestimmt. Oben links im Bild steht, was gerade los ist.
+
+# get_event()
+Gibt None zurück, solange nichts los ist. Sonst bekommst du zwei Werte wie bei receive(): die Art und den Inhalt.
+| "chest", (x, y) | Eine Kiste liegt auf diesem Feld. Fahr hin und ruf salvage() auf: Darin sind Relikte.
+| "turtle", (x, y) | Eine Schildkröte trägt eine alte Funkkapsel. Triff sie und ruf salvage() auf: Das bringt Daten.
+| "current", item | Eine Strömung bringt Nährstoffe. Solange sie da ist, erntest du von diesem Rohstoff doppelt so viel.
+
+Ein Ereignis dauert höchstens 45 Sekunden. Danach ist eine Weile Ruhe.
+
+# Zum Feld fahren
+    def go_to(x, y):
+        while get_x() < x:
+            move(East)
+        while get_x() > x:
+            move(West)
+        while get_y() < y:
+            move(North)
+        while get_y() > y:
+            move(South)
+
+# Eine Kiste holen
+    event = get_event()
+    if event:
+        kind, data = event
+        if kind == "chest":
+            go_to(data[0], data[1])
+            salvage()
+
+# Denkanstoß
+Die Schildkröte schwimmt weiter, während du fährst. Frag also unterwegs noch einmal nach, wo sie ist. Und was baust du an, wenn eine Strömung kommt? Mit launch() kann eine eigene Drohne Ausschau halten, während die anderen weiterarbeiten.
 """),
 ]
 

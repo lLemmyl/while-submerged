@@ -28,7 +28,7 @@ Direction = enum.Enum("Direction", "North East South West")
 Item = _enum("Item", "nodule ore crystal data relic pearl coin alloy glass circuit engine module")
 Thing = _enum("Thing", "nodule drill crystal beacon mussel")
 Upgrade = _enum("Upgrade", "drive speed size nodules drills crystals beacons sonar fleet "
-                "surface growth cooling tuner fast_forward mussels market workshop station outer_field")
+                "surface growth cooling tuner fast_forward mussels market workshop station outer_field lookout")
 for _cls in (Direction, Item, Thing, Upgrade):
     _cls.__repr__ = _cls.__str__ = lambda self: (
         self.name if isinstance(self, Direction) else f"{type(self).__name__}.{self.name}")
@@ -203,7 +203,7 @@ def _at_line(code, line):
 # Zwischenergebnisse in versteckten Variablen (__ask0_1__). Das kostet fast nichts, auch nicht in schnellen Schleifen,
 # und es kommt kein Aufruf dazu, der in einer Fehlermeldung oder im Einzelschritt auftauchen würde.
 SENSORS = {"can_collect", "look", "count", "measure", "get_x", "get_y", "get_size", "get_time", "get_level", "get_cost",
-           "get_price", "get_recipe", "print"}   # so kurz, dass sich eine Meldung dafür nicht lohnt
+           "get_price", "get_recipe", "get_event", "print"}   # so kurz, dass sich eine Meldung dafür nicht lohnt
 _questions = []      # siehe _Marker.ask
 _loops = []          # (Variablen, Name des Zählers, Rang)
 _told = {"at": 0.0, "answers": None, "passes": 0, "quiet": False}
@@ -445,6 +445,14 @@ def receive():
     return None if signal is None else tuple(signal)
 
 
+def get_event():
+    event = _request("get_event")
+    if event is None:
+        return None
+    kind, data = event
+    return kind, tuple(data) if isinstance(data, list) else Item(data)
+
+
 def send(answer):
     try:
         json.dumps(answer)
@@ -536,7 +544,7 @@ def _simple(op):
 
 API = {f.__name__: f for f in (move, build, look, wait, receive, send, count, get_level,
                                get_cost, unlock, launch, wait_for, swap, get_price, sell,
-                               get_recipe, craft)}
+                               get_recipe, craft, get_event)}
 API.update({n: _simple(n) for n in ("collect", "can_collect", "remove", "measure", "tune", "sonar",
                                     "salvage", "get_x", "get_y", "get_size", "get_time")})
 API.update({d.name: d for d in Direction})

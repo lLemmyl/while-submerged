@@ -28,7 +28,7 @@ from game import balance as B  # noqa: E402
 from game import advanced, checks, coach, course, docs, docs_en, lang, missions, names, practice, puzzles, solutions, story, trials, walkthroughs  # noqa: E402
 from game.engine import Session  # noqa: E402
 from game.runner import API  # noqa: E402
-from game.world import Cell, World  # noqa: E402
+from game.world import Cell, GameError, World  # noqa: E402
 
 lang.use("de")  # unabhängig von der Sprache des Rechners
 
@@ -37,7 +37,7 @@ def rich_world(size_level=2, **levels):
     world = World(seed=1)
     for key in B.UPGRADES:
         world.levels[key] = 1
-    world.levels.update(growth=0, cooling=0, tuner=0, outer_field=0)   # ändern sonst Zeiten und Zufall
+    world.levels.update(growth=0, cooling=0, tuner=0, outer_field=0, lookout=0)   # ändern sonst Zeiten und Zufall
     world.levels.update(levels)
     world.levels["size"] = size_level
     world._resize(B.SIZES[size_level])
@@ -1120,7 +1120,7 @@ class HandbookTests(CodeCase):
                             ("CHEATSHEET", "Python-Spickzettel"), ("SIGNALS", "Funkrätsel lösen"), ("SONAR", "Sonar und Relikte"),
                             ("SHOPPING", "Upgrades per Code"), ("WORKSHOP", "Werkstatt")):
             self.assertEqual(docs.HANDBOOK[getattr(missions, name)][0], title)
-        self.assertEqual(missions.WORKSHOP, len(docs.HANDBOOK) - 1)
+        self.assertEqual(missions.EVENTS, len(docs.HANDBOOK) - 1)
         for book in (docs.HANDBOOK, docs_en.HANDBOOK):
             for title, text in book:
                 headings = re.findall(r"^[#?] (.+)$", text, re.M)
@@ -1406,6 +1406,124 @@ class ProjectTests(unittest.TestCase):
         self.assertEqual(World.from_dict({**data, "projects": 7}).projects, set())
         del data["projects"]
         self.assertEqual(World.from_dict(data).projects, set())   # alte Spielstände
+
+
+class SeaEventTests(CodeCase):
+    """Ereignisse im Meer nach dem Kauf des Ausgucks, siehe sea.py."""
+
+    def setUp(self):
+        from game import sea
+        self.sea = sea
+        self.world = rich_world(lookout=0)
+
+    def buy(self):
+        self.assertTrue(self.world.unlock("lookout"))
+        return self.world
+
+    def happen(self, kind):
+        """Spult zum nächsten Ereignis dieser Art vor."""
+        while (self.sea.now(self.world) or {}).get("kind") != kind:
+            self.world.time += 1
+        return self.sea.now(self.world)
+
+    def test_quiet_without_the_lookout(self):
+        world = self.world
+        for world.time in range(0, 3000, 7):
+            self.assertIsNone(self.sea.now(world))
+        with self.assertRaises(GameError):
+            world.act(world.drones[0], "get_event", ())
+        world.levels["lookout"] = 1   # Probelauf und Übungsfelder übernehmen Stufen, aber keine Ereignisse
+        self.assertIsNone(world.act(world.drones[0], "get_event", ())[0])
+
+    def test_every_kind_comes_first_once(self):
+        world, seen, there = self.buy(), [], 0
+        start = world.time
+        for second in range(3600):
+            world.time = start + second
+            event = self.sea.now(world)
+            if event:
+                there += 1
+                self.assertTrue(0 < event["left"] <= self.sea.LASTS)
+                self.assertTrue("item" in event or event["x"] in range(world.size) and event["y"] in range(world.size))
+                if event["number"] not in [n for n, _ in seen]:
+                    seen.append((event["number"], event["kind"]))
+        self.assertEqual([kind for _, kind in seen[:3]], list(self.sea.KINDS))
+        self.assertEqual(len(seen), 3600 / self.sea.CYCLE)
+        self.assertTrue(0.3 < there / 3600 < 0.4)
+
+    def test_chest(self):
+        world = self.buy()
+        drone, event = world.drones[0], self.happen("chest")
+        world.relic = ((event["x"] + 1) % world.size, event["y"])
+        self.assertEqual(world.act(drone, "get_event", ())[0], ["chest", [event["x"], event["y"]]])
+        drone.x, drone.y = (event["x"] + 2) % world.size, event["y"]
+        self.assertFalse(world.act(drone, "salvage", ())[0])
+        drone.x = event["x"]
+        before, best = world.items["relic"], world.rates()["relic"]
+        self.assertTrue(world.act(drone, "salvage", ())[0])
+        self.assertEqual(world.items["relic"], before + 5 * world.relics)
+        self.assertEqual(world.rates()["relic"], best)                       # zählt nicht als Leistung der Farm
+        self.assertIsNone(world.act(drone, "get_event", ())[0])              # nur einmal
+        self.assertFalse(world.act(drone, "salvage", ())[0])
+
+    def test_turtle_swims_along_its_row(self):
+        world = self.buy()
+        event, places = self.happen("turtle"), []
+        while (now := self.sea.now(world)) and now["number"] == event["number"]:
+            self.assertEqual(now["y"], event["y"])
+            places.append(now["x"])
+            world.time += 1
+        self.assertTrue(all(abs(a - b) <= 1 for a, b in zip(places, places[1:])))
+        self.assertEqual(set(places), set(range(world.size)))
+        event = self.happen("turtle")
+        drone, before = world.drones[0], world.items["data"]
+        drone.x, drone.y = event["x"], event["y"]
+        self.assertTrue(world.act(drone, "salvage", ())[0])
+        self.assertEqual(world.items["data"], before + 8 * B.PUZZLE_REWARD[world.levels["beacons"]])
+
+    def test_current_doubles_one_resource(self):
+        world = self.buy()
+        event, drone = self.happen("current"), world.drones[0]
+        amount = 2 ** world.levels["nodules"]
+        with unittest.mock.patch.object(self.sea, "now", lambda w: {**event, "item": "nodule"}):
+            world.cells[0][0] = Cell("nodule", -100.0)
+            before, gained = world.items["nodule"], sum(n for _, item, n in world.gains if item == "nodule")
+            self.assertTrue(world.act(drone, "collect", ())[0])
+        self.assertEqual(world.items["nodule"], before + 2 * amount)
+        self.assertEqual(sum(n for _, item, n in world.gains if item == "nodule"), gained + amount)
+
+    def test_saving(self):
+        world = self.buy()
+        self.happen("chest")
+        again = World.from_dict(json.loads(json.dumps(world.to_dict())))
+        self.assertEqual(self.sea.now(again), self.sea.now(world))
+        data = world.to_dict()
+        for wrong in (None, 5, {}, {"seed": "x", "since": 0, "taken": 0}, {"seed": 1, "since": float("nan"), "taken": 0},
+                      {"seed": 1, "since": 1e300, "taken": 0}, {"seed": True, "since": 0, "taken": 0}, {"seed": 1, "since": -5, "taken": 1}):
+            fixed = World.from_dict({**data, "sea": wrong})
+            self.assertEqual(fixed.sea["taken"], -1)
+        del data["sea"], data["levels"]["lookout"]                          # Spielstand aus einer älteren Version
+        self.assertIsNone(World.from_dict(data).sea)
+
+    def test_the_handbook_program_gets_the_chest(self):
+        from game import docs, docs_en
+        world = self.buy()
+        event = self.happen("chest")
+        world.relic = ((event["x"] + 1) % world.size, event["y"])
+        for book in (docs.HANDBOOK, docs_en.HANDBOOK):
+            page = book[missions.EVENTS][1]
+            code = "\n".join(line[4:] for line in page.splitlines() if line.startswith("    "))
+            before, world.sea["taken"] = world.items["relic"], -1
+            _, out = self.run_code(code + "\nprint(get_event())", world)
+            self.assertEqual(out[0], "None")
+            self.assertEqual(world.items["relic"], before + 5 * world.relics)
+
+    def test_a_program_reads_every_kind(self):
+        world = self.buy()
+        for kind, expected in (("chest", "tuple"), ("current", "Item"), ("turtle", "tuple")):
+            self.happen(kind)
+            _, out = self.run_code("kind, data = get_event()\nprint(kind, type(data).__name__)", world)
+            self.assertEqual(out[0], f"{kind} {expected}")
 
 
 class FreePlayTests(CodeCase):
@@ -1749,6 +1867,50 @@ class NewsTests(unittest.TestCase):
             for german, english in texts:
                 self.assertTrue(german and english and german != english, version)
                 self.assertLess(len(german), 220, german)   # kurz, es ist ein Fenster und kein Handbuch
+
+
+class PageTests(unittest.TestCase):
+    """READMEs, Lehrerseite und Webseite stimmen mit dem Spiel überein."""
+    PAGES = {"README.md": 1, "docs/teachers.md": 1, "docs/index.html": 1, "README.de.md": 0, "docs/teachers.de.md": 0, "docs/de.html": 0}
+
+    def read(self, page):
+        with open(os.path.join(ROOT, page), encoding="utf-8") as file:
+            return file.read()
+
+    def test_numbers(self):
+        from game import projects, riddles
+        for page, english in self.PAGES.items():
+            self.assertIn(f"{len(missions.MISSIONS)} {('kleine Missionen', 'small missions')[english]}", self.read(page), page)
+        for page, english in (("docs/teachers.md", 1), ("docs/teachers.de.md", 0)):
+            text = self.read(page)
+            self.assertIn(f"{len(riddles.RIDDLES)} {('Rätsel', 'puzzles')[english]}", text)
+            self.assertIn(f"{len(projects.PROJECTS)} {('kleine Projekte', 'small projects')[english]}", text)
+            self.assertIn(f"{len(missions.SECTIONS)} {('Abschnitten', 'sections')[english]}", text)
+
+    def test_teachers_see_every_section(self):
+        amount, section = Counter(), None
+        for mission in missions.MISSIONS:
+            section = missions.SECTIONS.get(mission.key, section)
+            amount[section] += 1
+        for page, english in (("docs/teachers.md", 1), ("docs/teachers.de.md", 0)):
+            rows = re.findall(r"(?m)^\| ([^|*]+) \| (\d+) \| [^|]+ \|\r?$", self.read(page))
+            self.assertEqual([(name, int(number)) for name, number in rows],
+                             [(names[english], number) for names, number in amount.items()])
+
+    def test_links_and_pictures_exist(self):
+        for page in self.PAGES:
+            text, folder = self.read(page), os.path.dirname(os.path.join(ROOT, page))
+            for link in re.findall(r"\]\(([^)]+)\)", text) + re.findall(r'(?:href|src|srcset)="([^"]+)"', text):
+                blob = "https://github.com/lLemmyl/while-submerged/blob/main/"
+                if link.startswith(blob):
+                    path = os.path.join(ROOT, link.removeprefix(blob))
+                elif re.match("https?:", link):
+                    continue
+                else:
+                    path = os.path.join(folder, link.split("#")[0])
+                self.assertTrue(os.path.exists(path), f"{page}: {link}")
+        for name in re.findall(r"url\(([^)]+)\)", self.read("docs/site.css")):
+            self.assertTrue(os.path.exists(os.path.join(ROOT, "docs", name)), name)
 
 
 CARGO = practice.by_key("cargo").solution

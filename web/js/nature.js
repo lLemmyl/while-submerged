@@ -13,7 +13,7 @@ function noise(x, y, z) {
   return m(m(m(r(i, j, k), r(i + 1, j, k), u), m(r(i, j + 1, k), r(i + 1, j + 1, k), u), v),
     m(m(r(i, j, k + 1), r(i + 1, j, k + 1), u), m(r(i, j + 1, k + 1), r(i + 1, j + 1, k + 1), u), v), w);
 }
-const fbm = (x, y, z, n = 4) => { let s = 0, a = 0.5; for (; n--; a /= 2, x *= 2.03, y *= 2.03, z *= 2.03) s += a * noise(x, y, z); return s; };
+export const fbm = (x, y, z, n = 4) => { let s = 0, a = 0.5; for (; n--; a /= 2, x *= 2.03, y *= 2.03, z *= 2.03) s += a * noise(x, y, z); return s; };
 
 /** Kugel, deren Radius eine Funktion der Richtung ist, mit weichen Normalen. */
 function blob(detail, radius) {
@@ -48,7 +48,7 @@ export function rock(seed, detail) {
 }
 
 /** Rohr durch Punkte mit veränderlichem Radius; die Farbe läuft von unten nach oben. */
-function tube(points, r0, r1, low, high, sides = 6, segments = points.length * 2) {
+export function tube(points, r0, r1, low, high, sides = 6, segments = points.length * 2) {
   const curve = new T.CatmullRomCurve3(points), g = new T.TubeGeometry(curve, segments, 1, sides);
   const p = g.attributes.position, n = g.attributes.normal, colors = [], a = new T.Color(low), b = new T.Color(high), c = new T.Color();
   for (let i = 0; i < p.count; i++) {
@@ -217,7 +217,7 @@ function body(rows, back, belly, sides = 14) {
 }
 
 /** Flosse: flaches Vieleck mit etwas Dicke */
-function fin(points, color, pose = {}, thick = 0.006) {
+export function fin(points, color, pose = {}, thick = 0.006) {
   const shape = new T.Shape(points.map(([x, y]) => new T.Vector2(x, y)));
   return part(new T.ExtrudeGeometry(shape, { depth: thick, bevelEnabled: false, curveSegments: 1 }).translate(0, 0, -thick / 2), color, pose);
 }

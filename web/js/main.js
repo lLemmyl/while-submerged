@@ -53,10 +53,11 @@ const ICONS = {
   fast_forward: 'M3 6l8 6-8 6zM12 6l8 6-8 6z', tuner: 'M8 3v7a4 4 0 008 0V3M12 14v7', mussels: 'M12 20C6 18 3 13 4 8c3-4 13-4 16 0 1 5-2 10-8 12zM12 20V6M12 20L8 6.500M12 20l4-13.500',
   market: 'M3 17l5-6 4 3 8-9M15 5h5v5', workshop: 'M14 6a4 4 0 015-1l-3 3 1 2 3-1a4 4 0 01-6 4l-7 7-3-3 7-7a4 4 0 013-4z',
   station: 'M4 18a8 8 0 0116 0zM12 10V5M9 5h6M2 21h20M9 18v-3a3 3 0 016 0v3', outer_field: 'M8 8h8v8H8zM3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5',
+  lookout: 'M12 3v4M6 7h12l-2 6H8zM12 13v8M8 21h8M9 10h6',
 };
 const PLACES = { drive: [1, 2], speed: [1, 3], size: [2, 1], drills: [2, 2], nodules: [2, 3], crystals: [3, 2],
   cooling: [3, 1], growth: [3, 3], tuner: [4, 1], beacons: [4, 2], sonar: [5, 1], fleet: [5, 3], surface: [6, 2], fast_forward: [4, 3],
-  mussels: [7, 1], market: [7, 3], workshop: [8, 2], station: [9, 2], outer_field: [10, 2] };
+  mussels: [7, 1], market: [7, 3], workshop: [8, 2], station: [9, 2], outer_field: [10, 2], lookout: [6, 1] };
 
 // --------------------------------------------------------------- Verbindung
 let token = location.hash.slice(1);
@@ -459,6 +460,22 @@ function drawResources(dt) {
   }
 }
 
+/** Was im Meer gerade los ist, steht unter den Rohstoffen. Ein Klick erklärt es. */
+function drawSea() {
+  const box = $('#sea'), event = state.sea;
+  box.hidden = !event;
+  if (!event) return;
+  box.style.top = `${Math.round($('#resources').getBoundingClientRect().bottom) + 10}px`;
+  const { kind, x, y, item } = event, key = [kind, x, y, item].join();
+  if (box.dataset.key !== key) {
+    box.dataset.key = key;
+    const name = resources[item]?.name;
+    box.querySelector('span').textContent = kind === 'chest' ? tr(`Kiste auf Feld ${x}, ${y}`, `Chest on tile ${x}, ${y}`)
+      : kind === 'turtle' ? tr(`Schildkröte bei ${x}, ${y}`, `Turtle at ${x}, ${y}`) : tr(`Strömung: ${name} doppelt`, `Current: ${name} doubled`);
+  }
+  box.style.setProperty('--left', event.left / 45);
+}
+
 function float([kind, x, y, text, color]) {
   if (kind !== 'gain') return;
   const same = floaters.find((f) => f.x === x && f.y === y && f.age < 0.15);
@@ -516,6 +533,7 @@ function drawMission() {
     if (mission !== undefined) missionDone(mission, state.mission ?? game.missions.length);
     mission = state.mission;
     sound.setMood(journey());
+    scene.setSea(journey());
     missionSince = performance.now();
     coach?.forget(taskNumber());   // keine Tipps der alten Mission stehen lassen, auch wenn die Hilfe gerade offen ist
     drawMission.card = null;
@@ -1473,6 +1491,8 @@ function receive(next) {
   if (freePlay?.box.open) freePlay.draw();
   receive.earned = next.earned;
   receive.stars = next.stars;
+  if (next.sea && next.sea.number !== receive.sea && !fresh && !document.hidden) sound.visit();
+  receive.sea = next.sea?.number;
   next.events.forEach((e) => {
     scene.effect(e);
     if (document.hidden) return;
@@ -1915,6 +1935,7 @@ async function start() {
     if (state && (slow += dt) > 0.15) {
       slow = 0;
       layout();
+      drawSea();
       drawMission();
       drawConsole();
       drawTree();
@@ -1984,6 +2005,8 @@ async function start() {
   $('#photo-save').onclick = savePhoto;
   $('#photo-close').onclick = () => show(show.back);
   scene.onBuild = () => sound.build();
+  for (const [key, r] of Object.entries(resources)) scene.tints[key] = r.color;
+  $('#sea').onclick = () => showBook(game.handbook.length - 1);
   document.addEventListener('click', (e) => { if (e.target.closest('button')) sound.click(); });
   for (const name of ['type', 'code']) {
     const choice = $(`#${name}`), apply = () => {

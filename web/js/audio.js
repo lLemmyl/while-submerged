@@ -294,6 +294,8 @@ export class Sound {
 
   click() { if (this.ready('click', 0.03)) { this.play({ f: 620, to: 940, length: 0.06, level: 0.07, wet: 0.12 }); } }
   open() { if (this.ready('open', 0.1)) { this.burst(300, 1500, 0.25, 0.35); this.play({ f: 392, length: 0.25, level: 0.04 }); } }
+  /** Etwas treibt vorbei: zwei weiche Rufe aus der Ferne */
+  visit() { if (this.ready('visit', 2)) [[0, 7], [0.5, 9]].forEach(([at, k]) => this.play({ at, f: hertz(note(k)), to: hertz(note(k)) * 1.02, attack: 0.08, length: 0.9, level: 0.07, wet: 1.2 })); }
   launch() { if (this.ready('launch', 0.1)) [0, 2, 4].forEach((k, i) => this.play({ at: i * 0.07, f: hertz(note(k)), length: 0.25, level: 0.08, type: 'triangle' })); }
   halt() { if (this.ready('halt', 0.1)) [4, 1].forEach((k, i) => this.play({ at: i * 0.09, f: hertz(note(k)), length: 0.22, level: 0.07, type: 'triangle' })); }
   error() { if (this.ready('error', 0.3)) for (const f of [116, 123]) this.play({ f, to: f * 0.8, length: 0.45, level: 0.11, type: 'sawtooth', cut: 700 }); }
