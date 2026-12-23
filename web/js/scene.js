@@ -237,7 +237,7 @@ export class Scene {
       fragment: `vec3 eye = normalize(vViewPosition); float rim = pow(clamp(1.0 - abs(dot(normalize(normal), eye)), 0.0, 1.0), 2.0);
         vec3 deep = refract(-eye, normalize(normal), 0.65);   // Schlieren im Inneren wandern mit dem Blickwinkel
         float vein = texture2D(tRock, vWorld.xy * 0.45 + deep.xy * 0.22).b * texture2D(tRock, vWorld.zy * 0.3 - deep.yx * 0.3).b;
-        totalEmissiveRadiance += vColor.rgb * (0.10 + rim * 1.3 + vein * vein * 1.9);` }), CELLS);
+        totalEmissiveRadiance += vColor.rgb * (0.10 + rim * 0.95 + vein * vein * 1.3);` }), CELLS);
     this.shells = new Batch(this.scene, musselShell(), seaMaterial(standard({ vertexColors: true, roughness: 0.34,
       envMapIntensity: 0.55, side: T.DoubleSide }), { caustics: '0.6', relief: true, fragment: /* glsl */`
         { float v = clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);   // Perlmutt schillert innen

@@ -84,6 +84,7 @@ Alle Funktionen stehen im Spiel im Reiter **Handbuch**.
 
 - `scripts/`: deine Skripte, auch in VS Code bearbeitbar
 - `save.json`: Spielstand (wird automatisch gespeichert)
+- `desk.json`: Reihenfolge der Skripte und Haltepunkte
 - `runs/`: weitere Spielstände, jeder mit eigenen Skripten
 - `save.json.backup`, `scripts_backup/`: alter Stand nach dem Zurücksetzen
 - `practice_backup/`: frühere Fassungen wiederholter Übungen

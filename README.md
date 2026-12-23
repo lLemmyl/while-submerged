@@ -83,6 +83,7 @@ All functions are explained in the in-game **handbook**.
 
 - `scripts/`: your scripts, you can also edit them in VS Code
 - `save.json`: save file (written automatically)
+- `desk.json`: order of your scripts and breakpoints
 - `runs/`: further games, each with its own scripts
 - `save.json.backup`, `scripts_backup/`: your old state after a reset
 - `practice_backup/`: earlier versions of exercises you repeated

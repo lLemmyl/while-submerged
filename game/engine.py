@@ -25,10 +25,11 @@ class Session:
     numbers = itertools.count(1)
 
     def __init__(self, world, script_dir, filename, step=False, realtime=True, max_time=None,
-                 lock=None, bench=None, answers=(), trace=None, pace=1):
+                 lock=None, bench=None, answers=(), trace=None, pace=1, stops=None):
         """bench: (Schlüssel der Mission, Fälle) für den Prüfstand. answers: Antworten auf input().
         trace: Liste, in der jede Aktion mitgeschrieben wird, siehe trials.py
-        pace: Zeitraffer, so viele Spielsekunden vergehen in einer echten"""
+        pace: Zeitraffer, so viele Spielsekunden vergehen in einer echten
+        stops: Haltepunkte {Skript: [Zeile, ...]}"""
         self.world = world
         self.number = next(self.numbers)     # daran erkennt die Oberfläche einen neuen Start
         self.lock = lock or threading.RLock()
@@ -49,6 +50,7 @@ class Session:
         self.futile = None                   # sonst der erste Befehl, der nicht geklappt hat: (Befehl, Angaben, Gerät, Sekunden bis reif)
         self.explained = False               # hat das Spiel dann schon gesagt, warum?
         self.stopped = False                 # vom Spieler angehalten, nicht von selbst zu Ende
+        self.stops = stops or {}
         self._want_step = False
         self._stop = threading.Event()
         self._alive, self._pending, self._parked, self._finished = {0}, {}, {}, set()
@@ -66,6 +68,8 @@ class Session:
         env[desktop.CHILD] = "1"
         if trace is not None:
             env["WHILE_SUBMERGED_TRIAL"] = "1"
+        if any(self.stops.values()):
+            env["WHILE_SUBMERGED_STOPS"] = json.dumps(self.stops)
         self.process = subprocess.Popen(
             [*desktop.runner_command(), script_dir, filename, "1" if step else "0", lang.current,
              *([json.dumps(bench[1])] if bench else [])],
@@ -96,6 +100,12 @@ class Session:
         if self.paused is not None:
             self.paused = None
             self._reply(0)
+
+    def set_stops(self, stops):
+        """Haltepunkte ändern, während das Programm läuft."""
+        if stops != self.stops:
+            self.stops = stops
+            self._write({"stops": stops})
 
     def set_pace(self, pace):
         """Zeitraffer umschalten. Gilt sofort, auch mitten in einem langen wait()."""
@@ -129,7 +139,9 @@ class Session:
 
     # -------------------------------------------------------------- Ablauf
     def _reply(self, drone, **data):
-        data["d"] = drone
+        self._write({**data, "d": drone})
+
+    def _write(self, data):
         try:
             self.process.stdin.write(json.dumps(data).encode() + b"\n")
             self.process.stdin.flush()

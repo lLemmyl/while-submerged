@@ -166,6 +166,29 @@ class LanguageTests(CodeCase):
             world.mission = order.index(key)
             self.assertEqual(missions.fastest(world), pace, key)
 
+    def test_stops(self):
+        """Haltepunkte: vor der richtigen Zeile, bei jedem Durchlauf, in Funktionen, in anderen Skripten und zusammen mit „Schritt“."""
+        loop = "a = 0\nfor i in range(2):\n    a += i\n    if a > 100:\n        print(1)\n    else:\n        # Notiz\n        a += 1\nprint(a)\n"
+        for code, stops, step, actions, lines in (
+                (loop, {"main.py": [3]}, False, "rr", [3, 3]), (loop, {"main.py": [6]}, False, "rr", [8, 8]), (loop, {"main.py": [99]}, False, "", []),
+                (loop, {"main.py": [3]}, False, "sssssrr", [3, 4, 8, 2, 3, 4]), (loop, {"main.py": [3]}, True, "rrr", [1, 3, 3]), (loop, {"main.py": [1, 3]}, True, "ssrr", [1, 2, 3, 3]),
+                ("import helfer\nprint(helfer.f(3))\n", {"helfer.py": [2]}, False, "sr", [2, 3]), (loop, {}, False, "", [])):
+            with self.subTest(stops=stops, step=step), tempfile.TemporaryDirectory() as folder:
+                for name, text in (("main.py", code), ("helfer.py", "def f(x):\n    y = x + 1\n    return y\n")):
+                    with open(os.path.join(folder, name), "w", encoding="utf-8") as f:
+                        f.write(text)
+                session, seen = Session(World(), folder, "main.py", step=step, stops=stops), []
+                for action in actions + "r":
+                    end = time.time() + 40   # auf einem ausgelasteten Rechner startet Python langsam
+                    while session.running and session.paused is None and time.time() < end:
+                        time.sleep(0.005)
+                    if session.paused is None:
+                        break
+                    seen.append(session.line[1])
+                    session.step() if action == "s" else session.resume()
+                session.thread.join(5)
+                self.assertEqual((seen, session.running, session.error), (lines, False, None))
+
     def test_fast_steps_do_not_pause_again(self):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             with open(os.path.join(folder, "main.py"), "w", encoding="utf-8") as f:
@@ -1459,6 +1482,128 @@ class ServerTests(unittest.TestCase):
     def call(self, command, **body):
         status, data = self.request("api/" + command, body, self.token)
         return status, json.loads(data)
+
+    def test_feats(self):
+        """Statistik, Erfolge und Sterne: Sie zählen richtig, überleben einen Neustart, und die Lösung kostet den Stern."""
+        from game import feats
+        from game.world import World
+        record, world = self.game.world.record, self.game.world
+        def run(code, wait=True):
+            self.call("save_script", name="main.py", content=code)
+            self.call("run", name="main.py")
+            end = time.time() + 20
+            while wait and self.game.farm.running and time.time() < end:
+                time.sleep(0.02)
+            self.game.snapshot()
+            self.call("progress")
+        before = dict(record.counts)
+        run("print(x)")
+        self.assertEqual(record.counts["fixed"], before["fixed"])
+        run("x = 1\nprint(x)")
+        run("x = 1\nprint(x)")
+        self.assertEqual((record.counts["starts"], record.counts["fixed"]), (before["starts"] + 3, before["fixed"] + 1))
+        self.assertIn("fixed", record.earned)
+        self.assertIn("fixed", World.from_dict(json.loads(json.dumps(world.to_dict()))).record.earned)
+        by = {m.key: m for m in missions.MISSIONS}
+        fresh = feats.Record()
+        fresh.peeked.add("loop")
+        self.assertEqual(fresh.star(by["loop"], {"main.py": by["loop"].solution}), "s")
+        fresh.peeked.clear()
+        self.assertEqual(fresh.star(by["loop"], {"main.py": by["loop"].solution + "\nprint(1)\nprint(2)"}), "o")
+        self.assertEqual(fresh.star(by["loop"], {"main.py": by["loop"].solution}), "")
+        self.assertEqual(fresh.star(by["drive"], {}), "")   # Käufe haben keine Sterne
+        for minute, amount in ((0, 5), (0, 6), (3, 7), (90, 2)):
+            fresh.gain(minute * 60 + 1, "ore", amount)
+        self.assertEqual((list(fresh.minutes), fresh.best), ([[0, {"ore": 11}], [3, {"ore": 7}], [90, {"ore": 2}]], {"ore": 11}))
+        self.assertEqual(feats.Record.from_dict(json.loads(json.dumps(fresh.to_dict()))).to_dict(), fresh.to_dict())
+        for junk in (None, [], "x", {"counts": 5, "best": {"ore": "x"}, "minutes": [1, [1], ["a", {}]], "stars": {"loop": 3}, "peeked": [[]], "earned": [{}, "nix"]}):
+            self.assertEqual(feats.Record.from_dict(junk).to_dict(), feats.Record().to_dict())
+
+    def test_desk(self):
+        """Reihenfolge, weggeräumte Skripte und Haltepunkte bleiben erhalten, Unsinn und Gelöschtes nicht."""
+        for name in ("eins", "zwei"):
+            self.call("create_script", name=name)
+        self.call("desk", order=["zwei.py", "main.py", "zwei.py", 5, "weg.py"], away=["eins.py", "main.py"],
+                  stops={"zwei.py": [3, 1, 3, 0, -2, "x", True], "weg.py": [1], "main.py": "x"})
+        wanted = {"order": ["zwei.py", "main.py"], "away": ["eins.py"], "stops": {"zwei.py": [1, 3]}}
+        self.assertEqual(self.call("init")[1]["desk"], wanted)
+        self.assertEqual(self.game._load_desk(self.game.run), wanted)   # auch nach einem Neustart
+        self.call("desk", away=[])
+        self.assertEqual(self.call("init")[1]["desk"], {**wanted, "away": []})
+        for name in ("eins.py", "zwei.py"):
+            self.call("delete_script", name=name)
+        self.assertEqual(self.call("init")[1]["desk"], {"order": ["main.py"], "away": [], "stops": {}})
+
+    def test_stops_while_running(self):
+        """Haltepunkte wirken sofort, aber nicht mehr, wenn das Skript inzwischen anders aussieht."""
+        def paused(seconds=6):
+            end = time.time() + seconds
+            while self.game.farm.session.paused is None and time.time() < end:
+                time.sleep(0.02)
+            return self.game.farm.session.paused is not None and self.game.farm.session.line[1]
+        self.call("save_script", name="main.py", content="while True:\n    a = 1\n    wait(0.1)\n")
+        self.call("run", name="main.py")
+        self.call("desk", stops={"main.py": [2]})
+        self.assertEqual(paused(), 2)
+        self.call("save_script", name="main.py", content="# neu\nwhile True:\n    a = 1\n    wait(0.1)\n")
+        self.call("desk", stops={"main.py": [3]})
+        self.call("run", name="main.py")
+        self.assertEqual(paused(), 2)
+        self.call("stop")
+        self.call("run", name="main.py")
+        self.assertEqual(paused(), 3)
+        self.call("stop")
+        self.call("desk", stops={})
+
+    def test_game_as_file(self):
+        """Ein Spielstand lässt sich als Datei mitnehmen. Fremde Dateien können nichts überschreiben oder woandershin schreiben."""
+        import base64
+        import io
+        import zipfile
+        from game import parcel, server
+        self.call("save_script", name="main.py", content="print('größer')")
+        self.call("create_script", name="helfer")
+        self.call("desk", stops={"main.py": [1]}, order=["helfer.py", "main.py"])
+        with self.game.lock:
+            self.game.world.items["nodule"] = 77
+        status, packed = self.call("export_game", run=self.game.run)
+        self.assertEqual(status, 200)
+        before = {r["id"] for r in self.call("runs")[1]["runs"]}
+        status, made = self.call("import_game", data=packed["data"])
+        self.assertEqual(status, 200)
+        self.assertNotEqual(made["name"], packed["name"])   # sonst wären beide in der Liste nicht zu unterscheiden
+        folder = server.run_folder(made["run"])
+        self.assertNotIn(made["run"], before)
+        self.assertEqual(sorted(os.listdir(os.path.join(folder, "scripts"))), ["helfer.py", "main.py"])
+        self.assertEqual(server.read_file(os.path.join(folder, "scripts", "main.py")), "print('größer')")
+        self.assertEqual(json.loads(server.read_file(os.path.join(folder, "save.json")))["items"]["nodule"], 77)
+        self.assertEqual(self.game._load_desk(made["run"])["stops"], {"main.py": [1]})
+
+        def file(save, **more):
+            buffer = io.BytesIO()
+            with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as z:
+                z.writestr("save.json", save if isinstance(save, str) else json.dumps(save))
+                for name, text in more.get("files", {}).items():
+                    z.writestr(name, text)
+            return base64.b64encode(buffer.getvalue()).decode()
+        save = json.loads(server.read_file(os.path.join(folder, "save.json")))
+        number = len(self.call("runs")[1]["runs"])
+        for wrong in ("", "abc", base64.b64encode(b"PK nichts").decode(), file("{"), file([]), file({}), file({**save, "version": 99}),
+                      file({**save, "items": {"nodule": "viel"}}), file({**save, "items": {"<b>": 1}}), file({**save, "drone": [99, 0]}),
+                      file(save, files={"scripts/a.py": "x" * (parcel.LARGEST + 1)}), file(save, files={f"scripts/a{i}.py": "" for i in range(parcel.MOST)})):
+            status, answer = self.call("import_game", data=wrong)
+            self.assertEqual((status, "error" in answer), (400, True), wrong[:40])
+        self.assertEqual(len(self.call("runs")[1]["runs"]), number)
+        status, made = self.call("import_game", data=file({**save, "name": "../../x"}, files={
+            "../boese.py": "1", "scripts/../../boese.py": "1", "scripts/..\\boese.py": "1", "/scripts/boese.py": "1", "scripts/tief/boese.py": "1",
+            "scripts/C:boese.py": "1", "scripts/con.py": "1", "scripts/gut.py": "1", "scripts/start.bat": "1", "settings.json": "{}"}))
+        self.assertEqual(status, 200)
+        self.assertEqual(sorted(os.listdir(os.path.join(server.run_folder(made["run"]), "scripts"))), ["gut.py", "main.py"])
+        self.assertFalse([n for _, _, names in os.walk(self.folder.name) for n in names if "boese" in n or n.endswith(".bat")])
+        for run in {r["id"] for r in self.call("runs")[1]["runs"]} - before:
+            self.call("delete_game", run=run)
+        self.call("delete_script", name="helfer.py")
+        self.call("desk", stops={}, order=[])
 
     def test_versions_in_the_same_moment(self):
         """Zwei Fassungen in derselben Millisekunde überschreiben sich nicht."""

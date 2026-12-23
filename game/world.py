@@ -5,7 +5,7 @@ import random
 from collections import Counter, deque
 
 from . import balance as B
-from . import missions, puzzles
+from . import feats, missions, puzzles
 from .lang import pick, tr
 
 SAVE_VERSION = 1   # erhöhen, wenn ältere Spiele neue Spielstände nicht mehr lesen könnten
@@ -59,6 +59,7 @@ class World:
         self.kinds = set()        # welche Rätselarten schon gelöst sind
         self.mission = 0                  # Nummer der aktuellen Mission
         self.skipped = set()              # Schlüssel übersprungener Missionen, zum Nachholen
+        self.record = feats.Record()      # Statistik, Erfolge, Sterne
         self.practised = {}               # Mission -> (Tag, wie oft aufgefrischt), siehe practice.refresh
         self.refreshed = 0                # Tag der letzten Auffrischung
         self.attempts = set()             # angefangene Wiederholungen, deren Datei bleibt
@@ -139,6 +140,7 @@ class World:
         self.items[item] += amount
         self.total[item] += amount
         self.gains.append((self.time, item, amount))
+        self.record.gain(self.time, item, amount)
         self.events.append(("gain", x, y, f"+{amount}", B.ITEMS[item][2]))
 
     def learned(self, key):
@@ -514,10 +516,19 @@ class World:
         return {"version": SAVE_VERSION, "time": self.time, "items": self.items, "total": self.total,
                 "levels": self.levels, "won_at": self.won_at, "solved": self.solved, "kinds": sorted(self.kinds),
                 "missions": missions.finished(self.mission), "skipped": sorted(self.skipped), "attempts": sorted(self.attempts),
-                "practised": self.practised, "refreshed": self.refreshed,
+                "record": self.record.to_dict(), "practised": self.practised, "refreshed": self.refreshed,
                 "station_at": self.station_at, "glut": self.glut,
                 "relic": self.relic, "drone": [d.x, d.y],
                 "cells": [[c.to_list() for c in row] for row in self.cells]}
+
+    def sound(self):
+        """Ob ein Spielstand aus einer fremden Datei nur Bekanntes und Zahlen enthält."""
+        def fine(values, known):
+            return all(k in known and type(v) in (int, float) and 0 <= v < 1e300 for k, v in values.items())
+        drone = self.drones[0]
+        return (fine(self.items, B.ITEMS) and fine(self.total, B.ITEMS) and fine(self.levels, B.UPGRADES) and type(self.time) in (int, float)
+                and 0 <= self.time < 1e12 and 0 < self.size <= 50 and all(len(row) == self.size for row in self.cells)
+                and drone.x in range(self.size) and drone.y in range(self.size))
 
     @classmethod
     def from_dict(cls, data):
@@ -527,6 +538,7 @@ class World:
         done = data.get("missions", missions.FIRST_ORDER[:data.get("mission", 0)])
         w.mission = missions.resume(done)
         w.skipped = missions.left_out(data, done, w.mission)
+        w.record = feats.Record.from_dict(data.get("record"))
         w.practised = {k: tuple(v) for k, v in data.get("practised", {}).items()}
         w.refreshed, w.attempts = data.get("refreshed", 0), set(data.get("attempts", ()))
         w.station_at = data.get("station_at")

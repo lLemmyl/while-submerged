@@ -476,6 +476,7 @@ if (PART === 4) {
   await click('#to-start');
   await sleep(900);
   await click('#start-load');
+  await until(() => ev(`document.querySelectorAll('#runs li').length >= 2`), 15000);
   await sleep(700);
   const runs = await $t('#runs');
   T('beide in der Liste', /Zweites <Spiel>/.test(runs) && (runs.match(/min/g) || []).length >= 2, runs);
@@ -490,6 +491,7 @@ if (PART === 4) {
   await click('#to-start');
   await sleep(900);
   await click('#start-load');
+  await until(() => ev(`document.querySelectorAll('#runs li').length >= 2`), 15000);
   await sleep(600);
   await ev(`document.querySelector('#runs li:not(.active) .danger').setAttribute('data-del','')`);
   await click('[data-del]');
@@ -501,7 +503,7 @@ if (PART === 4) {
   await sleep(400);
   await click('#dialog .primary');
   await sleep(700);
-  T('gelöscht', (await ev(`document.querySelectorAll('#runs li').length`)) === 1);
+  T('gelöscht', await until(async () => (await ev(`document.querySelectorAll('#runs li').length`)) === 1, 10000));
   await click('#runs [data-cancel]');
   await click('#start-settings');
   await sleep(300);

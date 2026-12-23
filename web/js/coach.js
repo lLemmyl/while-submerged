@@ -139,6 +139,7 @@ export class Coach {
         : this.step ? tr('Noch ein Tipp', 'Another hint') : tr('Gib mir einen Tipp', 'Give me a hint'),
       onclick: () => {
         this.step += 1;
+        if (this.step > m.hints.length) this.seen(m.key);   // dann gibt es den Stern „Selbst gelöst“ nicht
         this.drawMore(m);
         this.drawn.more = JSON.stringify([this.mission, this.step]);
         this.more.scrollIntoView({ block: this.step > m.hints.length ? 'start' : 'end' });
