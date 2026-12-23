@@ -286,7 +286,7 @@ if (PART === 3) {
   await click('#open-handbook');
   await sleep(400);
   const n = await ev(`document.querySelectorAll('#handbook nav button').length`);
-  T('30 Kapitel', n === 30, n);
+  T('31 Kapitel', n === 31, n);
   let wide = [];
   for (let i = 0; i < n; i++)
     wide.push(
