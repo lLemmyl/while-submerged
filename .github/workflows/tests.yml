@@ -153,6 +153,8 @@ jobs:
         if: "!cancelled() && matrix.part == 'extras'"
       - run: node tests/clicks/surroundings.mjs ${{ matrix.lang }} 700x560
         if: "!cancelled() && matrix.part == 'extras'"
+      - run: node tests/clicks/events.mjs ${{ matrix.lang }} 700x560
+        if: "!cancelled() && matrix.part == 'extras'"
       - run: node tests/clicks/desk.mjs ${{ matrix.lang }} 1400x850
         if: "!cancelled() && matrix.part == 'safety'"
       - run: node tests/clicks/desk.mjs ${{ matrix.lang }} 960x600

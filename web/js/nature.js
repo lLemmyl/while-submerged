@@ -217,7 +217,7 @@ function body(rows, back, belly, sides = 14) {
 }
 
 /** Flosse: flaches Vieleck mit etwas Dicke */
-function fin(points, color, pose = {}, thick = 0.006) {
+export function fin(points, color, pose = {}, thick = 0.006) {
   const shape = new T.Shape(points.map(([x, y]) => new T.Vector2(x, y)));
   return part(new T.ExtrudeGeometry(shape, { depth: thick, bevelEnabled: false, curveSegments: 1 }).translate(0, 0, -thick / 2), color, pose);
 }

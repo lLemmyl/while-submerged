@@ -27,7 +27,7 @@ THINGS = {"nodule": ("Knolle", "Nodule"), "drill": ("Bohrer", "Drill"), "crystal
 # Welches Upgrade einen Befehl freischaltet. Gilt für die Regeln (World.unlocked) und die Vorschläge im Editor
 LOCKS = {"move": "drive", "launch": "fleet", "wait_for": "fleet", "swap": "mussels", "remove": "drills", "measure": "drills", "tune": "crystals",
          "receive": "beacons", "send": "beacons", "sonar": "sonar", "salvage": "sonar", "get_price": "market", "sell": "market",
-         "get_recipe": "workshop", "craft": "workshop"}
+         "get_recipe": "workshop", "craft": "workshop", "get_event": "lookout"}
 THING_LOCKS = {"drill": "drills", "crystal": "crystals", "beacon": "beacons", "mussel": "mussels"}
 
 # Dauer der Aktionen in Sekunden (wird durch das Tempo-Upgrade geteilt)
@@ -173,6 +173,10 @@ UPGRADES = {
                       "Fast-forwards your farm at the push of a button: 2×, 3×, 4×, 5×."),
                      [{"ore": 3000, "crystal": 1500}, {"crystal": 8000, "data": 400},
                       {"crystal": 15000, "data": 1500, "relic": 150}, {"pearl": 2000, "coin": 2000}], ["crystals"]),
+    "lookout": ("LOOKOUT", ("Ausguck", "Lookout"),
+                ("Schaltet get_event() frei: Kisten, Schildkröten und Strömungen, auf die dein Programm reagieren kann.",
+                 "Unlocks get_event(): chests, turtles and currents your program can react to."),
+                [{"data": 500, "relic": 40}], ["sonar"]),
     # Kapitel 2
     "mussels": ("MUSSELS", ("Muschelbank", "Mussel bed"),
                 ("Schaltet Thing.MUSSEL und swap() frei. Sortierte Reihen bringen viele Perlen. "

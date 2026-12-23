@@ -66,6 +66,9 @@ svg.solid { fill: currentColor; stroke: none; }
 .mission-actions .call { background: linear-gradient(180deg, #ffcb52, #ffab0f); color: #2b1a00; }
 .call { animation: call 1.5s ease-in-out infinite; }
 @keyframes call { 50% { box-shadow: 0 0 0 5px rgba(255, 183, 28, .28), 0 0 30px rgba(255, 183, 28, .75); } }
+/* Ereignis im Meer. Der Strich unten zeigt, wie lange es noch da ist */
+#sea { position: fixed; left: var(--gap); z-index: 4; min-height: 40px; max-width: calc(100vw - var(--panel) - 2 * var(--gap)); display: flex; align-items: center; gap: 9px; padding: 7px 14px 9px; overflow: hidden; border: 1px solid var(--edge-strong); border-radius: 10px; background: rgba(3, 20, 29, .86); font-size: calc(14px * var(--type)); font-weight: 600; text-align: left; } #sea[hidden] { display: none; }
+#sea i { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--sun); box-shadow: 0 0 10px var(--sun); } #sea::after { content: ''; position: absolute; left: 0; bottom: 0; width: 100%; height: 3px; background: var(--sun); transform-origin: left; transform: scaleX(var(--left, 1)); transition: transform .3s linear; }
 #toast { position: fixed; z-index: 30; left: calc((100vw - var(--panel)) / 2); top: 17%; transform: translateX(-50%); width: max-content; max-width: calc(100vw - var(--panel) - 40px); padding: 18px 30px; text-align: center; border-radius: 14px; border: 1px solid var(--sun); background: rgba(5, 28, 40, .95); box-shadow: 0 0 70px rgba(255, 183, 28, .35); pointer-events: none; }
 .menu #toast { left: auto; right: 28px; top: 28px; translate: 50% 0; max-width: 420px; }
 #toast.done { animation: toast 5s ease-out forwards; }
@@ -389,9 +392,9 @@ dialog p { color: #b9d3db; white-space: pre-line; overflow-wrap: anywhere; } dia
 /* ---------------------------------------------- Hauptmenü und Fotomodus */
 body.wide #world { width: 100vw; }
 #panel { transition: transform .75s cubic-bezier(.3, .8, .25, 1); }
-#resources, #floaters, #tip { transition: opacity .5s; }
+#resources, #sea, #floaters, #tip { transition: opacity .5s; }
 :is(.menu, .photo, .ending) #panel { transform: translateX(calc(100% + 60px)); }
-:is(.menu, .photo, .ending) :is(#resources, #floaters, #tip) { opacity: 0; } .ending #toast { visibility: hidden; }
+:is(.menu, .photo, .ending) :is(#resources, #sea, #floaters, #tip) { opacity: 0; } :is(.menu, .photo, .ending) #sea { visibility: hidden; } .ending #toast { visibility: hidden; }
 #start { position: fixed; z-index: 12; inset: 0; display: flex; flex-direction: column; justify-content: center; padding: 0 0 4vh clamp(36px, 8vw, 150px); pointer-events: none; opacity: 0; visibility: hidden; transform: translateX(-30px); transition: opacity .6s, transform .6s, visibility 0s .6s; background: linear-gradient(90deg, rgba(1, 12, 19, .82), rgba(1, 12, 19, .35) 38%, transparent 62%); }
 .menu #start { opacity: 1; visibility: visible; transform: none; transition: opacity 1.4s .3s, transform 1.4s .3s cubic-bezier(.2, .8, .2, 1); }
 #start h1 { margin: 0; font: 600 clamp(52px, 7.6vw, 124px)/.92 var(--display); letter-spacing: -.02em; text-shadow: 0 0 70px rgba(95, 240, 220, .5), 0 6px 34px #00141c; }

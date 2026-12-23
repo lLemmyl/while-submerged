@@ -27,7 +27,7 @@ NEEDED = {"move": "North", "build": "Thing.DRILL", "unlock": "Upgrade.SPEED", "c
           "get_cost": "Upgrade.SPEED", "get_price": "Item.ORE", "sell": "Item.ORE, 100",
           "get_recipe": "Item.ENGINE", "craft": "Item.ALLOY, 1", "wait_for": "drone"}
 EMPTY = {"collect", "can_collect", "remove", "measure", "tune", "sonar", "salvage", "look", "receive",
-         "get_x", "get_y", "get_size", "get_time"}
+         "get_x", "get_y", "get_size", "get_time", "get_event"}
 GERMAN_WORDS = {"wenn": "if", "falls": "if", "solange": "while", "sonst": "else", "für": "for",
                 "wiederhole": "for", "funktion": "def", "wahr": "True", "falsch": "False",
                 "sammle": "collect", "sammeln": "collect", "warte": "wait", "warten": "wait",

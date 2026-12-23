@@ -30,6 +30,7 @@ API = {
     "sell": ("sell(item, amount)", "Sells and returns the coins earned."),
     "get_recipe": ("get_recipe(item)", "Recipe as a dictionary {Item: amount}, None for raw items."),
     "craft": ("craft(item, amount)", "Builds parts in the workshop. False if something is missing."),
+    "get_event": ("get_event()", "What is going on in the sea: (kind, content) or None."),
 }
 
 FIRST_SCRIPT = '''# Welcome to the deep!
@@ -337,6 +338,7 @@ Current level, 0 means locked.
 | Upgrade.WORKSHOP | Workshop
 | Upgrade.STATION | Deep-sea station
 | Upgrade.OUTER_FIELD | Outer field
+| Upgrade.LOOKOUT | Lookout
 
 The ultimate challenge: a single script that plays the whole game by itself from start to finish.
 """),
@@ -386,6 +388,39 @@ Builds parts. This works anywhere and takes 2 seconds per piece, less with speed
 
 # Food for thought
 A module needs an engine, which needs alloys, which need ore. A function that calls itself solves this in a few lines. It can also work out how much ore you need in total.
+"""),
+    ("Events in the sea", """# What is this about?
+Now and then something drifts past your farm. With the “Lookout” upgrade, your program hears about it. Everything is a gift: if you miss it, nothing is lost, and the next one is sure to come. The top left of the picture tells you what is going on.
+
+# get_event()
+Returns None as long as nothing is going on. Otherwise you get two values, as with receive(): the kind and the content.
+| "chest", (x, y) | A chest lies on this tile. Go there and call salvage(): there are relics inside.
+| "turtle", (x, y) | A turtle carries an old radio capsule. Meet it and call salvage(): this brings data.
+| "current", item | A current brings nutrients. As long as it is there, you harvest twice as much of this resource.
+
+An event lasts 45 seconds at most. After that it is quiet for a while.
+
+# Going to the tile
+    def go_to(x, y):
+        while get_x() < x:
+            move(East)
+        while get_x() > x:
+            move(West)
+        while get_y() < y:
+            move(North)
+        while get_y() > y:
+            move(South)
+
+# Fetching a chest
+    event = get_event()
+    if event:
+        kind, data = event
+        if kind == "chest":
+            go_to(data[0], data[1])
+            salvage()
+
+# Food for thought
+The turtle keeps swimming while you are on your way. So ask again where it is as you go. And what do you grow when a current comes? With launch(), a drone of its own can keep watch while the others go on working.
 """),
 ]
 

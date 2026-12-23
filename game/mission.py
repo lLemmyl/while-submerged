@@ -18,7 +18,7 @@ from .solutions import KNOWN
  FIRST, VALUES, LOOPING, DECIDING, DEFINING, LISTS, MISTAKES, PLANNING,             # course.py
  TEXT, NESTED, FUNCTIONS_2, LISTS_2, SEARCHING, MODULES, OUTSIDE,                   # advanced.py
  CHEATSHEET, MOVING, DRILLS, CRYSTALS, BEACONS, SIGNALS, SONAR, FLEET, SHOPPING,    # docs.py
- MUSSELS, MARKET, WORKSHOP) = range(30)
+ MUSSELS, MARKET, WORKSHOP, EVENTS) = range(31)
 
 # Jede Stufe dieser Upgrades verdoppelt den Ertrag. So bleibt ein Ziel immer gleich schwer.
 DOUBLES = {"nodule": ("nodules", 0), "ore": ("drills", 1), "crystal": ("crystals", 1), "relic": ("sonar", 1),

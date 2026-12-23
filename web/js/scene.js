@@ -11,6 +11,7 @@ import { BASE, PARTICLE_FRAGMENT, PARTICLE_VERTEX, RAY_VERTEX, RING_FRAGMENT, SU
   from './shaders.js';
 import { Surroundings } from './surroundings.js';
 import { bakeTextures } from './textures.js';
+import { Visitors } from './visitors.js';
 
 export const FREQ_COLORS = ['#ffffff', '#ff5fa2', '#4f9dff', '#4fe38a', '#ffc53d'];
 const MAX = 16, CELLS = MAX * MAX, TOP = 0.08;
@@ -130,6 +131,7 @@ class Particles {
 export class Scene {
   constructor(canvas, times) {
     this.times = times;
+    this.tints = {};             // Rohstoff -> Farbe
     this.state = null;
     this.clock = null;           // Spielzeit, die gerade gezeigt wird
     this.drones = new Map();
@@ -177,6 +179,7 @@ export class Scene {
     this.surroundings = new Surroundings(this.scene, this.environment, this.post, this.sky, this.sun);
     this.board();
     this.particles = new Particles(this.scene);
+    this.visitors = new Visitors(this);
     this.setQuality('auto');
     this.controls(canvas);
     // Gleich neu zeichnen, sonst blitzt ein leeres Bild auf
@@ -602,6 +605,7 @@ export class Scene {
       this.tick(dt);
       this.drawDrones(step, now, time);
       this.drawCells(step, now, time);
+      this.visitors.update(step, time, this.state.sea, this.state.sea?.item && this.tints[this.state.sea.item]);
     }
     for (const ring of this.rings) {
       if (!ring.active) continue;

@@ -22,7 +22,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import balance as B
-from . import coach, course, crash, desk, desktop, docs, docs_en, feats, freeplay, headstart, lang, missions, names, news, parcel, practice, projects, riddles, story, takeaway, trials
+from . import coach, course, crash, desk, desktop, docs, docs_en, feats, freeplay, headstart, lang, missions, names, news, parcel, practice, projects, riddles, sea, story, takeaway, trials
 from .engine import Session
 from .lang import pick, tr
 from .runner import API
@@ -1168,7 +1168,7 @@ class Game:
                 "ready": bool(focus and focus.trial and focus.key in tried.proven and focus.key not in tried.shown),
                 "training": {"index": numbers[self.training.key], "done": self.trained, "field": self.on_field} if self.training else None,
                 "refresh": numbers[offer.key] if offer else None, "skipped": sorted(numbers[k] for k in world.skipped if k in numbers),
-                "earned": list(world.record.earned), "stars": dict(world.record.stars), "riddles": sorted(world.riddles), "projects": sorted(world.projects), "free": freeplay.view(world),
+                "earned": list(world.record.earned), "stars": dict(world.record.stars), "riddles": sorted(world.riddles), "projects": sorted(world.projects), "free": freeplay.view(world), "sea": sea.view(shown),
                 "drones": [[d.id, d.x, d.y] for d in shown.drones.values()],
                 "cells": [[c.kind[0], round(c.t0, 3), round(c.heat, 2), round(c.heat_t, 3),
                            round(c.rate, 4), c.freq] for row in shown.cells for c in row],
