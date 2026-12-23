@@ -80,10 +80,10 @@ const BLUR = /* glsl */`
   }`;
 
 const COMPOSE = /* glsl */`
-  uniform sampler2D tScene, tLight; uniform vec4 uFocus; uniform float uShafts;
+  uniform sampler2D tScene, tLight; uniform vec4 uFocus; uniform float uShafts; uniform vec3 uBeam;
   vec3 apply(vec3 c, vec2 light) {
     float keep = smoothstep(0.35, 1.4, max(c.r, max(c.g, c.b)));   // Leuchtendes wird nicht verdeckt
-    return c * mix(mix(vec3(0.03, 0.06, 0.08), vec3(1.0), light.g), vec3(1.0), keep) + vec3(0.030, 0.165, 0.190) * max(0.0, light.r - 0.22) / (1.0 + light.r * 0.45) * uShafts;
+    return c * mix(mix(vec3(0.03, 0.06, 0.08), vec3(1.0), light.g), vec3(1.0), keep) + uBeam * max(0.0, light.r - 0.22) / (1.0 + light.r * 0.45) * uShafts;
   }
   // Unschärfe hinter (x, y) und vor (z, w) dem Spielfeld
   float blurAt(float d) { return clamp(max((d - uFocus.x) * uFocus.y, (uFocus.z - d) * uFocus.w), 0.0, 1.0); }`;
@@ -190,7 +190,7 @@ export class Post {
     this.quad.frustumCulled = false;
     this.shared = { tDepth: { value: null }, uUnproject: { value: new T.Matrix4() }, uWorld: { value: new T.Matrix4() },
       uClip: { value: new T.Vector2(0.5, 220) }, tScene: { value: null }, tLight: { value: null },
-      uFocus: { value: new T.Vector4(1e3, 0, 0, 0) }, uShafts: { value: 1 }, uTime: uniforms.uTime, uSunDir: uniforms.uSunDir,
+      uFocus: { value: new T.Vector4(1e3, 0, 0, 0) }, uShafts: { value: 1 }, uBeam: { value: new T.Vector3(0.030, 0.165, 0.190) }, uTime: uniforms.uTime, uSunDir: uniforms.uSunDir,
       tCaustic: uniforms.tCaustic };
     const material = (fragmentShader, values = {}, extra = {}) => new T.ShaderMaterial({ vertexShader: VERTEX, fragmentShader,
       uniforms: { ...this.shared, ...Object.fromEntries(Object.entries(values).map(([k, value]) => [k, { value }])) },

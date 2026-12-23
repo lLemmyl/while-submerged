@@ -516,6 +516,7 @@ function drawMission() {
     if (mission !== undefined) missionDone(mission, state.mission ?? game.missions.length);
     mission = state.mission;
     sound.setMood(journey());
+    scene.setSea(journey());
     missionSince = performance.now();
     coach?.forget(taskNumber());   // keine Tipps der alten Mission stehen lassen, auch wenn die Hilfe gerade offen ist
     drawMission.card = null;

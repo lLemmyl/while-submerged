@@ -3,7 +3,7 @@ import * as T from '../vendor/three.js';
 
 export const SUN = new T.Vector3(-0.7, 2.4, -0.5).normalize();   // Richtung zur Sonne
 export const uniforms = { uTime: { value: 0 }, uCaustics: { value: 1 }, tCaustic: { value: null },
-  tSand: { value: null }, tRock: { value: null }, uSunDir: { value: SUN } };
+  tSand: { value: null }, tRock: { value: null }, uSunDir: { value: SUN }, uGlow: { value: 1 } };
 
 // Farbe des offenen Wassers je Blickrichtung. Himmel, Nebel und Spiegelungen benutzen dieselbe Funktion,
 // deshalb lösen sich entfernte Dinge nahtlos im Wasser auf.
@@ -28,12 +28,12 @@ T.ShaderChunk.fog_fragment = /* glsl */`#ifdef USE_FOG
   float d = length(vFogView) * fogDensity;
   vec3 dir = normalize((vec4(vFogView, 0.0) * viewMatrix).xyz);
   vec3 through = exp(-d * d * vec3(1.55, 0.95, 0.88) - d * vec3(0.30, 0.03, 0.02));
-  gl_FragColor.rgb = gl_FragColor.rgb * through + waterColor(dir) * (1.0 - through);
+  gl_FragColor.rgb = gl_FragColor.rgb * through + waterColor(dir) * fogColor * (1.0 - through);   // fogColor: Färbung des Wassers, siehe surroundings.js
 }
 #endif`;
 
 const SEA = /* glsl */`
-uniform float uTime, uCaustics;
+uniform float uTime, uCaustics, uGlow;
 uniform sampler2D tCaustic, tSand, tRock;
 uniform vec3 uSunDir;
 varying vec3 vWorld;
@@ -198,10 +198,10 @@ export const SNOW_VERTEX = /* glsl */`
     gl_Position = projectionMatrix * mv;
   }`;
 export const SNOW_FRAGMENT = /* glsl */`
-  varying float vAlpha;
+  varying float vAlpha; uniform vec3 uTint;
   void main() {
     float d = length(gl_PointCoord - 0.5) * 2.0;
-    gl_FragColor = vec4(0.62, 0.92, 0.95, vAlpha * smoothstep(1.0, 0.1, d));
+    gl_FragColor = vec4(uTint, vAlpha * smoothstep(1.0, 0.1, d));
   }`;
 
 export const RAY_VERTEX = /* glsl */`
@@ -234,7 +234,7 @@ export const RING_FRAGMENT = /* glsl */`
 
 // Offenes Wasser mit der Oberfläche darüber
 export const SKY_FRAGMENT = /* glsl */`
-  varying vec3 vDir; uniform float uTime; uniform sampler2D tCaustic;
+  varying vec3 vDir; uniform float uTime; uniform sampler2D tCaustic; uniform vec3 uWater;
   ${WATER}
   void main() {
     vec3 dir = normalize(vDir), c = waterColor(dir);
@@ -244,5 +244,5 @@ export const SKY_FRAGMENT = /* glsl */`
       float window = smoothstep(2.6, 0.3, length(p - vec2(-0.29, -0.21)));
       c += vec3(0.10, 0.50, 0.52) * (a * b * 2.4 + 0.10 * a) * smoothstep(0.04, 0.5, dir.y) * (0.12 + window);
     }
-    gl_FragColor = vec4(c, 1.0);
+    gl_FragColor = vec4(c * uWater, 1.0);
   }`;

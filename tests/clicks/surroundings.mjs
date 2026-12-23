@@ -1,0 +1,39 @@
+// Klicktest: Das Meer verändert sich mit dem Fortschritt, sofort beim Laden und langsam beim Weiterspielen.
+// node tests/clicks/surroundings.mjs de|en [GRÖSSE], mit MENU=1 auch Bilder aller Stimmungen im Hauptmenü
+import { open, sleep, until } from './browser.mjs';
+
+const lang = process.argv[2] ?? 'de', size = process.argv[3] ?? '1400x850';
+const { say, bad, ev, click, shot, close } = await open({ name: `surroundings_${lang}_${size}`, lang, mission: process.env.MISSION ?? 'mussel_bed', speed: '4', size, minutes: 4 });
+const T = (name, okay, info = '') => (okay ? say('ok', name) : bad(name, '>>', JSON.stringify(info)));
+const NAMES = ['ankommen', 'riff', 'werkstatt', 'tief', 'licht'];
+
+// Die Szene ist nicht von außen zu erreichen: Beim nächsten Bild verrät sie sich selbst
+await ev(`import('/js/surroundings.js').then(({ Surroundings }) => { const { update } = Surroundings.prototype;
+  Surroundings.prototype.update = function (...a) { window.sea = this; return update.apply(this, a); }; })`);
+T('Umgebung gefunden', await until(() => ev(`Boolean(window.sea)`), 20000));
+const now = () => ev(`(() => { const s = window.sea; return { index: s.index, t: s.t, marks: s.marks.map((m) => (m ? m.up : null)), shown: s.marks.map((m) => Boolean(m?.group.visible)), water: s.scene.fog.color.toArray(), lit: s.now.glow[0] }; })()`);
+const loaded = await now();
+T('Beim Laden gilt die Stimmung sofort', loaded.t === 1 && loaded.index === 3 && loaded.marks[3] === 1 && loaded.shown.filter(Boolean).length === 1, loaded);
+await shot('menue');
+if (process.env.MENU) for (const [i, name] of NAMES.entries()) { await ev(`window.sea.index = null; window.sea.set(${(i + 0.5) / NAMES.length})`); await sleep(400); await shot(`menue_${name}`); }
+await click('#play');
+await until(() => ev(`document.querySelector('#concept').open`), 4000);
+await ev(`document.querySelector('#concept').open && document.querySelector('#concept').close()`);
+await sleep(2500);
+for (const [i, name] of NAMES.entries()) {
+  await ev(`window.sea.index = null; window.sea.set(${(i + 0.5) / NAMES.length})`);
+  await sleep(400);
+  const s = await now();
+  T(`Stimmung ${name}`, s.index === i && s.shown.every((on, k) => on === (k === i && i > 0)), s);
+  await shot(name);
+}
+
+// --- Der Übergang: erst ist alles wie vorher, in der Mitte liegt es dazwischen, am Ende steht nur das neue Wahrzeichen
+await ev(`window.sea.index = null; window.sea.set(0.3); window.sea.set(0.5)`);
+const before = await now();
+T('Übergang fängt beim alten Stand an', before.index === 2 && before.t < 0.3 && before.marks[2] === 0, before);
+const middle = await until(async () => { const s = await now(); return s.t > 0.3 && s.t < 1 && s; }, 40000);
+T('Dazwischen gemischt', middle && middle.lit < 1.25 && middle.lit > 0.8, middle);
+const after = await until(async () => { const s = await now(); return s.t === 1 && s.marks[2] === 1 && s; }, 60000);
+T('Am Ende nur das neue Wahrzeichen', after && after.shown.filter(Boolean).length === 1 && after.lit === 0.8, after ?? await now());
+close();

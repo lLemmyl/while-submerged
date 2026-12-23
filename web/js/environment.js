@@ -115,7 +115,7 @@ export class Environment {
 
   sky(scene) {
     const sky = this.skyMesh = new T.Mesh(new T.SphereGeometry(140, 32, 20), new T.ShaderMaterial({
-      side: T.BackSide, depthWrite: false, fog: false, fragmentShader: SKY_FRAGMENT, uniforms: { uTime: uniforms.uTime, tCaustic: uniforms.tCaustic },
+      side: T.BackSide, depthWrite: false, fog: false, fragmentShader: SKY_FRAGMENT, uniforms: { uTime: uniforms.uTime, tCaustic: uniforms.tCaustic, uWater: { value: new T.Vector3(1, 1, 1) } },
       vertexShader: 'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     }));
     // Zuletzt von allem Undurchsichtigen: Dann rechnet es nur die Pixel, die nichts anderes verdeckt. Es schreibt keine
@@ -160,7 +160,8 @@ export class Environment {
   }
 
   rocks(rnd) {
-    const material = seaMaterial(new T.MeshStandardMaterial({ roughness: 0.85 }), { relief: true, fragment: /* glsl */`
+    this.height = height;
+    this.stone = { relief: true, fragment: /* glsl */`
       {
         float up = nw.y;
         vec2 r = rockRelief(vWorld * 0.31, nw, 1.7), f = rockRelief(vWorld * 1.1, nw, 0.8);
@@ -176,7 +177,8 @@ export class Environment {
         c = mix(c, vec3(0.19, 0.165, 0.12), dust * 0.75);
         diffuseColor.rgb = c;
         roughnessFactor = 0.95 - 0.35 * crust;
-      }` });
+      }` };
+    const material = seaMaterial(new T.MeshStandardMaterial({ roughness: 0.85 }), this.stone);
     const tones = ['#5c5a56', '#6b6252', '#4b5254'].map((c) => new T.Color(c));
     for (let kind = 0; kind < 5; kind++) {
       const large = kind < 3, count = large ? 24 : 46;
@@ -246,7 +248,7 @@ export class Environment {
     };
     const near = CLEAR + 0.5;
     const glow = (k) => ({ ...TIP, vertex: 'vTip = color.r;', relief: true,
-      fragment: `${porous} totalEmissiveRadiance += diffuseColor.rgb * pow(vTip, 6.0) * (${k} + 0.5 * sin(uTime * 1.1 + vWorld.x * 1.7 + vWorld.z));` });
+      fragment: `${porous} totalEmissiveRadiance += diffuseColor.rgb * pow(vTip, 6.0) * uGlow * (${k} + 0.5 * sin(uTime * 1.1 + vWorld.x * 1.7 + vWorld.z));` });
     add(branching(3), 26, ['#d8643c', '#c98a4a', '#b5486a'], near, 18, [0.7, 1.5], { extra: glow('0.9') });
     add(branching(8, { depth: 5, ways: 2, spread: 0.6, thick: 0.035, length: 0.26 }), 24, ['#7a5bd0', '#3fa7a0', '#d05a8c'], near, 18, [0.7, 1.4], { extra: glow('1.6') });
     add(branching(5, { depth: 5, flat: 0.1, ways: 3, spread: 0.62, thick: 0.035, length: 0.27 }), 30, ['#b8304e', '#d9772f', '#8a3fa8'], near, 20, [0.9, 1.9]);
@@ -258,7 +260,7 @@ export class Environment {
     add(sponge(4), 26, ['#d0a52e', '#b04a7c', '#4a78c8', '#c8582c'], near, 18, [0.7, 1.5]);
     add(starfish(), 34, ['#d8552c', '#c83a52', '#d89a3c', '#5a6fc0'], CLEAR - 0.4, 14, [0.6, 1.3], { sink: -0.02, cast: false });
     const tentacles = (k) => ({ ...TIP, vertex: sway('0.35', 'vTip = color.r;'),
-      fragment: `totalEmissiveRadiance += diffuseColor.rgb * pow(vTip, 5.0) * ${k};` });
+      fragment: `totalEmissiveRadiance += diffuseColor.rgb * pow(vTip, 5.0) * uGlow * ${k};` });
     add(anemone(), 34, ['#39c6b4', '#e26aa4', '#8f7bff', '#e8b24a'], near, 15, [0.7, 1.6], { extra: tentacles('2.2') });
   }
 
@@ -288,7 +290,7 @@ export class Environment {
 
   wreck() {
     const g = new T.Group(), [x, z] = WRECK;
-    const rust = seaMaterial(standard({ roughness: 0.75, metalness: 0.35 }), { relief: true, fragment: /* glsl */`
+    const rust = this.rust = seaMaterial(standard({ roughness: 0.75, metalness: 0.35 }), { relief: true, fragment: /* glsl */`
       { float up = nw.y; vec2 r = rockRelief(vWorld * 0.55, nw, 0.65);
         float worn = smoothstep(0.35, 0.65, r.y + (r.x - 0.5) * 0.5);
         diffuseColor.rgb = mix(diffuseColor.rgb * vec3(0.55, 0.62, 0.66), vec3(0.20, 0.075, 0.028) * (0.4 + r.x * 1.3), worn * 0.75);
@@ -303,9 +305,10 @@ export class Environment {
     this.group.add(g);
 
     const parts = station(), home = this.station = new T.Group();
-    home.add(new T.Mesh(weld(parts.steel), seaMaterial(standard({ roughness: 0.4, metalness: 0.45 }), { relief: true,
-      fragment: '{ vec2 r = rockRelief(vWorld * 0.8, nw, 0.12); diffuseColor.rgb *= 0.55 + 0.7 * r.x; }' })),
-    new T.Mesh(parts.light, new T.MeshBasicMaterial({ vertexColors: true, color: new T.Color(1.25, 1.15, 1.0) })),
+    this.steel = seaMaterial(standard({ roughness: 0.4, metalness: 0.45 }), { relief: true,
+      fragment: '{ vec2 r = rockRelief(vWorld * 0.8, nw, 0.12); diffuseColor.rgb *= 0.55 + 0.7 * r.x; }' });
+    this.light = new T.MeshBasicMaterial({ vertexColors: true, color: new T.Color(1.25, 1.15, 1.0) });
+    home.add(new T.Mesh(weld(parts.steel), this.steel), new T.Mesh(parts.light, this.light),
     new T.Mesh(parts.glass, new T.MeshPhysicalMaterial({ color: '#9fe8ee', roughness: 0.03, metalness: 0.1, transparent: true, opacity: 0.16,
       envMapIntensity: 5, emissive: '#ffb45a', emissiveIntensity: 0.10, depthWrite: false })));
     home.position.set(STATION[0], height(...STATION) + 0.15, STATION[1]);
@@ -319,7 +322,7 @@ export class Environment {
     const material = seaMaterial(standard({ metalness: 0.35, roughness: 0.28, envMapIntensity: 2.4, side: T.DoubleSide }), { ...TIP, relief: true,
       vertex: `vTip = position.z; ${swim('0.035')}`,
       fragment: '{ float s = sin(vTip * 55.0); diffuseColor.rgb *= 0.62 + 0.38 * smoothstep(-0.3, 0.3, s); }' });
-    this.schools = [[64, '#9fdcea', 0.85], [46, '#ffb24a', 1.15], [54, '#e6f0f2', 0.7], [18, '#4f86ff', 1.5]];
+    this.schools = [[64, '#9fdcea', 0.85], [46, '#ffb24a', 1.15], [54, '#e6f0f2', 0.7], [18, '#4f86ff', 1.5], [40, '#ff8f7a', 0.75]];
     this.fishCount = this.schools.reduce((n, [c]) => n + c, 0);
     this.fishMesh = new T.InstancedMesh(weld(fish()), material, this.fishCount);
     this.fishMesh.frustumCulled = false;
@@ -397,7 +400,7 @@ export class Environment {
       g.position.set(x, y, z);
       g.scale.setScalar(0.8 + rnd() * 0.7);
       this.group.add(g);
-      this.jellyList.push({ g, y, x, seed: i * 2 });
+      this.jellyList.push({ g, y, x, seed: i * 2, size: g.scale.x });
     });
   }
 
@@ -411,7 +414,7 @@ export class Environment {
     const g = new T.BufferGeometry();
     g.setAttribute('position', new T.BufferAttribute(position, 3));
     g.setAttribute('aSeed', new T.BufferAttribute(seed, 1));
-    this.snowMaterial = new T.ShaderMaterial({ uniforms: { uTime: uniforms.uTime, uScale: { value: 800 },
+    this.snowMaterial = new T.ShaderMaterial({ uniforms: { uTime: uniforms.uTime, uScale: { value: 800 }, uTint: { value: new T.Vector3() },
       uBox: { value: box } }, vertexShader: SNOW_VERTEX, fragmentShader: SNOW_FRAGMENT, transparent: true,
     depthWrite: false, blending: T.AdditiveBlending });
     const points = new T.Points(g, this.snowMaterial);
@@ -433,7 +436,7 @@ export class Environment {
       const a = at(t, f.school), b = at(t + 0.02 * s, f.school), pulse = 1 + 0.25 * Math.sin(time * 0.5 + f.school * 2), w = Math.sin(time * 0.9 + f.wander) * 0.12;
       dummy.position.set(a[0] + f.dx * pulse + w, a[1] + f.dy * pulse + Math.sin(time + i) * 0.08, a[2] + f.dz * pulse);
       dummy.lookAt(b[0] + f.dx * pulse + w * 1.4, b[1] + f.dy * pulse, b[2] + f.dz * pulse);
-      dummy.scale.setScalar(f.size);
+      dummy.scale.setScalar(f.size * this.life.fish[f.school]);
       dummy.updateMatrix();
       this.fishMesh.setMatrixAt(i, dummy.matrix);
     });
@@ -446,7 +449,10 @@ export class Environment {
       t.mesh.quaternion.copy(dummy.quaternion);
       t.mesh.rotateZ(Math.sin(k * 2) * 0.16);
     }
-    for (const j of this.jellyList) {
+    for (const [i, j] of this.jellyList.entries()) {
+      const size = this.life.jelly[i];
+      j.g.visible = size > 0.01;
+      j.g.scale.setScalar(Math.max(0.01, j.size * size));
       j.g.position.y = j.y + Math.sin(time * 0.35 + j.seed) * 0.8 + Math.sin(time * 1.6 + j.seed - 0.8) * 0.07;
       j.g.position.x = j.x + Math.sin(time * 0.13 + j.seed) * 1.4;
       j.g.rotation.z = Math.sin(time * 0.3 + j.seed) * 0.16;
