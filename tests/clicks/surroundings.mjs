@@ -9,19 +9,19 @@ const NAMES = ['ankommen', 'riff', 'werkstatt', 'tief', 'licht'];
 
 // Die Szene ist nicht von außen zu erreichen: Beim nächsten Bild verrät sie sich selbst
 await ev(`import('/js/surroundings.js').then(({ Surroundings }) => { const { update } = Surroundings.prototype;
-  Surroundings.prototype.update = function (...a) { window.sea = this; return update.apply(this, a); }; })`);
-T('Umgebung gefunden', await until(() => ev(`Boolean(window.sea)`), 20000));
-const now = () => ev(`(() => { const s = window.sea; return { index: s.index, t: s.t, marks: s.marks.map((m) => (m ? m.up : null)), shown: s.marks.map((m) => Boolean(m?.group.visible)), water: s.scene.fog.color.toArray(), lit: s.now.glow[0] }; })()`);
+  Surroundings.prototype.update = function (...a) { window.around = this; return update.apply(this, a); }; })`);
+T('Umgebung gefunden', await until(() => ev(`Boolean(window.around)`), 20000));
+const now = () => ev(`(() => { const s = window.around; return { index: s.index, t: s.t, marks: s.marks.map((m) => (m ? m.up : null)), shown: s.marks.map((m) => Boolean(m?.group.visible)), water: s.scene.fog.color.toArray(), lit: s.now.glow[0] }; })()`);
 const loaded = await now();
 T('Beim Laden gilt die Stimmung sofort', loaded.t === 1 && loaded.index === 3 && loaded.marks[3] === 1 && loaded.shown.filter(Boolean).length === 1, loaded);
 await shot('menue');
-if (process.env.MENU) for (const [i, name] of NAMES.entries()) { await ev(`window.sea.index = null; window.sea.set(${(i + 0.5) / NAMES.length})`); await sleep(400); await shot(`menue_${name}`); }
+if (process.env.MENU) for (const [i, name] of NAMES.entries()) { await ev(`window.around.index = null; window.around.set(${(i + 0.5) / NAMES.length})`); await sleep(400); await shot(`menue_${name}`); }
 await click('#play');
 await until(() => ev(`document.querySelector('#concept').open`), 4000);
 await ev(`document.querySelector('#concept').open && document.querySelector('#concept').close()`);
 await sleep(2500);
 for (const [i, name] of NAMES.entries()) {
-  await ev(`window.sea.index = null; window.sea.set(${(i + 0.5) / NAMES.length})`);
+  await ev(`window.around.index = null; window.around.set(${(i + 0.5) / NAMES.length})`);
   await sleep(400);
   const s = await now();
   T(`Stimmung ${name}`, s.index === i && s.shown.every((on, k) => on === (k === i && i > 0)), s);
@@ -29,7 +29,7 @@ for (const [i, name] of NAMES.entries()) {
 }
 
 // --- Der Übergang: erst ist alles wie vorher, in der Mitte liegt es dazwischen, am Ende steht nur das neue Wahrzeichen
-await ev(`window.sea.index = null; window.sea.set(0.3); window.sea.set(0.5)`);
+await ev(`window.around.index = null; window.around.set(0.3); window.around.set(0.5)`);
 const before = await now();
 T('Übergang fängt beim alten Stand an', before.index === 2 && before.t < 0.3 && before.marks[2] === 0, before);
 const middle = await until(async () => { const s = await now(); return s.t > 0.3 && s.t < 1 && s; }, 40000);
