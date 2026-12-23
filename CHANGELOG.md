@@ -1,3 +1,21 @@
+# 1.1.7
+
+**English:**
+- Free play after the deep-sea station: a new task every day, your own goals, and the “Outer field” upgrade with up to 16 by 16 tiles.
+- Design your drone: paint, light and stickers. Every achievement unlocks something new, and bought upgrades show up on the drone.
+- Take a program with you: save programs that do not use the drone as a normal Python file and run them without the game.
+- Easier reading: a font for dyslexia, and texts can be read aloud by a voice on your device.
+- More variety in the music, calmer sounds on fast farms and short melodies for special moments.
+- Saves keep working.
+
+**Deutsch:**
+- Freies Spiel nach der Tiefseestation: jeden Tag eine neue Aufgabe, eigene Ziele und das Upgrade „Außenfeld“ mit bis zu 16 mal 16 Feldern.
+- Gestalte deine Drohne: Farbe, Licht und Aufkleber. Jeder Erfolg schaltet etwas Neues frei, und gekaufte Upgrades sieht man ihr an.
+- Programm mitnehmen: Speichere Programme, die keine Drohne brauchen, als normale Python-Datei und starte sie ohne das Spiel.
+- Leichter lesen: eine Schrift für Legasthenie, und Texte liest dir auf Wunsch eine Stimme auf deinem Gerät vor.
+- Mehr Abwechslung in der Musik, ruhigere Geräusche bei schnellen Farmen und kurze Melodien für besondere Momente.
+- Spielstände laufen weiter.
+
 # 1.1.6
 
 **English:**

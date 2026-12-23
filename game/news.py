@@ -107,6 +107,18 @@ NEWS = {
         ("Geht im Spiel selbst etwas schief, fragt es beim nächsten Start, ob du einen Bericht schicken möchtest. Ohne dein Ja wird nichts gesendet.",
          "If something goes wrong in the game itself, it asks at the next start whether you want to send a report. Nothing is sent without your yes."),
     ],
+    "1.1.7": [
+        ("Freies Spiel nach der Station: jeden Tag eine neue Aufgabe, eigene Ziele und das Upgrade „Außenfeld“ mit bis zu 16 mal 16 Feldern.",
+         "Free play after the station: a new task every day, your own goals and the “Outer field” upgrade with up to 16 by 16 tiles."),
+        ("Gestalte deine Drohne mit Farbe, Licht und Aufklebern. Jeder Erfolg schaltet etwas frei, und gekaufte Upgrades sieht man ihr an.",
+         "Design your drone with paint, light and stickers. Every achievement unlocks something, and bought upgrades show up on it."),
+        ("Programm mitnehmen: Was keine Drohne braucht, speicherst du im Spielmenü als normale Python-Datei und startest es ohne das Spiel.",
+         "Take a program with you: whatever needs no drone can be saved from the game menu as a normal Python file and run without the game."),
+        ("Leichter lesen: In den Einstellungen gibt es eine Schrift für Legasthenie und Knöpfe zum Vorlesen.",
+         "Easier reading: the settings offer a font for dyslexia and buttons that read texts aloud."),
+        ("Die Musik ändert sich, je weiter du kommst, und schnelle Farmen klingen ruhiger.",
+         "The music changes the further you get, and fast farms sound calmer."),
+    ],
 }
 
 
