@@ -2,6 +2,7 @@
 import { Sound } from './audio.js';
 import { Coach, prose } from './coach.js';
 import { ConceptWindow } from './concept.js';
+import { DeveloperBar } from './developer.js';
 import { Editor } from './editor.js';
 import { Ending } from './ending.js';
 import { locale, setLanguage, tr } from './lang.js';
@@ -521,8 +522,10 @@ function dressDrone() {
   scene.dress(look, LAMPS[look.lamp][0], state.levels);
 }
 
+let devMood = null;   // im Entwicklermodus gewählte Stimmung
 /** Wie weit man im Spiel ist, 0 bis 1, gemessen an den Abschnitten. */
 function journey() {
+  if (devMood !== null) return devMood;
   const sections = [...new Set(game.missions.map((m) => m.section[0]))];
   return state.mission == null ? 1 : sections.indexOf(game.missions[state.mission].section[0]) / sections.length;
 }
@@ -925,9 +928,10 @@ const setExperienced = guard(async (on) => {
 const stationsAhead = () => game.stations.filter((s) => s.index > (state.mission ?? game.missions.length));
 function skipAhead() {
   $('#menu').hidden = true;
-  openHeadStart($('#head'), { stations: stationsAhead(), paint, check: async (question, answer) => (await api('placement', { question, answer })).right,
+  const ahead = stationsAhead(), past = !ahead.length;   // am Ende angekommen: nur im Entwicklermodus zu öffnen, dann mit allen
+  openHeadStart($('#head'), { stations: past ? game.stations : ahead, paint, check: async (question, answer) => (await api('placement', { question, answer })).right,
     stock: (items) => items.map(([item, amount]) => `${number(amount)} ${resources[item].name}`),
-    begin: guard(async (key) => { await save(); await api('head_start', { key }); reload(); }) });
+    begin: guard(async (key) => { await save(); await (past ? api('dev', { action: 'jump', key }) : api('head_start', { key })); reload(); }) });
 }
 
 const setExplain = guard(async (on) => {
@@ -1464,7 +1468,8 @@ function chapterFacts(key) {
 
 // ------------------------------------------------------------------- Ablauf
 function receive(next) {
-  const fresh = !state, won = state?.won, station = state?.station, known = state?.update;
+  // Ein anderer Spielstand oder ein Sprung im Entwicklermodus: Dann gibt es nichts zu feiern
+  const place = (s) => s.reset.split(':')[0], fresh = !state || place(state) !== place(next), won = state?.won, station = state?.station, known = state?.update;
   if (state && next.reset !== state.reset) { mission = undefined; $('#toast').hidden = true; for (const k in shown) shown[k] = null; }
   if (state && next.size !== state.size && !next.cells) return;   // unvollständig, das nächste Bild kommt gleich
   state = { ...state, ...next };
@@ -1550,7 +1555,7 @@ function show(next) {
   // Das Bild wird erst schmaler, wenn die Konsole es ganz verdeckt
   clearTimeout(wideTimer);
   if (play) wideTimer = setTimeout(() => body.remove('wide'), scene.reduced ? 0 : 800); else body.add('wide');
-  if (play && state.mission === 0 && !store.get('tour') && before === 'menu') setTimeout(() => { if (view === 'play' && !tour.active) startTour(); }, 900);
+  if (play && state.mission === 0 && !store.get('tour') && !game.developer && before === 'menu') setTimeout(() => { if (view === 'play' && !tour.active) startTour(); }, 900);
   if (play) editor.focus();
   else if (next === 'menu') { drawStart(); $('#play').focus(); }
   if (before === 'photo') Object.assign(scene.orbit, { goalPitch: Math.max(0.6, scene.orbit.goalPitch), goalZoom: 1 });
@@ -1611,6 +1616,75 @@ async function newGame() {
   await changeRun('new_game', { name });
   store.set('script', 'main.py');
   reload();
+}
+
+// ------------------------------------------------------- Entwicklermodus
+/** Fünf Klicks auf die Versionsnummer öffnen ihn. Er hat einen eigenen Spielstand. */
+function watchVersion() {
+  let clicks = 0, timer;
+  $('#version').onclick = guard(async () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => { clicks = 0; }, 2000);
+    if (++clicks < 5 || game.developer) return;
+    clicks = 0;
+    $('#menu').hidden = true;
+    const yes = await dialog({ title: tr('Entwicklermodus', 'Developer mode'), ok: tr('Öffnen', 'Open'),
+      text: tr('Zum Ausprobieren: Hier kannst du zu jeder Mission springen und alles sofort freischalten. Der Entwicklermodus hat einen eigenen Spielstand. Dein eigenes Spiel bleibt, wie es ist.',
+        'For trying things out: here you can jump to any mission and unlock everything right away. Developer mode has its own saved game. Your own game stays as it is.') });
+    if (yes === null) return;
+    await changeRun('developer', { on: true });
+    store.set('script', 'main.py');
+    reload();
+  });
+}
+
+function buildDeveloper() {
+  const dev = guard((action, value = null, key = null) => api('dev', { action, value, key }));
+  const play = () => { if (view !== 'play') show('play'); };
+  const act = (open) => () => { play(); open(); };
+  const mission = () => game.missions[state.mission ?? game.missions.length - 1];
+  const bar = new DeveloperBar($('#dev'), game, {
+    dev, state: () => state, folded: store.get('dev') === 'folded', remember: (folded) => store.set('dev', folded ? 'folded' : ''),
+    jump: guard(async (key) => {
+      await save();
+      for (const seen of ['explained', 'told']) store.set(seen, '');
+      if (isPractice(current)) toFarm();
+      await api('dev', { action: 'jump', key });
+      farmOutput.replaceChildren();
+      labOutput.replaceChildren();
+      play();
+    }),
+    solve: guard(async (start) => {
+      const { text, files, practice, buy } = await api('dev', { action: 'solve' });
+      if (text == null) return;
+      play();
+      await api('stop', {});
+      await save();
+      for (const [name, content] of files) await api('save_script', { name, content });
+      await syncScripts();
+      if (practice && current !== state.practice) await openPractice(); else if (!practice && isPractice(current)) toFarm();
+      editor.text = text;
+      await save();
+      if (start) setTimeout(guard(async () => { await run(); if (buy) await api('unlock', { key: buy }); }), 400);   // erst wenn die Seite weiß, dass das alte Programm steht
+    }),
+    mood: (value) => { devMood = value; sound.setMood(journey()); scene.setSea(journey()); },
+    leave: guard(async () => { await changeRun('developer', { on: false }); store.set('script', 'main.py'); location.reload(); }),
+    sounds: { ...Object.fromEntries(['click', 'open', 'launch', 'halt', 'build', 'error', 'ping', 'upgrade', 'unlocked', 'visit', 'whale', 'rise'].map((name) => [name, () => sound[name]()])),
+      ...Object.fromEntries(['nodule', 'ore', 'crystal', 'data', 'relic', 'pearl'].map((item) => [`gain ${item}`, () => sound.gain(item)])),
+      mission: () => sound.mission(), 'mission section': () => sound.mission('section'), 'mission smart': () => sound.mission('smart') },
+    scenes: {
+      [tr('Auftauchen', 'Surfacing')]: () => finale('surface'), [tr('Station', 'Station')]: () => finale('station'),
+      [tr('Logbuch und Erklärung', 'Logbook and explanation')]: act(() => { store.set('told', ''); openNews(state.mission ?? 0, true); }),
+      [tr('Einführung', 'Introduction')]: act(() => startTour(true)),
+      [tr('Geht auch so', 'Another way')]: act(() => showBetter(mission().better ? mission() : game.missions.find((m) => m.better))),
+      [tr('Weiter vorn einsteigen', 'Skip ahead')]: act(skipAhead),
+      [tr('Neuigkeiten', 'What’s new')]: async () => showNews((await api('dev', { action: 'news' })).news),
+      [tr('Frage nach Absturz', 'Question after a crash')]: () => { game.crashed ||= tr('Nur ein Beispiel aus dem Entwicklermodus.', 'Just an example from developer mode.'); askCrash(); },
+      [tr('Meldung', 'Message')]: act(() => notify(tr('Mission geschafft', 'Mission complete'), mission().title, tr('So sieht eine Meldung aus.', 'This is what a message looks like.'), '+20')),
+      [tr('Hinweise', 'Tips')]: act(() => { store.set('tips', 'help,step,book,fast'); tour.tip(['help', 'step', 'book', 'fast'][buildDeveloper.tip = ((buildDeveloper.tip ?? -1) + 1) % 4]); }),
+    },
+  });
+  setInterval(() => bar.draw(), 300);
 }
 
 /** Liste aller Spielstände: zum Laden und Löschen, oder aus den Einstellungen zum Zurücksetzen. */
@@ -2072,6 +2146,8 @@ async function start() {
   $('#new-game').onclick = guard(() => { $('#menu').hidden = true; return showRuns(true); });
   $('#runs [data-cancel]').onclick = () => $('#runs').close();
   $('#version').textContent = `Version ${game.version}`;
+  watchVersion();
+  if (game.developer) buildDeveloper();
   if (game.crashed) askCrash();
   if (game.news?.length) { if (game.crashed) $('#crashed').addEventListener('close', () => showNews(game.news), { once: true }); else showNews(game.news); }
   else if (game.updated) { api('seen_news'); notify('Update', tr(`Jetzt Version ${game.version}`, `Now version ${game.version}`), tr('Dein Fortschritt ist noch da.', 'Your progress is still here.')); }

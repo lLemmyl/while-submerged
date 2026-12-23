@@ -1408,6 +1408,78 @@ class ProjectTests(unittest.TestCase):
         self.assertEqual(World.from_dict(data).projects, set())   # alte Spielstände
 
 
+class DeveloperTests(unittest.TestCase):
+    """Entwicklermodus: Jeder Sprung und jeder Knopf ergibt einen Spielstand, mit dem das Spiel zurechtkommt, siehe developer.py."""
+
+    def setUp(self):
+        from game import developer
+        self.dev = developer
+        self.world = World()
+
+    def sound(self, world):
+        """Der Spielstand passt in sich zusammen und übersteht Speichern und Laden."""
+        size = B.SIZES[world.levels["size"]] + B.OUTER_FIELD * world.levels["outer_field"]
+        self.assertEqual((world.size, len(world.cells), {len(row) for row in world.cells}), (size, size, {size}))
+        for drone in world.drones.values():
+            self.assertTrue(0 <= drone.x < size and 0 <= drone.y < size)
+        self.assertEqual((world.won_at is not None, world.station_at is not None, world.sea is not None),
+                         tuple(bool(world.levels[key]) for key in ("surface", "station", "lookout")))
+        self.assertEqual(json.loads(json.dumps(world.to_dict())), json.loads(json.dumps(World.from_dict(json.loads(json.dumps(world.to_dict()))).to_dict())))
+
+    def test_jump_to_every_mission(self):
+        self.world.riddles = {"some"}
+        for i, mission in enumerate(missions.MISSIONS):
+            with self.subTest(mission.key):
+                there = self.dev.jump(self.world, mission.key)
+                self.assertEqual((there.mission, there.riddles), (i, {"some"}))
+                self.sound(there)
+                missions.advance(there, "", False)
+                self.assertEqual(there.mission, i, "Die Mission ist schon beim Hinspringen geschafft")
+                answer = self.dev.solve(there)
+                self.assertTrue(answer["text"].strip())
+                if mission.upgrade:
+                    self.assertTrue(there.unlock(mission.upgrade), "Für das Upgrade fehlt etwas im Lager")
+        end = self.dev.jump(self.world, "end")
+        self.assertEqual((end.mission, self.dev.solve(end)["text"]), (len(missions.MISSIONS), None))
+        self.sound(end)
+        with self.assertRaises(ValueError):
+            self.dev.jump(self.world, "unknown")
+
+    def test_levels(self):
+        for key, (_, _, _, costs, _) in B.UPGRADES.items():
+            for level in [*range(len(costs) + 1), 0]:
+                self.dev.level(self.world, key, level)
+                self.assertEqual(self.world.levels[key], level)
+                self.sound(self.world)
+            for wrong in (-1, len(costs) + 1, "1", True, None):
+                with self.assertRaises(ValueError):
+                    self.dev.level(self.world, key, wrong)
+
+    def test_events_and_clock(self):
+        from game import sea
+        for kind in sea.KINDS * 2:
+            self.dev.event(self.world, kind)
+            self.assertEqual(sea.now(self.world)["kind"], kind)
+            self.sound(self.world)
+        before = self.world.time
+        self.dev.forward(self.world, 600)
+        self.assertEqual(self.world.time, before + 600)
+
+    def test_progress(self):
+        from game import feats, projects, riddles
+        self.dev.everything(self.world, True)
+        self.assertEqual((len(self.world.riddles), len(self.world.projects), len(self.world.record.earned)), (len(riddles.RIDDLES), len(projects.PROJECTS), len(feats.FEATS)))
+        self.dev.everything(self.world, True)
+        self.assertEqual(len(self.world.record.earned), len(feats.FEATS))
+        self.dev.everything(self.world, False)
+        self.assertEqual((self.world.riddles, self.world.projects, self.world.record.earned), (set(), set(), []))
+        end, seen = self.dev.jump(self.world, "end"), set()
+        for _ in range(20):
+            self.dev.daily(end)
+            seen.add(end.free.task["kind"])
+        self.assertGreater(len(seen), 1)
+
+
 class SeaEventTests(CodeCase):
     """Ereignisse im Meer nach dem Kauf des Ausgucks, siehe sea.py."""
 
@@ -2101,6 +2173,11 @@ class TrialTests(CodeCase):
         self.assertEqual((os.getcwd(), sorted(os.listdir())), before)
 
 
+def server_folder(run):
+    from game import server
+    return server.run_folder(run)
+
+
 class ServerTests(unittest.TestCase):
     """Startet den Webserver mit einem leeren Testordner."""
 
@@ -2137,6 +2214,39 @@ class ServerTests(unittest.TestCase):
     def call(self, command, **body):
         status, data = self.request("api/" + command, body, self.token)
         return status, json.loads(data)
+
+    def test_developer(self):
+        """Der Entwicklermodus hat einen eigenen Spielstand, und das eigene Spiel bleibt auf den Punkt gleich."""
+        self.assertEqual(self.call("dev", action="stock", value=5)[0], 400)      # nur im Entwicklermodus
+        own = self.game.run
+        self.call("save_script", name="main.py", content="# meins")
+        self.assertEqual(self.call("developer", on=True)[0], 200)
+        self.assertNotEqual(self.game.run, own)
+        with open(os.path.join(server_folder(own), "save.json"), "rb") as file:
+            before = file.read()
+        first = self.game.run
+        for body in ({"action": "jump", "key": "size"}, {"action": "level", "key": "size", "value": 2}, {"action": "levels", "value": True}, {"action": "levels", "value": False},
+                     {"action": "stock", "value": 7}, {"action": "event", "key": "turtle"}, {"action": "forward", "value": 60}, {"action": "refresher"}, {"action": "daily"},
+                     {"action": "rush", "value": True}, {"action": "done", "value": True}, {"action": "done", "value": False}, {"action": "jump", "key": "end"}):
+            self.assertEqual(self.call("dev", **body)[0], 200, body)
+        self.assertEqual(self.game._pace(), 20)
+        self.assertTrue(self.call("dev", action="news")[1]["news"])
+        for body in ({"action": "nothing"}, {"action": "jump", "key": "unknown"}, {"action": "level", "key": "size", "value": 99}, {"action": "event", "key": "nothing"}, {"action": "stock", "value": -1}):
+            self.assertEqual(self.call("dev", **body)[0], 400, body)
+        self.assertTrue(self.call("init")[1]["developer"])
+        self.game.save()
+        self.game._open(first)                                    # wie nach einem Neustart
+        self.assertTrue(self.game.developer)
+        self.assertEqual(self.call("developer", on=False)[0], 200)
+        self.assertEqual((self.game.run, self.game.developer, self.game._pace()), (own, False, 1))
+        self.assertIn("# meins", self.game.scripts()["main.py"] if isinstance(self.game.scripts(), dict) else str(self.game.scripts()))
+        with open(os.path.join(server_folder(own), "save.json"), "rb") as file:
+            mine, was = json.loads(file.read()), json.loads(before)
+        self.assertEqual({k: v for k, v in mine.items() if k not in ("time", "cells")}, {k: v for k, v in was.items() if k not in ("time", "cells")})
+        self.call("developer", on=True)
+        self.assertEqual(self.game.run, first)                    # derselbe Spielstand wie vorher, kein zweiter
+        self.call("developer", on=False)
+        self.game.cmd_delete_game(first)
 
     def test_feats(self):
         """Statistik, Erfolge und Sterne: Sie zählen richtig, überleben einen Neustart, und die Lösung kostet den Stern."""

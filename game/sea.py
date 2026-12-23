@@ -57,6 +57,14 @@ def now(world):
     return {**event, "x": x, "y": y}
 
 
+def stage(world, kind):
+    """Lässt ein Ereignis sofort beginnen, für den Entwicklermodus. Die Uhr geht dafür vor, wenn es noch zu früh ist."""
+    number, seed = KINDS.index(kind), world.rng.randrange(10 ** 9)
+    begins = number * CYCLE + (random.Random(f"{seed} {number}").uniform(FIRST, CYCLE - LASTS) if number else FIRST) + 0.01
+    world.time = max(world.time, begins)
+    world.sea = {"seed": seed, "since": world.time - begins, "taken": -1}
+
+
 def told(world):
     """Antwort von get_event()."""
     event = now(world)

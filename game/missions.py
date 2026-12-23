@@ -163,4 +163,4 @@ LATER = {"repair_1"}   # stand früher weiter vorn: Sie allein heißt nicht, das
 
 def resume(keys):
     """Weiter geht es nach der letzten erledigten Mission, auch wenn neue dazugekommen sind."""
-    return max((i + 1 for i, m in enumerate(MISSIONS) if m.key in keys and m.key not in LATER), default=0)
+    return max((i + 1 for i, m in enumerate(MISSIONS) if m.key in keys and (m.key not in LATER or MISSIONS[i - 1].key in keys)), default=0)

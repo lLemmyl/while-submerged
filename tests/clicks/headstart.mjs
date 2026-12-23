@@ -47,7 +47,7 @@ await click('#head .primary');
 T('Dort geht es weiter', await until(async () => /Eigene Befehle|Your own commands/.test(await text('#mission .mission-count')), 20000), await text('#mission'));
 await until(() => ev(`!document.querySelector('#loading')?.checkVisibility()`), 8000);
 await sleep(500);
-T('Vorräte sind da', /100/.test(await text('#resources')), await text('#resources'));
+T('Vorräte sind da', await until(async () => /100/.test(await text('#resources')), 10000), await text('#resources'));   // die Zahlen zählen hoch
 await shot('angekommen');
 
 // --- Später noch weiter, jetzt gleich beim ersten Mal falsch
