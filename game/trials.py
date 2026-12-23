@@ -1421,7 +1421,7 @@ def harvests(run, item):
 
 
 @check("report_home")
-def report_home(runs, _):
+def project_report_home(runs, _):
     run = runs[0]
     prints(run)
     want(run.all("print", "collect")[0]["op"] == "print", "Zuerst soll deine Drohne dich begrüßen.", "First your drone should greet you.")
@@ -1434,7 +1434,7 @@ def report_home(runs, _):
 
 
 @check("round_trip")
-def round_trip(runs, _):
+def project_round_trip(runs, _):
     run = runs[0]
     ends(run)
     places = len({(e["x"], e["y"]) for e in harvests(run, "nodule")})
@@ -1443,7 +1443,7 @@ def round_trip(runs, _):
 
 
 @check("careful", scenes=(None, unripe))
-def careful(runs, _):
+def project_careful(runs, _):
     ends(*runs)
     want(all(all(r.values("collect")) for r in runs), "Deine Drohne sammelt auch dort, wo nichts reif ist.", "Your drone also collects where nothing is ripe.")
     want(all(len(re.sub("c", "", r.path())) >= 3 for r in runs), "Deine Drohne soll über mindestens vier Felder fahren.", "Your drone should travel over at least four tiles.")
@@ -1454,7 +1454,7 @@ def careful(runs, _):
 
 
 @check("shift", limit=120)
-def shift(runs, _):
+def project_shift(runs, _):
     run = runs[0]
     ore, nodules = len(harvests(run, "ore")), len(harvests(run, "nodule"))
     want(ore >= 2, f"Erz hat deine Drohne bisher {ore}-mal gefördert. Es soll zweimal sein.", f"So far your drone has mined ore {ore}×. It should be twice.")
@@ -1464,7 +1464,7 @@ def shift(runs, _):
 
 
 @check("two_columns", limit=240)
-def two_columns(runs, _):
+def project_two_columns(runs, _):
     run = runs[0]
     mine = {(e["x"], e["y"]) for e in harvests(run, "ore")}
     want(len({x for x, _ in mine}) <= 1, "Dein Bergwerk soll nur in einer einzigen Spalte stehen.", "Your mine should only be in a single column.")
@@ -1476,7 +1476,7 @@ def two_columns(runs, _):
 
 
 @check("mirror", limit=900)
-def mirror(runs, _):
+def project_mirror(runs, _):
     run = runs[0]
     ends(run)
     rows = [[cell.kind == "drill" for cell in row] for row in run.world.cells]
@@ -1488,7 +1488,7 @@ def mirror(runs, _):
 
 
 @check("dive_log")
-def dive_log(runs, source):
+def project_dive_log(runs, source):
     run = runs[0]
     lists = source.numbers(5)
     want(lists, "Dein Programm braucht eine Liste mit mindestens fünf Tiefen.", "Your program needs a list with at least five depths.")
@@ -1505,7 +1505,7 @@ def _facts(depths):
 
 
 @check("treasure", scenes=(relic(2, 1), both(relic(1, 3), at(-1, -1)), relic(4, 3)), limit=600)
-def treasure(runs, _):
+def project_treasure(runs, _):
     want(all(harvests_of(r) for r in runs), "Deine Drohne findet das Wrack noch nicht überall im Gebiet.", "Your drone does not find the wreck everywhere in the area yet.")
     ends(*runs)
     for run in runs:
@@ -1519,7 +1519,7 @@ def harvests_of(run):
 
 
 @check("inventory", scenes=(both(device("drill", 1), device("drill", 3)), both(device("crystal", 0), device("drill", 2), device("crystal", 4), device("crystal", 3))), limit=600)
-def inventory(runs, _):
+def project_inventory(runs, _):
     ends(*runs)
     want(not any(r.all("collect", "remove", "build") for r in runs), "Bei der Inventur soll deine Drohne nichts verändern, nur nachsehen.", "During the inventory your drone should not change anything, only look.")
     for run in runs:
@@ -1530,7 +1530,7 @@ def inventory(runs, _):
 
 
 @check("teamwork", limit=120)
-def teamwork(runs, _):
+def project_teamwork(runs, _):
     run = runs[0]
     crew = {e["drone"] for e in run.events if e["op"] == "collect"}
     want(len(crew) > 1, "Bisher arbeitet nur eine Drohne. Starte eine zweite.", "So far only one drone is working. Launch a second one.")
@@ -1542,7 +1542,7 @@ def teamwork(runs, _):
 
 
 @check("messenger")
-def messenger(runs, source):
+def project_messenger(runs, source):
     run = runs[0]
     prints(run)
     texts = sorted((t.strip() for t in source.literals(str) if len(re.findall(r"[^\W\d_]", t)) >= 4), key=len, reverse=True)
@@ -1560,7 +1560,7 @@ def messenger(runs, source):
 
 
 @check("bars", scenes=(items(nodule=300, ore=600, crystal=1000), items(nodule=900, ore=200, crystal=500)))
-def bars(runs, _):
+def project_bars(runs, _):
     for run in runs:
         prints(run)
         long = [max((len(m[0]) for m in re.finditer(r"([^\s\w])\1+|([^\W\d])\2\2+", line)), default=0) for line in run.lines]
@@ -1574,7 +1574,7 @@ def bars(runs, _):
 
 
 @check("quiz", starts=2)
-def quiz(runs, _):
+def project_quiz(runs, _):
     for run in runs:
         asked = len(run.all("input"))
         want(asked >= 3, f"Dein Quiz stellt {asked} Fragen. Es sollen mindestens 3 sein.", f"Your quiz asks {asked} questions. It should be at least 3.")
@@ -1586,7 +1586,7 @@ def quiz(runs, _):
 
 
 @check("aquarium")
-def aquarium(runs, source):
+def project_aquarium(runs, source):
     run = runs[0]
     plans = {n.name: sum(isinstance(part, ast.FunctionDef) and not part.name.startswith("__") for part in n.body) for n in source.nodes if isinstance(n, ast.ClassDef)}
     want(plans, "Dein Aquarium braucht einen eigenen Bauplan.", "Your aquarium needs a blueprint of its own.")
