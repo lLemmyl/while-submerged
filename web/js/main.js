@@ -451,6 +451,19 @@ function buildResources() {
   }
 }
 
+/** Zählwerk: Jede Ziffer ist eine eigene Walze. Nur was sich ändert, dreht sich weiter. */
+function drums(box, text) {
+  while (box.childElementCount > text.length) box.lastChild.remove();
+  if (!box.childElementCount) box.replaceChildren();
+  for (const [i, sign] of [...text].entries()) {
+    const old = box.children[i], wheel = old ?? box.appendChild(el('i'));
+    if (wheel.textContent === sign) continue;
+    wheel.textContent = sign;
+    wheel.className = /\d/.test(sign) ? 'drum' : '';
+    if (old && !scene.reduced && !wheel.getAnimations().length) wheel.animate([{ transform: 'translateY(-70%)', opacity: 0.25 }, { transform: 'none', opacity: 1 }], { duration: 170, easing: 'ease-out' });
+  }
+}
+
 function drawResources(dt) {
   for (const [key, r] of Object.entries(resources)) {
     const goal = state.items[key], value = shown[key];
@@ -462,7 +475,7 @@ function drawResources(dt) {
     shown[key] = value === null || Math.abs(goal - value) < 1 ? goal : value + (goal - value) * Math.min(1, dt * 9);
     const text = shown[key] < (drawResources.tight ? 1e6 : 1e7) ? number(shown[key])
       : shown[key].toLocaleString(locale(), { notation: 'compact', maximumFractionDigits: 1 });
-    r.amount.textContent = text;
+    drums(r.amount, text);
     r.amount.classList.toggle('long', text.length > (drawResources.tight ? 5 : 7));
   }
 }
@@ -481,6 +494,34 @@ function drawSea() {
       : kind === 'turtle' ? tr(`Schildkröte bei ${x}, ${y}`, `Turtle at ${x}, ${y}`) : tr(`Strömung: ${name} doppelt`, `Current: ${name} doubled`);
   }
   box.style.setProperty('--left', event.left / 45);
+}
+
+/** Bordstrom: Das Spiel beginnt mit einem Stromausfall, jede geschaffte Mission bringt etwas zurück. */
+function drawPower(running) {
+  const total = game.missions.length, done = state.mission ?? total, box = $('#power'), percent = Math.floor(done / total * 100);
+  box.hidden = false;
+  box.classList.toggle('on', running);
+  if (drawPower.key === `${done} ${total}`) return;
+  drawPower.key = `${done} ${total}`;
+  box.style.setProperty('--v', done / total);
+  box.querySelector('.value').textContent = `${percent} %`;
+  box.title = box.ariaLabel = tr(`Bordstrom: ${percent} %. ${done} von ${total} Missionen geschafft`, `Power on board: ${percent} %. ${done} of ${total} missions completed`);
+}
+
+function buildPower() {
+  const at = (deg, r) => [50 + r * Math.sin(deg * Math.PI / 180), 50 - r * Math.cos(deg * Math.PI / 180)].map((n) => n.toFixed(1)).join(' ');
+  const marks = Array.from({ length: 21 }, (_, i) => `<path d="M${at(i * 12 - 120, 36)}L${at(i * 12 - 120, i % 5 ? 32.5 : 29)}" stroke="#2a2015" stroke-width="${i % 5 ? 0.9 : 1.8}"/>`).join('');
+  const screws = [45, 135, 225, 315].map((deg) => `<circle cx="${at(deg, 45).split(' ')[0]}" cy="${at(deg, 45).split(' ')[1]}" r="1.9" fill="#d9c08a" stroke="#3a2a10" stroke-width=".7"/>`).join('');
+  $('#power').innerHTML = `<svg viewBox="0 0 100 100" aria-hidden="true"><defs>
+    <linearGradient id="pw-ring" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f3deaa"/><stop offset=".45" stop-color="#b58c48"/><stop offset="1" stop-color="#5e4119"/></linearGradient>
+    <radialGradient id="pw-face" cx=".42" cy=".36" r=".75"><stop offset="0" stop-color="#f1e8d2"/><stop offset=".68" stop-color="#d9caa4"/><stop offset="1" stop-color="#8d7a54"/></radialGradient>
+    <radialGradient id="pw-lit" cx=".5" cy=".62" r=".6"><stop offset="0" stop-color="#ffe2a0"/><stop offset="1" stop-color="#f0a850" stop-opacity="0"/></radialGradient>
+    <linearGradient id="pw-glass" x1="0" y1="0" x2=".7" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".5"/><stop offset=".42" stop-color="#fff" stop-opacity=".06"/><stop offset=".44" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>
+    <circle cx="50" cy="50" r="49" fill="url(#pw-ring)" stroke="#1a1206" stroke-width="1"/><circle cx="50" cy="50" r="41" fill="#20160a"/><circle cx="50" cy="50" r="39.5" fill="url(#pw-face)"/><circle class="lit" cx="50" cy="50" r="39.5" fill="url(#pw-lit)"/>
+    <path d="M${at(-120, 34)}A34 34 0 0 1 ${at(-72, 34)}" fill="none" stroke="#a83a26" stroke-width="3.4"/><path d="M${at(72, 34)}A34 34 0 0 1 ${at(120, 34)}" fill="none" stroke="#3b7a4a" stroke-width="3.4"/>${marks}${screws}
+    <text x="50" y="83">${tr('STROM', 'POWER')}</text><text class="value" x="50" y="71"></text>
+    <g class="needle"><path d="M49.4 60L50.4 20h1.4L53 60z" fill="#0004"/><path d="M48.2 60L49.3 18h1.4L51.8 60z" fill="#8a2413"/></g><circle cx="50" cy="50" r="5" fill="url(#pw-ring)" stroke="#1a1206" stroke-width=".8"/><circle cx="50" cy="50" r="39.5" fill="url(#pw-glass)" opacity=".7"/></svg>`;
+  $('#power').onclick = showMissions;
 }
 
 /** Steht kein Programm im Meer am Steuer, vergeht dort keine Zeit. Am Anfang als ganzer Satz, später reicht ein kurzer Hinweis. */
@@ -564,6 +605,7 @@ function drawMission() {
     voice?.stop();
     const box = $('#mission'), total = game.missions.length, m = tasks()[index], bar = el('i');
     const [section, place, size] = m?.section ?? [];
+    bar.style.setProperty('--n', m && size <= 40 ? size : 1);
     bar.style.setProperty('--p', `${m ? (place - 1) / size * 100 : 100}%`);   // im freien Spiel siehe unten
     box.querySelector('.mission-count').replaceChildren(m ? `${section}: ${tr(`${place} von ${size}`, `${place} of ${size}`)}` : state.free ? tr('Aufgabe des Tages', 'Task of the day') : tr('Alle Missionen erfüllt', 'All missions completed'), bar,
       ...(again && !m.project ? [el('span', { className: 'badge', textContent: tr('Übung', 'Practice') })] : []),
@@ -2021,6 +2063,7 @@ async function start() {
     if (!saveTimer) guard(save)();   // beim Tippen geschieht das gleich zusammen mit dem Code
   };
   buildResources();
+  buildPower();
   buildTree();
   dragTree();
   zoomTree();
@@ -2131,6 +2174,7 @@ async function start() {
     let moving = 0;
     const active = state.training?.field ? state.lab : state;
     drawClock(active.running);
+    drawPower(state.running);
     if (active.running && active.paused === null) for (const d of scene.drones.values()) moving += d.tilt > 0.3 ? 1 : 0;
     sound.moving(moving);
     drawControls();

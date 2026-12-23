@@ -211,6 +211,17 @@ z, c = screws(np.zeros((72, 72)), np.ones((72, 72, 3)) * 120., [(36, 30)], 17, h
 y, x = np.mgrid[0:72, 0:72] + .5
 save("screw", light(z, c, .35, .45, False), np.maximum(step(-np.hypot(x - 36, y - 30), -18.5, -17), .55 * step(-np.hypot((x - 36) * 1.3, y - 36), -30, -12)))
 
+# --- Licht vom Wasser, wandert über die Wand ----------------------------
+h = w = 512
+v, u = np.mgrid[0:h, 0:w] / h * 2 * np.pi - 250.0
+i, j, total = u.copy(), v.copy(), np.ones((h, w))
+for n in range(5):
+    t = 3.7 * (1 - 3.5 / (n + 1))
+    i, j = u + np.cos(t - i) + np.sin(t + j), v + np.sin(t - j) + np.cos(t + i)
+    total += 1 / np.hypot(u / (np.sin(i + t) / .005), v / (np.cos(j + t) / .005))
+bright = np.clip(np.abs(1.17 - (total / 5) ** 1.4) ** 8, 0, 1)
+save("caustics", np.ones((h, w, 3)) * np.array((226, 255, 246)), bright, 70)
+
 # --- Bewuchs, der zeigt, dass das Boot lange unten liegt ----------------
 seed("algae")
 h, w = 320, 1024   # Algenrand: unten dicht, nach oben in Fetzen
