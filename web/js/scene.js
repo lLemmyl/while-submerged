@@ -4,7 +4,7 @@ import { tr } from './lang.js';
 import * as T from '../vendor/three.js';
 import { Environment } from './environment.js';
 import { Horizon } from './horizon.js';
-import { beaconBody, cornerPost, createDrone, crystalGeometry, drillBit, drillBody, drillCore, musselShell, noduleGeometry, random, weld }
+import { beaconBody, cornerPost, createDrone, crystalGeometry, dress, drillBit, drillBody, drillCore, droneDetails, hullColor, musselShell, noduleGeometry, random, weld }
   from './models.js';
 import { Post } from './post.js';
 import { BASE, PARTICLE_FRAGMENT, PARTICLE_VERTEX, RAY_VERTEX, RING_FRAGMENT, SUN, TILE, WATER, seaMaterial, uniforms }
@@ -487,6 +487,34 @@ export class Scene {
     }
     for (const [id, d] of this.drones) if (!alive.has(id)) d.gone = true;
     for (const [id, ...move] of state.moves) this.drones.get(id)?.queue.push(move);
+  }
+
+  /** Aussehen der Drohnen, siehe look.js. Neu gebaut wird nur, was sich geändert hat. */
+  dress(look, light, levels) {
+    const changed = dress(look, levels);
+    this.lamp.color.set(light);
+    for (const [id, d] of this.drones) {
+      if (changed) d.details.geometry = droneDetails();
+      d.paint.color.set(hullColor(id));
+    }
+  }
+
+  /** Malt die erste Drohne aus der Nähe in ein anderes Bild. Sie steht dafür, wo sie gerade ist. */
+  portrait(target) {
+    const d = this.drones.get(0), c = this.camera, { height: h, width: w } = this.canvas;
+    if (!d || !this.state || this.above || !w || !h) return;
+    // Ausgeschnitten wird die Mitte. Der Abstand richtet sich danach, damit die Drohne in jedem Fenster ganz hineinpasst
+    const share = target.width / target.height, take = Math.min(w, h * share), away = 0.84 / (2 * Math.tan(c.fov * Math.PI / 360) * (take / share / h));
+    const a = d.yaw + 0.85, at = d.group.position;
+    c.clearViewOffset();
+    c.position.set(at.x + Math.sin(a) * 0.88 * away, at.y + 0.47 * away, at.z + Math.cos(a) * 0.88 * away);
+    vector.set(at.x, at.y + 0.02, at.z);
+    c.lookAt(vector);
+    this.post.focus(0, 1e3, 1);
+    this.draw();
+    target.getContext('2d').drawImage(this.canvas, (w - take) / 2, (h - take / share) / 2, take, take / share, 0, 0, target.width, target.height);
+    this.moveCamera(0, uniforms.uTime.value);   // gleich wieder das gewohnte Bild, sonst blitzt es kurz auf
+    this.draw();
   }
 
   effect([kind, x, y, text, tint]) {

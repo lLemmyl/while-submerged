@@ -92,6 +92,7 @@
     <button id="open-riddles" type="button"><span data-en="Puzzles">Rätsel</span><small></small></button>
     <button id="open-projects" type="button"><span data-en="Projects">Projekte</span><small></small></button>
     <button id="open-takeaway" type="button" data-en="Take a program with you …">Programm mitnehmen …</button>
+    <button id="open-look" type="button" data-en="Your drone">Deine Drohne</button>
     <button id="open-progress" type="button" data-en="Statistics and achievements">Statistik und Erfolge</button>
     <h3 data-en="Display">Anzeige</h3>
     <label><span data-en="Language">Sprache</span>
@@ -181,6 +182,14 @@
     <div class="missions-head"><h2 id="projects-title" data-en="Projects">Projekte</h2><small></small><button class="close" type="button" aria-label="Schließen" data-en-label="Close">×</button></div>
     <p data-en="Tasks without a fixed way: only the result counts. They are voluntary and your farm carries on meanwhile.">Aufgaben ohne festen Weg: Es zählt nur das Ergebnis. Sie sind freiwillig, und deine Farm arbeitet weiter.</p>
     <div class="projects-list" tabindex="-1"></div>
+  </dialog>
+  <dialog id="look" aria-labelledby="look-title">
+    <div class="missions-head"><h2 id="look-title" data-en="Your drone">Deine Drohne</h2><button class="close" type="button" aria-label="Schließen" data-en-label="Close">×</button></div>
+    <div class="look-body" tabindex="-1">
+      <canvas width="900" height="400" role="img" aria-label="So sieht deine Drohne aus" data-en-label="This is what your drone looks like"></canvas>
+      <p><span data-en="Every achievement unlocks something new. Bought upgrades show up on the drone by themselves.">Jeder Erfolg schaltet etwas Neues frei. Gekaufte Upgrades sieht man ihr von selbst an.</span> <b class="look-count"></b></p>
+      <div class="look-groups"></div>
+    </div>
   </dialog>
   <dialog id="takeaway" aria-labelledby="takeaway-title">
     <div class="missions-head"><h2 id="takeaway-title" data-en="Take a program with you">Programm mitnehmen</h2><button class="close" type="button" aria-label="Schließen" data-en-label="Close">×</button></div>

@@ -9,6 +9,7 @@ import { openHeadStart } from './headstart.js';
 import { showProjects } from './projects.js';
 import { showTakeaway } from './takeaway.js';
 import { Voice } from './voice.js';
+import { LAMPS, LookWindow, allowed, unlockedAt } from './look.js';
 import { Riddles } from './riddles.js';
 import { Progress } from './progress.js';
 import { Scene } from './scene.js';
@@ -493,6 +494,15 @@ function drawTip() {
 }
 
 let mission, toastTimer;
+/** Aussehen der Drohne nach Wahl, Erfolgen und gekauften Upgrades. */
+const droneLook = () => allowed(game.desk.look, state.earned.length);
+function dressDrone() {
+  const look = droneLook(), key = JSON.stringify([look, state.levels]);
+  if (dressDrone.key === key) return;
+  dressDrone.key = key;
+  scene.dress(look, LAMPS[look.lamp][0], state.levels);
+}
+
 /** Wie weit man im Spiel ist, 0 bis 1, gemessen an den Abschnitten. */
 function journey() {
   const sections = [...new Set(game.missions.map((m) => m.section[0]))];
@@ -1442,9 +1452,14 @@ function receive(next) {
   if (state && next.size !== state.size && !next.cells) return;   // unvollständig, das nächste Bild kommt gleich
   state = { ...state, ...next };
   scene.apply(next);
+  dressDrone();
   if (!fresh) {
     const old = receive.earned;
-    for (const key of next.earned.filter((k) => !old.includes(k))) cheer(tr('Erfolg', 'Achievement'), game.feats[key], tr('Alle stehen im Spielmenü unter „Statistik und Erfolge“.', 'See them all in the game menu under “Statistics and achievements”.'));
+    for (const key of next.earned.filter((k) => !old.includes(k))) {
+      const extra = unlockedAt(next.earned.indexOf(key) + 1);
+      cheer(tr('Erfolg', 'Achievement'), game.feats[key], extra ? tr(`Neu für deine Drohne: ${extra}. Du findest es im Spielmenü.`, `New for your drone: ${extra}. You find it in the game menu.`)
+        : tr('Alle stehen im Spielmenü unter „Statistik und Erfolge“.', 'See them all in the game menu under “Statistics and achievements”.'));
+    }
     if (next.training) {   // sonst stehen die Sterne in der Meldung zur geschafften Mission
       const { key, title } = tasks()[next.training.index], stars = newStars(next.stars[key], receive.stars[key]);
       if (stars) cheer(tr('Neuer Stern', 'New star'), title, stars);
@@ -2005,6 +2020,9 @@ async function start() {
   $('#open-topics').onclick = () => { $('#menu').hidden = true; showTopics(); };
   $('#open-riddles').onclick = () => { $('#menu').hidden = true; riddles.open(); };
   $('#open-projects').onclick = $('#mission-project').onclick = openProjectList;
+  const looks = new LookWindow($('#look'), { look: droneLook, earned: () => state.earned.length, portrait: (canvas) => scene.portrait(canvas),
+    choose: (look) => { game.desk.look = look; dressDrone(); guard(() => api('desk', { look }))(); } });
+  $('#open-look').onclick = () => { $('#menu').hidden = true; looks.open(); };
   $('#open-takeaway').onclick = guard(openTakeaway);
   $('#open-progress').onclick = () => { $('#menu').hidden = true; showProgress(); };
   $('#slow button').onclick = () => { autoStep.on = !autoStep.on; autoStep.since = 0; };

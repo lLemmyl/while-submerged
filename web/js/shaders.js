@@ -216,12 +216,12 @@ export const CONE_VERTEX = /* glsl */`
     gl_Position = projectionMatrix * mv;
   }`;
 export const CONE_FRAGMENT = /* glsl */`
-  varying vec2 vUv; varying vec3 vN, vV, vW; uniform sampler2D tSand; uniform float uTime;
+  varying vec2 vUv; varying vec3 vN, vV, vW; uniform sampler2D tSand; uniform float uTime; uniform vec3 uTint;
   void main() {
     float soft = pow(abs(dot(normalize(vN), normalize(vV))), 1.6);   // an den Rändern weich auslaufen
     float dust = 0.55 + 0.9 * texture2D(tSand, vW.xz * 0.16 + vW.y * 0.1 + uTime * 0.012).a;
     float fade = pow(max(vUv.y, 0.0), 2.4);
-    gl_FragColor = vec4(1.0, 0.90, 0.66, fade * soft * dust * 0.34);
+    gl_FragColor = vec4(uTint, fade * soft * dust * 0.34);
   }`;
 
 export const RING_FRAGMENT = /* glsl */`

@@ -1882,14 +1882,16 @@ class ServerTests(unittest.TestCase):
             self.call("create_script", name=name)
         self.call("desk", order=["zwei.py", "main.py", "zwei.py", 5, "weg.py"], away=["eins.py", "main.py"],
                   stops={"zwei.py": [3, 1, 3, 0, -2, "x", True], "weg.py": [1], "main.py": "x"})
-        wanted = {"order": ["zwei.py", "main.py"], "away": ["eins.py"], "stops": {"zwei.py": [1, 3]}}
+        wanted = {"order": ["zwei.py", "main.py"], "away": ["eins.py"], "stops": {"zwei.py": [1, 3]}, "look": {}}
         self.assertEqual(self.call("init")[1]["desk"], wanted)
         self.assertEqual(self.game._load_desk(self.game.run), wanted)   # auch nach einem Neustart
         self.call("desk", away=[])
         self.assertEqual(self.call("init")[1]["desk"], {**wanted, "away": []})
         for name in ("eins.py", "zwei.py"):
             self.call("delete_script", name=name)
-        self.assertEqual(self.call("init")[1]["desk"], {"order": ["main.py"], "away": [], "stops": {}})
+        self.assertEqual(self.call("init")[1]["desk"], {"order": ["main.py"], "away": [], "stops": {}, "look": {}})
+        self.call("desk", look={"paint": "blue", "lamp": 5, "sticker": "<b>", "x": "y"})
+        self.assertEqual(self.call("init")[1]["desk"]["look"], {"paint": "blue"})
 
     def test_stops_while_running(self):
         """Haltepunkte wirken sofort, aber nicht mehr, wenn das Skript inzwischen anders aussieht."""
