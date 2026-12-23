@@ -116,5 +116,5 @@ export const LANDMARKS = [
   { make: arch, at: [2.7, -8.4], turn: -0.2, size: 0.62, height: 5.2 },
   { make: rig, at: [2.6, -8.6], turn: 0.35, size: 0.6, height: 6.6 },
   { make: bones, at: [2.7, -8.5], turn: 0.2, size: 0.62, height: 3.6 },
-  { make: buoys, at: [1.0, -8.2], turn: 0.1, size: 0.75, height: 9.2 },
+  { make: buoys, at: [-0.1, -9.6], turn: 1.35, size: 0.75, height: 9.2 },
 ];
