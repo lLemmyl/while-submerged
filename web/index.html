@@ -44,6 +44,7 @@
         <button id="mission-file" type="button" hidden></button>
         <button id="mission-end" type="button" hidden></button>
         <button id="mission-news" type="button" data-en="Explanation">Erklärung</button>
+        <button type="button" data-read="#mission h2, #mission > p, #mission-almost, #mission-note" hidden></button>
         <button id="mission-riddle" type="button" data-en="Puzzle" hidden>Rätsel</button>
         <button id="mission-project" type="button" data-en="Project" hidden>Projekt</button>
         <button id="mission-all" type="button" data-en="All missions">Alle Missionen</button>
@@ -68,7 +69,7 @@
   </aside>
 
   <section id="coach" hidden aria-label="Hilfe" data-en-label="Help">
-    <div class="sheet-head"><h2 data-en="Help">Hilfe</h2><button class="close" type="button" aria-label="Schließen" data-en-label="Close">×</button></div>
+    <div class="sheet-head"><h2 data-en="Help">Hilfe</h2><button type="button" class="read" data-read=".coach-body :is(h3, h4, p, li, small)" hidden></button><button class="close" type="button" aria-label="Schließen" data-en-label="Close">×</button></div>
     <div class="coach-body" tabindex="0"></div>
   </section>
 
@@ -112,6 +113,12 @@
         <option value="0.88" data-en="Small">Klein</option><option value="1">Normal</option><option value="1.2" data-en="Large">Groß</option>
         <option value="1.45" data-en="Very large">Sehr groß</option><option value="1.8" data-en="Huge">Riesig</option>
       </select></label>
+    <label><span data-en="Font">Schrift</span>
+      <select id="font">
+        <option value="normal">Normal</option><option value="dyslexic" data-en="For dyslexia">Für Legasthenie</option>
+      </select></label>
+    <label><span data-en="Buttons for reading aloud">Knöpfe zum Vorlesen</span><input id="read" type="checkbox"></label>
+    <small id="read-note" role="status" hidden></small>
     <label><span data-en="Frames per second">Bilder pro Sekunde</span>
       <select id="limit">
         <option value="0" data-en="No limit">Ohne Grenze</option><option value="60" data-en="At most 60">Höchstens 60</option><option value="30" data-en="At most 30, saves power">Höchstens 30, spart Strom</option>
@@ -226,7 +233,7 @@
   </dialog>
 
   <dialog id="concept" aria-labelledby="concept-title">
-    <div class="concept-head"><small></small><button class="close" type="button" aria-label="Schließen" data-en-label="Close">×</button></div>
+    <div class="concept-head"><small></small><button type="button" class="read" data-read="#concept-title, #concept .what, #concept .how, #concept .words h3, #concept .words p, #concept .concept-end" hidden></button><button class="close" type="button" aria-label="Schließen" data-en-label="Close">×</button></div>
     <div class="concept-body" tabindex="-1">
       <h2 id="concept-title"></h2><p class="what"></p>
       <section><h3 data-en="How to write it">So schreibst du es</h3><pre></pre><small data-en="You fill in the highlighted gaps yourself.">Die farbigen Lücken füllst du selbst.</small></section>

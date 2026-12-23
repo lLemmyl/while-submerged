@@ -2,6 +2,8 @@
 @font-face { font-family: "JetBrains Mono"; src: url(vendor/fonts/jetbrains-mono-latin-wght-normal.woff2) format("woff2"); font-weight: 100 800; }
 @font-face { font-family: "Chakra Petch"; src: url(vendor/fonts/chakra-petch-latin-500-normal.woff2) format("woff2"); font-weight: 500; }
 @font-face { font-family: "Chakra Petch"; src: url(vendor/fonts/chakra-petch-latin-600-normal.woff2) format("woff2"); font-weight: 600; }
+@font-face { font-family: OpenDyslexic; src: url(vendor/fonts/opendyslexic-latin-400-normal.woff2) format("woff2"); font-weight: 100 500; size-adjust: 86%; }
+@font-face { font-family: OpenDyslexic; src: url(vendor/fonts/opendyslexic-latin-700-normal.woff2) format("woff2"); font-weight: 600 900; size-adjust: 86%; }
 
 :root {
   --abyss: #03141d; --raised: rgba(38, 92, 112, .32);
@@ -449,3 +451,7 @@ body:not(.menu) #menu :is(header, h3:not(.shown)) { display: none; } #menu h3.sh
 .head-body p { margin: 0 0 12px; line-height: 1.55; } .head-body label { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 12px; } .head-body select { flex: 1 1 240px; min-width: 0; min-height: 38px; background: #041822; border: 1px solid var(--edge-strong); border-radius: 8px; padding: 8px 11px; }
 .head-body .gives { padding: 10px 14px; border-radius: 9px; border-left: 3px solid var(--glow); background: rgba(95, 240, 220, .08); } .head-body .quiet { color: var(--muted); } .head-body .unsure { margin-top: 10px; min-height: 38px; padding: 7px 14px; border-radius: 9px; background: none; border: 1px solid var(--edge); color: var(--muted); } .head-body .unsure:hover { color: var(--text); background: var(--raised); }
 #head .primary.calm { background: var(--raised); color: inherit; box-shadow: none; }
+/* ------------------------------------------------------------- Schrift und Vorlesen */
+:root[data-font=dyslexic] { --ui: OpenDyslexic, Inter, sans-serif; --display: OpenDyslexic, Inter, sans-serif; } :root[data-font=dyslexic] :is(#mission p, dialog p, .coach-body, #handbook article) { line-height: 1.7; } :root[data-font=dyslexic] body { word-spacing: -.22em; } :root[data-font=dyslexic] :is(.cm-editor, .console, code, pre) { word-spacing: 0; } :root[data-font=dyslexic] .close { font-family: Inter, sans-serif; }
+button.read { flex: none; margin-left: auto; min-height: 34px; padding: 5px 13px; border-radius: 8px; background: var(--raised); font-weight: 600; } button.read:hover { background: rgba(70, 150, 175, .45); } button.read + .close { margin-left: 0; } .concept-head .read { margin-right: 12px; } [data-read][aria-pressed=true] { color: var(--glow); }
+#read-note { display: block; padding: 2px 4px 8px; color: var(--sun); line-height: 1.45; }

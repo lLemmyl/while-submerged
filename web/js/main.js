@@ -8,6 +8,7 @@ import { locale, setLanguage, tr } from './lang.js';
 import { openHeadStart } from './headstart.js';
 import { showProjects } from './projects.js';
 import { showTakeaway } from './takeaway.js';
+import { Voice } from './voice.js';
 import { Riddles } from './riddles.js';
 import { Progress } from './progress.js';
 import { Scene } from './scene.js';
@@ -504,6 +505,7 @@ function drawMission() {
   const again = state.training, index = taskNumber(), card = `${index} ${Boolean(again)}`;
   if (drawMission.card !== card) {
     drawMission.card = card;
+    voice?.stop();
     const box = $('#mission'), total = game.missions.length, m = tasks()[index], bar = el('i');
     const [section, place, size] = m?.section ?? [];
     bar.style.setProperty('--p', `${m ? (place - 1) / size * 100 : 100}%`);
@@ -842,7 +844,7 @@ function offerNews() {
 }
 
 // Hilfe-Blatt: solange es offen ist, fragt es immer wieder nach, wo es gerade hakt
-let coach, tour, board, typed = 0, progress = { at: 0 };
+let voice, coach, tour, board, typed = 0, progress = { at: 0 };
 const helpOpen = () => !$('#coach').hidden;
 
 function toggleHelp(open = !helpOpen()) {
@@ -1965,6 +1967,23 @@ async function start() {
     choice.onchange = () => { store.set(name, choice.value); apply(); };
     apply();
   }
+  const font = $('#font');
+  const dress = () => { document.documentElement.dataset.font = font.value; if (!$('#upgrades').hidden) drawLinks(); };
+  font.value = store.get('font', 'normal');
+  if (!font.value) font.value = 'normal';
+  font.onchange = () => { store.set('font', font.value); dress(); };
+  dress();
+  const read = $('#read');
+  voice = new Voice((on) => sound.quiet(on));
+  news.onpage = () => voice.stop();
+  const aloud = voice.changed = () => {
+    voice.set(read.checked);
+    $('#read-note').hidden = !read.checked || Boolean(voice.voice);
+    $('#read-note').textContent = tr('Auf diesem Computer fehlt noch eine deutsche Stimme. In den Windows-Einstellungen fügst du sie unter „Sprachausgabe“ hinzu.', 'This computer does not have an English voice yet. You can add one in the Windows settings under “Speech”.');
+  };
+  read.checked = store.get('read', '0') === '1';
+  read.onchange = () => { store.set('read', read.checked ? '1' : '0'); aloud(); };
+  aloud();
   const still = $('#still'), limit = $('#limit'), system = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const calm = () => { scene.reduced = still.checked; document.documentElement.classList.toggle('still', still.checked); };
   still.checked = store.get('still', system ? '1' : '0') === '1';

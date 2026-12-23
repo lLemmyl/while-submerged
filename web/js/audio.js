@@ -56,6 +56,11 @@ export class Sound {
     this.compose();
   }
 
+  /** Musik leiser, solange etwas vorgelesen wird. Die Einstellung bleibt, wie sie ist. */
+  quiet(on) {
+    if (this.ctx) this.music.gain.setTargetAtTime((this.volume.music / 100) ** 1.7 * (on ? 0.25 : 1), this.ctx.currentTime, 0.2);
+  }
+
   setVolume(name, value) {
     this.volume[name] = value;
     if (this.ctx) this[name].gain.setTargetAtTime((value / 100) ** 1.7, this.ctx.currentTime, 0.05);
