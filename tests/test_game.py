@@ -1407,6 +1407,51 @@ class ProjectTests(unittest.TestCase):
         self.assertEqual(World.from_dict(data).projects, set())   # alte Spielstände
 
 
+class HeadStartTests(unittest.TestCase):
+    """Weiter vorn einsteigen: Es kommt nur etwas dazu, nie geht etwas verloren."""
+
+    def test_stations(self):
+        from game import headstart, riddles
+        order = [m.key for m in missions.MISSIONS]
+        places = [s["index"] for s in headstart.overview()]
+        self.assertEqual(places, sorted(places))
+        for (key, question), place in zip(headstart.STATIONS, places):
+            self.assertIn(key, missions.SECTIONS)
+            self.assertEqual(riddles.BY_KEY[question].kind, "print")
+            self.assertLess(order.index(riddles.BY_KEY[question].after), place)   # gefragt wird nur, was man dort schon können soll
+            self.assertTrue(headstart.right(question, riddles.BY_KEY[question].shows))
+            self.assertFalse(headstart.right(question, riddles.BY_KEY[question].wrong[0]))
+        for junk in (None, [], {}, "gibt_es_nicht"):
+            self.assertFalse(headstart.right("loop_end", junk))
+        self.assertFalse(headstart.right("gibt_es_nicht", "x"))
+
+    def test_every_station_can_be_played(self):
+        from game import headstart
+        for key, _ in headstart.STATIONS:
+            with self.subTest(key):
+                world, mission = World(), practice.by_key(key)
+                self.assertTrue(headstart.begin(world, key))
+                there = practice.field(mission)
+                self.assertEqual((world.levels, world.size, dict(world.items)), (there.levels, there.size, dict(there.items)))
+                self.assertIs(missions.MISSIONS[world.mission], mission)
+                self.assertEqual(world.skipped, {m.key for m in missions.MISSIONS[:world.mission] if not m.upgrade})
+                again = World.from_dict(json.loads(json.dumps(world.to_dict())))
+                self.assertEqual((again.mission, again.skipped, again.levels), (world.mission, world.skipped, world.levels))
+                self.assertFalse(headstart.begin(world, key))            # schon da
+
+    def test_nothing_is_lost(self):
+        from game import headstart
+        world = World()
+        world.mission, world.levels["speed"], world.items["nodule"] = 20, 3, 5000
+        world.cells[0][0] = Cell("drill", 0)
+        self.assertTrue(headstart.begin(world, "edge"))
+        self.assertEqual((world.levels["speed"], world.items["nodule"], world.cells[0][0].kind), (3, 5000, "drill"))
+        self.assertNotIn("first_run", world.skipped)                    # was geschafft war, bleibt geschafft
+        self.assertFalse(headstart.begin(world, "ask"))                 # nie zurück
+        self.assertFalse(headstart.begin(world, "station"))
+        self.assertFalse(headstart.begin(world, None))
+
+
 class CrashTests(unittest.TestCase):
     """Absturzberichte: nichts Privates, nichts ohne Ja, und das Aufschreiben selbst geht nie schief."""
 

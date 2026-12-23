@@ -5,6 +5,7 @@ import { ConceptWindow } from './concept.js';
 import { Editor } from './editor.js';
 import { Ending } from './ending.js';
 import { locale, setLanguage, tr } from './lang.js';
+import { openHeadStart } from './headstart.js';
 import { showProjects } from './projects.js';
 import { Riddles } from './riddles.js';
 import { Progress } from './progress.js';
@@ -668,6 +669,7 @@ function drawProjects() {
   const all = openProjects(), done = (p) => state.projects.includes(p.key);
   $('#mission-project').hidden = Boolean(state.training) || !all.some((p) => p.after === state.mission - 1 && !done(p));
   $('#open-projects').hidden = !all.length;
+  $('#open-head').hidden = !stationsAhead().length;
   $('#open-projects small').textContent = `${all.filter(done).length} / ${all.length}`;
 }
 function openProjectList() {
@@ -867,6 +869,15 @@ const setExperienced = guard(async (on) => {
       'Next to if and while the game shows how the question was answered, and it explains why nothing happened. You can change this in the settings at any time.') });
   if (!keep && $('#dialog').returnValue === 'cancel') await setExplain(false);   // Esc ist kein Nein
 });
+
+/** Einstiege, die noch vor einem liegen. */
+const stationsAhead = () => game.stations.filter((s) => s.index > (state.mission ?? game.missions.length));
+function skipAhead() {
+  $('#menu').hidden = true;
+  openHeadStart($('#head'), { stations: stationsAhead(), paint, check: async (question, answer) => (await api('placement', { question, answer })).right,
+    stock: (items) => items.map(([item, amount]) => `${number(amount)} ${resources[item].name}`),
+    begin: guard(async (key) => { await save(); await api('head_start', { key }); reload(); }) });
+}
 
 const setExplain = guard(async (on) => {
   await api('set_explain', { on });
@@ -1797,12 +1808,14 @@ async function start() {
     buy: () => sheet('#upgrades', true),
     seen: guard((key) => api('peeked', { key })),
     copy: guard(async (text) => { remember(text); await navigator.clipboard.writeText(text); return true; }) });
-  tour = new Tour({ area: () => scene.free, expert: () => setExperienced(true),
+  tour = new Tour({ area: () => scene.free, expert: () => { skipAhead.offer = true; return setExperienced(true); },
     done: (finished, single) => {
       if (single) { editor.focus(); return; }
       if (!finished) store.set('tips', '');   // wer überspringt, will auch später keine Hinweise
       editor.toEnd();
       missionSince = performance.now();
+      if (skipAhead.offer && stationsAhead().length && !document.querySelector('dialog[open]')) skipAhead();
+      skipAhead.offer = false;
     } });
   riddles = new Riddles($('#riddles'), { paint, open: openRiddles, solved: () => state.riddles,
     check: async (key, answer) => { const result = await api('riddle', { key, answer }); if (result.right) sound.upgrade(); return result; },
@@ -1815,6 +1828,7 @@ async function start() {
     else if (isPractice(current) && current !== state.practice) toFarm();
     else editor.focus();
   });
+  $('#open-head').onclick = skipAhead;
   $('#experienced').checked = game.experienced;
   $('#experienced').onchange = (e) => setExperienced(e.target.checked);
   $('#explain').checked = game.explain;

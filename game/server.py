@@ -22,7 +22,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import balance as B
-from . import coach, course, crash, desk, desktop, docs, docs_en, feats, lang, missions, names, news, parcel, practice, projects, riddles, story, trials
+from . import coach, course, crash, desk, desktop, docs, docs_en, feats, headstart, lang, missions, names, news, parcel, practice, projects, riddles, story, trials
 from .engine import Session
 from .lang import pick, tr
 from .runner import API
@@ -672,7 +672,7 @@ class Game:
                       "beacon": B.BEACON_TIME, "mussel": B.MUSSEL_TIME, "drill": B.DRILL_HEAT_TIME},
             "lang": lang.current, "language": load_settings()["language"],
             "experienced": self.experienced, "explain": self.explain, "story": bool(load_settings()["story"]), "feats": feats.titles(), "endings": story.endings(), "trouble": missions.TROUBLE, "handbook": texts().HANDBOOK, "groups": {i: pick(t) for i, t in course.GROUPS.items()},
-            "missions": missions.overview(), "riddles": riddles.overview(), "projects": projects.overview(),
+            "missions": missions.overview(), "riddles": riddles.overview(), "projects": projects.overview(), "stations": headstart.overview(),
             "api": api, "scripts": self.scripts(), "desk": self.desk, "notice": notice,
             "runs": len(run_ids()), "run": run_name(self.run, {"name": self.name}), "run_id": self.run,
             "version": desktop.VERSION, "updated": self.updated, "news": news.since(self.updated) if self.updated else [], "crashed": self.crashed,
@@ -1012,6 +1012,20 @@ class Game:
         self.cmd_stop()
         self.save()
         self._switch(self._create(name))
+
+    def cmd_placement(self, question, answer):
+        """Eine Antwort aus dem Fenster „Weiter vorn einsteigen“."""
+        return {"right": headstart.right(question, answer)}
+
+    def cmd_head_start(self, key):
+        """Setzt das laufende Spiel nach vorn, siehe headstart.py."""
+        self.cmd_stop()
+        self.cmd_end_practice()
+        with self.lock:
+            if not headstart.begin(self.world, key):
+                raise UserError(tr("So weit bist du schon.", "You are already that far."))
+            self._look_again()
+        self.save()
 
     def cmd_load_game(self, run):
         self._existing(run)
