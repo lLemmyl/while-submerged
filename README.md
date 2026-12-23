@@ -110,6 +110,8 @@ Only run other people's scripts if you trust them.
 
 ## Feedback
 
+If the game ever crashes, it asks the next time whether you want to send a report and shows exactly what is in it.
+
 Found a bug or got stuck? Choose “Give feedback” in the game menu. Your message is not public, and you don’t need an account. Or open a
 public [issue](https://github.com/lLemmyl/while-submerged/issues/new/choose). Want to help? See [CONTRIBUTING.md](CONTRIBUTING.md).
 

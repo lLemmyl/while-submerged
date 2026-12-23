@@ -1709,6 +1709,42 @@ function buildFeedback() {
   };
 }
 
+/** Nach einem Absturz: Bericht zeigen und fragen. Ohne ein Ja wird nichts gesendet. */
+function askCrash() {
+  const box = $('#crashed'), note = box.querySelector('.feedback-note'), buttons = box.querySelectorAll('button');
+  const answer = async (send) => {
+    for (const b of buttons) b.disabled = true;
+    if (send) note.textContent = tr('Einen Moment …', 'One moment …');
+    try {
+      const { sent } = await api('crash_report', { send, text: box.querySelector('textarea').value });
+      if (send && !sent) note.textContent = tr('Das Senden hat gerade nicht geklappt. Hast du Internet? Beim nächsten Start fragt das Spiel noch einmal.', 'Sending didn’t work just now. Are you online? The game will ask again the next time it starts.');
+      else box.close();
+      if (sent) notify(tr('Bericht', 'Report'), tr('Danke!', 'Thank you!'), tr('Damit lässt sich der Fehler finden.', 'This helps to track the problem down.'));
+    } catch (error) { note.textContent = error.message; }
+    for (const b of buttons) b.disabled = false;
+  };
+  box.querySelector('pre').textContent = game.crashed;
+  box.querySelector('[data-no]').onclick = () => answer(false);
+  box.querySelector('form').onsubmit = (e) => { e.preventDefault(); answer(true); };
+  box.showModal();
+  box.querySelector('pre').scrollTop = 0;
+}
+
+/** Fehler in der Oberfläche merkt sich das Spiel für den nächsten Start, siehe game/crash.py. */
+function watchErrors() {
+  let left = 3;
+  const tell = (error, place = '') => {
+    const text = `${error?.name ?? 'Error'}: ${error?.message ?? error}\n${error?.stack ?? place}`;
+    // Beim Schließen brechen Anfragen ab, und der ResizeObserver meldet nur, dass er ein Bild später dran ist
+    if (left <= 0 || /fetch|NetworkError|Load failed|AbortError|ResizeObserver/.test(text)) return;
+    left -= 1;
+    api('page_error', { text }).catch(() => {});
+  };
+  watchErrors.tell = tell;
+  addEventListener('error', (e) => tell(e.error ?? e.message, `${e.filename}:${e.lineno}`));
+  addEventListener('unhandledrejection', (e) => tell(e.reason));
+}
+
 async function start() {
   game = await api('init');
   setLanguage(game.lang);
@@ -1926,7 +1962,8 @@ async function start() {
   $('#new-game').onclick = guard(() => { $('#menu').hidden = true; return showRuns(true); });
   $('#runs [data-cancel]').onclick = () => $('#runs').close();
   $('#version').textContent = `Version ${game.version}`;
-  if (game.news?.length) showNews(game.news);
+  if (game.crashed) askCrash();
+  if (game.news?.length) { if (game.crashed) $('#crashed').addEventListener('close', () => showNews(game.news), { once: true }); else showNews(game.news); }
   else if (game.updated) { api('seen_news'); notify('Update', tr(`Jetzt Version ${game.version}`, `Now version ${game.version}`), tr('Dein Fortschritt ist noch da.', 'Your progress is still here.')); }
   const updates = $('#auto-update input');
   $('#auto-update').hidden = game.updates === null;
@@ -1981,7 +2018,9 @@ async function start() {
   }, true);
 }
 
+watchErrors();
 start().catch((e) => {
+  watchErrors.tell(e);
   const graphics = /WebGL/.test(e.message);
   document.body.append(el('div', { id: 'lost', textContent: graphics ? tr('Dein Rechner kann die 3D-Grafik gerade nicht anzeigen. Meist hilft es, das System und den Treiber der Grafikkarte zu aktualisieren und neu zu starten.', 'Your computer can’t show the 3D graphics right now. Updating your system and the graphics driver and restarting usually helps.') : tr(`While Submerged konnte nicht starten: ${e.message}`, `While Submerged could not start: ${e.message}`) }));
   console.error(e);

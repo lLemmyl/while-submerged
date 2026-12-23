@@ -257,6 +257,16 @@
     <div class="dialog-buttons"><button type="button" data-cancel data-en="Cancel">Abbrechen</button><button class="primary" data-en="Send">Senden</button></div>
   </form></dialog>
 
+  <dialog id="crashed" aria-labelledby="crashed-title"><form method="dialog">
+    <h2 id="crashed-title" data-en="Something went wrong last time">Beim letzten Mal ging etwas schief</h2>
+    <p data-en="Sorry about that. Your progress is still here. If you like, send a report so that the problem can be fixed. Exactly this will be sent:">Das tut uns leid. Dein Fortschritt ist noch da. Wenn du magst, schick einen Bericht, damit der Fehler behoben werden kann. Gesendet wird genau das hier:</p>
+    <pre tabindex="0"></pre>
+    <label class="wide"><span data-en="What were you doing at that moment? (optional)">Was hast du gerade gemacht? (freiwillig)</span><textarea rows="3" maxlength="2000"></textarea></label>
+    <p data-en="The report goes to the maker of this game through a Google form. It is not public. Your programs are not included.">Der Bericht geht über ein Google-Formular direkt an die Person, die dieses Spiel gemacht hat. Er ist nicht öffentlich. Deine Programme sind nicht dabei.</p>
+    <p class="feedback-note" role="status"></p>
+    <div class="dialog-buttons"><button type="button" data-no data-en="Don’t send">Nicht senden</button><button class="primary" data-en="Send">Senden</button></div>
+  </form></dialog>
+
   <main id="start">
     <h1>While<br>Submerged</h1>
     <p class="tagline" data-en="Code your way back to the light">Programmier dich zurück ans Licht</p>

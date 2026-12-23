@@ -375,14 +375,14 @@ dialog p { color: #b9d3db; white-space: pre-line; overflow-wrap: anywhere; } dia
 .coach-body .recap { margin: 6px 0; } .coach-body .recap pre { margin-bottom: 8px; }
 #mission-news.new { background: rgba(255, 183, 28, .22); color: #ffd98a; }
 
-#feedback { width: min(520px, 94vw); max-height: 94vh; overflow: auto; }
-#feedback h2 { margin-bottom: 14px; } #feedback label { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
-#feedback .wide { display: block; } #feedback .check { justify-content: flex-start; }
-#feedback select, #feedback textarea { background: #041822; border: 1px solid var(--edge-strong); border-radius: 8px; padding: 8px 11px; }
-#feedback textarea { display: block; width: 100%; margin-top: 5px; font: inherit; color: inherit; resize: vertical; min-height: 90px; }
-#feedback pre { max-height: 30vh; overflow: auto; margin: 0 0 12px; padding: 8px 12px; border-radius: 8px; background: rgba(1, 11, 17, .6); font: calc(12px * var(--type))/1.55 var(--mono); white-space: pre-wrap; }
-#feedback p { margin: 0 0 12px; font-size: calc(13px * var(--type)); } #feedback .feedback-note { color: var(--sun); } #feedback .feedback-note:empty { display: none; }
-#feedback .primary:disabled { opacity: .45; }
+:is(#feedback, #crashed) { width: min(520px, 94vw); max-height: 94vh; overflow: auto; }
+:is(#feedback, #crashed) h2 { margin-bottom: 14px; } :is(#feedback, #crashed) label { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+:is(#feedback, #crashed) .wide { display: block; } :is(#feedback, #crashed) .check { justify-content: flex-start; }
+:is(#feedback, #crashed) select, :is(#feedback, #crashed) textarea { background: #041822; border: 1px solid var(--edge-strong); border-radius: 8px; padding: 8px 11px; }
+:is(#feedback, #crashed) textarea { display: block; width: 100%; margin-top: 5px; font: inherit; color: inherit; resize: vertical; min-height: 90px; }
+:is(#feedback, #crashed) pre { max-height: 30vh; overflow: auto; margin: 0 0 12px; padding: 8px 12px; border-radius: 8px; background: rgba(1, 11, 17, .6); font: calc(12px * var(--type))/1.55 var(--mono); white-space: pre-wrap; }
+:is(#feedback, #crashed) p { margin: 0 0 12px; font-size: calc(13px * var(--type)); } :is(#feedback, #crashed) .feedback-note { color: var(--sun); } :is(#feedback, #crashed) .feedback-note:empty { display: none; }
+:is(#feedback, #crashed) .primary:disabled { opacity: .45; }
 
 /* ---------------------------------------------- Hauptmenü und Fotomodus */
 body.wide #world { width: 100vw; }

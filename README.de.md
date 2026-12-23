@@ -114,6 +114,8 @@ Führe fremde Skripte also nur aus, wenn du ihnen vertraust.
 
 ## Feedback
 
+Stürzt das Spiel einmal ab, fragt es beim nächsten Start, ob du einen Bericht schicken möchtest, und zeigt dir genau, was darin steht.
+
 Einen Fehler gefunden oder irgendwo hängen geblieben? Im Menü gibt es „Feedback geben“. Deine Nachricht ist nicht öffentlich, und du brauchst
 kein Konto. Oder du schreibst ein öffentliches [Issue](https://github.com/lLemmyl/while-submerged/issues/new/choose).
 Du willst mitmachen? Siehe [CONTRIBUTING.md](CONTRIBUTING.md).

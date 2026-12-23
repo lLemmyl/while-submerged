@@ -22,7 +22,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import balance as B
-from . import coach, course, desk, desktop, docs, docs_en, feats, lang, missions, names, news, parcel, practice, projects, riddles, story, trials
+from . import coach, course, crash, desk, desktop, docs, docs_en, feats, lang, missions, names, news, parcel, practice, projects, riddles, story, trials
 from .engine import Session
 from .lang import pick, tr
 from .runner import API
@@ -203,6 +203,7 @@ class Game:
         self.reset = 0
         self.offered = None                 # heute angebotene Auffrischung
         self.run = None                     # Kennung des Spielstands, siehe run_folder
+        self.crashed = crash.pending()   # was beim letzten Mal schiefging
         self.experienced = load_settings()["experienced"]
         self.explain = bool(load_settings()["explain"])
         self.pace = 1                       # Zeitraffer der Farm, beginnt bei jedem Spielstart wieder normal
@@ -674,7 +675,7 @@ class Game:
             "missions": missions.overview(), "riddles": riddles.overview(), "projects": projects.overview(),
             "api": api, "scripts": self.scripts(), "desk": self.desk, "notice": notice,
             "runs": len(run_ids()), "run": run_name(self.run, {"name": self.name}), "run_id": self.run,
-            "version": desktop.VERSION, "updated": self.updated, "news": news.since(self.updated) if self.updated else [],
+            "version": desktop.VERSION, "updated": self.updated, "news": news.since(self.updated) if self.updated else [], "crashed": self.crashed,
             "updates": load_settings()["updates"] if source() else None, "window": desktop.window is not None}
 
     def cmd_seen_news(self):
@@ -861,15 +862,34 @@ class Game:
         write_file(free_path(os.path.join(folder, time.strftime(TIME)), ".txt"), f"[{kind}]\n{full}\n")
         # Die Antworten liest nur der Entwickler, deshalb auf Deutsch
         sort = {"bug": "Fehler", "idea": "Idee", "stuck": "Nicht verstanden"}.get(kind, "Anderes")
+        return {"sent": self._send(sort, text, details), "text": full}
+
+    @staticmethod
+    def _send(sort, text, details):
+        """Schickt das Formular ab. Rückgabe: ob es wirklich ankam"""
         fields = {"kind": sort, "text": text, "details": details}
         data = urllib.parse.urlencode({desktop.FEEDBACK_FIELDS[name]: value for name, value in fields.items()}).encode()
         try:
             with urllib.request.urlopen(desktop.FEEDBACK, data, timeout=12) as answer:
                 # Geschlossene Formulare leiten um, und falsche Adressen melden trotzdem 200
-                sent = answer.url.split("?")[0].endswith("/formResponse") and b"FB_PUBLIC_LOAD_DATA_" in answer.read(2_000_000)
+                return answer.url.split("?")[0].endswith("/formResponse") and b"FB_PUBLIC_LOAD_DATA_" in answer.read(2_000_000)
         except (OSError, http.client.HTTPException):
-            sent = False
-        return {"sent": sent, "text": full}
+            return False
+
+    def cmd_page_error(self, text):
+        """In der Oberfläche ging etwas schief. Gefragt wird erst beim nächsten Start."""
+        crash.note("Oberfläche", str(text)[:8000])
+
+    def cmd_crash_report(self, send, text=""):
+        """Die Antwort auf die Frage nach einem Absturz. Kam der Bericht nicht an, fragt das Spiel beim nächsten Start noch einmal."""
+        report = self.crashed
+        if send is True and report:
+            note = str(text).strip()[:2000]
+            if not self._send("Fehler", f"Absturzbericht\n\n{note}".strip(), report):
+                return {"sent": False}
+        self.crashed = None
+        crash.forget()
+        return {"sent": bool(send is True and report)}
 
     def cmd_fullscreen(self):
         """Nur im eigenen App-Fenster, im Browser macht das die Oberfläche selbst."""
@@ -1231,6 +1251,7 @@ class Server(ThreadingHTTPServer):
 
     def handle_error(self, request, client_address):
         if not isinstance(sys.exc_info()[1], ConnectionError):   # Seite mitten im Laden geschlossen: kein Fehler
+            crash.error(sys.exc_info()[1])
             super().handle_error(request, client_address)
 
 
@@ -1265,6 +1286,7 @@ def start_server():
 
 
 def main(window=True):
+    crash.watch(DATA)
     try:
         server, url = start_server()
     except SystemExit as e:

@@ -1,6 +1,7 @@
 """Start: python -m pytest tests   (oder: python tests/test_game.py)"""
 import hashlib
 import http.server
+import io
 import json
 import os
 import random
@@ -1406,6 +1407,61 @@ class ProjectTests(unittest.TestCase):
         self.assertEqual(World.from_dict(data).projects, set())   # alte Spielstände
 
 
+class CrashTests(unittest.TestCase):
+    """Absturzberichte: nichts Privates, nichts ohne Ja, und das Aufschreiben selbst geht nie schief."""
+
+    def setUp(self):
+        from game import crash
+        self.crash, self.folder = crash, tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.folder, ignore_errors=True)
+        hooks = sys.excepthook, threading.excepthook
+        crash.watch(self.folder)
+
+        def restore():
+            sys.excepthook, threading.excepthook = hooks
+            crash._path = None
+        self.addCleanup(restore)
+
+    def test_errors_in_threads_are_kept_once(self):
+        def fail():
+            raise RuntimeError("Tiefe")
+        with unittest.mock.patch("sys.stderr", io.StringIO()):
+            for _ in range(2):
+                thread = threading.Thread(target=fail)
+                thread.start()
+                thread.join()
+        report = self.crash.pending()
+        self.assertEqual(report.count("RuntimeError: Tiefe"), 1)
+        self.assertIn("in fail", report)
+        from game import desktop
+        self.assertIn(desktop.VERSION, report)
+        self.crash.forget()
+        self.assertIsNone(self.crash.pending())
+        self.crash.forget()   # auch ein zweites Mal
+
+    def test_nothing_private(self):
+        import getpass
+        home, user = os.path.expanduser("~"), getpass.getuser()
+        self.crash.note("Python", f"File {home}\\x.py, {home.replace(os.sep, '/').upper()}/y, {home!r}, von {user}, http://127.0.0.1:47613/#abcDEF123_-xyz /events?token=abcDEF123_-xyz")
+        text = self.crash.pending()
+        for private in (home, home.replace(os.sep, "/"), user, "abcDEF123"):
+            self.assertNotIn(private.lower(), text.lower())
+
+    def test_long_many_and_broken(self):
+        for i in range(9):
+            self.crash.note("Oberfläche", f"Fehler {i} " + "x" * 90000)
+        self.assertLess(len(self.crash.pending()), 12000)
+        for junk in ("", "{", "7", "[1, {}]", '[{"where": 1}]'):
+            with open(os.path.join(self.folder, "crash.json"), "w", encoding="utf-8") as f:
+                f.write(junk)
+            self.assertIsNone(self.crash.pending(), junk)
+        self.crash._path = os.path.join(self.folder, "gibt", "es", "nicht")
+        self.crash.note("Python", "x")   # nicht zu schreiben: kein Fehler
+        self.crash._path = None
+        self.crash.note("Python", "x")
+        self.assertIsNone(self.crash.pending())
+
+
 class NewsTests(unittest.TestCase):
     def test_only_new_features_since_the_old_version(self):
         from game import news
@@ -2489,6 +2545,31 @@ class ServerTests(unittest.TestCase):
         with open(os.path.join(server.DATA, "feedback", sorted(os.listdir(os.path.join(server.DATA, "feedback")))[0]),
                   encoding="utf-8") as f:
             self.assertIn("ä" * 3900, f.read())
+
+    def test_crash_report_needs_a_yes(self):
+        from game import crash, desktop, server
+        crash._path = os.path.join(server.DATA, "crash.json")
+        self.addCleanup(setattr, crash, "_path", None)
+        self.call("page_error", text="TypeError: x is undefined")
+        game, sent = server.Handler.game, []
+        send = lambda sort, text, details: sent.append((sort, text, details)) or len(sent) > 1   # noqa: E731  das erste Mal ohne Internet
+        self.assertIsNone(self.call("init")[1]["crashed"])   # gefragt wird erst beim nächsten Start
+        with unittest.mock.patch.object(server.Game, "_send", staticmethod(send)):
+            game.crashed = crash.pending()
+            shown = self.call("init")[1]["crashed"]
+            self.assertIn("x is undefined", shown)
+            self.assertFalse(self.call("crash_report", send=True, text="Beim Kaufen")[1]["sent"])
+            self.assertIsNotNone(crash.pending())            # nicht angekommen: später noch einmal
+            self.assertTrue(self.call("crash_report", send=True, text="Beim Kaufen")[1]["sent"])
+            self.assertEqual(sent[-1][2], shown)             # gesendet wird genau das Gezeigte
+            self.assertIn("Beim Kaufen", sent[-1][1])
+            self.assertIsNone(crash.pending())
+            self.assertFalse(self.call("crash_report", send=True)[1]["sent"])   # nichts mehr da
+            crash.note("Python", "noch einer")
+            game.crashed = crash.pending()
+            self.assertFalse(self.call("crash_report", send=False, text="x")[1]["sent"])
+            self.assertIsNone(crash.pending())
+            self.assertEqual(len(sent), 2)
 
     def test_language_can_be_changed(self):
         from game import server
