@@ -5,7 +5,7 @@
 - The texts now read like a logbook: the story is told in diary entries, every mission comes from life on board, and there are handwritten notes in the margins. What you have to do is still said just as clearly.
 - New, easy to read fonts. The font for dyslexia is still in the settings.
 - “Time stands still”: a sign shows that your farm waits while no program is running.
-- After some progress, the game kindly asks for feedback, just once.
+- The game kindly asks for feedback: once on the way and once at the end.
 - Copyright notice in the settings, the credits and the file `LICENSE`.
 - Saves keep working.
 
@@ -14,7 +14,7 @@
 - Die Texte klingen jetzt nach Logbuch: Die Geschichte steht in Tagebuch-Einträgen, jede Mission kommt aus dem Alltag an Bord, und am Rand stehen handschriftliche Notizen. Was zu tun ist, steht weiter genauso klar da.
 - Neue, gut lesbare Schriften. Die Schrift für Legasthenie gibt es weiter in den Einstellungen.
 - „Die Zeit steht“: Ein Schild zeigt, dass deine Farm wartet, solange kein Programm läuft.
-- Wenn du ein Stück weit gekommen bist, fragt das Spiel einmal freundlich nach deiner Meinung.
+- Das Spiel fragt freundlich nach deiner Meinung: einmal unterwegs und einmal am Ende.
 - Hinweis zum Urheberrecht in den Einstellungen, im Abspann und in der Datei `LICENSE`.
 - Spielstände laufen weiter.
 
