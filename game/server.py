@@ -22,7 +22,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import balance as B
-from . import coach, course, desk, desktop, docs, docs_en, feats, lang, missions, names, news, parcel, practice, story, trials
+from . import coach, course, desk, desktop, docs, docs_en, feats, lang, missions, names, news, parcel, practice, riddles, story, trials
 from .engine import Session
 from .lang import pick, tr
 from .runner import API
@@ -482,6 +482,14 @@ class Game:
             self._count()
             return feats.progress(self.world)
 
+    def cmd_riddle(self, key, answer):
+        """Antwort auf ein Rätsel, siehe riddles.py"""
+        with self.lock:
+            result = riddles.solve(self.world, key, answer)
+        if result is None:
+            raise UserError(tr("Dieses Rätsel ist noch nicht dran.", "This puzzle is not available yet."))
+        return result
+
     def cmd_peeked(self, key):
         """Der Spieler hat sich die Lösung zeigen lassen. Den Stern „Selbst gelöst“ gibt es dafür nicht."""
         if key in {m.key for m in missions.MISSIONS}:
@@ -652,7 +660,7 @@ class Game:
                       "beacon": B.BEACON_TIME, "mussel": B.MUSSEL_TIME, "drill": B.DRILL_HEAT_TIME},
             "lang": lang.current, "language": load_settings()["language"],
             "experienced": self.experienced, "explain": self.explain, "story": bool(load_settings()["story"]), "feats": feats.titles(), "endings": story.endings(), "trouble": missions.TROUBLE, "handbook": texts().HANDBOOK, "groups": {i: pick(t) for i, t in course.GROUPS.items()},
-            "missions": missions.overview(),
+            "missions": missions.overview(), "riddles": riddles.overview(),
             "api": api, "scripts": self.scripts(), "desk": self.desk, "notice": notice,
             "runs": len(run_ids()), "run": run_name(self.run, {"name": self.name}), "run_id": self.run,
             "version": desktop.VERSION, "updated": self.updated, "news": news.since(self.updated) if self.updated else [],
@@ -1080,7 +1088,7 @@ class Game:
                 "ready": bool(focus and focus.trial and focus.key in tried.proven and focus.key not in tried.shown),
                 "training": {"index": numbers[self.training.key], "done": self.trained, "field": self.on_field} if self.training else None,
                 "refresh": numbers[offer.key] if offer else None, "skipped": sorted(numbers[k] for k in world.skipped if k in numbers),
-                "earned": list(world.record.earned), "stars": dict(world.record.stars),
+                "earned": list(world.record.earned), "stars": dict(world.record.stars), "riddles": sorted(world.riddles),
                 "drones": [[d.id, d.x, d.y] for d in shown.drones.values()],
                 "cells": [[c.kind[0], round(c.t0, 3), round(c.heat, 2), round(c.heat_t, 3),
                            round(c.rate, 4), c.freq] for row in shown.cells for c in row],

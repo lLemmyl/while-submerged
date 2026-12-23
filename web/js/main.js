@@ -5,6 +5,7 @@ import { ConceptWindow } from './concept.js';
 import { Editor } from './editor.js';
 import { Ending } from './ending.js';
 import { locale, setLanguage, tr } from './lang.js';
+import { Riddles } from './riddles.js';
 import { Progress } from './progress.js';
 import { Scene } from './scene.js';
 import { Tour } from './tour.js';
@@ -536,6 +537,7 @@ function drawMission() {
   if (almost.textContent !== hint) almost.textContent = hint;
   drawAsk();
   drawPractice();
+  drawRiddles();
   const buy = goals.length > 0 && goals.every(([, have, need]) => have >= need);
   $('#mission-buy').classList.toggle('call', buy);
   $('#mission-buy').textContent = buy ? tr('Jetzt kaufen', 'Buy now') : tr('Upgrades öffnen', 'Open upgrades');
@@ -635,6 +637,20 @@ function drawPractice() {
   $('#mission-all').classList.toggle('dot', offer);
   if (offer) row.querySelector('span').textContent = `${tr('Kurz auffrischen', 'Quick refresher')}: ${game.missions[refresh].title}`;
   drawFiles();
+}
+
+// Rätsel gibt es zu Missionen, die schon geschafft sind. Auf der Karte stehen nur die zur letzten, danach findet man sie im Menü
+let riddles;
+const openRiddles = () => game.riddles.filter((r) => r.after < (state.mission ?? game.missions.length));
+function drawRiddles() {
+  const key = `${state.mission} ${state.riddles.length} ${Boolean(state.training)} ${game.experienced}`;
+  if (drawRiddles.key === key) return;
+  drawRiddles.key = key;
+  const all = openRiddles(), solved = (r) => state.riddles.includes(r.key), fresh = all.find((r) => r.after === state.mission - 1 && !solved(r)), button = $('#mission-riddle');
+  button.hidden = !fresh || Boolean(state.training) || game.experienced;
+  button.onclick = () => riddles.open(fresh);
+  $('#open-riddles').hidden = !all.length;
+  $('#open-riddles small').textContent = `${all.filter(solved).length} / ${all.length}`;
 }
 
 /** Alle Missionen nach Abschnitten: frühere noch einmal machen, übersprungene nachholen. */
@@ -1727,6 +1743,9 @@ async function start() {
       editor.toEnd();
       missionSince = performance.now();
     } });
+  riddles = new Riddles($('#riddles'), { paint, open: openRiddles, solved: () => state.riddles,
+    check: async (key, answer) => { const result = await api('riddle', { key, answer }); if (result.right) sound.upgrade(); return result; },
+    gain: (reward) => reward.map(([item, amount]) => `+${number(amount)} ${resources[item].name}`).join(', ') });
   news = new ConceptWindow($('#concept'), paint, (tried) => {
     if (view !== 'play') return;
     const hint = !state.training && TIP_AFTER[game.missions[mission]?.key];
@@ -1863,6 +1882,7 @@ async function start() {
   scene.limit = Number(limit.value);
   $('#open-keys').onclick = showKeys;
   $('#open-topics').onclick = () => { $('#menu').hidden = true; showTopics(); };
+  $('#open-riddles').onclick = () => { $('#menu').hidden = true; riddles.open(); };
   $('#open-progress').onclick = () => { $('#menu').hidden = true; showProgress(); };
   $('#slow button').onclick = () => { autoStep.on = !autoStep.on; autoStep.since = 0; };
   $('#quality').onchange = (e) => { store.set('quality', e.target.value); scene.setQuality(e.target.value, store.get('quality-auto', undefined)); showQuality(scene.governor); };

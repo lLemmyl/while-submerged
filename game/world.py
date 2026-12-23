@@ -60,6 +60,7 @@ class World:
         self.mission = 0                  # Nummer der aktuellen Mission
         self.skipped = set()              # Schlüssel übersprungener Missionen, zum Nachholen
         self.record = feats.Record()      # Statistik, Erfolge, Sterne
+        self.riddles = set()              # gelöste Rätsel, siehe riddles.py
         self.practised = {}               # Mission -> (Tag, wie oft aufgefrischt), siehe practice.refresh
         self.refreshed = 0                # Tag der letzten Auffrischung
         self.attempts = set()             # angefangene Wiederholungen, deren Datei bleibt
@@ -521,7 +522,7 @@ class World:
         return {"version": SAVE_VERSION, "time": self.time, "items": self.items, "total": self.total,
                 "levels": self.levels, "won_at": self.won_at, "solved": self.solved, "kinds": sorted(self.kinds),
                 "missions": missions.finished(self.mission), "skipped": sorted(self.skipped), "attempts": sorted(self.attempts),
-                "record": self.record.to_dict(), "practised": self.practised, "refreshed": self.refreshed,
+                "record": self.record.to_dict(), "practised": self.practised, "riddles": sorted(self.riddles), "refreshed": self.refreshed,
                 "station_at": self.station_at, "glut": self.glut,
                 "relic": self.relic, "drone": [d.x, d.y],
                 "cells": [[c.to_list() for c in row] for row in self.cells]}
@@ -545,6 +546,8 @@ class World:
         w.skipped = missions.left_out(data, done, w.mission)
         w.record = feats.Record.from_dict(data.get("record"))
         w.practised = {k: tuple(v) for k, v in data.get("practised", {}).items()}
+        solved = data.get("riddles")
+        w.riddles = {key for key in solved if isinstance(key, str)} if isinstance(solved, list) else set()
         w.refreshed, w.attempts = data.get("refreshed", 0), set(data.get("attempts", ()))
         w.station_at = data.get("station_at")
         w.kinds = set(data.get("kinds", ()))

@@ -48,7 +48,7 @@ Im Menü oben rechts stellst du Grafik (Niedrig bis Ultra), Textgröße, Musik, 
 
 Noch nie programmiert? Kein Problem: Eine kurze Einführung zeigt dir beim ersten Start das Wichtigste, und im Handbuch steht ein
 Python-Kurs von null bis zu Rekursion und Wegsuche, dazu Antworten auf häufige Probleme und eine Suche. Du hängst fest?
-„Hilfe“ (F1) liest deinen Code, sagt dir, woran es liegt, und hat zu jeder Mission Tipps und ganz am Ende eine Lösung. Neue Befehle erklärt vorher ein eigenes Fenster.
+„Hilfe“ (F1) liest deinen Code, sagt dir, woran es liegt, und hat zu jeder Mission Tipps und ganz am Ende eine Lösung. Neue Befehle erklärt vorher ein eigenes Fenster. Kleine Rätsel im Menü üben das Lesen von Code.
 Du kannst schon programmieren? Ein Schalter im Menü überspringt die Übungen.
 
 ## Zur Windows-App
