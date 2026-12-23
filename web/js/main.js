@@ -5,6 +5,7 @@ import { ConceptWindow } from './concept.js';
 import { Editor } from './editor.js';
 import { Ending } from './ending.js';
 import { locale, setLanguage, tr } from './lang.js';
+import { Progress } from './progress.js';
 import { Scene } from './scene.js';
 import { Tour } from './tour.js';
 
@@ -654,6 +655,11 @@ function showMissions() {
     el('ul', {}, ...list.map((i) => {
       const m = game.missions[i], skipped = i < now && state.skipped.includes(i), kind = i > now ? 'later' : i === now ? 'now' : skipped ? 'skipped' : 'done';
       const row = el('li', { className: kind, index: i }, el('span', {}, m.title, el('small', { textContent: { later: tr('kommt noch', 'still to come'), now: tr('deine Mission', 'your mission'), skipped: tr('übersprungen', 'skipped'), done: tr('geschafft', 'done') }[kind] + (kind === 'now' || kind === 'skipped' ? prize(i) : '') })));
+      if (kind === 'done' && m.stars) {
+        const mine = state.stars[m.key] ?? '';
+        row.firstChild.append(el('small', { className: 'stars', title: tr('Selbst gelöst: ohne die Lösung anzusehen. Kurz gefasst: höchstens so viele Anweisungen wie die Lösung.', 'Solved on your own: without looking at the solution. Kept short: no more statements than the solution.') },
+          ...Object.entries(STARS()).map(([k, name]) => el('span', { className: mine.includes(k) ? 'got' : '', textContent: `${mine.includes(k) ? '★' : '☆'} ${name}` }))));
+      }
       if (i < now && !m.upgrade) {
         const text = skipped ? tr('Nachholen', 'Catch up') : tr('Noch einmal', 'Do it again');
         const button = el('button', { type: 'button', textContent: text, onclick: () => { box.close(); openPractice(i); } });
@@ -770,7 +776,7 @@ function offerNews() {
 }
 
 // Hilfe-Blatt: solange es offen ist, fragt es immer wieder nach, wo es gerade hakt
-let coach, tour, typed = 0, progress = { at: 0 };
+let coach, tour, board, typed = 0, progress = { at: 0 };
 const helpOpen = () => !$('#coach').hidden;
 
 function toggleHelp(open = !helpOpen()) {
@@ -919,6 +925,28 @@ function notify(kind, title, text, reward = '') {
   toastTimer = setTimeout(() => { toast.hidden = true; }, 5000);
 }
 
+// Erfolge und Sterne warten, bis die Meldung davor weg ist
+const cheers = [];
+function cheer(...message) {
+  cheers.push(message);
+  if (cheers.length === 1) nextCheer();
+}
+function nextCheer() {
+  if (!$('#toast').hidden || view !== 'play' || document.querySelector('dialog[open]')) { setTimeout(nextCheer, 600); return; }
+  notify(...cheers.shift());
+  sound.upgrade();
+  if (cheers.length) setTimeout(nextCheer, 5200);
+}
+
+/** Die beiden freiwilligen Sterne einer Mission, siehe game/feats.py */
+const STARS = () => ({ o: tr('Selbst gelöst', 'Solved on your own'), s: tr('Kurz gefasst', 'Kept short') });
+const newStars = (now = '', before = '') => Object.entries(STARS()).filter(([k]) => now.includes(k) && !before.includes(k)).map(([, name]) => `★ ${name}`).join('   ');
+
+const showProgress = guard(async () => {
+  sound.open();
+  board.open(await api('progress'));
+});
+
 /** Nach einem Update mit neuen Funktionen: einmal zeigen, was neu ist. news: [[Version, [Text, ...]], ...], die neueste zuerst. */
 function showNews(news) {
   const box = $('#news');
@@ -946,7 +974,7 @@ function missionDone(from, to) {
     output.scrollTop = output.scrollHeight;
   }
   notify(tr('Mission geschafft', 'Mission complete'), done.title,
-    next ? `${tr('Als Nächstes', 'Up next')}: ${next.title}${entry}` : tr('Das war die letzte.', 'That was the last one.'), rewardText(passed));
+    next ? `${tr('Als Nächstes', 'Up next')}: ${next.title}${entry}` : tr('Das war die letzte.', 'That was the last one.'), [newStars(state.stars[done.key]), rewardText(passed)].filter(Boolean).join('   '));
 }
 
 /** Beendet das laufende Programm und startet die Fassung, die jetzt im Editor steht. */
@@ -1329,6 +1357,16 @@ function receive(next) {
   if (state && next.size !== state.size && !next.cells) return;   // unvollständig, das nächste Bild kommt gleich
   state = { ...state, ...next };
   scene.apply(next);
+  if (!fresh) {
+    const old = receive.earned;
+    for (const key of next.earned.filter((k) => !old.includes(k))) cheer(tr('Erfolg', 'Achievement'), game.feats[key], tr('Alle stehen unter „Alle Missionen“, „Statistik und Erfolge“.', 'See them all under “All missions”, “Statistics and achievements”.'));
+    if (next.training) {   // sonst stehen die Sterne in der Meldung zur geschafften Mission
+      const { key, title } = game.missions[next.training.index], stars = newStars(next.stars[key], receive.stars[key]);
+      if (stars) cheer(tr('Neuer Stern', 'New star'), title, stars);
+    }
+  }
+  receive.earned = next.earned;
+  receive.stars = next.stars;
   next.events.forEach((e) => {
     scene.effect(e);
     if (document.hidden) return;
@@ -1669,10 +1707,12 @@ async function start() {
   buildSplit();
   buildFeedback();
   buildHandbook();
+  board = new Progress($('#progress'), game.items, () => state.known);
   coach = new Coach($('.coach-body'), game.missions, { paint, showBook, tour: () => startTour(true), brief: () => game.experienced, trouble: game.trouble,
     ask: async () => { await save(); return api('help', { name: current }); },
     showLine: (file, line) => { openScript(file); editor.show(line); },
     buy: () => sheet('#upgrades', true),
+    seen: guard((key) => api('peeked', { key })),
     copy: guard(async (text) => { remember(text); await navigator.clipboard.writeText(text); return true; }) });
   tour = new Tour({ area: () => scene.free, expert: () => setExperienced(true),
     done: (finished, single) => {
@@ -1817,6 +1857,7 @@ async function start() {
   scene.limit = Number(limit.value);
   $('#open-keys').onclick = showKeys;
   $('#open-topics').onclick = showTopics;
+  $('#open-progress').onclick = showProgress;
   $('#slow button').onclick = () => { autoStep.on = !autoStep.on; autoStep.since = 0; };
   $('#quality').onchange = (e) => { store.set('quality', e.target.value); scene.setQuality(e.target.value, store.get('quality-auto', undefined)); showQuality(scene.governor); };
   const fullscreen = guard(async () => {

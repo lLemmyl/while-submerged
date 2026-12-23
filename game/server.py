@@ -22,7 +22,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import balance as B
-from . import coach, course, desk, desktop, docs, docs_en, lang, missions, names, news, parcel, practice, story, trials
+from . import coach, course, desk, desktop, docs, docs_en, feats, lang, missions, names, news, parcel, practice, story, trials
 from .engine import Session
 from .lang import pick, tr
 from .runner import API
@@ -156,6 +156,7 @@ class Slot:
         self.edited = []       # seitdem geänderte
         self.started = 0.0     # Spielzeit dabei
         self.failed = None     # Fehler, mit dem dieser Start endete
+        self.counted = False   # steht dieser Start schon in der Statistik?
         self.kept = None       # [(Skript, Datei)], sobald diese Fassung aufgehoben ist, siehe Game.keep_versions
 
     @property
@@ -240,12 +241,14 @@ class Game:
             self.code = missions.Code()     # was in den Skripten steht
             self.lab_code = None            # was in der Übungsdatei steht
             self.lab_files = {}             # sie und was sie importiert
+            self.broken = set()             # Skripte, die zuletzt mit einem Fehler stehen blieben
             self.long_ways = {}             # Programme, die ohne Schleife auskommen: Name -> (Skripte, Hinweis)
             self.farm_files = None          # (Name, Skripte) des Programms, in dem alles Verlangte vorkommt
             self.examiner = trials.Examiner(self.lock)
             self._code_state = None
             self._code_checked = 0.0
             self.desk = self._load_desk(run)
+            self.world.record.look(self.world)   # was schon vor diesem Start geschafft war, wird nicht gefeiert
             self.reset += 1
             self.try_save()                 # hält die Version fest, siehe _back_up
             if not self.scripts() and not self.locked:
@@ -415,6 +418,7 @@ class Game:
                     name = practice.file_name(focus) if focus else None
                     self.lab_files = {n: scripts[n] for n in missions.used_files(scripts, name)} if name in scripts else {}
                     self.lab_code = missions.analyse(self.lab_files) if self.lab_files else None
+                    self.world.record.most("lines", sum(bool(line.strip()) and not line.strip().startswith("#") for text in farm.values() for line in text.split("\n")))
                     self.farm_files = self._complete(farm, {n: changed for n, changed, _ in found})
                     self.long_ways = self._without_loops(farm)
                     for slot in (self.farm, self.lab):
@@ -423,6 +427,7 @@ class Game:
                     self._code_state = found, focus, mission
             except OSError:
                 pass  # Datei wird gerade geschrieben, nächster Versuch folgt gleich
+            self._count()
         world = self.world
         self._examine()
         if self.training:
@@ -430,18 +435,57 @@ class Game:
                 self.trained = True
                 self._explain_zero(self.training, self.lab)
                 world.learned(self.training.key)
+                world.record.star(self.training, self.lab_files)
                 if self.training is self.offered:
                     world.refreshed = practice.today()
         elif self.lab_code and self.focus.done(world, self.lab_code):   # in der Übungsdatei gelöst
             world.learned(self.focus.key)
+            world.record.star(self.focus, self.lab_files)
             world.mission += 1
             self._look_again()
         before, mission = self.focus, self.current
         missions.advance(world, self.code, self.experienced)
+        if mission is not self.current and mission.key not in world.skipped:
+            world.record.star(mission, self.farm_files[1] if self.farm_files else {n: self.farm.ran.get(n, "") for n in self.farm.used} if self.farm.ran else None)
         if mission is not self.current and mission.key in world.proven and mission.key not in world.skipped:
             self._explain_zero(mission, self.farm)
         if self.focus is not before:
             self._look_again()
+
+    def _count(self):
+        """Führt die Statistik über gestartete Programme."""
+        world, record = self.world, self.world.record
+        for slot, place in ((self.farm, world), (self.lab, self.lab_world)):
+            session = slot.session
+            if session is None or place is None or not slot.used:
+                continue
+            name, seconds = slot.used[0], place.time - slot.started
+            if session.error or slot.failed:
+                self.broken.add(name)
+                slot.counted = True
+                continue
+            if session.paused is not None and session.line and session.line[1] in session.stops.get(session.line[0], ()):
+                record.most("stops", 1)
+            if slot is self.farm:
+                record.most("longest", seconds)
+                record.most("crew", len(place.drones))
+            if not slot.counted and (seconds >= PROVEN or not session.running and not session.stopped):
+                slot.counted = True
+                if name in self.broken:
+                    self.broken.discard(name)
+                    record.counts["fixed"] += 1
+        record.look(world)
+
+    def cmd_progress(self):
+        """Statistik und Erfolge, siehe feats.py"""
+        with self.lock:
+            self._count()
+            return feats.progress(self.world)
+
+    def cmd_peeked(self, key):
+        """Der Spieler hat sich die Lösung zeigen lassen. Den Stern „Selbst gelöst“ gibt es dafür nicht."""
+        if key in {m.key for m in missions.MISSIONS}:
+            self.world.record.peeked.add(key)
 
     def _complete(self, farm, changed):
         """Das zuletzt bearbeitete Programm, in dem schon alles vorkommt, was die Mission verlangt, oder None."""
@@ -556,6 +600,7 @@ class Game:
             if self.training and mission.key not in world.attempts:   # von vorn, die alte Fassung wird aufgehoben
                 old = scripts.pop(name, None)
                 world.attempts.add(mission.key)
+                world.record.peeked.discard(mission.key)   # neuer Versuch, neue Chance
             if old and old.strip():
                 folder = os.path.join(run_folder(self.run), "practice_backup")
                 os.makedirs(folder, exist_ok=True)
@@ -606,7 +651,7 @@ class Game:
             "times": {"nodule": B.NODULE_TIME, "crystal": B.CRYSTAL_TIME,
                       "beacon": B.BEACON_TIME, "mussel": B.MUSSEL_TIME, "drill": B.DRILL_HEAT_TIME},
             "lang": lang.current, "language": load_settings()["language"],
-            "experienced": self.experienced, "explain": self.explain, "story": bool(load_settings()["story"]), "endings": story.endings(), "trouble": missions.TROUBLE, "handbook": texts().HANDBOOK, "groups": {i: pick(t) for i, t in course.GROUPS.items()},
+            "experienced": self.experienced, "explain": self.explain, "story": bool(load_settings()["story"]), "feats": feats.titles(), "endings": story.endings(), "trouble": missions.TROUBLE, "handbook": texts().HANDBOOK, "groups": {i: pick(t) for i, t in course.GROUPS.items()},
             "missions": missions.overview(),
             "api": api, "scripts": self.scripts(), "desk": self.desk, "notice": notice,
             "runs": len(run_ids()), "run": run_name(self.run, {"name": self.name}), "run_id": self.run,
@@ -653,6 +698,7 @@ class Game:
             raise UserError(tr(f"{name} gibt es nicht mehr.", f"{name} no longer exists."))
         self.keep_versions()   # die vom letzten Start, bevor sie vergessen wird
         with self.lock:
+            self._count()
             world, mission = self.world, self.current if not self.training else None
             exercise = practice.mission_of(name)
             if exercise:
@@ -664,6 +710,9 @@ class Game:
             ran = self.scripts()
             slot.used = [name, *sorted(missions.used_files(ran, name) - {name})]
             slot.ran, slot.started = ran, world.time
+            self.world.record.counts["starts"] += 1
+            if slot is self.farm:
+                self.world.record.most("files", len(slot.used))
             world.passed.clear()
             bench = (mission.key, mission.bench) if mission and mission.bench is not None else None
             slot.session = Session(world, self.script_folder, name, step=step, lock=self.lock, bench=bench,
@@ -1027,6 +1076,7 @@ class Game:
                 "ready": bool(focus and focus.trial and focus.key in tried.proven and focus.key not in tried.shown),
                 "training": {"index": numbers[self.training.key], "done": self.trained, "field": self.on_field} if self.training else None,
                 "refresh": numbers[offer.key] if offer else None, "skipped": sorted(numbers[k] for k in world.skipped if k in numbers),
+                "earned": list(world.record.earned), "stars": dict(world.record.stars),
                 "drones": [[d.id, d.x, d.y] for d in shown.drones.values()],
                 "cells": [[c.kind[0], round(c.t0, 3), round(c.heat, 2), round(c.heat_t, 3),
                            round(c.rate, 4), c.freq] for row in shown.cells for c in row],

@@ -154,6 +154,22 @@
     <div class="topics-list" tabindex="-1"></div>
   </dialog>
 
+  <dialog id="progress" aria-labelledby="progress-title">
+    <div class="missions-head"><h2 id="progress-title" data-en="Statistics and achievements">Statistik und Erfolge</h2><button class="close" type="button" aria-label="Schließen" data-en-label="Close">×</button></div>
+    <div class="progress-body" tabindex="-1">
+      <div class="tiles"></div>
+      <p class="about" data-en="Every programming mission has two optional stars. “Solved on your own”: without looking at the solution. “Kept short”: with no more statements than the solution. Do a mission again to get them later.">Jede Mission zum Programmieren hat zwei freiwillige Sterne. „Selbst gelöst“: ohne die Lösung anzusehen. „Kurz gefasst“: mit höchstens so vielen Anweisungen wie die Lösung. Mit „Noch einmal“ holst du sie nach.</p>
+      <h3 data-en="Harvest per minute of game time">Ernte je Spielminute</h3>
+      <div class="pick" role="group"></div>
+      <p class="reading" role="status"></p>
+      <div class="chart"><small class="top-label"></small><div><svg viewBox="0 0 600 150" preserveAspectRatio="none" role="img" tabindex="0"></svg><i class="dot" hidden></i></div>
+        <small class="axis"><span class="from"></span><span data-en="now">jetzt</span></small></div>
+      <p class="wait" data-en="Let a program run for a few minutes, then a curve appears here.">Lass ein Programm ein paar Minuten laufen, dann erscheint hier eine Kurve.</p>
+      <h3 class="feats-title"></h3>
+      <ul class="feats"></ul>
+    </div>
+  </dialog>
+
   <dialog id="better" aria-labelledby="better-title">
     <div class="missions-head"><h2 id="better-title" data-en="Another way">Geht auch so</h2><button class="close" type="button" aria-label="Schließen" data-en-label="Close">×</button></div>
     <div class="better-body"><h3 data-en="The way you know it">So kennst du es</h3><pre></pre><h3 data-en="Another way">Ein anderer Weg</h3><pre></pre><p></p>
@@ -176,7 +192,7 @@
     <div class="missions-head"><h2 id="missions-title" data-en="All missions">Alle Missionen</h2><button class="close" type="button" aria-label="Schließen" data-en-label="Close">×</button></div>
     <div id="missions-total" class="total"><span></span><i></i></div>
     <p data-en="You can do any mission you have passed once more. That has no effect on your farm.">Was du hinter dir hast, kannst du jederzeit noch einmal machen. Deine Farm bleibt dabei, wie sie ist.</p>
-    <button id="open-topics" type="button" data-en="What can I do already?">Was kann ich schon?</button>
+    <div class="missions-more"><button id="open-topics" type="button" data-en="What can I do already?">Was kann ich schon?</button><button id="open-progress" type="button" data-en="Statistics and achievements">Statistik und Erfolge</button></div>
     <div id="missions-find"><input type="search" spellcheck="false" autocomplete="off" placeholder="Suchen, zum Beispiel range" aria-label="Missionen suchen" data-en-label="Search, for example range">
       <div role="group"><button type="button" data-en="All">Alle</button><button type="button" data-en="Think smart">Köpfchen</button><button type="button" data-en="Skipped">Übersprungen</button></div></div>
     <div id="refresh" hidden><span></span><button type="button" data-yes data-en="Practise">Üben</button><button type="button" data-no data-en="Not today">Heute nicht</button></div>

@@ -5,7 +5,7 @@ import random
 from collections import Counter, deque
 
 from . import balance as B
-from . import missions, puzzles
+from . import feats, missions, puzzles
 from .lang import pick, tr
 
 SAVE_VERSION = 1   # erhöhen, wenn ältere Spiele neue Spielstände nicht mehr lesen könnten
@@ -59,6 +59,7 @@ class World:
         self.kinds = set()        # welche Rätselarten schon gelöst sind
         self.mission = 0                  # Nummer der aktuellen Mission
         self.skipped = set()              # Schlüssel übersprungener Missionen, zum Nachholen
+        self.record = feats.Record()      # Statistik, Erfolge, Sterne
         self.practised = {}               # Mission -> (Tag, wie oft aufgefrischt), siehe practice.refresh
         self.refreshed = 0                # Tag der letzten Auffrischung
         self.attempts = set()             # angefangene Wiederholungen, deren Datei bleibt
@@ -139,6 +140,7 @@ class World:
         self.items[item] += amount
         self.total[item] += amount
         self.gains.append((self.time, item, amount))
+        self.record.gain(self.time, item, amount)
         self.events.append(("gain", x, y, f"+{amount}", B.ITEMS[item][2]))
 
     def learned(self, key):
@@ -514,7 +516,7 @@ class World:
         return {"version": SAVE_VERSION, "time": self.time, "items": self.items, "total": self.total,
                 "levels": self.levels, "won_at": self.won_at, "solved": self.solved, "kinds": sorted(self.kinds),
                 "missions": missions.finished(self.mission), "skipped": sorted(self.skipped), "attempts": sorted(self.attempts),
-                "practised": self.practised, "refreshed": self.refreshed,
+                "record": self.record.to_dict(), "practised": self.practised, "refreshed": self.refreshed,
                 "station_at": self.station_at, "glut": self.glut,
                 "relic": self.relic, "drone": [d.x, d.y],
                 "cells": [[c.to_list() for c in row] for row in self.cells]}
@@ -536,6 +538,7 @@ class World:
         done = data.get("missions", missions.FIRST_ORDER[:data.get("mission", 0)])
         w.mission = missions.resume(done)
         w.skipped = missions.left_out(data, done, w.mission)
+        w.record = feats.Record.from_dict(data.get("record"))
         w.practised = {k: tuple(v) for k, v in data.get("practised", {}).items()}
         w.refreshed, w.attempts = data.get("refreshed", 0), set(data.get("attempts", ()))
         w.station_at = data.get("station_at")

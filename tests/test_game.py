@@ -1483,6 +1483,42 @@ class ServerTests(unittest.TestCase):
         status, data = self.request("api/" + command, body, self.token)
         return status, json.loads(data)
 
+    def test_feats(self):
+        """Statistik, Erfolge und Sterne: Sie zählen richtig, überleben einen Neustart, und die Lösung kostet den Stern."""
+        from game import feats
+        from game.world import World
+        record, world = self.game.world.record, self.game.world
+        def run(code, wait=True):
+            self.call("save_script", name="main.py", content=code)
+            self.call("run", name="main.py")
+            end = time.time() + 20
+            while wait and self.game.farm.running and time.time() < end:
+                time.sleep(0.02)
+            self.game.snapshot()
+            self.call("progress")
+        before = dict(record.counts)
+        run("print(x)")
+        self.assertEqual(record.counts["fixed"], before["fixed"])
+        run("x = 1\nprint(x)")
+        run("x = 1\nprint(x)")
+        self.assertEqual((record.counts["starts"], record.counts["fixed"]), (before["starts"] + 3, before["fixed"] + 1))
+        self.assertIn("fixed", record.earned)
+        self.assertIn("fixed", World.from_dict(json.loads(json.dumps(world.to_dict()))).record.earned)
+        by = {m.key: m for m in missions.MISSIONS}
+        fresh = feats.Record()
+        fresh.peeked.add("loop")
+        self.assertEqual(fresh.star(by["loop"], {"main.py": by["loop"].solution}), "s")
+        fresh.peeked.clear()
+        self.assertEqual(fresh.star(by["loop"], {"main.py": by["loop"].solution + "\nprint(1)\nprint(2)"}), "o")
+        self.assertEqual(fresh.star(by["loop"], {"main.py": by["loop"].solution}), "")
+        self.assertEqual(fresh.star(by["drive"], {}), "")   # Käufe haben keine Sterne
+        for minute, amount in ((0, 5), (0, 6), (3, 7), (90, 2)):
+            fresh.gain(minute * 60 + 1, "ore", amount)
+        self.assertEqual((list(fresh.minutes), fresh.best), ([[0, {"ore": 11}], [3, {"ore": 7}], [90, {"ore": 2}]], {"ore": 11}))
+        self.assertEqual(feats.Record.from_dict(json.loads(json.dumps(fresh.to_dict()))).to_dict(), fresh.to_dict())
+        for junk in (None, [], "x", {"counts": 5, "best": {"ore": "x"}, "minutes": [1, [1], ["a", {}]], "stars": {"loop": 3}, "peeked": [[]], "earned": [{}, "nix"]}):
+            self.assertEqual(feats.Record.from_dict(junk).to_dict(), feats.Record().to_dict())
+
     def test_desk(self):
         """Reihenfolge, weggeräumte Skripte und Haltepunkte bleiben erhalten, Unsinn und Gelöschtes nicht."""
         for name in ("eins", "zwei"):

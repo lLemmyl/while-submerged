@@ -33,6 +33,7 @@ def tasks():
             yield f"hints_{lang}_{part}", ["node", os.path.join(clicks, "hints.mjs"), lang, part]
         for part in "12":
             yield f"learn_{lang}_{part}", ["node", os.path.join(clicks, "learn.mjs"), lang, part, size]
+        yield f"progress_{lang}", ["node", os.path.join(clicks, "progress.mjs"), lang, size]
         yield f"desk_{lang}", ["node", os.path.join(clicks, "desk.mjs"), lang, size]
         yield f"comfort_{lang}", ["node", os.path.join(clicks, "comfort.mjs"), lang, size]
         yield f"safety_{lang}", ["node", os.path.join(clicks, "safety.mjs"), lang, size]
