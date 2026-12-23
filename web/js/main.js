@@ -7,6 +7,7 @@ import { Ending } from './ending.js';
 import { locale, setLanguage, tr } from './lang.js';
 import { openHeadStart } from './headstart.js';
 import { showProjects } from './projects.js';
+import { showTakeaway } from './takeaway.js';
 import { Riddles } from './riddles.js';
 import { Progress } from './progress.js';
 import { Scene } from './scene.js';
@@ -666,12 +667,13 @@ function drawRiddles() {
 // Projekte: genauso, nur werden sie wie eine Übung gespielt
 const openProjects = () => game.projects.filter((p) => p.after < (state.mission ?? game.missions.length));
 function drawProjects() {
-  const key = `${state.mission} ${state.projects.length} ${Boolean(state.training)}`;
+  const key = `${state.mission} ${state.projects.length} ${Boolean(state.training)} ${game.experienced}`;
   if (drawProjects.key === key) return;
   drawProjects.key = key;
   const all = openProjects(), done = (p) => state.projects.includes(p.key);
   $('#mission-project').hidden = Boolean(state.training) || !all.some((p) => p.after === state.mission - 1 && !done(p));
   $('#open-projects').hidden = !all.length;
+  $('#open-takeaway').hidden = !all.length && !game.experienced;
   $('#open-head').hidden = !stationsAhead().length;
   $('#open-projects small').textContent = `${all.filter(done).length} / ${all.length}`;
 }
@@ -681,6 +683,18 @@ function openProjectList() {
   showProjects($('#projects'), { open, busy, done: (p) => state.projects.includes(p.key), begun: (p) => Boolean(scripts[`practice_${p.key}.py`]?.trim()),
     prize: (p) => rewardText([tasks().indexOf(p)]), locked: next && game.missions[next.after].title,
     start: (p) => (busy === p.key ? openPractice() : openPractice(tasks().indexOf(p))) });
+}
+
+async function openTakeaway() {
+  $('#menu').hidden = true;
+  await save();
+  showTakeaway($('#takeaway'), { programs: (await api('programs')).programs,
+    fix: (name, line) => { openScript(name); editor.show(line); },
+    save: async (name) => {
+      const { file, data } = await api('take', { name });
+      download(new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], { type: 'application/octet-stream' }), '', file);
+      return file;
+    } });
 }
 
 /** Alle Missionen nach Abschnitten: frühere noch einmal machen, übersprungene nachholen. */
@@ -1919,6 +1933,7 @@ async function start() {
   $('#mission-all').onclick = showMissions;
   $('#missions .close').onclick = () => $('#missions').close();
   $('#projects .close').onclick = () => $('#projects').close();
+  $('#takeaway .close').onclick = () => $('#takeaway').close();
   $('#refresh [data-yes]').onclick = () => { $('#missions').close(); openPractice(state.refresh); };
   $('#refresh [data-no]').onclick = guard(() => api('skip_refresh'));
   $('#ask').onsubmit = answer;
@@ -1963,6 +1978,7 @@ async function start() {
   $('#open-topics').onclick = () => { $('#menu').hidden = true; showTopics(); };
   $('#open-riddles').onclick = () => { $('#menu').hidden = true; riddles.open(); };
   $('#open-projects').onclick = $('#mission-project').onclick = openProjectList;
+  $('#open-takeaway').onclick = guard(openTakeaway);
   $('#open-progress').onclick = () => { $('#menu').hidden = true; showProgress(); };
   $('#slow button').onclick = () => { autoStep.on = !autoStep.on; autoStep.since = 0; };
   $('#quality').onchange = (e) => { store.set('quality', e.target.value); scene.setQuality(e.target.value, store.get('quality-auto', undefined)); showQuality(scene.governor); };

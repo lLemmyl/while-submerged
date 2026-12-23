@@ -17,6 +17,7 @@ import unittest
 import unittest.mock
 import urllib.error
 import urllib.request
+import zipfile
 from collections import Counter
 from types import SimpleNamespace
 
@@ -1450,6 +1451,87 @@ class HeadStartTests(unittest.TestCase):
         self.assertFalse(headstart.begin(world, "ask"))                 # nie zurück
         self.assertFalse(headstart.begin(world, "station"))
         self.assertFalse(headstart.begin(world, None))
+
+
+class TakeawayTests(unittest.TestCase):
+    """Programme mitnehmen: Die Datei läuft wirklich mit einem normalen Python, und der Code des Spielers bleibt, wie er ist."""
+
+    def setUp(self):
+        from game import takeaway
+        self.takeaway, self.folder = takeaway, tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.folder, ignore_errors=True)
+
+    def start(self, scripts, name, answers=""):
+        """Packt, legt alles in einen leeren Ordner und startet es dort ohne das Spiel."""
+        file, data = self.takeaway.pack(scripts, name, self.folder)
+        target = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, target, ignore_errors=True)
+        path = os.path.join(target, file)
+        if file.endswith(".zip"):
+            with zipfile.ZipFile(io.BytesIO(data)) as packed:
+                packed.extractall(target)
+            path = os.path.join(target, file[:-4], name)
+        else:
+            with open(path, "wb") as f:
+                f.write(data)
+        env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+        return file, subprocess.run([sys.executable, path], input=answers, capture_output=True, text=True, encoding="utf-8",
+                                    cwd=os.path.dirname(path), timeout=60, env={**env, "PYTHONUTF8": "1"})
+
+    def test_runs_without_the_game(self):
+        code = 'name = input("Wer? ")\nwait(0.1)\nprint("Größe", name)'
+        file, done = self.start({"hallo.py": code}, "hallo.py", "Ada\n\n")
+        self.assertEqual((file, done.returncode, done.stderr), ("hallo.py", 0, ""))
+        self.assertIn("Größe Ada", done.stdout)
+        self.assertTrue(self.takeaway.ready(code, True).endswith(code + "\n"))
+
+    def test_window_stays_open_after_an_error(self):
+        _, done = self.start({"a.py": "print(1 / 0)"}, "a.py", "\n")
+        self.assertIn("ZeroDivisionError", done.stderr)
+        self.assertRegex(done.stdout, "Enter")
+
+    def test_imports_and_files_come_along(self):
+        with open(os.path.join(self.folder, "wort.txt"), "w", encoding="utf-8") as f:
+            f.write("Tang")
+        scripts = {"spiel.py": "import helfer\nhelfer.los()", "helfer.py": 'def los():\n    wait(0)\n    print(open("wort.txt").read())', "main.py": "collect()"}
+        file, done = self.start(scripts, "spiel.py", "\n")
+        self.assertEqual((file, done.stderr), ("spiel.zip", ""))
+        self.assertIn("Tang", done.stdout)
+
+    def test_own_scores_stay_here(self):
+        from game import practice, projects
+        with open(os.path.join(self.folder, "best.txt"), "w") as f:
+            f.write("99")
+        quiz = next(p for p in projects.PROJECTS if p.key == "quiz")
+        file, done = self.start({practice.file_name(quiz): quiz.solution}, practice.file_name(quiz), "42\n8\n5\n\n")
+        self.assertEqual((file, done.stderr), ("Dein eigenes Quiz.py", ""))
+        self.assertIn("3 right, best score 3", done.stdout)
+        with open(os.path.join(self.folder, "names.txt"), "w") as f:
+            f.write("Ada")
+        for code in ('name = "names.txt"\nopen(name, "w")', 'open("names.txt", mode="a")'):
+            self.assertTrue(self.takeaway.pack({"a.py": code}, "a.py", self.folder)[0].endswith(".py"), code)
+
+    def test_first_lines_stay_first(self):
+        code = '"""Mein\nSpiel"""\nfrom __future__ import annotations\nprint(__doc__)'
+        _, done = self.start({"a.py": code}, "a.py", "\n")
+        self.assertEqual(done.stderr, "")
+        self.assertIn("Mein\nSpiel", done.stdout)
+
+    def test_what_stays_in_the_game(self):
+        scripts = {"main.py": "while True:\n    collect()\n    move(North)", "a.py": "import main", "eigen.py": "def move(x):\n    print(x)\nmove(1)",
+                   "kaputt.py": "print(1)\nprint(", "leer.py": " \n# nur ein Gedanke\n", "practice_first_run.py": "print(1)", "practice_report_home.py": "print(1)"}
+        found = {p["name"]: p for p in self.takeaway.overview(scripts)}
+        self.assertEqual(set(found), {"main.py", "a.py", "eigen.py", "kaputt.py", "practice_report_home.py"})
+        self.assertEqual(found["main.py"]["commands"], ["collect", "move", "North"])
+        self.assertEqual(found["a.py"]["commands"], ["collect", "move", "North"])
+        self.assertEqual((found["eigen.py"]["commands"], found["eigen.py"]["broken"]), ([], None))
+        self.assertEqual(found["kaputt.py"]["broken"], ("kaputt.py", 2))
+        self.assertEqual(found["practice_report_home.py"]["title"], "Der erste Bericht")
+
+    def test_some_projects_can_be_taken(self):
+        from game import projects
+        free = [p.key for p in projects.PROJECTS if not self.takeaway.commands(p.solution)]
+        self.assertGreaterEqual(len(free), 2, free)
 
 
 class CrashTests(unittest.TestCase):

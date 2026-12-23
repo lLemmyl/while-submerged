@@ -37,6 +37,7 @@ def tasks():
         yield f"riddles_{lang}", ["node", os.path.join(clicks, "riddles.mjs"), lang, size]
         yield f"projects_{lang}", ["node", os.path.join(clicks, "projects.mjs"), lang, size]
         yield f"crash_{lang}", ["node", os.path.join(clicks, "crash.mjs"), lang, size]
+        yield f"takeaway_{lang}", ["node", os.path.join(clicks, "takeaway.mjs"), lang, size]
         yield f"headstart_{lang}", ["node", os.path.join(clicks, "headstart.mjs"), lang, size]
         yield f"desk_{lang}", ["node", os.path.join(clicks, "desk.mjs"), lang, size]
         yield f"comfort_{lang}", ["node", os.path.join(clicks, "comfort.mjs"), lang, size]

@@ -22,7 +22,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import balance as B
-from . import coach, course, crash, desk, desktop, docs, docs_en, feats, headstart, lang, missions, names, news, parcel, practice, projects, riddles, story, trials
+from . import coach, course, crash, desk, desktop, docs, docs_en, feats, headstart, lang, missions, names, news, parcel, practice, projects, riddles, story, takeaway, trials
 from .engine import Session
 from .lang import pick, tr
 from .runner import API
@@ -965,6 +965,22 @@ class Game:
                     scripts[name] = read_file(os.path.join(code, name), "utf-8-sig", "replace")
             packed = parcel.pack({**data, "name": run_name(run, data)}, self._load_desk(run), scripts)
         return {"name": run_name(run, data), "data": base64.b64encode(packed).decode()}
+
+    def cmd_programs(self):
+        """Welche eigenen Programme auch ohne das Spiel laufen, siehe takeaway.py"""
+        return {"programs": takeaway.overview(self.scripts())}
+
+    def cmd_take(self, name):
+        """Ein eigenes Programm als Datei für normales Python."""
+        self._path(name)   # prüft den Namen
+        scripts = self.scripts()
+        if name not in scripts:
+            raise UserError(tr("Dieses Skript gibt es nicht mehr.", "This script no longer exists."))
+        found = takeaway.look(scripts, name)
+        if found["broken"] or found["commands"]:
+            raise UserError(tr("Dieses Programm läuft nur im Spiel.", "This program only runs in the game."))
+        file, data = takeaway.pack(scripts, name, self.script_folder)
+        return {"file": file, "data": base64.b64encode(data).decode()}
 
     def cmd_import_game(self, data):
         """Legt aus so einer Datei einen neuen Spielstand an, ohne zu ihm zu wechseln. Vorhandene bleiben, wie sie sind."""
