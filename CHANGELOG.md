@@ -1,3 +1,23 @@
+# 1.1.5
+
+**English:**
+- 28 small puzzles that train reading code: what does the program print, put lines in order, fill in the gaps. You find them in the game menu under “Your progress”. Missions unlock new ones, and each pays a small reward.
+- Fast-forward is now an upgrade of its own with four levels, from 2× to 5×. It is expensive because it is worth it. If you already had it, you keep it.
+- Statistics, achievements and “What can I do already?” have moved to the game menu.
+- The “What's new” window is short and appears only once.
+- Fixed: the first click on “Start” could get lost while an explanation opened.
+- Fixed: grey notes below a line are now indented like the code.
+- Saves keep working.
+
+**Deutsch:**
+- 28 kleine Rätsel, die das Lesen von Code üben: Was gibt das Programm aus, Zeilen ordnen, Lücken füllen. Du findest sie im Spielmenü unter „Dein Fortschritt“. Neue kommen mit den Missionen dazu, und jedes bringt eine kleine Belohnung.
+- Der Zeitraffer ist jetzt ein eigenes Upgrade mit vier Stufen, von 2× bis 5×. Er ist teuer, weil er viel wert ist. Hattest du ihn schon, behältst du ihn.
+- Statistik, Erfolge und „Was kann ich schon?“ sind ins Spielmenü umgezogen.
+- Das Fenster „Das ist neu“ ist kurz und kommt nur noch einmal.
+- Behoben: Der erste Klick auf „Start“ konnte verloren gehen, während eine Erklärung aufging.
+- Behoben: Graue Notizen unter einer Zeile sind jetzt so eingerückt wie der Code.
+- Spielstände laufen weiter.
+
 # 1.1.4
 
 **English:**

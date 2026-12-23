@@ -91,6 +91,14 @@ NEWS = {
         ("Skripte lassen sich ordnen und wegräumen: mit dem Knopf neben den Dateien, sobald du zwei hast.",
          "You can sort your scripts and put them away: with the button next to the files, once you have two."),
     ],
+    "1.1.5": [
+        ("28 kleine Rätsel: Was gibt das Programm aus? Zeilen ordnen, Lücken füllen. Du findest sie im Spielmenü unter „Dein Fortschritt“, neue kommen mit den Missionen dazu.",
+         "28 small puzzles: what does the program print? Put lines in order, fill in the gaps. You find them in the game menu under “Your progress”, and missions unlock new ones."),
+        ("Der Zeitraffer ist jetzt ein eigenes, wertvolles Upgrade mit vier Stufen, bis 5×. Hattest du ihn schon, behältst du ihn.",
+         "Fast-forward is now a valuable upgrade of its own with four levels, up to 5×. If you already had it, you keep it."),
+        ("Statistik, Erfolge und „Was kann ich schon?“ stehen jetzt im Spielmenü.",
+         "Statistics, achievements and “What can I do already?” are now in the game menu."),
+    ],
 }
 
 
