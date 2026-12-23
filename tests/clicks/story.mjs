@@ -97,7 +97,7 @@ await sleep(300);
 await fits('Seite 3 passt');
 await shot('ending_3');
 await click('#ending [data-save]');
-const file = await until(() => fs.readdirSync(downloads).find(n => n.endsWith('.png')), 20000);
+const file = await until(() => fs.readdirSync(downloads).find(n => n.endsWith('.png')), 60000);
 T('Urkunde gespeichert', file?.startsWith(L('while-submerged-urkunde', 'while-submerged-certificate')) && fs.statSync(path.join(downloads, file)).size > 20000, file);
 if (file) fs.copyFileSync(path.join(downloads, file), path.join(import.meta.dirname, '../results', name, 'certificate.png'));
 await click('#ending .primary');

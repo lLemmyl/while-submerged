@@ -125,6 +125,7 @@ FEATS = (
     ("signals", ("Alle Funkrätsel", "Every radio puzzle"), ("Löse jede Art von Funkrätsel einmal.", "Solve every kind of radio puzzle once."), sum(map(len, puzzles.TASKS.values())), lambda w, r: len(w.kinds)),
     ("surface", ("Zurück am Licht", "Back to the light"), ("Tauche auf.", "Reach the surface."), 1, lambda w, r: w.won_at is not None),
     ("station", ("Zuhause in der Tiefe", "At home in the deep"), ("Baue die Tiefseestation.", "Build the deep-sea station."), 1, lambda w, r: w.station_at is not None),
+    ("duty", ("Im Dienst der Station", "On station duty"), ("Schaffe 3 Aufgaben des Tages nach dem Bau der Station.", "Finish 3 tasks of the day after building the station."), 3, lambda w, r: w.free.counts[0]),
 )
 
 

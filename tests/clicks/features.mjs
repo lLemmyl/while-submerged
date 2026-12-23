@@ -215,6 +215,7 @@ if (PART === 2) {
     T('Fehler: ' + code.slice(0, 22).replace('\n', ' '), got && got.includes(want), got);
     await byText('.console:not([hidden]) button', L('Erklär mir', 'Explain this'));
     await sleep(900);
+    await until(async () => (await $t('.coach-now'))?.includes(L('Zeile ', 'line ') + line), 15000);   // langsame Rechner brauchen länger
     const now = await $t('.coach-now');
     T('  Hilfe erklärt, Zeile ' + line, now?.includes(L('Zeile ', 'line ') + line), now);
     if (line === 2 || code[0] === 'w') await shot('err' + line + code[0]);

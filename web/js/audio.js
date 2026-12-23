@@ -1,7 +1,30 @@
 // Musik, Meeresrauschen und Effekte. Alles wird im Browser erzeugt, es gibt keine Tondateien.
 const SCALE = [0, 3, 5, 7, 10];                       // Moll-Pentatonik
-const CHORDS = [[38, 45, 53, 57, 64], [34, 46, 53, 58, 62], [41, 48, 53, 57, 67], [36, 43, 52, 60, 62],
-  [38, 45, 50, 57, 65], [31, 43, 50, 58, 62], [34, 41, 53, 57, 60], [33, 45, 52, 59, 60]];
+/** Stimmungen vom Anfang bis zum Ende des Spiels. Jede hat mehrere Folgen aus vier Akkorden, die sich zufällig abwechseln.
+    Alle Töne liegen in d-Moll, damit die Geräusche immer dazu passen. wait: Sekunden je Akkord, bell: Pause zwischen den Glocken,
+    high: wie viele Oktaven die Glocken nutzen, bright: wie hell die Flächen klingen, pulse: Abstand der leisen Schritte darunter (0 = keine) */
+export const MOODS = [
+  { wait: 11, bell: 1.4, high: 2, bright: 1, pulse: 0, phrases: [   // ankommen
+    [[38, 45, 53, 57, 64], [34, 46, 53, 58, 62], [41, 48, 53, 57, 67], [36, 43, 52, 60, 62]],
+    [[38, 45, 50, 57, 65], [31, 43, 50, 58, 62], [34, 41, 53, 57, 60], [33, 45, 52, 57, 60]],
+    [[41, 48, 57, 60, 64], [36, 48, 55, 60, 64], [31, 43, 53, 58, 62], [38, 45, 52, 57, 65]]] },
+  { wait: 9, bell: 1, high: 2, bright: 1.35, pulse: 0, phrases: [   // das Riff, heller
+    [[41, 48, 57, 64, 67], [40, 48, 55, 60, 67], [34, 46, 53, 57, 62], [36, 48, 53, 58, 67]],
+    [[43, 50, 58, 62, 65], [36, 48, 55, 64, 70], [41, 48, 57, 60, 69], [38, 45, 57, 60, 65]],
+    [[34, 46, 53, 62, 69], [41, 53, 57, 60, 67], [43, 50, 55, 58, 65], [36, 43, 55, 60, 64]]] },
+  { wait: 10, bell: 2.2, high: 2, bright: 0.9, pulse: 0.62, phrases: [   // die Werkstatt, mit ruhigen Schritten
+    [[38, 45, 50, 57, 60], [41, 48, 53, 57, 60], [43, 50, 55, 58, 62], [36, 48, 52, 55, 62]],
+    [[34, 46, 50, 53, 57], [36, 43, 52, 55, 60], [38, 45, 53, 57, 60], [33, 45, 52, 55, 60]],
+    [[31, 43, 50, 53, 58], [34, 46, 53, 57, 62], [41, 48, 52, 57, 60], [38, 45, 50, 53, 64]]] },
+  { wait: 14, bell: 3.4, high: 1, bright: 0.65, pulse: 0, phrases: [   // tief unten, dunkel und weit
+    [[26, 38, 45, 53, 62], [31, 38, 46, 50, 58], [29, 41, 45, 52, 60], [33, 40, 45, 50, 57]],
+    [[34, 41, 46, 50, 57], [31, 43, 46, 53, 57], [26, 38, 45, 50, 57], [28, 40, 43, 50, 55]]] },
+  { wait: 10, bell: 1.1, high: 2, bright: 1.2, pulse: 0.78, phrases: [   // dem Licht entgegen
+    [[41, 48, 57, 60, 67], [43, 50, 58, 62, 69], [34, 46, 53, 62, 65], [36, 48, 55, 64, 67]],
+    [[38, 45, 57, 64, 65], [34, 46, 57, 62, 65], [41, 53, 60, 64, 69], [36, 48, 58, 62, 67]],
+    [[34, 41, 53, 57, 62], [36, 43, 55, 60, 64], [38, 50, 57, 60, 65], [41, 48, 57, 65, 72]]] },
+];
+const CALM = 11;   // nach so vielen Akkorden schweigt die Musik kurz, dann hört man nur das Meer
 const PITCH = { nodule: 0, ore: 1, crystal: 4, data: 5, relic: 6, pearl: 7, coin: 8, alloy: 2, glass: 6, circuit: 5, engine: 3, module: 9 };
 const hertz = (note) => 440 * 2 ** ((note - 69) / 12);
 const note = (step) => 62 + SCALE[((step % 5) + 5) % 5] + 12 * Math.floor(step / 5);
@@ -10,6 +33,8 @@ export class Sound {
   constructor(music, effects) {
     this.volume = { music, effects };
     this.last = {};
+    this.crowds = {};
+    this.mood = 0;
     const wake = () => { this.start(); if (this.ctx.state === 'suspended' && !document.hidden) this.ctx.resume(); };
     for (const type of ['pointerdown', 'keydown']) addEventListener(type, wake, { capture: true });
     document.addEventListener('visibilitychange', () => { if (this.ctx) document.hidden ? this.ctx.suspend() : this.ctx.resume(); });
@@ -49,11 +74,18 @@ export class Sound {
     this.motor();
     this.setVolume('music', this.volume.music);
     this.setVolume('effects', this.volume.effects);
-    this.chord = 0;
+    this.queue = [];
+    this.played = this.steps = 0;
+    this.nextPulse = c.currentTime;
     this.nextChord = this.nextBell = c.currentTime + 0.3;
     this.nextCall = c.currentTime + 14;
     setInterval(() => this.compose(), 400);
     this.compose();
+  }
+
+  /** Musik leiser, solange etwas vorgelesen wird. Die Einstellung bleibt, wie sie ist. */
+  quiet(on) {
+    if (this.ctx) this.music.gain.setTargetAtTime((this.volume.music / 100) ** 1.7 * (on ? 0.25 : 1), this.ctx.currentTime, 0.2);
   }
 
   setVolume(name, value) {
@@ -133,34 +165,64 @@ export class Sound {
   }
 
   // ---------------------------------------------------------------- Musik
+  /** part: wie weit man im Spiel ist, 0 bis 1. Gewechselt wird erst mit dem nächsten Akkord, die Flächen gehen ineinander über. */
+  setMood(part) {
+    const mood = Math.min(MOODS.length - 1, Math.floor(part * MOODS.length));
+    if (mood === this.mood) return;
+    this.mood = mood;
+    this.queue = [];
+  }
+
+  /** Der nächste Akkord, oder null für eine Atempause. Dieselbe Folge kommt nie zweimal hintereinander. */
+  nextNotes() {
+    if (++this.played % (CALM + 1) === 0) return null;
+    if (!this.queue.length) {
+      const others = MOODS[this.mood].phrases.filter((phrase) => phrase !== this.phrase);
+      this.phrase = others[Math.floor(Math.random() * others.length)];
+      this.queue = [...this.phrase];
+    }
+    return this.queue.shift();
+  }
+
   compose() {
     const c = this.ctx, t = c.currentTime;
     if (c.state !== 'running' || !this.volume.music) return;
+    const mood = MOODS[this.mood];
     if (t >= this.nextChord - 0.5) {
-      const notes = CHORDS[this.chord++ % CHORDS.length], wait = 11 + Math.random() * 3;
-      notes.forEach((n, i) => {
-        for (const detune of [-5, 6]) this.pad(hertz(n) * 2 ** (detune / 1200), wait + 5, (i ? 0.020 : 0.045) / (1 + i * 0.12), i * 0.5, detune / 9);
+      const notes = this.nextNotes(), wait = mood.wait + Math.random() * 3;
+      notes?.forEach((n, i) => {
+        for (const detune of [-5, 6]) this.pad(hertz(n) * 2 ** (detune / 1200), wait + 5, (i ? 0.020 : 0.045) / (1 + i * 0.12), i * 0.5, detune / 9, mood.bright);
       });
-      this.notes = notes;
+      if (notes) this.notes = notes;
+      this.resting = !notes;
       this.nextChord = t + wait;
     }
+    if (mood.pulse && !this.resting) {
+      // Leise Schritte durch den Akkord. Immer ein Stück voraus geplant, damit sie gleichmäßig bleiben
+      if (this.nextPulse < t) { this.nextPulse = t + 0.1; this.steps = 0; }
+      while (this.nextPulse < t + 1.5) {
+        const step = this.steps++, n = this.notes[1 + [0, 2, 1, 3][step % 4]];
+        if (step % 8 !== 7) this.tone(this.music, this.musicHall, { at: this.nextPulse - t, f: hertz(n), type: 'triangle', attack: 0.02, length: 0.5, level: step % 4 ? 0.011 : 0.017, wet: 0.7, cut: 900, pan: step % 2 ? 0.3 : -0.3 });
+        this.nextPulse += mood.pulse;
+      }
+    }
     if (t >= this.nextBell) {
-      const n = this.notes[1 + Math.floor(Math.random() * 4)] + 12 * (1 + Math.floor(Math.random() * 2)), pan = Math.random() * 1.4 - 0.7;
+      const n = this.notes[1 + Math.floor(Math.random() * 4)] + 12 * (1 + Math.floor(Math.random() * mood.high)), pan = Math.random() * 1.4 - 0.7;
       for (let i = 0; i < 3; i++) {   // Echo
         this.tone(this.music, this.musicHall, { at: i * 0.46, f: hertz(n), length: 2.4, level: 0.045 * 0.45 ** i, wet: 0.9, pan: i % 2 ? -pan : pan });
         this.tone(this.music, this.musicHall, { at: i * 0.46, f: hertz(n) * 2.76, length: 0.7, level: 0.010 * 0.4 ** i, wet: 0.6, pan });
       }
-      this.nextBell = t + (Math.random() < 0.3 ? 0.46 : 1.4 + Math.random() * 4.2);
+      this.nextBell = t + (Math.random() < 0.3 ? 0.46 : mood.bell * (1 + Math.random() * 3));
     }
     if (t >= this.nextCall) { this.whale(); this.nextCall = t + 45 + Math.random() * 60; }
   }
 
-  pad(f, length, level, delay, pan) {
+  pad(f, length, level, delay, pan, bright = 1) {
     const c = this.ctx, t = c.currentTime + delay, osc = c.createOscillator(), filter = c.createBiquadFilter(), gain = c.createGain(), side = c.createStereoPanner();
     osc.type = 'sawtooth';
     osc.frequency.value = f;
     filter.frequency.setValueAtTime(180, t);
-    filter.frequency.linearRampToValueAtTime(520 + Math.random() * 380, t + length * 0.45);
+    filter.frequency.linearRampToValueAtTime((520 + Math.random() * 380) * bright, t + length * 0.45);
     filter.frequency.linearRampToValueAtTime(170, t + length);
     gain.gain.setValueAtTime(0, t);
     gain.gain.linearRampToValueAtTime(level, t + length * 0.35);
@@ -184,6 +246,20 @@ export class Sound {
   }
 
   // -------------------------------------------------------------- Effekte
+  /** Bei einer schnellen Farm: seltener, leiser und dafür voller statt vieler einzelner Geräusche.
+      Gibt null zurück, solange gesammelt wird, sonst { level, many }: Lautstärke von 0.5 bis 1, und ob mehrere darin stecken. */
+  crowd(name, pause) {
+    if (!this.ctx) return null;
+    const now = this.ctx.currentTime, c = this.crowds[name] ??= { rate: 0, at: now, held: 0 };
+    c.rate = c.rate * Math.exp((c.at - now) / 1.5) + 1 / 1.5;   // ungefähr so viele je Sekunde
+    c.at = now;
+    const press = Math.min(4, Math.max(1, c.rate / 6));
+    if (!this.ready(name, pause * press)) { c.held++; return null; }
+    const many = press > 1 && c.held > 1;
+    c.held = 0;
+    return { level: press ** -0.5, many };
+  }
+
   /** Verhindert, dass viele Drohnen gleichzeitig alles übertönen. */
   ready(name, pause) {
     if (!this.ctx || this.ctx.state !== 'running' || !this.volume.effects) return false;
@@ -194,18 +270,21 @@ export class Sound {
   }
 
   gain(item) {
-    if (!this.ready('gain', 0.07)) return;
+    const crowd = this.crowd('gain', 0.07);
+    if (!crowd) return;
     const n = note((PITCH[item] ?? 0) + Math.floor(Math.random() * 3)), pan = Math.random() * 0.8 - 0.4;
-    this.play({ f: hertz(n), length: 0.32, level: 0.10, type: 'triangle', pan });
-    this.play({ f: hertz(n) * 2.01, length: 0.16, level: 0.04, pan });
-    this.play({ f: 260, to: 720, length: 0.09, level: 0.07, wet: 0.2, pan });   // Blase
+    this.play({ f: hertz(n), length: 0.32, level: 0.10 * crowd.level, type: 'triangle', pan });
+    if (crowd.many) this.play({ at: 0.05, f: hertz(n + 12), length: 0.4, level: 0.04 * crowd.level, type: 'triangle', wet: 0.7, pan: -pan });
+    else this.play({ f: hertz(n) * 2.01, length: 0.16, level: 0.04 * crowd.level, pan });
+    this.play({ f: 260, to: 720, length: 0.09, level: 0.07 * crowd.level, wet: 0.2, pan });   // Blase
   }
 
   build() {
-    if (!this.ready('build', 0.09)) return;
-    this.play({ f: 150, to: 62, length: 0.18, level: 0.20, wet: 0.25 });
-    this.play({ f: 1900, to: 1500, length: 0.06, level: 0.022, type: 'square', cut: 3200 });
-    this.burst(900, 260, 0.16, 0.5);
+    const crowd = this.crowd('build', 0.09);
+    if (!crowd) return;
+    this.play({ f: 150, to: 62, length: 0.18, level: 0.20 * crowd.level, wet: 0.25 });
+    if (!crowd.many) this.play({ f: 1900, to: 1500, length: 0.06, level: 0.022 * crowd.level, type: 'square', cut: 3200 });
+    this.burst(900, 260, 0.16, 0.5 * crowd.level);
   }
 
   ping() {
@@ -225,8 +304,37 @@ export class Sound {
     this.burst(200, 2400, 0.6, 0.4);
   }
 
-  mission() {
+  /** Eine Melodie aus [Tonstufe, Beginn, Länge] */
+  melody(notes, { type = 'triangle', level = 0.09, wet = 0.9 } = {}) {
+    for (const [k, at, length = 0.5] of notes) {
+      this.play({ at, f: hertz(note(k)), length, level, type, wet });
+      this.play({ at, f: hertz(note(k)) * 2, length: Math.min(0.4, length), level: level * 0.28, wet });
+    }
+  }
+
+  /** Etwas ganz Neues gekauft: erst ein tiefer Schlag, dann läuft es an. */
+  unlocked() {
+    if (!this.ready('upgrade', 0.2)) return;
+    this.play({ f: 98, to: 55, length: 0.9, level: 0.24, wet: 0.5 });
+    this.burst(140, 2600, 1.1, 0.45);
+    this.melody([[0, 0.12], [2, 0.24], [5, 0.36], [4, 0.54], [7, 0.66, 0.6], [5, 0.98, 1.8], [7, 0.98, 1.8], [9, 0.98, 1.8]], { level: 0.075 });
+    this.play({ at: 0.98, f: hertz(38), length: 1.7, level: 0.18, wet: 0.5 });
+  }
+
+  /** kind: 'section' am Ende eines Abschnitts, 'smart' nach einer Köpfchen-Aufgabe, sonst die kurze Melodie */
+  mission(kind = '') {
     if (!this.ready('mission', 0.5)) return;
+    if (kind === 'section') {
+      this.melody([[0, 0], [2, 0.18], [4, 0.36, 0.7], [2, 0.72], [4, 0.9], [5, 1.08, 0.8], [4, 1.5], [5, 1.68], [7, 1.86, 0.9], [9, 2.3, 0.6], [5, 2.66, 2.6], [7, 2.66, 2.6], [10, 2.66, 2.6]]);
+      for (const [n, at, length] of [[38, 0, 0.9], [34, 0.72, 0.9], [41, 1.5, 0.9], [38, 2.66, 2.4]]) this.play({ at, f: hertz(n), length, level: 0.18, wet: 0.5 });
+      return;
+    }
+    if (kind === 'smart') {   // kurz grübeln, dann der Einfall
+      this.melody([[1, 0, 0.3], [0, 0.16, 0.3], [1, 0.32, 0.3], [0, 0.48, 0.4]], { level: 0.06, wet: 0.5 });
+      this.melody([[4, 0.86, 0.3], [7, 0.96, 0.3], [9, 1.06, 0.3], [12, 1.16, 1.6], [10, 1.16, 1.6]]);
+      this.play({ at: 1.16, f: hertz(41), length: 1.6, level: 0.18, wet: 0.5 });
+      return;
+    }
     [[0, 0], [2, 0.13], [4, 0.26], [5, 0.39], [7, 0.62], [9, 0.62], [10, 0.62]].forEach(([k, at]) => {
       this.play({ at, f: hertz(note(k)), length: at > 0.5 ? 1.9 : 0.5, level: 0.09, type: 'triangle', wet: 0.9 });
       this.play({ at, f: hertz(note(k)) * 2, length: 0.4, level: 0.025, wet: 0.9 });

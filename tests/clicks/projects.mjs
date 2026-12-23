@@ -49,7 +49,9 @@ T('Code ist noch da', await until(async () => (await code()).includes('Ahoy'), 8
 // --- Hilfe: Tipps, dann ein Beispiel statt „der“ Lösung
 await click('#open-coach');
 await until(() => seen('.coach-body .primary'), 15000);
-for (let i = 0; i < 3; i++) { await click('.coach-body .primary'); await sleep(250); }
+// Oben kann noch etwas nachrücken und den Knopf verschieben, dann geht der Klick daneben: noch einmal, wie ein Mensch auch
+const hints = () => ev(`document.querySelectorAll('.coach-more p').length`);
+for (let i = 1; i <= 3; i++) for (let k = 0; k < 4 && (await hints()) < i; k++) { await click('.coach-body .primary'); await until(async () => (await hints()) >= i, 1500); }
 T('Beispiel statt Lösung', /Ein Beispiel zeigen|Show an example/.test(await text('.coach-body .primary')), await text('.coach-body .primary'));
 await shot('hilfe');
 await click('#open-coach');

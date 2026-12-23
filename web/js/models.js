@@ -1,5 +1,6 @@
 // Alle 3D-Modelle entstehen hier im Code, es gibt keine Modelldateien.
 import * as T from '../vendor/three.js';
+import { LAMPS, PAINTS, STICKERS } from './look.js';
 import { CONE_FRAGMENT, CONE_VERTEX, seaMaterial, uniforms } from './shaders.js';
 
 export function random(seed) {
@@ -171,9 +172,105 @@ export function musselShell() {
 }
 
 // ---------------------------------------------------------------- Drohne
-const HULLS = ['#ffb71c', '#ff6a3d', '#3fb4ff', '#a06bff', '#58d66a', '#ff6fb5', '#f2f2f2', '#2fd6c3', '#d4413f',
-  '#c8e04a', '#6f7dff', '#b98a5e'];
-let shared;
+// Die erste Drohne trägt die gewählte Farbe, die anderen der Reihe nach die übrigen
+const HULLS = ['yellow', 'orange', 'blue', 'violet', 'green', 'pink', 'white', 'teal', 'red', 'lime', 'indigo', 'copper'];
+let shared, chosen = 'yellow';
+export function hullColor(id) {
+  const rest = HULLS.filter((key) => key !== chosen);
+  return PAINTS[id === 0 ? chosen : rest[(id - 1) % rest.length]][0];
+}
+
+/** Was man der Drohne an gekauften Upgrades ansieht. Alles wird Teil ihrer Form und kostet kein weiteres Netz. */
+function fittings(levels) {
+  const dark = '#1a2732', steel = '#8ea4b1', parts = [], has = (key, least = 1) => (levels[key] ?? 0) >= least, count = (key, most) => Math.min(levels[key] ?? 0, most);
+  const add = (geometry, color, place) => parts.push(part(geometry, color, place)), along = [Math.PI / 2, 0, 0];
+  for (const s of [-1, 1]) {
+    if (has('drive')) {   // Zusatzdüsen am Heck
+      add(cylinder(0.03, 0.036, 0.12, 14), dark, { at: [s * 0.115, 0.1, -0.33], turn: along });
+      add(new T.TorusGeometry(0.034, 0.007, 6, 18), has('drive', 4) ? '#ffcf3f' : steel, { at: [s * 0.115, 0.1, -0.39] });
+      if (has('drive', 3)) add(cylinder(0.03, 0.036, 0.12, 14), dark, { at: [s * 0.115, -0.09, -0.33], turn: along });
+    }
+    for (let i = 0; i < count('cooling', 4); i++) add(new T.BoxGeometry(0.014, 0.075, 0.012), '#6fd0ff', { at: [s * 0.166, 0.035, -0.045 - i * 0.03], turn: [0, 0, s * -0.2] });
+    if (has('mussels')) add(new T.SphereGeometry(0.036, 14, 10), '#ffc4dd', { at: [s * 0.13, -0.16, 0.155] });
+  }
+  if (has('drive', 5)) add(new T.TorusGeometry(0.15, 0.011, 8, 32), '#ffcf3f', { at: [0, 0, -0.42] });
+  for (let i = 0; i < count('speed', 5); i++) add(new T.BoxGeometry(0.075, 0.05, 0.01), '#5ff0dc', { at: [0, 0.165, -0.165 - i * 0.022] });
+  if (has('size')) {   // Leiste mit Scheinwerfern über der Kuppel
+    const lamps = 1 + count('size', 5);
+    add(new T.RoundedBoxGeometry(0.05 + lamps * 0.036, 0.016, 0.02, 2, 0.006), dark, { at: [0, 0.18, 0.17] });
+    for (let i = 0; i < lamps; i++) {
+      const x = (i - (lamps - 1) / 2) * 0.04;
+      add(cylinder(0.018, 0.013, 0.03, 12), steel, { at: [x, 0.199, 0.18], turn: along });
+      add(new T.SphereGeometry(0.0155, 10, 8), '#fffbe6', { at: [x, 0.199, 0.194] });
+    }
+  }
+  if (has('nodules')) {   // Korb unter dem Bauch, mit jeder Stufe voller
+    const long = 0.12 + count('nodules', 4) * 0.015;
+    for (const s of [-1, 1]) add(new T.BoxGeometry(0.008, 0.05, long), steel, { at: [s * 0.06, -0.22, 0] });
+    for (const s of [-1, 1]) add(new T.BoxGeometry(0.128, 0.05, 0.008), steel, { at: [0, -0.22, s * long / 2] });
+    add(new T.BoxGeometry(0.12, 0.008, long), dark, { at: [0, -0.243, 0] });
+    for (let i = 0; i < count('nodules', 6); i++) add(new T.IcosahedronGeometry(0.024, 0), '#b98d5f', { at: [(i % 2 - 0.5) * 0.055, -0.212, (Math.floor(i / 2) - 1) * 0.045], turn: [i, i * 2, 0] });
+  }
+  if (has('drills')) {
+    const tip = has('drills', 4) ? '#ffcf3f' : steel;
+    add(cylinder(0.034, 0.034, 0.05, 14), dark, { at: [0, -0.125, 0.235], turn: along });
+    add(new T.ConeGeometry(0.03, 0.12, 14), tip, { at: [0, -0.125, 0.318], turn: along });
+    for (let i = 0; i < 3; i++) add(new T.TorusGeometry(0.024 - i * 0.007, 0.004, 5, 14), dark, { at: [0, -0.125, 0.285 + i * 0.025], turn: [0.3, 0, 0] });
+  }
+  for (let i = 0; i < count('crystals', 4); i++) add(new T.OctahedronGeometry(0.026, 0), '#b58cff', { at: [i % 2 ? 0.055 : -0.055, 0.19, -0.02 - Math.floor(i / 2) * 0.07], scale: [0.7, 1.6, 0.7], turn: [0, 0, i % 2 ? -0.4 : 0.4] });
+  if (has('tuner')) {   // Stimmgabel
+    for (const s of [-1, 1]) add(cylinder(0.005, 0.005, 0.075, 6), '#d7e3ea', { at: [-0.075 + s * 0.013, 0.265, -0.06] });
+    add(new T.TorusGeometry(0.013, 0.005, 6, 12, Math.PI), '#d7e3ea', { at: [-0.075, 0.229, -0.06], turn: [0, 0, Math.PI] });
+    add(cylinder(0.005, 0.005, 0.05, 6), '#d7e3ea', { at: [-0.075, 0.195, -0.06] });
+  }
+  if (has('beacons')) {   // Funkschüssel
+    add(cylinder(0.005, 0.005, 0.1, 6), steel, { at: [0.075, 0.2, -0.13] });
+    add(new T.ConeGeometry(0.042, 0.028, 18, 1), '#f2f6f7', { at: [0.075, 0.258, -0.12], turn: [-1.1, 0, 0] });
+    for (let i = 0; i < count('beacons', 3); i++) add(new T.TorusGeometry(0.012 + i * 0.006, 0.003, 5, 14), '#ff7a6b', { at: [0.02, 0.24 + i * 0.022, -0.08], turn: along });
+  }
+  if (has('sonar')) {
+    add(new T.SphereGeometry(0.045, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), '#5be0c8', { at: [0, -0.185, 0.115], turn: [Math.PI, 0, 0] });
+    add(new T.TorusGeometry(0.046, 0.006, 6, 20), dark, { at: [0, -0.185, 0.115], turn: along });
+  }
+  if (has('growth')) add(new T.CapsuleGeometry(0.02, 0.06, 4, 10), '#58d66a', { at: [0, -0.2, -0.16], turn: along });
+  if (has('fleet')) for (const z of [-0.12, -0.155]) add(new T.TorusGeometry(0.163, 0.006, 6, 36), '#f2f6f7', { at: [0, 0, z] });
+  return parts;
+}
+
+/** Aufkleber: flache Vielecke, die sich an beide Seiten des Rumpfs schmiegen. */
+function stickerParts(key) {
+  const [color, , , shapes] = STICKERS[key] ?? STICKERS.none, size = 0.062, middle = [-0.065, 0.72], corners = [];
+  const place = ([x, y], s) => { const a = middle[1] + y * size / 0.17; return [s * Math.cos(a) * 0.1745, Math.sin(a) * 0.1745, middle[0] + s * -x * size]; };
+  for (const shape of shapes) {
+    const center = [0, 1].map((k) => shape.reduce((sum, p) => sum + p[k], 0) / shape.length);
+    for (const s of [-1, 1]) for (let i = 0; i < shape.length; i++) {
+      const pair = [shape[i], shape[(i + 1) % shape.length]];
+      const turn = (pair[0][0] - center[0]) * (pair[1][1] - center[1]) - (pair[0][1] - center[1]) * (pair[1][0] - center[0]);
+      if (turn < 0) pair.reverse();
+      corners.push(...place(center, s), ...place(pair[0], s), ...place(pair[1], s));
+    }
+  }
+  if (!corners.length) return [];
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.BufferAttribute(new Float32Array(corners), 3));
+  g.setAttribute('normal', new T.BufferAttribute(new Float32Array(corners.map((v, i) => (i % 3 === 2 ? 0 : v / 0.1745))), 3));   // glatt wie der Rumpf
+  return [part(g, color)];
+}
+
+/** Aussehen aller Drohnen. look: siehe look.js, levels: gekaufte Stufen. Gibt true zurück, wenn sich die Form geändert hat. */
+export function dress(look, levels) {
+  const p = droneParts(), lamp = LAMPS[look.lamp][3], key = JSON.stringify([look.sticker, levels]);
+  chosen = look.paint;
+  p.lampMaterial.color.setRGB(...lamp.glow);
+  p.coneMaterial.uniforms.uTint.value.setRGB(...lamp.beam);
+  if (p.dressed === key) return false;
+  const parts = [...fittings(levels), ...stickerParts(look.sticker)], old = p.details;
+  p.details = parts.length ? T.mergeGeometries([p.bare, weld(T.mergeGeometries(parts))]) : p.bare;
+  if (old !== p.bare) old.dispose();
+  p.dressed = key;
+  return true;
+}
+export const droneDetails = () => droneParts().details;
 
 function droneParts() {
   if (shared) return shared;
@@ -227,7 +324,7 @@ function droneParts() {
   const cone = new T.ConeGeometry(0.34, 1.25, 28, 1, true);
   cone.translate(0, -0.625, 0).rotateX(-Math.PI / 2);
   shared = {
-    hull: weld(T.mergeGeometries(hull)), details: weld(T.mergeGeometries(details)), blades: weld(T.mergeGeometries(blades)),
+    hull: weld(T.mergeGeometries(hull)), bare: weld(T.mergeGeometries(details)), blades: weld(T.mergeGeometries(blades)),
     dome: new T.SphereGeometry(0.133, 32, 20, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI / 2),
     inside: new T.SphereGeometry(0.07, 16, 12), lamp: new T.SphereGeometry(0.032, 14, 10), cone,
     detailMaterial: seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, metalness: 0.65, roughness: 0.36 }), { caustics: '0.4' }),
@@ -239,15 +336,16 @@ function droneParts() {
     beaconMaterial: new T.MeshBasicMaterial({ color: new T.Color(5, 1.2, 0.5) }),
     lampMaterial: new T.MeshBasicMaterial({ color: new T.Color(5, 4.4, 3) }),
     coneMaterial: new T.ShaderMaterial({ vertexShader: CONE_VERTEX, fragmentShader: CONE_FRAGMENT,
-      uniforms: { uTime: uniforms.uTime, tSand: uniforms.tSand }, transparent: true,
+      uniforms: { uTime: uniforms.uTime, tSand: uniforms.tSand, uTint: { value: new T.Color(1, 0.9, 0.66) } }, transparent: true,
       depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide }),
   };
+  shared.details = shared.bare;
   return shared;
 }
 
 export function createDrone(id) {
   const p = droneParts(), group = new T.Group(), body = new T.Group();
-  const paint = seaMaterial(new T.MeshPhysicalMaterial({ color: HULLS[id % HULLS.length], vertexColors: true,
+  const paint = seaMaterial(new T.MeshPhysicalMaterial({ color: hullColor(id), vertexColors: true,
     metalness: 0.15, roughness: 0.3, clearcoat: 0.8, clearcoatRoughness: 0.12 }), { relief: true, caustics: '0.7',
     vertexHead: 'varying vec3 vPart;', vertex: 'vPart = position;', fragmentHead: 'varying vec3 vPart;', fragment: /* glsl */`
       { // Blechfugen, dunkles Band, Warnstreifen am Heck, Kratzer
@@ -289,5 +387,5 @@ export function createDrone(id) {
   hull.castShadow = details.castShadow = true;
   body.scale.setScalar(1.12);
   group.add(body);
-  return { group, body, propeller, paint, beacon };
+  return { group, body, propeller, paint, beacon, details };
 }

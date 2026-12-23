@@ -781,6 +781,7 @@ Zum Schreiben reicht am Anfang IDLE, das ist gleich mit dabei. Viele benutzen sp
 # Dein erstes Programm ohne das Spiel
 Leg eine Datei an, zum Beispiel raten.py. In IDLE startest du sie mit F5, in Visual Studio Code mit dem Dreieck oben rechts.
 Dein Zahlenraten aus dem Spiel läuft dort genauso. Nur die Befehle der Drohne, etwa collect() und move(), gibt es dort nicht.
+Abtippen musst du nichts: „Programm mitnehmen“ im Menü oben rechts speichert deine Programme als fertige Datei.
 
 # Werkzeuge aus dem Internet: pip
 Außer den mitgelieferten Modulen gibt es sehr viele weitere, die andere gebaut haben. Mit pip holst du sie auf deinen Computer. Das tippst du nicht in Python, sondern in das Terminal, zum Beispiel pip install pygame-ce. Danach geht in deinem Programm import pygame. Achte genau auf den Namen: Unter ähnlich klingenden Namen verstecken sich manchmal Schadprogramme. Im Spiel selbst gibt es diese Module nicht.
@@ -857,6 +858,7 @@ IDLE, which comes with it, is enough for writing at first. Later many people use
 # Your first program without the game
 Create a file, guess.py for example. In IDLE you run it with F5, in Visual Studio Code with the triangle at the top right.
 Your guessing game runs there just the same. Only the commands of the drone, such as collect() and move(), don't exist there.
+There is no need to type it again: “Take a program with you” in the menu at the top right saves your programs as a finished file.
 
 # Tools from the internet: pip
 Besides the modules that come with Python there are very many more that other people have built. pip fetches them to your computer. You don't type this in Python but in the terminal, for example pip install pygame-ce. After that, import pygame works in your program. Mind the exact name: malware sometimes hides behind names that sound similar. These modules are not available in the game itself.

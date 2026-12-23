@@ -44,8 +44,10 @@
         <button id="mission-file" type="button" hidden></button>
         <button id="mission-end" type="button" hidden></button>
         <button id="mission-news" type="button" data-en="Explanation">Erklärung</button>
+        <button type="button" data-read="#mission h2, #mission > p, #mission-almost, #mission-note" hidden></button>
         <button id="mission-riddle" type="button" data-en="Puzzle" hidden>Rätsel</button>
         <button id="mission-project" type="button" data-en="Project" hidden>Projekt</button>
+        <button id="mission-free" type="button" data-en="Goals" hidden>Ziele</button>
         <button id="mission-all" type="button" data-en="All missions">Alle Missionen</button>
       </div>
     </section>
@@ -68,7 +70,7 @@
   </aside>
 
   <section id="coach" hidden aria-label="Hilfe" data-en-label="Help">
-    <div class="sheet-head"><h2 data-en="Help">Hilfe</h2><button class="close" type="button" aria-label="Schließen" data-en-label="Close">×</button></div>
+    <div class="sheet-head"><h2 data-en="Help">Hilfe</h2><button type="button" class="read" data-read=".coach-body :is(h3, h4, p, li, small)" hidden></button><button class="close" type="button" aria-label="Schließen" data-en-label="Close">×</button></div>
     <div class="coach-body" tabindex="0"></div>
   </section>
 
@@ -90,6 +92,9 @@
     <button id="open-topics" type="button" data-en="What can I do already?">Was kann ich schon?</button>
     <button id="open-riddles" type="button"><span data-en="Puzzles">Rätsel</span><small></small></button>
     <button id="open-projects" type="button"><span data-en="Projects">Projekte</span><small></small></button>
+    <button id="open-free" type="button" data-en="Free play" hidden>Freies Spiel</button>
+    <button id="open-takeaway" type="button" data-en="Take a program with you …">Programm mitnehmen …</button>
+    <button id="open-look" type="button" data-en="Your drone">Deine Drohne</button>
     <button id="open-progress" type="button" data-en="Statistics and achievements">Statistik und Erfolge</button>
     <h3 data-en="Display">Anzeige</h3>
     <label><span data-en="Language">Sprache</span>
@@ -111,6 +116,12 @@
         <option value="0.88" data-en="Small">Klein</option><option value="1">Normal</option><option value="1.2" data-en="Large">Groß</option>
         <option value="1.45" data-en="Very large">Sehr groß</option><option value="1.8" data-en="Huge">Riesig</option>
       </select></label>
+    <label><span data-en="Font">Schrift</span>
+      <select id="font">
+        <option value="normal">Normal</option><option value="dyslexic" data-en="For dyslexia">Für Legasthenie</option>
+      </select></label>
+    <label><span data-en="Buttons for reading aloud">Knöpfe zum Vorlesen</span><input id="read" type="checkbox"></label>
+    <small id="read-note" role="status" hidden></small>
     <label><span data-en="Frames per second">Bilder pro Sekunde</span>
       <select id="limit">
         <option value="0" data-en="No limit">Ohne Grenze</option><option value="60" data-en="At most 60">Höchstens 60</option><option value="30" data-en="At most 30, saves power">Höchstens 30, spart Strom</option>
@@ -174,6 +185,36 @@
     <p data-en="Tasks without a fixed way: only the result counts. They are voluntary and your farm carries on meanwhile.">Aufgaben ohne festen Weg: Es zählt nur das Ergebnis. Sie sind freiwillig, und deine Farm arbeitet weiter.</p>
     <div class="projects-list" tabindex="-1"></div>
   </dialog>
+  <dialog id="free" aria-labelledby="free-title">
+    <div class="missions-head"><h2 id="free-title" data-en="Free play">Freies Spiel</h2><small></small><button class="close" type="button" aria-label="Schließen" data-en-label="Close">×</button></div>
+    <div class="free-body" tabindex="-1">
+      <section class="free-day"><h3 data-en="Task of the day">Aufgabe des Tages</h3><h4></h4><p></p><div class="goals"></div><div class="free-foot"><small></small><button type="button" data-swap data-en="Take today’s instead">Lieber die von heute</button></div></section>
+      <section class="free-own"><h3 data-en="Your own goal">Dein eigenes Ziel</h3><p></p><div class="goals"></div>
+        <form>
+          <label><span data-en="How">Wie</span><select name="kind"><option value="total" data-en="from now on">ab jetzt</option><option value="minute" data-en="within one minute">in einer Minute</option></select></label>
+          <label><span data-en="How many">Wie viel</span><input name="amount" type="number" min="1" max="1000000000000" step="1" value="1000" inputmode="numeric" required></label>
+          <label><span data-en="Of what">Wovon</span><select name="item"></select></label>
+          <button type="submit" class="primary"></button>
+        </form></section>
+      <section class="free-room"><h3 data-en="More room">Mehr Platz</h3><p data-en="The “Outer field” upgrade makes your area bigger than ever, up to 16 by 16. Programs that ask for the size work there right away.">Das Upgrade „Außenfeld“ macht dein Gebiet größer als je zuvor, bis 16 mal 16. Programme, die nach der Größe fragen, laufen dort sofort.</p>
+        <div class="free-foot"><button type="button" data-upgrades data-en="Open upgrades">Upgrades öffnen</button></div></section>
+      <section><h3 data-en="The final challenge">Die Kür</h3><p data-en="Write a single script that plays from zero to the deep-sea station all by itself. A new game in the main menu is the place for it.">Schreib ein einziges Skript, das ganz allein von null bis zur Tiefseestation spielt. Dafür gibt es im Hauptmenü ein neues Spiel.</p></section>
+    </div>
+  </dialog>
+  <dialog id="look" aria-labelledby="look-title">
+    <div class="missions-head"><h2 id="look-title" data-en="Your drone">Deine Drohne</h2><button class="close" type="button" aria-label="Schließen" data-en-label="Close">×</button></div>
+    <div class="look-body" tabindex="-1">
+      <canvas width="900" height="400" role="img" aria-label="So sieht deine Drohne aus" data-en-label="This is what your drone looks like"></canvas>
+      <p><span data-en="Every achievement unlocks something new. Bought upgrades show up on the drone by themselves.">Jeder Erfolg schaltet etwas Neues frei. Gekaufte Upgrades sieht man ihr von selbst an.</span> <b class="look-count"></b></p>
+      <div class="look-groups"></div>
+    </div>
+  </dialog>
+  <dialog id="takeaway" aria-labelledby="takeaway-title">
+    <div class="missions-head"><h2 id="takeaway-title" data-en="Take a program with you">Programm mitnehmen</h2><button class="close" type="button" aria-label="Schließen" data-en-label="Close">×</button></div>
+    <p data-en="What you write here is real Python. Programs without the drone also run on any other computer.">Was du hier schreibst, ist echtes Python. Programme ohne Drohne laufen auch auf jedem anderen Computer.</p>
+    <div class="projects-list" tabindex="-1"></div>
+    <p class="takeaway-how" data-en="To start it, that computer needs Python. It is free on python.org. Then a double click on the file is enough.">Zum Starten braucht der Computer Python. Das gibt es kostenlos auf python.org. Danach reicht ein Doppelklick auf die Datei.</p>
+  </dialog>
   <dialog id="progress" aria-labelledby="progress-title">
     <div class="missions-head"><h2 id="progress-title" data-en="Statistics and achievements">Statistik und Erfolge</h2><button class="close" type="button" aria-label="Schließen" data-en-label="Close">×</button></div>
     <div class="progress-body" tabindex="-1">
@@ -219,7 +260,7 @@
   </dialog>
 
   <dialog id="concept" aria-labelledby="concept-title">
-    <div class="concept-head"><small></small><button class="close" type="button" aria-label="Schließen" data-en-label="Close">×</button></div>
+    <div class="concept-head"><small></small><button type="button" class="read" data-read="#concept-title, #concept .what, #concept .how, #concept .words h3, #concept .words p, #concept .concept-end" hidden></button><button class="close" type="button" aria-label="Schließen" data-en-label="Close">×</button></div>
     <div class="concept-body" tabindex="-1">
       <h2 id="concept-title"></h2><p class="what"></p>
       <section><h3 data-en="How to write it">So schreibst du es</h3><pre></pre><small data-en="You fill in the highlighted gaps yourself.">Die farbigen Lücken füllst du selbst.</small></section>

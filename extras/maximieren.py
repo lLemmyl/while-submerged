@@ -1,4 +1,4 @@
-"""Bringt einen Spielstand auf den Höchststand: alle Upgrades, alle Missionen, voller Vorrat und die Meisterfarm.
+"""Bringt einen Spielstand auf den Höchststand: alle Upgrades außer dem Außenfeld, alle Missionen, voller Vorrat und die Meisterfarm.
 
 python extras/maximieren.py ORDNER     z. B. "%LOCALAPPDATA%/While Submerged" für die installierte App
 
@@ -27,7 +27,8 @@ def maximise(folder):
         data = json.load(f)
     world = World.from_dict(data)
     for key, upgrade in B.UPGRADES.items():
-        world.levels[key] = len(upgrade[3])
+        if key != "outer_field":   # Die Meisterfarm ist für 12x12 gebaut
+            world.levels[key] = len(upgrade[3])
     if world.size < B.SIZES[-1]:
         world._resize(B.SIZES[-1])
     world.won_at = world.won_at or world.time

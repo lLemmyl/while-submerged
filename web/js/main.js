@@ -6,7 +6,11 @@ import { Editor } from './editor.js';
 import { Ending } from './ending.js';
 import { locale, setLanguage, tr } from './lang.js';
 import { openHeadStart } from './headstart.js';
+import { bars, FreePlay } from './freeplay.js';
 import { showProjects } from './projects.js';
+import { showTakeaway } from './takeaway.js';
+import { Voice } from './voice.js';
+import { LAMPS, LookWindow, allowed, unlockedAt } from './look.js';
 import { Riddles } from './riddles.js';
 import { Progress } from './progress.js';
 import { Scene } from './scene.js';
@@ -48,11 +52,11 @@ const ICONS = {
   growth: 'M12 21v-9M12 12c0-5-3-7-8-7 0 5 3 7 8 7M12 14c0-4 3-6 8-6 0 4-3 6-8 6', cooling: 'M12 3v18M4 7.500l16 9M20 7.500l-16 9M9 4l3 3 3-3M9 20l3-3 3 3',
   fast_forward: 'M3 6l8 6-8 6zM12 6l8 6-8 6z', tuner: 'M8 3v7a4 4 0 008 0V3M12 14v7', mussels: 'M12 20C6 18 3 13 4 8c3-4 13-4 16 0 1 5-2 10-8 12zM12 20V6M12 20L8 6.500M12 20l4-13.500',
   market: 'M3 17l5-6 4 3 8-9M15 5h5v5', workshop: 'M14 6a4 4 0 015-1l-3 3 1 2 3-1a4 4 0 01-6 4l-7 7-3-3 7-7a4 4 0 013-4z',
-  station: 'M4 18a8 8 0 0116 0zM12 10V5M9 5h6M2 21h20M9 18v-3a3 3 0 016 0v3',
+  station: 'M4 18a8 8 0 0116 0zM12 10V5M9 5h6M2 21h20M9 18v-3a3 3 0 016 0v3', outer_field: 'M8 8h8v8H8zM3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5',
 };
 const PLACES = { drive: [1, 2], speed: [1, 3], size: [2, 1], drills: [2, 2], nodules: [2, 3], crystals: [3, 2],
   cooling: [3, 1], growth: [3, 3], tuner: [4, 1], beacons: [4, 2], sonar: [5, 1], fleet: [5, 3], surface: [6, 2], fast_forward: [4, 3],
-  mussels: [7, 1], market: [7, 3], workshop: [8, 2], station: [9, 2] };
+  mussels: [7, 1], market: [7, 3], workshop: [8, 2], station: [9, 2], outer_field: [10, 2] };
 
 // --------------------------------------------------------------- Verbindung
 let token = location.hash.slice(1);
@@ -491,46 +495,58 @@ function drawTip() {
 }
 
 let mission, toastTimer;
+/** Aussehen der Drohne nach Wahl, Erfolgen und gekauften Upgrades. */
+const droneLook = () => allowed(game.desk.look, state.earned.length);
+function dressDrone() {
+  const look = droneLook(), key = JSON.stringify([look, state.levels]);
+  if (dressDrone.key === key) return;
+  dressDrone.key = key;
+  scene.dress(look, LAMPS[look.lamp][0], state.levels);
+}
+
+/** Wie weit man im Spiel ist, 0 bis 1, gemessen an den Abschnitten. */
+function journey() {
+  const sections = [...new Set(game.missions.map((m) => m.section[0]))];
+  return state.mission == null ? 1 : sections.indexOf(game.missions[state.mission].section[0]) / sections.length;
+}
+
 function drawMission() {
   if (state.mission !== mission) {
     // Beim ersten Bild und nach „Neues Spiel“ gibt es nichts zu feiern
     if (mission !== undefined) missionDone(mission, state.mission ?? game.missions.length);
     mission = state.mission;
+    sound.setMood(journey());
     missionSince = performance.now();
     coach?.forget(taskNumber());   // keine Tipps der alten Mission stehen lassen, auch wenn die Hilfe gerade offen ist
     drawMission.card = null;
   }
-  const again = state.training, index = taskNumber(), card = `${index} ${Boolean(again)}`;
+  const again = state.training, index = taskNumber(), free = index == null ? state.free : null, card = `${index} ${Boolean(again)} ${free ? `${free.title} ${free.done}` : ''}`;
   if (drawMission.card !== card) {
     drawMission.card = card;
+    voice?.stop();
     const box = $('#mission'), total = game.missions.length, m = tasks()[index], bar = el('i');
     const [section, place, size] = m?.section ?? [];
     bar.style.setProperty('--p', `${m ? (place - 1) / size * 100 : 100}%`);
-    box.querySelector('.mission-count').replaceChildren(m ? `${section}: ${tr(`${place} von ${size}`, `${place} of ${size}`)}` : tr('Alle Missionen erfüllt', 'All missions completed'), bar,
+    box.querySelector('.mission-count').replaceChildren(m ? `${section}: ${tr(`${place} von ${size}`, `${place} of ${size}`)}` : state.free ? tr('Aufgabe des Tages', 'Task of the day') : tr('Alle Missionen erfüllt', 'All missions completed'), bar,
       ...(again && !m.project ? [el('span', { className: 'badge', textContent: tr('Übung', 'Practice') })] : []),
       ...(m?.challenge ? [el('span', { className: 'badge', textContent: tr('Köpfchen', 'Think smart') })] : []));
     $('#mission-all').replaceChildren(tr('Alle Missionen', 'All missions'), ...(state.mission == null ? [] : [el('small', { textContent: `${state.mission + 1} / ${total}` })]));
     $('#mission-all').ariaLabel = state.mission == null ? tr('Alle Missionen', 'All missions') : tr(`Alle Missionen, du bist bei Nummer ${state.mission + 1} von ${total}`, `All missions, you are at number ${state.mission + 1} of ${total}`);
     box.querySelector('.mission-count').title = m && !m.project ? tr(`Mission ${index + 1} von ${total}`, `Mission ${index + 1} of ${total}`) : '';
-    box.querySelector('h2').textContent = m?.title ?? tr('Jetzt die Kür', 'The final challenge');
-    box.querySelector('p').textContent = m?.text ?? tr('Schreib ein einziges Skript, das ganz allein von null bis zur Tiefseestation spielt.', 'Write a single script that plays from zero to the deep-sea station all by itself.');
+    box.querySelector('h2').textContent = m?.title ?? state.free?.title ?? tr('Jetzt die Kür', 'The final challenge');
+    box.querySelector('p').textContent = m?.text ?? (state.free ? state.free.done ? tr('Für heute geschafft. Unter „Ziele“ kannst du dir selbst etwas vornehmen.', 'Done for today. Under “Goals” you can set yourself something.') : state.free.text : null) ?? tr('Schreib ein einziges Skript, das ganz allein von null bis zur Tiefseestation spielt.', 'Write a single script that plays from zero to the deep-sea station all by itself.');
     $('#mission-news').hidden = !m || Boolean(m.project);
     $('#mission-news').classList.toggle('new', Boolean(m) && !again && !explained(m));
     $('#mission-buy').hidden = !m?.upgrade;
+    $('#mission-free').hidden = !free;
     drawFold();
     for (const n of Object.values(nodes)) n.node.classList.toggle('goal', n.key === m?.upgrade);
     drawMission.goals = null;
   }
-  const goals = state.goals, key = JSON.stringify(goals);
+  const goals = free ? [...(free.done ? [] : free.goals), ...(free.own && !free.own.done ? free.own.goals : [])] : state.goals, key = JSON.stringify(goals);
   if (drawMission.goals !== key) {
     drawMission.goals = key;
-    $('#mission .goals').replaceChildren(...goals.map(([item, have, need]) => {
-      const row = el('div', { className: have >= need ? 'full' : '' }, `${resources[item].name} ${tasks()[index]?.per ?? ''}`,
-        el('b', { textContent: `${number(Math.min(have, need))} ${tr('von', 'of')} ${number(need)}` }), el('i'));
-      row.style.setProperty('--c', resources[item].color);
-      row.style.setProperty('--p', `${Math.min(1, have / need) * 100}%`);
-      return row;
-    }));
+    $('#mission .goals').replaceChildren(...bars(goals.map(([item, have, need, label]) => [item, have, need, label ?? `${resources[item].name} ${tasks()[index]?.per ?? ''}`]), resources, number));
     // Eingeklappt zählt nur, was am weitesten weg ist
     const [item, have, need] = [...goals].sort((a, b) => a[1] / a[2] - b[1] / b[2])[0] ?? [];
     $('#mission-brief').textContent = item ? `${number(Math.min(have, need))} / ${number(need)} ${resources[item].name}` : '';
@@ -621,7 +637,7 @@ function drawPractice() {
   if (drawPractice.key === key) return;
   const project = tasks()[training?.index]?.project ? tasks()[training.index] : null;
   if (training?.done && drawPractice.done !== training.index) {
-    sound.mission();
+    sound.mission(tasks()[training.index]?.challenge ? 'smart' : '');
     if (project) notify(tr('Projekt geschafft', 'Project complete'), project.title, tr('Das hast du ganz allein gebaut.', 'You built that all by yourself.'), drawPractice.paid ? '' : rewardText([training.index]));
     else notify(tr('Übung geschafft', 'Exercise complete'), game.missions[training.index].title, tr('Das sitzt.', 'You’ve got it.'), drawPractice.missed === training.index ? rewardText([training.index]) : '');
   }
@@ -666,13 +682,15 @@ function drawRiddles() {
 // Projekte: genauso, nur werden sie wie eine Übung gespielt
 const openProjects = () => game.projects.filter((p) => p.after < (state.mission ?? game.missions.length));
 function drawProjects() {
-  const key = `${state.mission} ${state.projects.length} ${Boolean(state.training)}`;
+  const key = `${state.mission} ${state.projects.length} ${Boolean(state.training)} ${game.experienced} ${Boolean(state.free)}`;
   if (drawProjects.key === key) return;
   drawProjects.key = key;
   const all = openProjects(), done = (p) => state.projects.includes(p.key);
   $('#mission-project').hidden = Boolean(state.training) || !all.some((p) => p.after === state.mission - 1 && !done(p));
   $('#open-projects').hidden = !all.length;
+  $('#open-takeaway').hidden = !all.length && !game.experienced;
   $('#open-head').hidden = !stationsAhead().length;
+  $('#open-free').hidden = !state.free;
   $('#open-projects small').textContent = `${all.filter(done).length} / ${all.length}`;
 }
 function openProjectList() {
@@ -681,6 +699,18 @@ function openProjectList() {
   showProjects($('#projects'), { open, busy, done: (p) => state.projects.includes(p.key), begun: (p) => Boolean(scripts[`practice_${p.key}.py`]?.trim()),
     prize: (p) => rewardText([tasks().indexOf(p)]), locked: next && game.missions[next.after].title,
     start: (p) => (busy === p.key ? openPractice() : openPractice(tasks().indexOf(p))) });
+}
+
+async function openTakeaway() {
+  $('#menu').hidden = true;
+  await save();
+  showTakeaway($('#takeaway'), { programs: (await api('programs')).programs,
+    fix: (name, line) => { openScript(name); editor.show(line); },
+    save: async (name) => {
+      const { file, data } = await api('take', { name });
+      download(new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], { type: 'application/octet-stream' }), '', file);
+      return file;
+    } });
 }
 
 /** Alle Missionen nach Abschnitten: frühere noch einmal machen, übersprungene nachholen. */
@@ -828,7 +858,7 @@ function offerNews() {
 }
 
 // Hilfe-Blatt: solange es offen ist, fragt es immer wieder nach, wo es gerade hakt
-let coach, tour, board, typed = 0, progress = { at: 0 };
+let voice, coach, tour, board, typed = 0, progress = { at: 0 };
 const helpOpen = () => !$('#coach').hidden;
 
 function toggleHelp(open = !helpOpen()) {
@@ -1024,7 +1054,7 @@ function showNews(news) {
 function missionDone(from, to) {
   const done = game.missions[from], next = game.missions[to];
   const passed = game.missions.map((_, i) => i).slice(from, to).filter((i) => !state.skipped.includes(i));
-  sound.mission();
+  sound.mission(passed.some((i) => game.missions[i].section[1] === game.missions[i].section[2]) ? 'section' : done.challenge ? 'smart' : '');
   const box = $('#mission');
   box.classList.remove('done'); void box.offsetWidth; box.classList.add('done');
   // Wer schon programmieren kann, bekommt keine Fenster. Der Eintrag wartet dann unter „Alle Missionen“
@@ -1130,11 +1160,12 @@ function buildTree() {
     const pips = el('div', { className: 'pips' }, ...u.costs.map(() => el('i')));
     const price = el('div', { className: 'price' });
     const button = el('button', { type: 'button', onclick: guard(async () => {
+      const first = !state.levels[u.key];
       if ((await api('unlock', { key: u.key })).done) {
         node.classList.remove('bought');
         void node.offsetWidth;
         node.classList.add('bought');
-        sound.upgrade();
+        if (first) sound.unlocked(); else sound.upgrade();
       }
     }) });
     node.append(el('h3', {}, icon(ICONS[u.key]), u.title), el('code', { textContent: u.code }), pips, el('p', { textContent: u.text }), price, button);
@@ -1173,12 +1204,14 @@ function drawTree(force) {
 }
 
 /** Kapitel 2 zeigt sich erst nach dem Auftauchen. Vorher wäre der Baum fast doppelt so breit. */
-const LATER = ['mussels', 'market', 'workshop', 'station'];
+const LATER = ['mussels', 'market', 'workshop', 'station'];   // Außenfeld: erst, wenn die Station steht
 function drawChapter() {
   // Auch, wenn die Mission etwas davon verlangt: Sonst käme man nicht weiter
   const later = state.won !== null || LATER.some((key) => state.levels[key] || game.missions[state.mission]?.upgrade === key);
   $('#tree').classList.toggle('short', !later);
   for (const key of LATER) nodes[key].node.hidden = !later;
+  $('#tree').classList.toggle('wide', state.station !== null);
+  nodes.outer_field.node.hidden = state.station === null;
 }
 
 function drawLinks() {
@@ -1346,7 +1379,7 @@ function buildHandbook() {
 }
 
 // ----------------------------------------------------------------- Auftauchen
-let ending;
+let ending, freePlay;
 const pause = (ms) => new Promise((done) => { setTimeout(done, ms); });
 /** Ruft jedes Bild draw(0..1) auf, bis die Zeit um ist oder stop() Ja sagt. */
 const animate = (ms, draw, stop = () => false) => new Promise((done) => {
@@ -1385,7 +1418,7 @@ const finale = guard(async (key, again = false) => {
       await Promise.race([skip, pause(scene.reduced ? 1500 : again ? 2500 : 6500)]);
     } else {   // Kamerafahrt zur Station, während sie aus dem Boden wächst
       scene.mode = 'station';
-      if (!again) setTimeout(() => sound.mission(), 900);
+      if (!again) setTimeout(() => sound.mission('section'), 900);
       await Promise.race([skip, pause(again ? 3000 : 5200)]);
     }
     await ending.open({ ...chapterFacts(key), picture: await scene.photo() });
@@ -1407,7 +1440,7 @@ function chapterFacts(key) {
   const topics = game.handbook.flatMap(([name], i) => { const [, n, topic] = name.match(/^(\d+)\. (.*)/) ?? []; return n && Number(n) < 15 && books.has(i) ? [[Number(n), topic]] : []; });
   return { chapter, title, text, station, seconds: state[station ? 'station' : 'won'], missions: done.length, lines: code.length,
     ideas: done.filter((m) => !m.challenge).flatMap((m) => m.concepts).filter((page) => page.form).length, topics: topics.sort((a, b) => a[0] - b[0]).map(([, topic]) => topic),
-    more: station ? tr('Du hast das ganze Spiel geschafft. Oder gelingt es dir auch mit einem einzigen Skript, von Anfang an?', 'You have completed the whole game. Or can you also do it with a single script, right from the start?')
+    more: station ? tr('Du hast das ganze Spiel geschafft. Weiter geht es im freien Spiel: jeden Tag eine Aufgabe, deine eigenen Ziele und ein noch größeres Feld.', 'You have completed the whole game. It goes on in free play: a task every day, your own goals and an even bigger field.')
       : tr('Doch die Tiefe ruft: In Kapitel 2 warten Muscheln, Handel und eine Werkstatt auf dich. Dein neues Ziel ist eine Station auf dem Meeresgrund.', 'But the deep is calling: mussels, trading and a workshop await you in chapter 2. Your new goal is a station on the seabed.') };
 }
 
@@ -1418,14 +1451,26 @@ function receive(next) {
   if (state && next.size !== state.size && !next.cells) return;   // unvollständig, das nächste Bild kommt gleich
   state = { ...state, ...next };
   scene.apply(next);
+  dressDrone();
   if (!fresh) {
     const old = receive.earned;
-    for (const key of next.earned.filter((k) => !old.includes(k))) cheer(tr('Erfolg', 'Achievement'), game.feats[key], tr('Alle stehen im Spielmenü unter „Statistik und Erfolge“.', 'See them all in the game menu under “Statistics and achievements”.'));
+    for (const key of next.earned.filter((k) => !old.includes(k))) {
+      const extra = unlockedAt(next.earned.indexOf(key) + 1);
+      cheer(tr('Erfolg', 'Achievement'), game.feats[key], extra ? tr(`Neu für deine Drohne: ${extra}. Du findest es im Spielmenü.`, `New for your drone: ${extra}. You find it in the game menu.`)
+        : tr('Alle stehen im Spielmenü unter „Statistik und Erfolge“.', 'See them all in the game menu under “Statistics and achievements”.'));
+    }
     if (next.training) {   // sonst stehen die Sterne in der Meldung zur geschafften Mission
       const { key, title } = tasks()[next.training.index], stars = newStars(next.stars[key], receive.stars[key]);
       if (stars) cheer(tr('Neuer Stern', 'New star'), title, stars);
     }
   }
+  if (!fresh && next.free && receive.counts) {
+    const [days, own] = next.free.counts;
+    if (days > receive.counts[0]) cheer(tr('Aufgabe des Tages', 'Task of the day'), next.free.title, `${tr('Belohnung', 'Reward')}: ${next.free.reward}`);
+    if (own > receive.counts[1]) cheer(tr('Dein Ziel', 'Your goal'), tr('Erreicht!', 'Reached!'), next.free.own.goals.map(([, , need, label]) => `${number(need)} ${label}`).join(', '));
+  }
+  receive.counts = next.free?.counts;
+  if (freePlay?.box.open) freePlay.draw();
   receive.earned = next.earned;
   receive.stars = next.stars;
   next.events.forEach((e) => {
@@ -1919,6 +1964,7 @@ async function start() {
   $('#mission-all').onclick = showMissions;
   $('#missions .close').onclick = () => $('#missions').close();
   $('#projects .close').onclick = () => $('#projects').close();
+  $('#takeaway .close').onclick = () => $('#takeaway').close();
   $('#refresh [data-yes]').onclick = () => { $('#missions').close(); openPractice(state.refresh); };
   $('#refresh [data-no]').onclick = guard(() => api('skip_refresh'));
   $('#ask').onsubmit = answer;
@@ -1950,6 +1996,23 @@ async function start() {
     choice.onchange = () => { store.set(name, choice.value); apply(); };
     apply();
   }
+  const font = $('#font');
+  const dress = () => { document.documentElement.dataset.font = font.value; if (!$('#upgrades').hidden) drawLinks(); };
+  font.value = store.get('font', 'normal');
+  if (!font.value) font.value = 'normal';
+  font.onchange = () => { store.set('font', font.value); dress(); };
+  dress();
+  const read = $('#read');
+  voice = new Voice((on) => sound.quiet(on));
+  news.onpage = () => voice.stop();
+  const aloud = voice.changed = () => {
+    voice.set(read.checked);
+    $('#read-note').hidden = !read.checked || Boolean(voice.voice);
+    $('#read-note').textContent = tr('Auf diesem Computer fehlt noch eine deutsche Stimme. In den Windows-Einstellungen fügst du sie unter „Sprachausgabe“ hinzu.', 'This computer does not have an English voice yet. You can add one in the Windows settings under “Speech”.');
+  };
+  read.checked = store.get('read', '0') === '1';
+  read.onchange = () => { store.set('read', read.checked ? '1' : '0'); aloud(); };
+  aloud();
   const still = $('#still'), limit = $('#limit'), system = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const calm = () => { scene.reduced = still.checked; document.documentElement.classList.toggle('still', still.checked); };
   still.checked = store.get('still', system ? '1' : '0') === '1';
@@ -1963,6 +2026,13 @@ async function start() {
   $('#open-topics').onclick = () => { $('#menu').hidden = true; showTopics(); };
   $('#open-riddles').onclick = () => { $('#menu').hidden = true; riddles.open(); };
   $('#open-projects').onclick = $('#mission-project').onclick = openProjectList;
+  const looks = new LookWindow($('#look'), { look: droneLook, earned: () => state.earned.length, portrait: (canvas) => scene.portrait(canvas),
+    choose: (look) => { game.desk.look = look; dressDrone(); guard(() => api('desk', { look }))(); } });
+  freePlay = new FreePlay($('#free'), { state: () => state, resources, number, upgrades: () => sheet('#upgrades', true),
+    swap: guard(() => api('free_swap')), aim: guard((kind, item, amount) => api('free_goal', { kind, item, amount })) });
+  $('#open-free').onclick = $('#mission-free').onclick = () => { $('#menu').hidden = true; freePlay.open(); };
+  $('#open-look').onclick = () => { $('#menu').hidden = true; looks.open(); };
+  $('#open-takeaway').onclick = guard(openTakeaway);
   $('#open-progress').onclick = () => { $('#menu').hidden = true; showProgress(); };
   $('#slow button').onclick = () => { autoStep.on = !autoStep.on; autoStep.since = 0; };
   $('#quality').onchange = (e) => { store.set('quality', e.target.value); scene.setQuality(e.target.value, store.get('quality-auto', undefined)); showQuality(scene.governor); };

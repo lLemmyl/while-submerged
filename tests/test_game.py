@@ -17,6 +17,7 @@ import unittest
 import unittest.mock
 import urllib.error
 import urllib.request
+import zipfile
 from collections import Counter
 from types import SimpleNamespace
 
@@ -36,7 +37,7 @@ def rich_world(size_level=2, **levels):
     world = World(seed=1)
     for key in B.UPGRADES:
         world.levels[key] = 1
-    world.levels.update(growth=0, cooling=0, tuner=0)   # ändern sonst Zeiten und Zufall
+    world.levels.update(growth=0, cooling=0, tuner=0, outer_field=0)   # ändern sonst Zeiten und Zufall
     world.levels.update(levels)
     world.levels["size"] = size_level
     world._resize(B.SIZES[size_level])
@@ -1407,6 +1408,142 @@ class ProjectTests(unittest.TestCase):
         self.assertEqual(World.from_dict(data).projects, set())   # alte Spielstände
 
 
+class FreePlayTests(CodeCase):
+    """Freies Spiel: Aufgabe des Tages, eigenes Ziel, Außenfeld."""
+
+    def setUp(self):
+        from game import freeplay
+        self.free = freeplay
+        self.day = 5 * 147000   # der erste Tag einer Runde aus fünf Arten
+        clock = unittest.mock.patch.object(freeplay, "today", lambda: self.day)
+        clock.start()
+        self.addCleanup(clock.stop)
+        self.world = rich_world()
+        self.world.station_at = 0.0
+        self.world.free.update(self.world)
+
+    def test_nothing_before_the_station(self):
+        world = World()
+        world.free.update(world)
+        self.assertIsNone(world.free.task)
+        self.assertIsNone(self.free.view(world))
+        self.assertFalse(world.free.aim(world, "total", "ore", 5))
+        self.assertFalse(world.free.swap(world))
+        self.assertFalse(world.unlock("outer_field"))
+
+    def test_every_kind_of_task_can_be_finished(self):
+        world, module = self.world, self.world.items["module"]
+        for number, kind in enumerate(self.free.ORDER):
+            with self.subTest(kind):
+                world.time += 1
+                task = world.free.task
+                self.assertEqual((task["kind"], task["done"], task["day"]), (kind, False, self.day))
+                for goal in task["goals"]:
+                    self.assertEqual(world.free.counts[0], number)
+                    if goal["kind"] == "signals":
+                        world.solved += goal["need"]
+                    else:
+                        world._gain(goal["item"], goal["need"], 0, 0)
+                    world.free.update(world)
+                self.assertTrue(task["done"])
+                self.assertTrue(all(have == need for _, have, need, _ in self.free.view(world)["goals"]))
+                self.assertEqual((world.free.counts[0], world.items["module"]), (number + 1, module + number + 1))
+                world.free.update(world)                                  # Belohnung nur einmal, die nächste erst morgen
+                self.assertEqual((world.free.counts[0], world.free.task), (number + 1, task))
+                self.day += 1
+                world.time += 100
+                world.free.update(world)
+        world.record.look(world)
+        self.assertIn("duty", world.record.earned)
+
+    def test_stock_does_not_count_and_tasks_do_not_expire(self):
+        world, task = self.world, self.world.free.task
+        self.assertTrue(all(have == 0 for _, have, _, _ in self.free.view(world)["goals"]))   # das Lager ist voll
+        self.day += 3
+        world.free.update(world)
+        self.assertIs(world.free.task, task)
+        self.assertTrue(self.free.view(world)["old"])
+        self.assertTrue(world.free.swap(world))
+        self.assertEqual(world.free.task["day"], self.day)
+        self.assertFalse(world.free.swap(world))                          # die von heute lässt sich nicht tauschen
+
+    def test_amounts_follow_the_best_minute(self):
+        self.world.record.best = dict.fromkeys(self.free.USUAL, 123456)
+        self.day += 1
+        self.world.free.swap(self.world)
+        self.assertEqual([g["need"] for g in self.world.free.task["goals"]], [110000])
+
+    def test_a_minute_is_a_minute(self):
+        world = self.world
+        world._gain("ore", 900, 0, 0)
+        self.assertTrue(world.free.aim(world, "minute", "ore", 1000))
+        world.time += 1
+        world._gain("ore", 600, 0, 0)                                     # was vorher war, zählt nicht
+        world.free.update(world)
+        self.assertEqual(self.free.view(world)["own"]["goals"][0][1], 600)
+        world.time += 61
+        world._gain("ore", 500, 0, 0)
+        world.free.update(world)
+        self.assertFalse(world.free.own["done"])
+        world.time += 30
+        world._gain("ore", 500, 0, 0)
+        world.free.update(world)
+        self.assertEqual((world.free.own["done"], world.free.counts), (True, [0, 1]))
+
+    def test_goals_are_checked(self):
+        for kind, item, amount in (("total", "ore", 0), ("total", "ore", 1.5), ("total", "ore", True), ("total", "gold", 5), ("signals", "ore", 5), ("total", "ore", 10 ** 13), ([], "ore", 5), ("total", {}, 5)):
+            with self.subTest(kind=kind, item=item, amount=amount):
+                try:
+                    self.assertFalse(self.world.free.aim(self.world, kind, item, amount))
+                except TypeError:   # unhashbar, der Server macht daraus eine Fehlermeldung
+                    pass
+        self.assertIsNone(self.world.free.own)
+
+    def test_saved_games(self):
+        world = self.world
+        world.free.aim(world, "minute", "pearl", 50)
+        data = json.loads(json.dumps(world.to_dict()))
+        again = World.from_dict(data)
+        self.assertEqual(again.free.to_dict(), world.free.to_dict())
+        for junk in (None, 7, [], {"task": 5, "own": {"goals": [], "done": False}, "counts": "x"}, {"task": {**world.free.task, "kind": "x"}, "own": {"goals": [{"kind": "total"}], "done": True}, "counts": [1, -2]}):
+            loaded = World.from_dict({**data, "free": junk})
+            self.assertEqual(loaded.free.to_dict(), {"task": None, "own": None, "counts": [0, 0]})
+            loaded.free.update(loaded)
+            self.assertIsNotNone(self.free.view(loaded))
+        del data["free"], data["levels"]["outer_field"]                   # Spielstand aus einer älteren Version
+        self.assertEqual(World.from_dict(data).levels["outer_field"], 0)
+
+    def test_a_program_can_buy_the_outer_field(self):
+        size = self.world.size
+        session, out = self.run_code("print(unlock(Upgrade.OUTER_FIELD), get_level(Upgrade.OUTER_FIELD), get_size())", self.world)
+        self.assertIsNone(session.error)
+        self.assertEqual(out, [f"True 1 {size + 2}"])
+
+    def test_outer_field(self):
+        world = World(seed=1)
+        world.items = dict.fromkeys(world.items, 10 ** 6)
+        for key in B.UPGRADES:
+            while key not in ("outer_field", "size") and world.unlock(key):
+                pass
+        for key in B.UPGRADES:                                            # manches braucht etwas, das weiter hinten steht
+            while key not in ("outer_field", "size") and world.unlock(key):
+                pass
+        self.assertIsNotNone(world.station_at)
+        world.unlock("size")
+        world.cells[0][0] = Cell("drill", 0)
+        sizes = []
+        while world.unlock("outer_field"):
+            sizes.append(world.size)
+        self.assertEqual(sizes, [6, 8])                                   # geht auch, wenn der Scheinwerfer noch klein ist
+        while world.unlock("size"):
+            pass
+        self.assertEqual((world.size, len(world.cells), {len(row) for row in world.cells}), (16, 16, {16}))
+        self.assertEqual(world.cells[0][0].kind, "drill")
+        again = World.from_dict(json.loads(json.dumps(world.to_dict())))
+        self.assertEqual(again.size, 16)
+        self.assertTrue(again.sound())
+
+
 class HeadStartTests(unittest.TestCase):
     """Weiter vorn einsteigen: Es kommt nur etwas dazu, nie geht etwas verloren."""
 
@@ -1450,6 +1587,87 @@ class HeadStartTests(unittest.TestCase):
         self.assertFalse(headstart.begin(world, "ask"))                 # nie zurück
         self.assertFalse(headstart.begin(world, "station"))
         self.assertFalse(headstart.begin(world, None))
+
+
+class TakeawayTests(unittest.TestCase):
+    """Programme mitnehmen: Die Datei läuft wirklich mit einem normalen Python, und der Code des Spielers bleibt, wie er ist."""
+
+    def setUp(self):
+        from game import takeaway
+        self.takeaway, self.folder = takeaway, tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.folder, ignore_errors=True)
+
+    def start(self, scripts, name, answers=""):
+        """Packt, legt alles in einen leeren Ordner und startet es dort ohne das Spiel."""
+        file, data = self.takeaway.pack(scripts, name, self.folder)
+        target = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, target, ignore_errors=True)
+        path = os.path.join(target, file)
+        if file.endswith(".zip"):
+            with zipfile.ZipFile(io.BytesIO(data)) as packed:
+                packed.extractall(target)
+            path = os.path.join(target, file[:-4], name)
+        else:
+            with open(path, "wb") as f:
+                f.write(data)
+        env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+        return file, subprocess.run([sys.executable, path], input=answers, capture_output=True, text=True, encoding="utf-8",
+                                    cwd=os.path.dirname(path), timeout=60, env={**env, "PYTHONUTF8": "1"})
+
+    def test_runs_without_the_game(self):
+        code = 'name = input("Wer? ")\nwait(0.1)\nprint("Größe", name)'
+        file, done = self.start({"hallo.py": code}, "hallo.py", "Ada\n\n")
+        self.assertEqual((file, done.returncode, done.stderr), ("hallo.py", 0, ""))
+        self.assertIn("Größe Ada", done.stdout)
+        self.assertTrue(self.takeaway.ready(code, True).endswith(code + "\n"))
+
+    def test_window_stays_open_after_an_error(self):
+        _, done = self.start({"a.py": "print(1 / 0)"}, "a.py", "\n")
+        self.assertIn("ZeroDivisionError", done.stderr)
+        self.assertRegex(done.stdout, "Enter")
+
+    def test_imports_and_files_come_along(self):
+        with open(os.path.join(self.folder, "wort.txt"), "w", encoding="utf-8") as f:
+            f.write("Tang")
+        scripts = {"spiel.py": "import helfer\nhelfer.los()", "helfer.py": 'def los():\n    wait(0)\n    print(open("wort.txt").read())', "main.py": "collect()"}
+        file, done = self.start(scripts, "spiel.py", "\n")
+        self.assertEqual((file, done.stderr), ("spiel.zip", ""))
+        self.assertIn("Tang", done.stdout)
+
+    def test_own_scores_stay_here(self):
+        from game import practice, projects
+        with open(os.path.join(self.folder, "best.txt"), "w") as f:
+            f.write("99")
+        quiz = next(p for p in projects.PROJECTS if p.key == "quiz")
+        file, done = self.start({practice.file_name(quiz): quiz.solution}, practice.file_name(quiz), "42\n8\n5\n\n")
+        self.assertEqual((file, done.stderr), ("Dein eigenes Quiz.py", ""))
+        self.assertIn("3 right, best score 3", done.stdout)
+        with open(os.path.join(self.folder, "names.txt"), "w") as f:
+            f.write("Ada")
+        for code in ('name = "names.txt"\nopen(name, "w")', 'open("names.txt", mode="a")'):
+            self.assertTrue(self.takeaway.pack({"a.py": code}, "a.py", self.folder)[0].endswith(".py"), code)
+
+    def test_first_lines_stay_first(self):
+        code = '"""Mein\nSpiel"""\nfrom __future__ import annotations\nprint(__doc__)'
+        _, done = self.start({"a.py": code}, "a.py", "\n")
+        self.assertEqual(done.stderr, "")
+        self.assertIn("Mein\nSpiel", done.stdout)
+
+    def test_what_stays_in_the_game(self):
+        scripts = {"main.py": "while True:\n    collect()\n    move(North)", "a.py": "import main", "eigen.py": "def move(x):\n    print(x)\nmove(1)",
+                   "kaputt.py": "print(1)\nprint(", "leer.py": " \n# nur ein Gedanke\n", "practice_first_run.py": "print(1)", "practice_report_home.py": "print(1)"}
+        found = {p["name"]: p for p in self.takeaway.overview(scripts)}
+        self.assertEqual(set(found), {"main.py", "a.py", "eigen.py", "kaputt.py", "practice_report_home.py"})
+        self.assertEqual(found["main.py"]["commands"], ["collect", "move", "North"])
+        self.assertEqual(found["a.py"]["commands"], ["collect", "move", "North"])
+        self.assertEqual((found["eigen.py"]["commands"], found["eigen.py"]["broken"]), ([], None))
+        self.assertEqual(found["kaputt.py"]["broken"], ("kaputt.py", 2))
+        self.assertEqual(found["practice_report_home.py"]["title"], "Der erste Bericht")
+
+    def test_some_projects_can_be_taken(self):
+        from game import projects
+        free = [p.key for p in projects.PROJECTS if not self.takeaway.commands(p.solution)]
+        self.assertGreaterEqual(len(free), 2, free)
 
 
 class CrashTests(unittest.TestCase):
@@ -1800,14 +2018,16 @@ class ServerTests(unittest.TestCase):
             self.call("create_script", name=name)
         self.call("desk", order=["zwei.py", "main.py", "zwei.py", 5, "weg.py"], away=["eins.py", "main.py"],
                   stops={"zwei.py": [3, 1, 3, 0, -2, "x", True], "weg.py": [1], "main.py": "x"})
-        wanted = {"order": ["zwei.py", "main.py"], "away": ["eins.py"], "stops": {"zwei.py": [1, 3]}}
+        wanted = {"order": ["zwei.py", "main.py"], "away": ["eins.py"], "stops": {"zwei.py": [1, 3]}, "look": {}}
         self.assertEqual(self.call("init")[1]["desk"], wanted)
         self.assertEqual(self.game._load_desk(self.game.run), wanted)   # auch nach einem Neustart
         self.call("desk", away=[])
         self.assertEqual(self.call("init")[1]["desk"], {**wanted, "away": []})
         for name in ("eins.py", "zwei.py"):
             self.call("delete_script", name=name)
-        self.assertEqual(self.call("init")[1]["desk"], {"order": ["main.py"], "away": [], "stops": {}})
+        self.assertEqual(self.call("init")[1]["desk"], {"order": ["main.py"], "away": [], "stops": {}, "look": {}})
+        self.call("desk", look={"paint": "blue", "lamp": 5, "sticker": "<b>", "x": "y"})
+        self.assertEqual(self.call("init")[1]["desk"]["look"], {"paint": "blue"})
 
     def test_stops_while_running(self):
         """Haltepunkte wirken sofort, aber nicht mehr, wenn das Skript inzwischen anders aussieht."""
@@ -2741,7 +2961,7 @@ class MasterFarmTest(CodeCase):
                 world = World.from_dict(json.load(f))
             with open(os.path.join(folder, "scripts", "main.py"), encoding="utf-8") as f:
                 farm = f.read()
-        self.assertTrue(all(world.upgrade_cost(key) is None for key in B.UPGRADES))
+        self.assertTrue(all(world.upgrade_cost(key) is None for key in B.UPGRADES if key != "outer_field"))
         self.assertEqual(world.mission, len(missions.MISSIONS))
         before = dict(world.total)
         session, _ = self.run_code(farm, world, max_time=world.time + 150, timeout=120)

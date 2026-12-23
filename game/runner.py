@@ -28,7 +28,7 @@ Direction = enum.Enum("Direction", "North East South West")
 Item = _enum("Item", "nodule ore crystal data relic pearl coin alloy glass circuit engine module")
 Thing = _enum("Thing", "nodule drill crystal beacon mussel")
 Upgrade = _enum("Upgrade", "drive speed size nodules drills crystals beacons sonar fleet "
-                "surface growth cooling tuner fast_forward mussels market workshop station")
+                "surface growth cooling tuner fast_forward mussels market workshop station outer_field")
 for _cls in (Direction, Item, Thing, Upgrade):
     _cls.__repr__ = _cls.__str__ = lambda self: (
         self.name if isinstance(self, Direction) else f"{type(self).__name__}.{self.name}")

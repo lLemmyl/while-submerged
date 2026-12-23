@@ -41,6 +41,7 @@ export class ConceptWindow {
 
   go(index) {
     this.index = index;
+    this.onpage?.();
     const page = this.pages[index], { box } = this, last = index + 1 === this.pages.length;
     const part = (selector) => box.querySelector(selector), place = index + 1 - this.told, count = this.pages.length - this.told;
     box.classList.toggle('story', Boolean(page.story));
