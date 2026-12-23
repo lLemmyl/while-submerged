@@ -17,9 +17,10 @@ export function duration(seconds) {
 const credits = () => [
   [tr('Spiel und Geschichte', 'Game and story'), 'lLemmyl'],
   [tr('Gebaut mit', 'Built with'), 'Python, Three.js, CodeMirror, pywebview'],
-  [tr('Schriften', 'Fonts'), 'Barlow, Saira Stencil, Vollkorn, Caveat, JetBrains Mono'],
+  [tr('Schriften', 'Fonts'), 'Barlow, Saira Stencil, Bitter, Patrick Hand, JetBrains Mono'],
   [tr('Mit an Bord', 'On board'), tr('Ada, die Leitstelle und eine sehr geduldige Drohne', 'Ada, control and one very patient drone')],
   [tr('Und vor allem', 'And above all'), tr('du. Danke fürs Spielen!', 'you. Thank you for playing!')],
+  ['© 2026 lLemmyl', tr('Alle Rechte vorbehalten', 'All rights reserved')],
 ];
 
 export class Ending {
@@ -55,7 +56,7 @@ export class Ending {
     this.part('.more').textContent = data.more;
     this.part('input').value = this.name.get();
     // Die Schrift der Überschriften muss geladen sein, sonst malt die Leinwand mit einer anderen
-    await Promise.all(['700 90px Caveat', '700 40px Vollkorn', '500 30px Vollkorn'].map((font) => document.fonts.load(font))).catch(() => {});
+    await Promise.all(['700 90px "Patrick Hand"', '700 40px Bitter', '500 30px Bitter'].map((font) => document.fonts.load(font))).catch(() => {});
     this.paper = await Promise.all(['paper', 'leather'].map(async (name) => { const image = new Image(); image.src = `surfaces/${name}.webp`; await image.decode(); return image; })).catch(() => null);
     this.image = data.picture ? await createImageBitmap(data.picture).catch(() => null) : null;
     this.draw();
@@ -107,7 +108,7 @@ export class Ending {
     c.textAlign = 'center';
     c.textBaseline = 'alphabetic';
     /** Schreibt eine Zeile und macht sie kleiner, falls sie nicht hineinpasst. */
-    const write = (text, y, size, color, family = 'Vollkorn', weight = 700, widest = WIDTH - 260) => {
+    const write = (text, y, size, color, family = 'Bitter', weight = 700, widest = WIDTH - 260) => {
       const font = (px) => `${weight} ${px}px ${family}, serif`;
       c.font = font(size);
       c.font = font(Math.min(size, size * widest / Math.max(1, c.measureText(text).width)));
@@ -115,9 +116,9 @@ export class Ending {
       c.fillText(text, middle, y);
     };
     write('While Submerged', 134, 36, '#57432b');
-    write(tr('Urkunde', 'Certificate'), 276, 124, '#98251b', 'Caveat');
+    write(tr('Urkunde', 'Certificate'), 276, 124, '#98251b', '"Patrick Hand"');
     write(d.chapter, 335, 34, '#26283a', undefined, 500);
-    write(name || ' ', 512, 126, '#1c2f6b', 'Caveat');
+    write(name || ' ', 512, 126, '#1c2f6b', '"Patrick Hand"');
     c.fillStyle = '#1c2f6b';
     c.fillRect(middle - 420, 540, 840, 3);
     const lines = d.station ? [tr('hat mit echtem Python eine Station', 'has built a station on the seabed'), tr('auf dem Meeresgrund gebaut.', 'with real Python.')]
@@ -125,7 +126,7 @@ export class Ending {
     lines.forEach((text, i) => write(text, 625 + i * 56, 42, '#1a1c2b', undefined, 500));
     write([tr(`${number(d.missions)} Missionen`, `${number(d.missions)} missions`), tr(`${number(d.lines)} Zeilen Code`, `${number(d.lines)} lines of code`), duration(d.seconds)].join('   ·   '), 790, 40, '#98251b');
     // Gelerntes auf so viele Zeilen verteilen, wie es braucht
-    c.font = '500 27px Vollkorn, serif';
+    c.font = '500 27px Bitter, serif';
     const rows = [''];
     for (const topic of d.topics) {
       const row = rows.at(-1), longer = row ? `${row}   ·   ${topic}` : topic;

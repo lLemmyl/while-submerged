@@ -2,8 +2,8 @@
 @font-face { font-family: "Barlow Semi Condensed"; src: url(vendor/fonts/barlow-semi-condensed-latin-600-normal.woff2) format("woff2"); font-weight: 501 600; size-adjust: 111%; }
 @font-face { font-family: "Barlow Semi Condensed"; src: url(vendor/fonts/barlow-semi-condensed-latin-700-normal.woff2) format("woff2"); font-weight: 601 900; size-adjust: 111%; }
 @font-face { font-family: "Saira Stencil One"; src: url(vendor/fonts/saira-stencil-one-latin-400-normal.woff2) format("woff2"); font-weight: 100 900; }
-@font-face { font-family: Caveat; src: url(vendor/fonts/caveat-latin-700-normal.woff2) format("woff2"); font-weight: 100 900; size-adjust: 128%; }
-@font-face { font-family: Vollkorn; src: url(vendor/fonts/vollkorn-latin-wght-normal.woff2) format("woff2"); font-weight: 400 900; size-adjust: 106%; }
+@font-face { font-family: "Patrick Hand"; src: url(vendor/fonts/patrick-hand-latin-400-normal.woff2) format("woff2"); font-weight: 100 900; size-adjust: 112%; }
+@font-face { font-family: Bitter; src: url(vendor/fonts/bitter-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; size-adjust: 98%; }
 @font-face { font-family: "JetBrains Mono"; src: url(vendor/fonts/jetbrains-mono-latin-wght-normal.woff2) format("woff2"); font-weight: 100 800; }
 @font-face { font-family: OpenDyslexic; src: url(vendor/fonts/opendyslexic-latin-400-normal.woff2) format("woff2"); font-weight: 100 500; size-adjust: 86%; }
 @font-face { font-family: OpenDyslexic; src: url(vendor/fonts/opendyslexic-latin-700-normal.woff2) format("woff2"); font-weight: 600 900; size-adjust: 86%; }
@@ -12,7 +12,7 @@
 :root {
   --type: 1; --code: 1;   /* Textgröße der Oberfläche und des Codes, aus den Einstellungen */
   --panel: min(46vw, 720px); --gap: 36px;   /* --gap: Abstand vom Fensterrand, dort liegt der Rahmen aus Stahl */
-  --ui: "Barlow Semi Condensed", "Segoe UI", sans-serif; --display: var(--ui); --title: "Saira Stencil One", var(--ui); --hand: Caveat, cursive; --book: Vollkorn, Georgia, serif;
+  --ui: "Barlow Semi Condensed", "Segoe UI", sans-serif; --display: var(--ui); --title: "Saira Stencil One", var(--ui); --hand: "Patrick Hand", "Segoe UI", sans-serif; --book: Bitter, Georgia, serif;
   --mono: "JetBrains Mono", Consolas, monospace;
 }
 * { box-sizing: border-box; }
@@ -364,7 +364,7 @@ dialog p { color: var(--soft); white-space: pre-line; overflow-wrap: anywhere; }
 #tour { position: fixed; left: 0; top: 0; z-index: 42; width: min(410px, 100vw - 24px); padding: 18px 22px 18px; border: 1px solid var(--edge-strong); border-radius: 14px; background: var(--sheet); box-shadow: 0 30px 90px #000a; animation: tour .3s ease-out; }
 @keyframes tour { from { opacity: 0; } }
 #tour small { color: var(--muted); } #tour h2 { margin: 2px 0 6px; font-size: calc(22px * var(--type)); } #tour p { margin: 0 0 18px; font-size: calc(15px * var(--type)); line-height: 1.55; color: var(--soft); text-wrap: pretty; }
-#tour .dialog-buttons button:first-child { margin-right: auto; background: none; color: var(--muted); padding-left: 0; } #tour button:first-child:hover { color: var(--text); }
+#tour .dialog-buttons button:first-child { margin-right: auto; background: none; color: var(--muted); } #tour button:first-child:hover { color: var(--text); }
 
 .slot { padding: 0 6px; border-radius: 5px; border: 1px dashed color-mix(in srgb, var(--sun) 70%, transparent); background: color-mix(in srgb, var(--sun) 13%, transparent); color: var(--warm); font-family: var(--ui); font-size: .94em; }
 #concept { width: min(600px, 94vw); max-height: 94vh; padding: 16px 24px 20px; border-color: color-mix(in srgb, var(--sun) 50%, transparent); }

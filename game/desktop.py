@@ -12,7 +12,8 @@ import webbrowser
 from .lang import tr
 
 NAME = "While Submerged"
-VERSION = "1.1.8"
+VERSION = "1.1.9"
+COPYRIGHT = "© 2026 lLemmyl. All rights reserved."   # derselbe Hinweis: LICENSE, READMEs, web/js/main.js und ending.js
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # Ordner mit update.json. Nie ändern: Schon installierte Spiele suchen nur hier.
 UPDATES = "https://github.com/lLemmyl/while-submerged/releases/latest/download"

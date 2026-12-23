@@ -1,3 +1,21 @@
+# 1.1.9
+
+**English:**
+- A completely new look: you operate an old submarine made of steel, dials and rivets, and look things up in a worn logbook. The start screen is now a clear view into the sea.
+- New, easy to read fonts. The font for dyslexia is still in the settings.
+- “Time stands still”: a sign shows that your farm waits while no program is running.
+- After some progress, the game kindly asks for feedback, just once.
+- Copyright notice in the settings, the credits and the file `LICENSE`.
+- Saves keep working.
+
+**Deutsch:**
+- Ein ganz neues Aussehen: Du bedienst ein altes U-Boot aus Stahl, Anzeigen und Nieten und schlägst in einem abgegriffenen Logbuch nach. Der Startbildschirm gibt den Blick ins Meer frei.
+- Neue, gut lesbare Schriften. Die Schrift für Legasthenie gibt es weiter in den Einstellungen.
+- „Die Zeit steht“: Ein Schild zeigt, dass deine Farm wartet, solange kein Programm läuft.
+- Wenn du ein Stück weit gekommen bist, fragt das Spiel einmal freundlich nach deiner Meinung.
+- Hinweis zum Urheberrecht in den Einstellungen, im Abspann und in der Datei `LICENSE`.
+- Spielstände laufen weiter.
+
 # 1.1.8
 
 **English:**

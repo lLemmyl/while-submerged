@@ -126,5 +126,5 @@ Inspiriert von „The Farmer Was Replaced“, aber ein eigenständiges Projekt m
 
 ## Lizenz
 
-Es gibt keine Open-Source-Lizenz: Du darfst den Code ansehen und das Spiel spielen, aber nichts davon weiterverwenden oder weitergeben.
+© 2026 lLemmyl. Alle Rechte vorbehalten. Es gibt keine Open-Source-Lizenz: Du darfst den Code ansehen und das Spiel spielen, aber nichts davon weiterverwenden oder weitergeben, siehe [LICENSE](LICENSE).
 Die mitgelieferten Bibliotheken und Schriften behalten ihre eigenen Lizenzen, siehe `web/vendor/LICENSES.txt`.

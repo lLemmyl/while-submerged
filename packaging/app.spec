@@ -6,7 +6,7 @@ import sys
 from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
 sys.path.insert(0, os.path.dirname(SPECPATH))
-from game.desktop import NAME, VERSION
+from game.desktop import COPYRIGHT, NAME, VERSION
 
 ROOT = os.path.dirname(SPECPATH)
 BUNDLE_ID = "com.whilesubmerged.game"
@@ -34,6 +34,7 @@ if sys.platform == "win32":
     version = VSVersionInfo(ffi=FixedFileInfo(filevers=numbers, prodvers=numbers), kids=[
         StringFileInfo([StringTable("040904B0", [StringStruct(k, v) for k, v in (
             ("FileDescription", NAME), ("ProductName", NAME), ("FileVersion", VERSION),
+            ("LegalCopyright", COPYRIGHT),
             ("ProductVersion", VERSION), ("OriginalFilename", NAME + ".exe"))])]),
         VarFileInfo([VarStruct("Translation", [1033, 1200])])])
 

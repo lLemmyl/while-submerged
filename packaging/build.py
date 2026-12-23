@@ -13,7 +13,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, ROOT)
-from game.desktop import NAME, VERSION  # noqa: E402
+from game.desktop import COPYRIGHT, NAME, VERSION  # noqa: E402
 
 BUILD, DIST = os.path.join(ROOT, "build"), os.path.join(ROOT, "dist")
 PACKAGES = ["pyinstaller==6.22.3", "pywebview==6.2.1", "pillow==13.0.0", "tzdata", "cryptography"]
@@ -36,9 +36,9 @@ def environment():
 
 
 def licences():
-    """Lizenztexte von Python und allen mitgelieferten Paketen."""
+    """Der eigene Hinweis und die Lizenztexte von Python und allen mitgelieferten Paketen."""
     parts = []
-    for path in [os.path.join(sys.base_prefix, "LICENSE.txt"), os.path.join(ROOT, "web", "vendor", "LICENSES.txt"),
+    for path in [os.path.join(ROOT, "LICENSE"), os.path.join(sys.base_prefix, "LICENSE.txt"), os.path.join(ROOT, "web", "vendor", "LICENSES.txt"),
                  *glob.glob(os.path.join(BUILD, "venv", "**", "*.dist-info", "**", "LICEN[SC]E*"), recursive=True)]:
         if os.path.isfile(path) and not any(skip in path for skip in ("pip-", "setuptools-", "pillow-", "cryptography-", "cffi-")):
             name = next((p for p in path.split(os.sep) if p.endswith(".dist-info")), os.path.basename(path))
@@ -54,9 +54,9 @@ def setup(archive):
     os.makedirs(work, exist_ok=True)
     payload = shutil.make_archive(os.path.join(work, "app"), "zip", os.path.join(DIST, NAME))
     info = os.path.join(work, "info.cs")
-    with open(info, "w", encoding="utf-8") as f:
+    with open(info, "w", encoding="utf-8-sig") as f:
         f.write(f'using System.Reflection;\n[assembly: AssemblyVersion("{VERSION}.0")]\n'
-                f'[assembly: AssemblyTitle("{NAME} Setup")]\n[assembly: AssemblyProduct("{NAME}")]\n')
+                f'[assembly: AssemblyTitle("{NAME} Setup")]\n[assembly: AssemblyProduct("{NAME}")]\n[assembly: AssemblyCopyright("{COPYRIGHT}")]\n')
     compiler = os.path.join(os.environ["WINDIR"], "Microsoft.NET", "Framework64", "v4.0.30319", "csc.exe")
     uninstaller = os.path.join(work, "Uninstall.exe")
     for target, extra in ((uninstaller, []),

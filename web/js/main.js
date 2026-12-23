@@ -2194,7 +2194,7 @@ async function start() {
   $('#move-game').onclick = guard(() => { $('#menu').hidden = true; return showRuns(false); });
   $('#new-game').onclick = guard(() => { $('#menu').hidden = true; return showRuns(true); });
   $('#runs [data-cancel]').onclick = () => $('#runs').close();
-  $('#version').textContent = `Version ${game.version}`;
+  $('#version').textContent = `Version ${game.version} · © 2026 lLemmyl`;
   watchVersion();
   if (game.developer) buildDeveloper();
   if (game.crashed) askCrash();
