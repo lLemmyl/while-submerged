@@ -23,13 +23,13 @@ OWN_KINDS = ("total", "minute")
 
 TASKS = {
     "order": (("Großbestellung", "Bulk order"),
-              ("Ernte Nachschub für die Station. Es zählt alles ab jetzt.", "Harvest supplies for the station. Everything from now on counts.")),
+              ("Die Vorratskammer der Station ist fast leer. Ernte Nachschub, es zählt alles ab jetzt.", "The station’s storeroom is almost empty. Harvest supplies, everything from now on counts.")),
     "rush": (("Im Eiltempo", "In a hurry"),
-             ("Ernte so viel innerhalb von einer Spielminute.", "Harvest this much within one minute of game time.")),
+             ("Ein Schiff legt gleich ab. Ernte so viel innerhalb von einer Spielminute.", "A ship is about to leave. Harvest this much within one minute of game time.")),
     "craft": (("Aus der Werkstatt", "From the workshop"),
-              ("Baue Ersatzteile für die Station. Es zählen alle ab jetzt.", "Build spare parts for the station. All of them count from now on.")),
+              ("Irgendwo klappert immer etwas. Baue Ersatzteile für die Station, es zählen alle ab jetzt.", "Something is always rattling. Build spare parts for the station, all of them count from now on.")),
     "signals": (("Funkdienst", "Radio duty"),
-                ("Beantworte Funkrätsel richtig. Es zählen alle ab jetzt.", "Answer radio puzzles correctly. All of them count from now on.")),
+                ("Du hast Dienst im Funkraum. Beantworte Funkrätsel richtig, es zählen alle ab jetzt.", "You are on duty in the radio room. Answer radio puzzles correctly, all of them count from now on.")),
 }
 
 

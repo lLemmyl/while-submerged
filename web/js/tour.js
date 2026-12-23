@@ -6,8 +6,8 @@ const PAD = 8, GAP = 18;
 /** Beim allerersten Start: nur, was man für die erste Mission braucht. */
 const first = () => [
   { title: tr('Willkommen in der Tiefsee', 'Welcome to the deep sea'),
-    text: tr('Stromausfall! Dein Boot liegt auf dem Meeresgrund, und nur die kleine Tauchdrohne draußen antwortet noch. Sie versteht aber nur Code. Du hast noch nie programmiert? Genau dafür ist dieses Spiel gemacht. Es sind nur vier kurze Schritte.',
-      'Power failure! Your boat is lying on the seabed, and only the little diving drone outside still answers. But it only understands code. Never programmed before? That is exactly what this game is made for. It takes just four short steps.') },
+    text: tr('Erster Eintrag im Logbuch: Stromausfall! Dein Boot liegt auf dem Meeresgrund, und nur die kleine Tauchdrohne draußen antwortet noch. Sie versteht aber nur Code. Du hast noch nie programmiert? Genau dafür ist dieses Spiel gemacht. Es sind nur vier kurze Schritte.',
+      'First entry in the logbook: power failure! Your boat is lying on the seabed, and only the little diving drone outside still answers. But it only understands code. Never programmed before? That is exactly what this game is made for. It takes just four short steps.') },
   { at: '#editor', title: tr('Hier steht dein Programm', 'This is your program'),
     text: tr('Ein Programm ist eine Liste von Befehlen für die Drohne, einer pro Zeile. collect() heißt „einsammeln“. Die beiden Klammern gehören immer dazu. Graue Zeilen mit # am Anfang sind nur Notizen für dich.',
       'A program is a list of commands for the drone, one per line. collect() is one of them. The two brackets always belong to it. Grey lines starting with # are just notes for you.') },
@@ -31,18 +31,18 @@ const tips = () => ({
     text: tr('Dein Programm macht jetzt Runden. Willst du genau sehen, was dabei passiert? „Schritt“ führt immer nur eine Zeile aus. Die aktuelle Zeile leuchtet im Code.',
       'Your program now goes round in loops. Want to see exactly what happens? “Step” runs just one line at a time. The current line lights up in the code.') },
   book: { at: '#open-handbook', title: tr('Zum Nachlesen', 'To look things up'),
-    text: tr('Im Handbuch steht jeder Befehl, dazu ein kompletter Python-Kurs ohne Vorwissen. Du musst nichts davon am Stück lesen: Such einfach, was du gerade brauchst.',
-      'The handbook lists every command, plus a complete Python course without any prior knowledge. You don’t have to read it all: just search for what you need right now.') },
+    text: tr('Dein Logbuch hat auch ein Handbuch. Darin steht jeder Befehl, dazu ein kompletter Python-Kurs ohne Vorwissen. Lies es nicht am Stück: Such einfach, was du gerade brauchst.',
+      'Your logbook comes with a handbook. It lists every command, plus a complete Python course without any prior knowledge. No need to read it all: just search for what you need right now.') },
 });
 
 /** Die ganze Einführung, im Menü und als Kurzfassung (short) für Leute, die schon programmieren. Jeder Schritt: Ziel (CSS-Auswahl, 'world' oder nichts), Titel, Text und bei run: der Spieler soll selbst klicken. */
 const steps = () => [
   { title: tr('Willkommen in der Tiefsee', 'Welcome to the deep sea'),
-    text: tr('Dein Boot liegt nach einem Stromausfall auf dem Meeresgrund. Nur deine Tauchdrohne antwortet noch, und du steuerst sie mit einem Programm, das du selbst schreibst. Du hast noch nie programmiert? Genau dafür ist dieses Spiel gemacht. Ich zeige dir in zwei Minuten, wie alles funktioniert. Kannst du schon programmieren, geht es schneller.',
-      'After a power failure your boat is lying on the seabed. Only your diving drone still answers, and you control it with a program that you write yourself. Never programmed before? That is exactly what this game is made for. In two minutes I will show you how everything works. If you can already program, it is quicker.') },
+    text: tr('Erster Eintrag im Logbuch: Stromausfall, das Boot liegt auf dem Meeresgrund. Nur deine Tauchdrohne antwortet noch, und du steuerst sie mit einem Programm, das du selbst schreibst. Du hast noch nie programmiert? Genau dafür ist dieses Spiel gemacht. Ich zeige dir in zwei Minuten, wie alles funktioniert. Kannst du schon programmieren, geht es schneller.',
+      'First entry in the logbook: power failure, the boat is lying on the seabed. Only your diving drone still answers, and you control it with a program that you write yourself. Never programmed before? That is exactly what this game is made for. In two minutes I will show you how everything works. If you can already program, it is quicker.') },
   { at: 'world', title: tr('Das ist deine Drohne', 'This is your drone'),
-    text: tr('Sie schwebt über dem Meeresgrund. Unter ihr wachsen Manganknollen, dein erster Rohstoff. Die Drohne tut nichts von allein. Sie wartet auf deine Befehle.',
-      'It hovers above the seabed. Manganese nodules grow below it, your first resource. The drone does nothing by itself. It waits for your commands.') },
+    text: tr('Sie schwebt über dem Meeresgrund. Unter ihr wachsen Manganknollen, dein erster Rohstoff. Von allein tut die Drohne nichts. Sie wartet auf dein Kommando.',
+      'It hovers above the seabed. Manganese nodules grow below it, your first resource. The drone does nothing by itself. It is waiting for your orders.') },
   { at: '#editor', title: tr('Hier steht dein Programm', 'This is your program'),
     text: tr('Ein Programm ist eine Liste von Befehlen, einer pro Zeile. collect() heißt „einsammeln“. Die beiden Klammern gehören immer dazu. Graue Zeilen mit # am Anfang sind nur Notizen für dich.',
       'A program is a list of commands, one per line. collect() is one of them. The two brackets always belong to it. Grey lines starting with # are just notes for you.') },
@@ -50,8 +50,8 @@ const steps = () => [
     text: tr('Klick auf „Start“. Die Drohne liest dann dein Programm von oben nach unten und führt jeden Befehl aus.',
       'Click “Start”. The drone then reads your program from top to bottom and carries out every command.') },
   { at: '#resources', title: tr('Deine erste Knolle!', 'Your first nodule!'),
-    text: tr('Hier oben siehst du alles, was du gesammelt hast. Damit kaufst du später Verbesserungen für deine Drohne.',
-      'Up here you can see everything you have collected. Later you will use it to buy upgrades for your drone.') },
+    text: tr('Dein Lager: Hier oben siehst du alles, was du gesammelt hast. Damit kaufst du später Verbesserungen für deine Drohne.',
+      'Your store: up here you can see everything you have collected. Later you will use it to buy upgrades for your drone.') },
   { at: '#mission', short: true, title: tr('Das ist deine Aufgabe', 'This is your task'),
     text: tr('Die meisten Missionen bringen dir eine kleine neue Sache bei. Die erklärt dir vorher ein eigenes Fenster. Bei „Köpfchen“ kommt nichts Neues dazu, da überlegst du, wie es schlauer geht. Das Spiel merkt von selbst, wenn du es geschafft hast.',
       'Most missions teach you one small new thing. A separate window explains it first. “Think smart” missions bring nothing new, there you work out a cleverer way. The game notices by itself when you have done it.') },

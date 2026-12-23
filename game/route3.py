@@ -24,7 +24,8 @@ MISSIONS = [
     Mission(
         "first_signal",
         ("Empfang ein Signal", "Receive a signal"),
-        ("Baue eine Funkboje, warte 7 Sekunden und lass dir anzeigen, was sie empfangen hat.", "Build a radio buoy, wait for 7 seconds and show what it has received."),
+        ("Kopfhörer auf! Baue eine Funkboje, warte 7 Sekunden und lass dir anzeigen, was sie empfangen hat.", "Headphones on! Build a radio buoy, wait for 7 "
+                                                                                               "seconds and show what it has received."),
         [("Wieder drei Schritte: bauen, warten, anzeigen. Eine Boje kostet 60 Erz und 40 Kristalle.", "Three steps again: build, wait, show. A buoy costs 60 ore and 40 crystals."),
          ("Die Boje heißt Thing.BEACON. Was sie empfangen hat, fragst du mit receive, und das kommt in die Klammern von print().",
           "The buoy is called Thing.BEACON. Use receive to ask what it has received, and put that inside the brackets of print().")],
@@ -37,7 +38,7 @@ MISSIONS = [
             "Zum Abholen muss die Drohne über der Boje stehen. Wie bei jeder Frage siehst du die Antwort nur, wenn du sie anzeigen lässt.",
             "You can only build on a free tile: if there is already a crystal or drill below the drone, harvest it first or move somewhere else. "
             "To fetch, the drone has to be above the buoy. As with every question, you only see the answer if you have it shown."),
-           ("Schau in den Briefkasten und lies mir vor, was darin liegt.", "Look in the letterbox and read out what is inside."))],
+           ("Hol die Flaschenpost aus dem Wasser und lies mir vor, was darin steht.", "Fish the bottle out of the water and read me the message inside."))],
         [("build(Thing.BEACON)", "Kostet 60 Erz und 40 Kristalle, aber nur einmal.", "Costs 60 ore and 40 crystals, but only once."),
          ("wait(7)", "Das Signal braucht 6 Sekunden.", "The signal takes 6 seconds."), ("print(receive())", "Du siehst zwei Dinge in eckigen Klammern: den Namen der Aufgabe und ihre Daten.",
           "You see two things in square brackets: the name of the task and its data.")],
@@ -45,8 +46,8 @@ MISSIONS = [
     Mission(
         "unpack",
         ("Pack das Signal aus", "Unpack the signal"),
-        ("Ein Signal besteht aus zwei Teilen: dem Namen der Aufgabe und den Daten. Hol es ab und zeig beide Teile einzeln an.",
-         "A signal has two parts: the name of the task and the data. Fetch it and show both parts separately."),
+        ("Jeder Funkspruch besteht aus zwei Teilen: dem Namen der Aufgabe und den Daten. Hol ein Signal ab und zeig beide Teile einzeln an.",
+         "Every radio message has two parts: the name of the task and the data. Fetch a signal and show both parts separately."),
         [("Eine Zeile zum Abholen, zwei zum Anzeigen. Links vom = stehen diesmal zwei Namen mit einem Komma dazwischen.",
           "One line for fetching, two for showing. This time there are two names on the left of the =, with a comma in between."),
          ("Nenn sie zum Beispiel task und data. Die Drohne muss über der Boje aus der letzten Mission stehen.", "Call them task and data, for example. The drone has to be above the buoy from the last mission.")],
@@ -56,15 +57,18 @@ MISSIONS = [
            ("‹erster Name›, ‹zweiter Name› = ‹Antwort mit zwei Teilen›", "‹first name›, ‹second name› = ‹answer with two parts›"),
            ("Der erste Teil landet im ersten Namen, der zweite im zweiten. Das klappt nur, wenn wirklich ein Signal da ist. Kommt eine Meldung mit None, war es noch zu früh.",
             "The first part ends up in the first name, the second in the second. This only works if there really is a signal. If you get a message about None, it was too early."),
-           ("Im Umschlag sind ein Brief und ein Foto. Leg den Brief nach links und das Foto nach rechts.", "There is a letter and a photo in the envelope. Put the letter on the left and the photo on the right."))],
+           ("In der Kiste sind ein Brief und eine Karte. Leg den Brief nach links und die Karte nach rechts.", "There are a letter and a map in the "
+                                                                                                           "crate. Put the letter on the left and "
+                                                                                                           "the map on the right."))],
         [("task, data = receive()", "Teil 1 kommt in task, Teil 2 in data.", "Part 1 goes into task, part 2 into data."), ("print(task)", "Zum Beispiel: sum", "For example: sum"),
          ("print(data)", "Zum Beispiel ein paar Zahlen.", "For example a few numbers.")],
         BEACONS, names=("receive", "print"), forms=("unpack",)),
     Mission(
         "numbers",
         ("Mehrere Zahlen auf einmal", "Several numbers at once"),
-        ("Leg drei Zahlen deiner Wahl in eine Liste. Lass Python sie zusammenzählen und die größte finden, und zeig beides an.",
-         "Put three numbers of your choice into a list. Let Python add them up and find the biggest one, and show both."),
+        ("Trockenübung für den Funkdienst: Leg drei Zahlen deiner Wahl in eine Liste. Lass Python sie zusammenzählen und die größte finden, und "
+         "zeig beides an.",
+         "A dry run for radio duty: put three numbers of your choice into a list. Let Python add them up and find the biggest one, and show both."),
         [("Erste Zeile: ein Name, ein = und dann die Zahlen in eckigen Klammern, mit Kommas dazwischen.", "First line: a name, a = and then the numbers in square brackets, with commas in between."),
          ("Danach zwei Zeilen zum Anzeigen: eine mit sum, eine mit max. In deren Klammern steht der Name deiner Liste.", "Then two lines for showing: one with sum, one with max. The name of your list goes inside their brackets.")],
         "numbers = [4, 9, 2]\nprint(sum(numbers))\nprint(max(numbers))",
@@ -72,19 +76,19 @@ MISSIONS = [
            ("Eine Liste ist eine Reihe von Werten unter einem einzigen Namen. Du erkennst sie an den eckigen Klammern.", "A list is a row of values under a single name. You recognise it by the square brackets."),
            ("‹Name› = [‹erster Wert›, ‹zweiter Wert›, ‹dritter Wert›]", "‹name› = [‹first value›, ‹second value›, ‹third value›]"),
            ("Zwischen den Werten steht ein Komma. Eckige Klammern machst du mit Alt Gr und der 8 oder 9.", "Put commas between the values."),
-           ("Meine Lottozahlen: 4, 9 und 2.", "My lottery numbers: 4, 9 and 2.")),
+           ("Meine Tauchtiefen heute: 4, 9 und 2 Meter.", "Today’s diving depths: 4, 9 and 2 metres.")),
          P("sum max", ("sum() und max(): Summe und größte Zahl", "sum() and max(): total and biggest number"),
            ("sum zählt alle Zahlen einer Liste zusammen. max findet die größte.", "sum adds up all the numbers in a list. max finds the biggest."),
            ("sum(‹Liste›)\nmax(‹Liste›)", "sum(‹list›)\nmax(‹list›)"),
            ("Beides kann Python von sich aus. Genau das wollen nämlich zwei der Funkrätsel von dir wissen.", "Python can do both by itself. This is exactly what two of the radio puzzles want to know from you."),
-           ("Was kostet alles zusammen? Und was ist am teuersten?", "What does everything cost together? And which is the most expensive?"))],
+           ("Wie schwer ist die ganze Ladung? Und welche Kiste ist die schwerste?", "How heavy is the whole cargo? And which crate is the heaviest?"))],
         [("numbers = [4, 9, 2]", "Drei Zahlen unter einem Namen.", "Three numbers under one name."), ("print(sum(numbers))", "4 + 9 + 2, also 15.", "4 + 9 + 2, which is 15."),
          ("print(max(numbers))", "Die größte ist 9.", "The biggest is 9.")],
         LISTS, names=("sum", "max", "print"), forms=("list", "variable")),
     Mission(
         "backwards",
         ("Dreh ein Wort um", "Turn a word around"),
-        ("Lass dein Programm ein Wort rückwärts anzeigen.", "Let your program show a word backwards."),
+        ("Manche Funksprüche kommen verkehrt herum an. Lass dein Programm ein Wort rückwärts anzeigen.", "Some radio messages arrive back to front. Let your program show a word backwards."),
         [("Eine Zeile: Das Wort steht in Anführungszeichen in den Klammern von print().", "One line: the word goes in quotation marks inside the brackets of print()."),
          ("Direkt hinter dem schließenden Anführungszeichen steht [::-1]. Erst danach kommt die Klammer zu.", "[::-1] goes directly after the closing quotation mark. Only then comes the closing bracket.")],
         'print("submarine"[::-1])',
@@ -93,13 +97,18 @@ MISSIONS = [
            ("‹Text oder Name›[::-1]", "‹text or name›[::-1]"),
            ("Auch Profis lernen das einfach auswendig. Übersetzt heißt es: von vorn bis hinten, aber in Schritten von minus eins. Das dritte Funkrätsel will genau das.",
             "Even professionals simply learn this by heart. It means: from start to end, but in steps of minus one. The third radio puzzle wants exactly this."),
-           ("Sag das Alphabet rückwärts auf.", "Say the alphabet backwards."))],
+           ("Lies den Bootsnamen im Spiegel: von hinten nach vorn.", "Read the boat’s name in a mirror: from back to front."))],
         [('print("submarine"[::-1])', "Zeigt: enirambus", "Shows: enirambus")],
         TEXT, names=("print",), forms=("text", "backwards")),
     Mission(
         "puzzle",
         ("Löse ein Funkrätsel", "Solve a radio puzzle"),
-        ("Pack ein Signal aus und schick die richtige Antwort zurück, je nachdem, welche der drei Aufgaben es ist.", "Unpack a signal and send back the right answer, depending on which of the three tasks it is."),
+        ("Die Leitstelle wartet auf Antwort. Pack ein Signal aus und schick die richtige Lösung zurück, je nachdem, welche der drei Aufgaben es "
+         "ist.", "Control is waiting for a "
+                                                                                                                     "reply. Unpack a signal and "
+                                                                                                                     "send back the right answer, "
+                                                                                                                     "depending on which of the "
+                                                                                                                     "three tasks it is."),
         [("Erst auspacken, dann mit if, elif und else unterscheiden, wie die Aufgabe heißt.", "First unpack, then use if, elif and else to tell apart what the task is called."),
          ('Der Name ist ein Text, also in Anführungszeichen: "sum" will die Summe, "max" die größte Zahl. Sonst ist es "reverse", und das will den Text rückwärts.',
           'The name is a text, so it needs quotation marks: "sum" wants the total, "max" the biggest number. Otherwise it is "reverse", which wants the text backwards.'),
@@ -111,7 +120,7 @@ MISSIONS = [
            ("send(‹deine Lösung›)", "send(‹your solution›)"),
            ("In die Klammern darf eine fertige Zahl oder gleich die ganze Rechnung. Rechne nicht im Kopf, denn beim nächsten Mal sind es andere Zahlen.",
             "The brackets can hold a finished number or the whole calculation. Don't work it out in your head, because next time the numbers will be different."),
-           ("Schick die Antwort mit der Post zurück.", "Send the answer back by post.")),
+           ("Schick die Antwort über Funk zurück.", "Send the answer back by radio.")),
          P("", ("Die drei ersten Aufgaben", "The first three tasks"),
            ("sum will die Summe der Zahlen. max will die größte Zahl. reverse will den Text rückwärts. Alle drei Werkzeuge hast du gerade kennengelernt.",
             "sum wants the total of the numbers. max wants the biggest number. reverse wants the text backwards. You have just learned all three tools."),
@@ -119,7 +128,9 @@ MISSIONS = [
             'if ‹task› == "‹a name›":\n    ‹solve it this way›\nelif ‹task› == "‹another name›":\n    ‹solve it that way›\nelse:\n    ‹the last option›'),
            ("Auch Texte kannst du mit == vergleichen. Schreib sie genau so, wie sie in der Aufgabe heißen: klein und in Anführungszeichen.",
             "You can compare texts with ==, too. Write them exactly as the task calls them: in lower case and in quotation marks."),
-           ("Steht „Rechnung“ drauf, bezahle. Steht „Einladung“ drauf, sag zu. Sonst leg es ab.", "If it says “bill”, pay it. If it says “invitation”, accept. Otherwise file it."))],
+           ("Ruft jemand „Hilfe“, fahr hin. Ruft jemand „Ahoi“, grüß zurück. Sonst schreib es auf.", "If somebody calls “help”, go there. If somebody "
+                                                                                                  "calls “ahoy”, greet them back. Otherwise write "
+                                                                                                  "it down."))],
         [("build(Thing.BEACON)", "Falls die Boje schon steht, passiert hier nichts.", "If the buoy is already there, nothing happens here."), ("task, data = receive()", "Auspacken.", "Unpack."),
          ('if task == "sum":', "Welche Aufgabe ist es?", "Which task is it?"), ("send(sum(data))", "Erst zusammenzählen, dann abschicken.", "First add up, then send."),
          ("send(data[::-1])", "Bleibt nur noch reverse: der Text rückwärts.", "Only reverse is left: the text backwards.")],
@@ -127,7 +138,11 @@ MISSIONS = [
     Mission(
         "nothing",
         ("Ist schon etwas da?", "Is there anything yet?"),
-        ("Manchmal hat die Boje noch kein Signal. Lass dein Programm nachsehen und dir sagen, ob schon eins da ist.", "Sometimes the buoy has no signal yet. Let your program check and tell you whether there is one."),
+        ("Manchmal rauscht es nur. Dann hat die Boje noch kein Signal. Lass dein Programm nachsehen und dir sagen, ob schon eins da ist.", "Sometimes there is only "
+                                                                                                                      "static. Then the buoy has "
+                                                                                                                      "no signal yet. Let your "
+                                                                                                                      "program check and tell you "
+                                                                                                                      "whether there is one."),
         [("Merk dir zuerst die Antwort der Boje in einer Variable, zum Beispiel signal. Dann fragst du mit if.", "First remember the answer of the buoy in a variable, for example signal. Then ask with if."),
          ("Die Frage lautet wörtlich: Ist signal nichts? Auf Python: signal is None", "Literally, the question is: is the signal nothing? In Python: signal is None")],
         'signal = receive()\nif signal is None:\n    print("Zzz")\nelse:\n    print("Signal!")',
@@ -137,13 +152,16 @@ MISSIONS = [
             "‹name› = ‹question›\nif ‹name› is None:\n    ‹there was nothing›\nelse:\n    ‹here you can use it›"),
            ("Merk dir die Antwort erst und frag dann. So musst du die Boje nicht zweimal fragen. Versuchst du, None auszupacken, gibt es eine Fehlermeldung. Diese Frage schützt dich davor.",
             "Remember the answer first, then ask. That way you don't have to ask the buoy twice. If you try to unpack None, you get an error. This question protects you from that."),
-           ("Schau in den Briefkasten. Ist nichts drin, komm später wieder.", "Look in the letterbox. If there is nothing inside, come back later."))],
+           ("Hol das Netz ein. Ist nichts drin, versuch es später noch einmal.", "Pull in the net. If there is nothing in it, try again later."))],
         [("signal = receive()", "Holt die Antwort genau einmal.", "Fetches the answer exactly once."), ("if signal is None:", "Noch nichts da.", "Nothing there yet."), ("else:", "Jetzt ist es sicher, das Signal auszupacken.", "Now it is safe to unpack the signal.")],
         BEACONS, names=("receive", "print"), forms=("if", "none")),
     Mission(
         "nonstop",
         ("Löse Rätsel ohne Pause", "Solve puzzles non-stop"),
-        ("Dein Programm soll allein ein Rätsel nach dem anderen lösen, ohne dass du es neu starten musst.", "Your program should solve one puzzle after another on its own, without you having to restart it."),
+        ("Der Funkraum ist rund um die Uhr besetzt. Dein Programm soll allein ein Rätsel nach dem anderen lösen, ohne dass du es neu starten musst.", "The radio room is staffed around the "
+                                                                                                            "clock. Your program should solve one "
+                                                                                                            "puzzle after another on its own, "
+                                                                                                            "without you having to restart it."),
         [("Du hast schon beide Teile: nachsehen, ob etwas da ist, und ein Rätsel lösen. Das Lösen gehört in den else-Teil.", "You already have both parts: checking whether something is there, and solving a puzzle. The solving belongs in the else part."),
          ("Ganz außen kommt while True:. Ist nichts da, warte eine halbe Sekunde. Dann fragt die nächste Runde wieder.", "while True: goes on the very outside. If there is nothing, wait for half a second. Then the next round asks again."),
          ("Nach dem else stehen eingerückt: auspacken, dann if, elif und else für die drei Aufgaben. Das Bauen der Boje steht über der Schleife.",
@@ -154,14 +172,21 @@ MISSIONS = [
            None,
            ("Geh es im Kopf durch: Was, wenn noch kein Signal da ist? Was, wenn eine andere Aufgabe kommt? Was passiert nach dem Abschicken? Hast du auf jede Frage eine Zeile, läuft es von allein.",
             "Go through it in your head: what if there is no signal yet? What if a different task comes? What happens after sending? If you have a line for every question, it runs by itself."),
-           ("Der Postbote kommt mal früher, mal später, mal gar nicht. Der Plan muss jedes Mal passen.", "The postman comes early, late or not at all. The plan has to work every time."))],
+           ("Das Versorgungsboot kommt mal früher, mal später, mal gar nicht. Der Plan muss jedes Mal passen.", "The supply boat comes early, late or not "
+                                                                                                         "at all. The plan has to work every time."))],
         [("build(Thing.BEACON)", "Nur einmal, deshalb über der Schleife.", "Only once, so it goes above the loop."), ("while True:", "Ab hier läuft es allein.", "From here on it runs by itself."),
          ("if signal is None:", "Fall 1: noch nichts da.", "Case 1: nothing there yet."), ("else:", "Fall 2: auspacken und lösen, wie du es schon kennst.", "Case 2: unpack and solve, just as you know it.")],
         PLANNING, rate={"data": 20}),
     Mission(
         "return",
         ("Ein Befehl, der antwortet", "A command that answers"),
-        ("Erfinde einen Befehl, der eine Zahl bekommt und das Doppelte als Antwort zurückgibt. Zeig eine Antwort an.", "Invent a command that takes a number and answers with twice as much. Show one answer."),
+        ("Frage und Antwort, wie über Funk: Erfinde einen Befehl, der eine Zahl bekommt und das Doppelte als Antwort zurückgibt. Zeig eine Antwort "
+         "an.", "Question and answer, just "
+                                                                                                                       "like over the radio: "
+                                                                                                                       "invent a command that "
+                                                                                                                       "takes a number and answers "
+                                                                                                                       "with twice as much. Show "
+                                                                                                                       "one answer."),
         [("In dem Befehl steht nur eine einzige Zeile. Sie beginnt mit return, dann kommt die Rechnung.", "There is only a single line inside the command. It begins with return, followed by the calculation."),
          ("Darunter setzt du deinen Befehl in die Klammern von print(), so wie du es mit count() gemacht hast.", "Below that, put your command inside the brackets of print(), just like you did with count().")],
         "def double(number):\n    return number * 2\n\nprint(double(4))",
@@ -170,15 +195,18 @@ MISSIONS = [
            ("def ‹befehl›(‹angabe›):\n    return ‹Antwort›\n\nprint(‹befehl›(‹Wert›))", "def ‹command›(‹input›):\n    return ‹answer›\n\nprint(‹command›(‹value›))"),
            ("return beendet den Befehl sofort, was darunter steht, läuft nicht mehr. Der Unterschied zu print(): print() zeigt dir etwas, return gibt es an dein Programm weiter.",
             "return ends the command at once, anything below it no longer runs. The difference to print(): print() shows you something, return passes it on to your program."),
-           ("Frag jemanden nach dem Weg. Die Person antwortet dir, statt selbst loszulaufen.", "Ask somebody the way. They answer you instead of walking there themselves."))],
+           ("Frag die Leitstelle nach dem Kurs. Sie antwortet dir, statt selbst loszufahren.", "Ask control for the course. They answer you "
+                                                                                               "instead of going there themselves."))],
         [("def double(number):", "Bekommt eine Zahl.", "Takes a number."), ("return number * 2", "Und gibt das Doppelte zurück.", "And gives back twice as much."),
          ("print(double(4))", "An dieser Stelle steht danach die Antwort, also 8.", "The answer then stands in this place, which is 8.")],
         DEFINING, names=("print",), forms=("parameter", "return")),
     Mission(
         "solve",
         ("Ein Befehl, der Rätsel löst", "A command that solves puzzles"),
-        ("Räum dein Rätselprogramm auf: Ein eigener Befehl bekommt die Aufgabe und die Daten und gibt die Antwort zurück. Abgeschickt wird sie woanders.",
-         "Tidy up your puzzle program: a command of its own takes the task and the data and returns the answer. Sending it happens elsewhere."),
+        ("Ordnung im Funkraum! Räum dein Rätselprogramm auf: Ein eigener Befehl bekommt die Aufgabe und die Daten und gibt die Antwort zurück. "
+         "Abgeschickt wird sie woanders.",
+         "Order in the radio room! Tidy up your puzzle program: a command of its own takes the task and the data and returns the answer. Sending "
+         "it happens elsewhere."),
         [("Der Befehl bekommt zwei Angaben, zum Beispiel task und data. Darin steht für jede Aufgabe ein if mit einem return darunter.",
           "The command takes two values, for example task and data. Inside there is an if for every task, with a return below it."),
          ("In deiner Schleife schrumpft der ganze lange Teil auf eine Zeile: Abschicken, und in den Klammern dein neuer Befehl mit task und data.",
@@ -193,13 +221,20 @@ MISSIONS = [
             "dann kannst du ihn bald an jeder Boje benutzen.",
             "You don't need elif here: if the first case fits, return already ends the command. If none fits, you get None. Put the checking and sending into a command as well, then you can soon use "
             "it at every buoy."),
-           ("Eine Rätselexpertin: Du reichst ihr den Zettel, sie gibt dir die Lösung.", "A puzzle expert: you hand over the note and get the solution back."))],
+           ("Der Funkraum: Du reichst den Zettel hinein und bekommst die Lösung heraus.", "The radio room: you hand in the note and get the solution "
+                                                                                        "back."))],
         [*solve(1)[3], *ANSWER[3], ("build(Thing.BEACON)", "Falls noch keine Boje dasteht.", "In case there is no buoy yet."), ("answer()", "Immer wieder nachsehen und antworten.", "Keep checking and answering.")],
         FUNCTIONS_2, names=("receive", "send"), forms=("parameter", "return", "unpack")),
     Mission(
         "buoy_row",
         ("Eine Reihe aus Bojen", "A row of buoys"),
-        ("Eine einzelne Boje braucht 6 Sekunden für jedes neue Signal. Finde einen Weg, viel mehr Rätsel pro Minute zu lösen.", "A single buoy needs 6 seconds for every new signal. Find a way to solve many more puzzles per minute."),
+        ("Notiert: Eine einzelne Boje braucht 6 Sekunden für jedes neue Signal. Finde einen Weg, viel mehr Rätsel pro Minute zu lösen.", "Noted: a single "
+                                                                                                                                "buoy needs 6 "
+                                                                                                                                "seconds for every "
+                                                                                                                                "new signal. Find "
+                                                                                                                                "a way to solve "
+                                                                                                                                "many more puzzles "
+                                                                                                                                "per minute."),
         [("Das ist dieselbe Idee wie bei den zehn Bohrern: mehrere aufstellen und reihum abfahren.", "This is the same idea as with the ten drills: set up several and do the rounds."),
          ("Stell in jede Zeile der ersten Spalte eine Boje. Dafür brauchst du eine Schleife über alle Zeilen und deinen Befehl zum Fahren.",
           "Put a buoy in every row of the first column. For that you need a loop over all rows and your command for travelling."),
@@ -212,13 +247,14 @@ MISSIONS = [
            None,
            ("Etwas braucht Zeit, und du stehst herum? Bei den Bohrern hast du viele davon aufgestellt. Das Programm von damals kannst du fast abschreiben und nur austauschen, was an jedem Feld passiert.",
             "Something takes time and you are standing around? With the drills you set up many of them. You can almost copy that program and only exchange what happens at each tile."),
-           ("Wer Pfannkuchen kann, kann auch Crêpes.", "If you can make pancakes, you can make crêpes."))],
+           ("Wer einen Knoten kann, lernt den nächsten schneller.", "If you can tie one knot, you learn the next one faster."))],
         NOTES["buoy_row"],
         SIGNALS, rate={"data": 70}),
     Mission(
         "sonar",
         ("Kaufe das Sonar", "Buy the sonar"),
-        ("Damit findest du Wracks, in denen wertvolle Relikte liegen.", "It helps you find wrecks that hold valuable relics."),
+        ("Irgendwo da draußen liegt die Ausrüstung der Meridian. Mit dem Sonar findest du die Wracks, in denen wertvolle Relikte liegen.", "The Meridian’s equipment is somewhere out there. The sonar helps you find "
+                                                                        "the wrecks that hold valuable relics."),
         [("Nimm dein großes Programm, mit dem du die Funkboje gekauft hast. Es fehlt nur ein Fall: Wenn Knollen, Erz und Kristalle reichen, hol Daten.",
           "Take your big program that you used to buy the radio buoy. Only one case is missing: if there are enough nodules, ore and crystals, get data."),
          ("Kopiere deine Befehle für die Bojen dazu. Die Grenze für Kristalle muss jetzt höher liegen, denn das Sonar kostet 2.000 davon. Die zweite Stufe „Resonanz“ verdoppelt sie.",
@@ -232,14 +268,15 @@ MISSIONS = [
             "stehen in Spalte 0. Lass deine anderen Befehle also erst bei Spalte 1 anfangen.",
             "If the same command is in both programs, for example go or clear, you only need it once. Make sure that all instructions with def are above the main program. The buoys are in column 0. So let "
             "your other commands start at column 1."),
-           ("Zwei Werkzeugkisten in eine räumen. Den zweiten Hammer brauchst du nicht.", "Put two toolboxes into one. You don't need the second hammer."))],
+           ("Zwei Werkzeugkisten in eine räumen. Den zweiten Hammer brauchst du nicht.", "Put two toolboxes into one. You don’t need the second "
+                                                                                         "hammer."))],
         NOTES["sonar"],
         SIGNALS, upgrade="sonar"),
     # --------------------------------------------------------------------- Wracks
     Mission(
         "ping",
         ("Horch in die Tiefe", "Listen to the deep"),
-        ("Lass dir anzeigen, wie weit das nächste Wrack entfernt ist.", "Show how far away the nearest wreck is."),
+        ("Maschinen aus, Ohren auf. Lass dir anzeigen, wie weit das nächste Wrack entfernt ist.", "Engines off, ears open. Show how far away the nearest wreck is."),
         [("Eine Zeile reicht: die Frage in den Klammern von print().", "One line is enough: the question inside the brackets of print()."),
          ("Fahr danach ein Feld weiter und starte es noch einmal. Die Zahl ändert sich.", "Then move one tile and run it again. The number changes.")],
         "print(sonar())",
@@ -247,13 +284,16 @@ MISSIONS = [
            ("Sagt dir, wie viele Schritte das Wrack entfernt ist, aber nicht, in welcher Richtung.", "Tells you how many steps away the wreck is, but not in which direction."),
            "sonar()",
            ("Die Klammern bleiben leer. Bei 0 stehst du genau darüber. Es gibt immer irgendwo ein Wrack.", "The brackets stay empty. At 0 you are right above it. There always is a wreck somewhere."),
-           ("Topfschlagen: Du hörst nur, wie nah du bist.", "Like the children's game where you only hear how close you are."))],
+           ("Wie Topfschlagen im Dunkeln: Du hörst nur, wie nah du bist.", "Like the children’s game where you only hear how close you are."))],
         [("print(sonar())", "Die Zahl der Schritte bis zum Wrack.", "The number of steps to the wreck.")],
         SONAR, names=("sonar", "print")),
     Mission(
         "warmer",
         ("Wärmer oder kälter?", "Warmer or colder?"),
-        ("Merk dir die Entfernung, fahr ein Feld und lass dir sagen, ob du dem Wrack näher gekommen bist.", "Remember the distance, move one tile and let the program tell you whether you have come closer to the wreck."),
+        ("Kommst du näher oder nicht? Merk dir die Entfernung, fahr ein Feld und lass dir sagen, ob du dem Wrack näher gekommen bist.", "Are you getting closer or not? "
+                                                                                                            "Remember the distance, move one tile "
+                                                                                                            "and let the program tell you whether "
+                                                                                                            "you have come closer to the wreck."),
         [("Das ist wieder „vorher und nachher vergleichen“, diesmal mit der Entfernung.", "This is “comparing before and after” again, this time with the distance."),
          ("Nach dem Fahren misst du neu und vergleichst mit if: Ist die neue Zahl kleiner als die gemerkte?", "After moving, measure again and compare with if: is the new number smaller than the remembered one?")],
         'before = sonar()\nmove(North)\nif sonar() < before:\n    print("Warmer!")\nelse:\n    print("Colder")',
@@ -264,13 +304,16 @@ MISSIONS = [
             "‹before› = ‹measure›\n‹change something›\nif ‹measure› < ‹before›:\n    ‹it became less›\nelse:\n    ‹it did not become less›"),
            ("Du kennst alle Teile schon: merken, fahren, vergleichen. Neu ist nur, wozu du sie benutzt. Steht die Drohne am Rand, bleibt die Zahl gleich. Das zählt hier als „kälter“.",
             "You already know all the parts: remember, travel, compare. The only new thing is what you use them for. If the drone is at the edge, the number stays the same. That counts as “colder” here."),
-           ("Dreh am Regler. Ist es leiser geworden? Dann war es die richtige Richtung.", "Turn the dial. Has it become quieter? Then it was the right direction."))],
+           ("Dreh am Funkgerät. Rauscht es weniger? Dann war es die richtige Richtung.", "Turn the dial on the radio. Is there less static? Then "
+                                                                                          "it was the right direction."))],
         [("before = sonar()", "Die alte Entfernung.", "The old distance."), ("move(North)", "Ein Schritt zur Probe.", "One step to try."), ("if sonar() < before:", "Neue Zahl kleiner als die alte?", "Is the new number smaller than the old one?")],
         SONAR, names=("sonar", "move"), forms=("variable", "compare", "if")),
     Mission(
         "wreck",
         ("Finde ein Wrack", "Find a wreck"),
-        ("Fahr das ganze Gebiet ab. Steht die Drohne genau über dem Wrack, soll sie das Relikt bergen.", "Visit the whole area. When the drone is right above the wreck, it should recover the relic."),
+        ("Bergung: Fahr das ganze Gebiet ab. Steht die Drohne genau über dem Wrack, soll sie das Relikt bergen.", "Salvage work: visit the whole area. When "
+                                                                                                         "the drone is right above the wreck, it "
+                                                                                                         "should recover the relic."),
         [("Du hast schon ein Programm, das jedes Feld besucht. Statt einzusammeln, fragst du dort jetzt das Sonar.", "You already have a program that visits every tile. Instead of collecting, ask the sonar there."),
          ("Ist die Entfernung gleich 0, bist du da. Dann kommt salvage, mit leeren Klammern.", "If the distance equals 0, you are there. Then comes salvage, with empty brackets.")],
         f"{GO[1]}\nfor x in range(get_size()):\n    for y in range(get_size()):\n        go(x, y)\n        if sonar() == 0:\n            salvage()",
@@ -279,14 +322,16 @@ MISSIONS = [
            "salvage()",
            ("Danach taucht irgendwo ein neues Wrack auf. Alle Felder abzusuchen ist nicht schlau, aber einfach, und es klappt immer. Oft ist das der beste Anfang. Schneller machst du es in der übernächsten Mission.",
             "After that a new wreck appears somewhere. Searching all tiles is not clever, but it is simple and it always works. That is often the best way to start. You will make it faster two missions from now."),
-           ("Schlüssel verloren: Erst in jeder Tasche nachsehen, dann nachdenken.", "Lost your keys: first check every pocket, then think."))],
+           ("Schlüssel verloren: Erst in jeder Koje nachsehen, dann nachdenken.", "Lost your keys: first check every bunk, then think."))],
         [known(GO), ("for x in range(get_size()):", "Alle Felder, wie beim Sammeln.", "All tiles, just like collecting."), ("if sonar() == 0:", "Genau darüber?", "Right above it?"), ("salvage()", "Dann heraufholen.", "Then bring it up.")],
         SONAR, names=("sonar", "salvage", "move"), forms=("if",)),
     Mission(
         "stop_early",
         ("Hör rechtzeitig auf", "Stop in time"),
-        ("Erfinde einen Befehl, der in eine Richtung fährt, solange es wärmer wird. Wird es kälter, soll er einen Schritt zurückfahren und sofort aufhören. Er bekommt zwei Angaben: die Richtung hin und die zurück.",
-         "Invent a command that travels in one direction as long as it gets warmer. If it gets colder, it should take one step back and stop at once. It takes two values: the direction to go and the one back."),
+        ("Erfinde einen Suchbefehl, der in eine Richtung fährt, solange es wärmer wird. Wird es kälter, soll er einen Schritt zurückfahren und "
+         "sofort aufhören. Er bekommt zwei Angaben: die Richtung hin und die zurück.",
+         "Invent a search command that travels in one direction as long as it gets warmer. If it gets colder, it should take one step back and "
+         "stop at once. It takes two values: the direction to go and the one back."),
         [("Vor der Schleife merkst du dir die Entfernung. Die Schleife fährt mit while, solange es geht, in die erste Richtung.", "Remember the distance before the loop. The loop travels with while, as long as possible, in the first direction."),
          ("In der Schleife: Ist die neue Entfernung größer als die gemerkte, fahr in die zweite Richtung und hör mit return auf. Sonst merk dir die neue Entfernung.",
           "Inside the loop: if the new distance is greater than the remembered one, travel in the second direction and stop with return. Otherwise remember the new distance.")],
@@ -297,13 +342,17 @@ MISSIONS = [
            ("def ‹befehl›():\n    while ‹geht es weiter?›:\n        if ‹reicht es?›:\n            return\n        ‹weitermachen›", "def ‹command›():\n    while ‹can I go on?›:\n        if ‹is it enough?›:\n            return\n        ‹carry on›"),
            ("Es steht fast immer in einem if, sonst wäre ja jedes Mal sofort Schluss. Auch eine Richtung wie North kannst du als Angabe übergeben. Der Name in der def-Zeile steht dann für diese Richtung.",
             "It almost always goes inside an if, otherwise it would always end right away. You can also pass a direction like North as a value. The name in the def line then stands for that direction."),
-           ("Such im Regal nach dem Buch. Hast du es gefunden, hör auf zu suchen.", "Look for the book on the shelf. Once you have found it, stop looking."))],
+           ("Such die Karte in den Schubladen. Hast du sie gefunden, hör auf zu suchen.", "Look for the map in the drawers. Once you have found it, stop "
+                                                                                    "looking."))],
         [*SEARCH[3], ("search(North, South)", "Erst einmal nur nach oben testen.", "Only test going up for now.")],
         FUNCTIONS_2, names=("sonar",), forms=("early", "parameter", "compare")),
     Mission(
         "hunt",
         ("Finde Wracks schneller", "Find wrecks faster"),
-        ("Alle Felder abzusuchen dauert zu lange. Benutz das Sonar schlau und birg genug Relikte pro Minute.", "Searching all tiles takes too long. Use the sonar cleverly and recover enough relics per minute."),
+        ("Jedes Feld einzeln abzusuchen dauert die halbe Nacht. Benutz das Sonar schlau und birg genug Relikte pro Minute.", "Searching every single tile takes "
+                                                                                                               "half the night. Use the sonar "
+                                                                                                               "cleverly and recover enough relics "
+                                                                                                               "per minute."),
         [("Mit deinem Befehl aus der letzten Mission findest du heraus, wie weit es in eine Richtung stimmt. Was passiert, wenn du alle vier Richtungen nacheinander machst?",
           "Your command from the last mission finds out how far one direction is right. What happens if you do all four directions, one after the other?"),
          ("Nach oben und unten stimmt die Zeile, nach rechts und links auch die Spalte. Dann steht die Drohne genau über dem Wrack.", "After up and down the row is right, after right and left the column is, too. Then the drone is right above the wreck."),
@@ -322,8 +371,9 @@ MISSIONS = [
     Mission(
         "directions",
         ("Eine Liste durchgehen", "Go through a list"),
-        ("Fahr einen kleinen Kreis: hoch, rechts, runter, links. Schreib die vier Richtungen in eine Liste und lass eine Schleife sie durchgehen.",
-         "Travel a small circle: up, right, down, left. Write the four directions into a list and let a loop go through it."),
+        ("Fahr einmal im Kreis ums Boot: hoch, rechts, runter, links. Schreib die vier Richtungen in eine Liste und lass eine Schleife sie "
+         "durchgehen.",
+         "Travel once around the boat: up, right, down, left. Write the four directions into a list and let a loop go through it."),
         [("Statt range steht in der for-Zeile diesmal die Liste in eckigen Klammern.", "Instead of range, the for line contains the list in square brackets this time."),
          ("Nenn die Variable direction. In jeder Runde steckt darin die nächste Richtung, also fährst du mit move(direction).", "Call the variable direction. In every round it holds the next direction, so you travel with move(direction).")],
         "for direction in [North, East, South, West]:\n    collect()\n    move(direction)",
@@ -333,14 +383,16 @@ MISSIONS = [
            ("for ‹name› in [‹erster Wert›, ‹zweiter Wert›, ‹dritter Wert›]:\n    ‹etwas mit dem Namen tun›", "for ‹name› in [‹first value›, ‹second value›, ‹third value›]:\n    ‹do something with the name›"),
            ("So viele Werte, so viele Runden. Schreib den Namen überall dort hin, wo sonst der Wert stehen würde. In der ersten Runde heißt move(‹name›) dann move(North), in der zweiten move(East).",
             "As many values, as many rounds. Write the name wherever the value would go. In the first round move(‹name›) then means move(North), in the second move(East)."),
-           ("Für jeden Gast auf der Liste: Schreib ein Namensschild.", "For every guest on the list: write a name tag."))],
+           ("Für alle auf der Mannschaftsliste: Kleb ein Namensschild an die Koje.", "For everyone on the crew list: put a name tag on the bunk."))],
         [("for direction in [North, East, South, West]:", "Vier Werte, also vier Runden.", "Four values, so four rounds."), ("move(direction)", "Fährt in die Richtung, die gerade dran ist.", "Travels in the direction whose turn it is.")],
         LISTS, looped=("move",), forms=("list", "each")),
     Mission(
         "pairs",
         ("Immer zwei zusammen", "Always two together"),
-        ("Schreib einen Einkaufszettel: eine Liste mit zwei Einträgen, jeder aus einem Upgrade und einer Stufe. Lass eine Schleife ihn vorlesen.",
-         "Write a shopping list: a list with two entries, each made of an upgrade and a level. Let a loop read it out."),
+        ("Für die Kapsel brauchst du einen Plan. Schreib einen Einkaufszettel: eine Liste mit zwei Einträgen, jeder aus einem Upgrade und einer "
+         "Stufe. Lass eine Schleife ihn vorlesen.",
+         "The capsule calls for a plan. Write a shopping list: a list with two entries, each made of an upgrade and a level. Let a loop read it "
+         "out."),
         [("Jeder Eintrag steht in runden Klammern: erst das Upgrade, dann ein Komma, dann die Stufe.", "Every entry goes in round brackets: first the upgrade, then a comma, then the level."),
          ("In der for-Zeile stehen zwei Namen mit Komma, wie beim Auspacken eines Signals. Darunter zeigst du beide mit einem einzigen print() an, auch mit Komma.",
           "The for line has two names with a comma, just like unpacking a signal. Below it, show both with a single print(), also with a comma.")],
@@ -351,13 +403,18 @@ MISSIONS = [
            ("for ‹erstes›, ‹zweites› in [(‹a›, ‹b›), (‹c›, ‹d›)]:\n    print(‹erstes›, ‹zweites›)", "for ‹first›, ‹second› in [(‹a›, ‹b›), (‹c›, ‹d›)]:\n    print(‹first›, ‹second›)"),
            ("In der ersten Runde bekommst du a und b, in der zweiten c und d. print() zeigt mehrere Dinge an, wenn du Kommas dazwischen setzt. Es dürfen auch drei Dinge zusammengehören, dann brauchst du drei Namen.",
             "In the first round you get a and b, in the second c and d. print() shows several things if you put commas between them. Three things can belong together as well, then you need three names."),
-           ("Milch, 2 Flaschen. Eier, 10 Stück. Lies mir vor, was und wie viel.", "Milk, 2 bottles. Eggs, 10 pieces. Read out what and how much."))],
+           ("Tee, 2 Dosen. Schrauben, 10 Stück. Lies mir vor, was und wie viel.", "Tea, 2 tins. Screws, 10 pieces. Read out what and how much."))],
         [("for upgrade, level in [(Upgrade.SPEED, 5), (Upgrade.DRILLS, 3)]:", "Zwei Paare, also zwei Runden.", "Two pairs, so two rounds."), ("print(upgrade, level)", "Zeigt beide Teile des Paares.", "Shows both parts of the pair.")],
         LISTS, names=("print",), forms=("pairs",)),
     Mission(
         "cost",
         ("Was kostet das?", "What does it cost?"),
-        ("Lass dein Programm nachschlagen, welche Rohstoffe die Flotte kostet und wie viel davon. Zeig alles an.", "Let your program look up which resources the fleet costs and how much of each. Show everything."),
+        ("In der Meridian stehen noch Drohnen. Lass dein Programm nachschlagen, welche Rohstoffe die Flotte kostet und wie viel davon. Zeig alles "
+         "an.", "There are more drones inside "
+                                                                                                                   "the Meridian. Let your program "
+                                                                                                                   "look up which resources the "
+                                                                                                                   "fleet costs and how much of "
+                                                                                                                   "each. Show everything."),
         [("Das ist fast dieselbe Schleife wie eben. Statt der Liste steht dort die Frage nach den Kosten.", "It is almost the same loop as before. Instead of the list, it contains the question for the cost."),
          ("Die Flotte heißt Upgrade.FLEET. Hinter die Klammer kommt noch .items() und dann der Doppelpunkt.", "The fleet is called Upgrade.FLEET. After the bracket comes .items() and then the colon.")],
         "for item, amount in get_cost(Upgrade.FLEET).items():\n    print(item, amount)",
@@ -367,14 +424,16 @@ MISSIONS = [
            ("for ‹was›, ‹wie viel› in get_cost(Upgrade.‹NAME›).items():\n    ‹für jede Zeile der Tabelle›", "for ‹what›, ‹how much› in get_cost(Upgrade.‹NAME›).items():\n    ‹for every line of the table›"),
            ("So eine Tabelle heißt in Python Dictionary, also Wörterbuch. Mit .items() gehst du sie Zeile für Zeile durch und bekommst jedes Mal ein Paar.",
             "In Python a table like this is called a dictionary. With .items() you go through it line by line and get a pair each time."),
-           ("Speisekarte: Lies mir jedes Gericht mit seinem Preis vor.", "A menu: read out every dish with its price."))],
+           ("Der Speiseplan in der Kombüse: Lies mir jedes Gericht mit seinem Preis vor.", "The menu in the galley: read out every dish with its price."))],
         [("for item, amount in get_cost(Upgrade.FLEET).items():", "Jede Runde ein Rohstoff und seine Menge.", "One resource and its amount per round."), ("print(item, amount)", "Zum Beispiel: Daten, 250.", "For example: data, 250.")],
         SHOPPING, names=("get_cost", "items", "print"), forms=("pairs",)),
     Mission(
         "supply",
         ("Sammle, bis es reicht", "Gather until there is enough"),
-        ("Erfinde einen Befehl, dem man sagt, welchen Rohstoff man will und wie viel davon. Er sammelt so lange ein, bis so viel da ist. Probier ihn mit Knollen aus.",
-         "Invent a command that is told which resource you want and how much of it. It keeps collecting until there is that much. Try it with nodules."),
+        ("Bestellung an die Drohne: Erfinde einen Befehl, dem man sagt, welchen Rohstoff man will und wie viel davon. Er sammelt so lange ein, bis "
+         "so viel da ist. Probier ihn mit Knollen aus.",
+         "An order for the drone: invent a command that is told which resource you want and how much of it. It keeps collecting until there is "
+         "that much. Try it with nodules."),
         [("Zwei Angaben in der def-Zeile, zum Beispiel item und amount. Darunter eine while-Schleife: solange davon weniger als amount da ist.",
           "Two values in the def line, for example item and amount. Below it a while loop: as long as there is less than amount of it."),
          ("In der Schleife steht nur das Einsammeln. Zum Ausprobieren verlangst du 5 Knollen mehr, als du gerade hast: erst zählen, dann + 5.",
@@ -386,15 +445,17 @@ MISSIONS = [
            ("def ‹besorgen›(‹was›, ‹wie viel›):\n    while count(‹was›) < ‹wie viel›:\n        ‹etwas tun, das davon mehr bringt›", "def ‹get›(‹what›, ‹how much›):\n    while count(‹what›) < ‹how much›:\n        ‹do something that gets more of it›"),
            ("Auch Rohstoffe wie Item.NODULE kannst du als Angabe übergeben. Vorsicht: Diese kleine Fassung kann nur Knollen. Verlangst du Erz, hört sie nie auf. Gleich bringst du ihr mehr bei.",
             "You can also pass resources like Item.NODULE as a value. Careful: this small version can only get nodules. If you ask for ore, it never stops. You will teach it more in a moment."),
-           ("„Bring mir drei Äpfel.“ Wo sie wachsen, ist dir egal.", "“Bring me three apples.” You don't care where they grow."))],
+           ("„Bring mir drei Dosen Bohnen.“ In welchem Regal sie stehen, ist dir egal.", "“Bring me three tins of beans.” You don’t care which shelf they are on."))],
         [("def get(item, amount):", "Was und wie viel.", "What and how much."), ("while count(item) < amount:", "Noch nicht genug? Weiter.", "Not enough yet? Carry on."),
          ("get(Item.NODULE, count(Item.NODULE) + 5)", "Fünf mehr als jetzt, damit es auch etwas zu tun gibt.", "Five more than now, so that there is something to do.")],
         SHOPPING, names=("count", "collect"), looped=("count",), forms=("parameter", "until")),
     Mission(
         "countdown",
         ("Ein Befehl ruft sich selbst", "A command calls itself"),
-        ("Schreib einen Countdown ganz ohne Schleife: Dein Befehl zeigt eine Zahl an und ruft sich dann selbst mit der nächstkleineren auf, bis er bei 0 ist.",
-         "Write a countdown without any loop: your command shows a number and then calls itself with the next smaller one, until it reaches 0."),
+        ("Drei, zwei, eins, auftauchen! Schreib den Countdown ganz ohne Schleife: Dein Befehl zeigt eine Zahl an und ruft sich dann selbst mit der "
+         "nächstkleineren auf, bis er bei 0 ist.",
+         "Three, two, one, surface! Write the countdown without any loop: your command shows a number and then calls itself with the next smaller "
+         "one, until it reaches 0."),
         [("Der Befehl hat drei Zeilen: Zahl anzeigen, fragen, ob sie noch größer als 0 ist, und wenn ja, sich selbst aufrufen.", "The command has three lines: show the number, ask whether it is still greater than 0, and if so, call itself."),
          ("Beim Aufrufen gibst du die Zahl minus 1 mit. Ohne Einrückung darunter startest du ihn mit 3.", "When calling itself, pass the number minus 1. Below, without indentation, start it with 3.")],
         "def countdown(number):\n    print(number)\n    if number > 0:\n        countdown(number - 1)\n\ncountdown(3)",
@@ -404,14 +465,21 @@ MISSIONS = [
            ("def ‹befehl›(‹aufgabe›):\n    ‹ein Stück erledigen›\n    if ‹ist noch etwas übrig?›:\n        ‹befehl›(‹kleinere Aufgabe›)", "def ‹command›(‹task›):\n    ‹do one piece›\n    if ‹is anything left?›:\n        ‹command›(‹smaller task›)"),
            ("Wichtig ist nur, dass es einmal aufhört. Dafür sorgt das if. Wozu du das brauchst: Um Erz zu besorgen, braucht man Knollen. Dein Befehl zum Besorgen kann dann sich selbst bitten, erst Knollen zu holen.",
             "The only important thing is that it ends at some point. The if takes care of that. What you need it for: to get ore, you need nodules. Your command for getting things can then ask itself to get nodules first."),
-           ("Um eine Treppe hochzugehen: Geh eine Stufe. Ist noch etwas übrig, geh den Rest der Treppe hoch.", "To climb the stairs: climb one step. If there are any left, climb the rest of the stairs."))],
+           ("Um eine Leiter hochzuklettern: Nimm eine Sprosse. Ist noch etwas übrig, kletter den Rest der Leiter hoch.", "To climb a ladder: climb one rung. "
+                                                                                                               "If there are any left, climb the "
+                                                                                                               "rest of the ladder."))],
         [("def countdown(number):", "Bekommt die Zahl, bei der es losgeht.", "Takes the number to start with."), ("if number > 0:", "Ohne diese Frage würde es nie aufhören.", "Without this question it would never end."),
          ("countdown(number - 1)", "Den Rest erledigt er selbst, eine Nummer kleiner.", "It does the rest itself, one number smaller."), ("countdown(3)", "Zeigt 3, 2, 1, 0.", "Shows 3, 2, 1, 0.")],
         FUNCTIONS_2, names=("print",), forms=("recursion", "parameter", "compare")),
     Mission(
         "fleet",
         ("Kaufe die Flotte", "Buy the fleet"),
-        ("Mehrere Drohnen arbeiten gleichzeitig für dich. Gib deinem großen Programm dafür einen Einkaufszettel.", "Several drones work for you at the same time. Give your big program a shopping list for it."),
+        ("Die Drohnen der Meridian lassen sich retten. Dann arbeiten mehrere gleichzeitig für dich. Gib deinem großen Programm dafür einen "
+         "Einkaufszettel.", "The Meridian’s drones can be "
+                                                                                                                   "saved. Then several of them "
+                                                                                                                   "work for you at the same time. "
+                                                                                                                   "Give your big program a "
+                                                                                                                   "shopping list for it."),
         [("Dein Befehl zum Besorgen ist fertig. Es fehlen nur noch die Liste und das Hauptprogramm, die Zeile zum Ausprobieren kommt weg.",
           "Your command for getting things is done. Only the list and the main program are missing, and the line for trying things out goes away."),
          ("Der Einkaufszettel ist eine Liste aus Paaren: Upgrade.FLEET mit Stufe 1. „Tempo“ und „Resonanz“ davor lohnen sich.",
@@ -426,15 +494,17 @@ MISSIONS = [
             "‹LIST› = [\n    (‹upgrade›, ‹level›),\n    (‹next upgrade›, ‹level›),\n]\n\nfor ‹upgrade›, ‹level› in ‹LIST›:\n    while ‹level not reached yet›:\n        ‹get all costs›\n        ‹buy›"),
            ("Eine Liste darf über mehrere Zeilen gehen. Alles, was du für die Schleifen brauchst, hast du in den letzten Missionen geübt: Paare, Kosten nachschlagen und besorgen.",
             "A list can stretch over several lines. You have practised everything you need for the loops in the last missions: pairs, looking up the cost, and getting things."),
-           ("Für jeden Punkt auf dem Zettel: Solange er nicht im Wagen liegt, such ihn.", "For every item on the list: as long as it is not in the trolley, look for it."))],
+           ("Für jeden Punkt auf dem Zettel: Solange er nicht an Bord ist, besorg ihn.", "For every item on the list: as long as it is not on "
+                                                                                          "board, get it."))],
         NOTES["fleet"],
         SHOPPING, upgrade="fleet"),
     # --------------------------------------------------------------------- Flotte
     Mission(
         "second_drone",
         ("Starte eine zweite Drohne", "Launch a second drone"),
-        ("Lass eine zweite Drohne mitarbeiten. Beide sollen ohne Ende eine Spalte hoch und runter fahren und sammeln, jede ihre eigene.",
-         "Let a second drone help you. Both should travel up and down a column forever and collect, each in its own."),
+        ("Leinen los für Nummer zwei! Lass eine zweite Drohne mitarbeiten. Beide sollen ohne Ende eine Spalte hoch und runter fahren und sammeln, "
+         "jede ihre eigene.",
+         "Cast off, number two! Let a second drone help you. Both should travel up and down a column forever and collect, each in its own."),
         [("Schreib einen Befehl, in dem while True: steht und darin hoch und runter fahren. Diesmal darf er nie fertig werden.", "Write a command that contains while True: and inside it travelling up and down. This time it may never finish."),
          ("Darunter drei Zeilen: die zweite Drohne mit diesem Befehl starten, selbst ein Feld nach rechts fahren, den Befehl auch selbst ausführen.",
           "Below it three lines: launch the second drone with this command, move one tile to the right yourself, then carry out the command yourself, too.")],
@@ -452,8 +522,10 @@ MISSIONS = [
     Mission(
         "briefing",
         ("Gib der Drohne einen Ort mit", "Give the drone a place"),
-        ("Schreib einen Befehl mit einer Angabe: in welcher Spalte gearbeitet wird. Schick damit die zweite Drohne in Spalte 1 und arbeite selbst in Spalte 2.",
-         "Write a command with one value: which column to work in. Use it to send the second drone to column 1 and work in column 2 yourself."),
+        ("Einsatzbesprechung: Schreib einen Befehl mit einer Angabe: in welcher Spalte gearbeitet wird. Schick damit die zweite Drohne in Spalte 1 "
+         "und arbeite selbst in Spalte 2.",
+         "Briefing: write a command with one value: which column to work in. Use it to send the second drone to column 1 and work in column 2 "
+         "yourself."),
         [("Nimm den Befehl aus der letzten Mission und gib ihm eine Angabe in der Klammer, zum Beispiel x.", "Take the command from the last mission and give it a value in the brackets, for example x."),
          ("Bevor das Auf und Ab beginnt, fährt die Drohne mit deinem Befehl go zum untersten Feld ihrer Spalte: x, 0.", "Before going up and down, the drone uses your command go to travel to the bottom tile of its column: x, 0."),
          ("Darunter zwei Zeilen: Die zweite Drohne bekommt die 1 mit, du selbst nimmst die 2.", "Below it two lines: the second drone gets the 1, you take the 2 yourself.")],
@@ -463,7 +535,7 @@ MISSIONS = [
            ("launch(‹dein Befehl›, ‹Angabe›)", "launch(‹your command›, ‹value›)"),
            ("Die Angabe steht nicht in eigenen Klammern, sondern einfach hinter einem Komma. Braucht dein Befehl mehrere, kommt hinter jede wieder ein Komma.",
             "The value doesn't get brackets of its own, it simply follows after a comma. If your command needs several, put another comma after each."),
-           ("Du putzt Zimmer 1, ich putze Zimmer 2.", "You clean room 1, I clean room 2."))],
+           ("Du putzt Kabine 1, ich putze Kabine 2.", "You clean cabin 1, I clean cabin 2."))],
         [known(GO), ("def patrol(x):", "Derselbe Auftrag wie vorhin, nur steht die Spalte jetzt in x.", "The same job as before, but now the column is in x."),
          ("go(x, 0)", "Jede Drohne fährt zuerst in ihre Spalte.", "Every drone first travels to its column."),
          ("launch(patrol, 1)", "Die zweite Drohne: Spalte 1.", "The second drone: column 1."), ("patrol(2)", "Die erste: Spalte 2.", "The first one: column 2.")],
@@ -471,8 +543,10 @@ MISSIONS = [
     Mission(
         "crew",
         ("Teilt euch die Arbeit", "Share the work"),
-        ("Eine Drohne allein schafft das nicht: Teil das Gebiet auf, sodass zwei Drohnen gleichzeitig überall Knollen sammeln und der Balken voll wird.",
-         "One drone alone can't do this: split the area so that two drones collect nodules everywhere at the same time and fill the bar."),
+        ("Eine Drohne allein schafft das nicht, hier braucht es eine Mannschaft: Teil das Gebiet auf, sodass zwei Drohnen gleichzeitig überall "
+         "Knollen sammeln und der Balken voll wird.",
+         "One drone alone can’t do this, it takes a crew: split the area so that two drones collect nodules everywhere at the same time and fill "
+         "the bar."),
         [("Zwei Drohnen auf denselben Feldern nehmen sich gegenseitig alles weg. Jede braucht also ihre eigenen Spalten.", "Two drones on the same tiles take everything from each other. So each needs its own columns."),
          ("Schreib einen Befehl mit zwei Angaben: erste Spalte und letzte Spalte. Darin fährst du ohne Ende alle Felder dazwischen ab, mit range(Anfang, Ende).",
           "Write a command with two values: first column and last column. Inside, visit all tiles in between forever, with range(start, end)."),
@@ -485,7 +559,7 @@ MISSIONS = [
            None,
            ("Schreib deinen Befehl deshalb so, dass er überall arbeiten kann, und sag ihm nur noch, wo. Kaufst du später mehr Drohnen, startest du einfach mehr davon.",
             "So write your command in such a way that it can work anywhere, and only tell it where. If you buy more drones later, simply launch more of them."),
-           ("Zwei Leute streichen einen Zaun: Jeder fängt an einem Ende an.", "Two people paint a fence: each starts at one end."))],
+           ("Zwei Leute streichen die Bordwand: Jeder fängt an einem Ende an.", "Two people paint the hull: each starts at one end."))],
         [known(GO), ("def work(start, end):", "Ein Auftrag für beide, nur mit verschiedenen Spalten.", "One job for both, just with different columns."), ("while True:", "Immer wieder durch den eigenen Bereich.", "Through its own area again and again."),
          ("for x in range(start, end):", "Nur die eigenen Spalten.", "Only its own columns."), ("launch(work, 0, 3)", "Die zweite Drohne: Spalten 0, 1 und 2.", "The second drone: columns 0, 1 and 2."),
          ("work(3, get_size())", "Die erste: alles ab Spalte 3.", "The first one: everything from column 3 on.")],
@@ -494,7 +568,9 @@ MISSIONS = [
     Mission(
         "radio_2",
         ("Kaufe die zweite Funkboje", "Buy the second radio buoy"),
-        ("Die nächste Stufe bringt schwerere Rätsel mit, und die geben dreimal so viele Daten.", "The next level brings harder puzzles, and they pay three times as much data."),
+        ("Die Leitstelle traut dir mehr zu. Die nächste Stufe bringt schwerere Rätsel mit, und die geben dreimal so viele Daten.", "Control thinks you are ready for more. The next "
+                                                                                                 "level brings harder puzzles, and they pay three "
+                                                                                                 "times as much data."),
         [("Dein Programm mit dem Einkaufszettel kann das schon. Du musst nur den Zettel ändern.", "Your program with the shopping list can already do this. You only have to change the list."),
          ("Trag Upgrade.BEACONS mit Stufe 2 ein. Etwas mehr „Tempo“ davor lohnt sich.", "Add Upgrade.BEACONS with level 2. A bit more “Speed” before it pays off.")],
         SOLUTIONS["radio_2"],
@@ -503,14 +579,16 @@ MISSIONS = [
            None,
            ("Kennt dein Programm eine Aufgabe noch nicht, schickt es einfach eine falsche Antwort, und es kommt ein neues Rätsel. Kaputt geht nichts. Die neuen Aufgaben lernst du in den nächsten Missionen, eine nach der anderen.",
             "If your program does not know a task yet, it simply sends a wrong answer and a new puzzle arrives. Nothing breaks. You will learn the new tasks in the next missions, one at a time."),
-           ("Ein neues Kreuzworträtsel mit mehr Punkten.", "A new crossword with more points."))],
+           ("Tiefere Wracks sind schwerer zu erreichen, aber es liegt auch mehr darin.", "Deeper wrecks are harder to reach, but there is also more inside."))],
         NOTES["radio_2"],
         SIGNALS, upgrade="beacons", level=2),
     Mission(
         "sorting",
         ("Wo ist das Wrack am nächsten?", "Where is the wreck closest?"),
-        ("Miss an drei Feldern nebeneinander, wie weit das Wrack weg ist. Leg die drei Entfernungen in eine Liste und lass Python sie der Größe nach anzeigen.",
-         "On three tiles next to each other, measure how far away the wreck is. Put the three distances into a list and let Python show them sorted by size."),
+        ("Peilung in drei Schritten: Miss an drei Feldern nebeneinander, wie weit das Wrack weg ist. Leg die drei Entfernungen in eine Liste und "
+         "lass Python sie der Größe nach anzeigen.",
+         "Taking a bearing in three steps: on three tiles next to each other, measure how far away the wreck is. Put the three distances into a "
+         "list and let Python show them sorted by size."),
         [("Dreimal dasselbe: messen und das Ergebnis unter einem Namen merken. Dazwischen fährst du nach rechts.", "The same thing three times: measure and remember the result under a name. In between, move right."),
          ("Die drei Namen kommen mit Kommas in eine Liste. Das Werkzeug heißt sorted, in seine Klammern kommt die Liste.", "The three names go into a list, separated by commas. The tool is called sorted, and the list goes inside its brackets.")],
         "a = sonar()\nmove(East)\nb = sonar()\nmove(East)\nc = sonar()\nprint(sorted([a, b, c]))",
@@ -519,14 +597,15 @@ MISSIONS = [
            ("sorted(‹Liste›)", "sorted(‹list›)"),
            ("Das neue Rätsel heißt „sort“ und will genau das. Ergänze deinen Befehl zum Rätsellösen gleich um diesen Fall: ein if und ein return.",
             "The new puzzle is called “sort” and wants exactly this. Add this case to your puzzle-solving command right away: an if and a return."),
-           ("Stellt euch der Größe nach auf!", "Line up by height!"))],
+           ("Mannschaft, stellt euch der Größe nach auf!", "Crew, line up by height!"))],
         [("a = sonar()", "Die erste Entfernung merken.", "Remember the first distance."),
          ("print(sorted([a, b, c]))", "Zeigt alle drei, die kleinste zuerst.", "Shows all three, smallest first.")],
         LISTS, names=("sonar", "move", "sorted", "print"), forms=("list",)),
     Mission(
         "letters",
         ("Zähl die Buchstaben", "Count the letters"),
-        ("Lass Python zählen, wie oft ein Buchstabe in einem Wort vorkommt.", "Let Python count how often a letter appears in a word."),
+        ("Wer Geheimschriften knacken will, zählt zuerst. Lass Python zählen, wie oft ein Buchstabe in einem Wort vorkommt.", "If you want to crack secret codes, start by counting. Let Python "
+                                                                              "count how often a letter appears in a word."),
         [("Erst das Wort in Anführungszeichen, dann ein Punkt, dann count.", "First the word in quotation marks, then a dot, then count."), ("In die Klammern kommt der gesuchte Buchstabe, auch in Anführungszeichen.", "The letter you are looking for goes inside the brackets, also in quotation marks.")],
         'print("submarine".count("a"))',
         [P("letter_count", (".count(): wie oft kommt es vor?", ".count(): how often does it appear?"),
@@ -534,14 +613,15 @@ MISSIONS = [
            ('"‹Text›".count("‹Buchstabe›")', '"‹text›".count("‹letter›")'),
            ("Statt des Textes darf auch ein Name stehen. Das neue Rätsel „count“ schickt dir zwei Teile auf einmal: erst den Buchstaben, dann den Text. Wie du an einen einzelnen Teil kommst, lernst du bald.",
             "Instead of the text you can also use a name. The new puzzle “count” sends you two parts at once: first the letter, then the text. You will soon learn how to get at a single part."),
-           ("Wie viele s hat das Wort Wasserschloss?", "How many s are there in Mississippi?"))],
+           ("Wie viele e hat das Wort Meeresgrund?", "How many s are there in the word submarines?"))],
         [('print("submarine".count("a"))', "Genau ein a, also 1.", "Exactly one a, so 1.")],
         TEXT, names=("print",), forms=("text", "letter_count")),
     Mission(
         "alphabet",
         ("Der wievielte ist es?", "Which place is it?"),
-        ("Schreib das Alphabet klein in eine Variable. Lass dir anzeigen, an welcher Stelle das c steht und welcher Buchstabe an Stelle 5 steht.",
-         "Write the alphabet in lower case into a variable. Show which place the c is at, and which letter is at place 5."),
+        ("Für das Codebuch: Schreib das Alphabet klein in eine Variable. Lass dir anzeigen, an welcher Stelle das c steht und welcher Buchstabe an "
+         "Stelle 5 steht.",
+         "For the code book: write the alphabet in lower case into a variable. Show which place the c is at, and which letter is at place 5."),
         [("Erste Zeile: ein Name, zum Beispiel abc, ein = und das ganze Alphabet in Anführungszeichen.", "First line: a name, for example abc, a = and the whole alphabet in quotation marks."),
          ("Die Stelle suchst du mit .index und dem Buchstaben in den Klammern. Den Buchstaben an einer Stelle holst du mit eckigen Klammern hinter dem Namen.",
           "Find the place with .index and the letter inside the brackets. Get the letter at a place with square brackets after the name.")],
@@ -550,22 +630,24 @@ MISSIONS = [
            ("Sucht einen Buchstaben in einem Text und sagt dir die Nummer seiner Stelle.", "Looks for a letter in a text and tells you the number of its place."),
            ('‹Name›.index("‹Buchstabe›")', '‹name›.index("‹letter›")'),
            ("Auch hier wird ab 0 gezählt: a steht an Stelle 0, b an Stelle 1.", "This counts from 0, too: a is at place 0, b at place 1."),
-           ("Auf welcher Seite steht das Rezept für Suppe?", "On which page is the recipe for soup?")),
+           ("Auf welcher Seite im Logbuch steht der Eintrag über die Kristalle?", "On which page of the logbook is the entry about the crystals?")),
          P("spot", ("[ ]: den Wert an einer Stelle holen", "[ ]: get the value at a place"),
            ("Der umgekehrte Weg: Du kennst die Nummer und willst wissen, was dort steht. Das klappt bei Texten und bei Listen.",
             "The other way round: you know the number and want to know what is there. This works with texts and with lists."),
            ("‹Name›[‹Stelle›]", "‹name›[‹place›]"),
            ("[0] ist immer das Erste, [1] das Zweite. Damit holst du auch beim Rätsel „count“ die beiden Teile heraus: data[0] ist der Buchstabe, data[1] der Text.",
             "[0] is always the first, [1] the second. This also gets you the two parts of the “count” puzzle: data[0] is the letter, data[1] the text."),
-           ("Was steht auf Seite 12?", "What is on page 12?"))],
+           ("Was steht im Logbuch auf Seite 12?", "What is on page 12 of the logbook?"))],
         [('abc = "abcdefghijklmnopqrstuvwxyz"', "Das ganze Alphabet als ein Text.", "The whole alphabet as one text."), ('print(abc.index("c"))', "Zeigt 2, denn a ist 0 und b ist 1.", "Shows 2, because a is 0 and b is 1."),
          ("print(abc[5])", "Zeigt f.", "Shows f.")],
         TEXT, names=("index", "print"), forms=("text", "variable", "spot")),
     Mission(
         "each_letter",
         ("Eine Route aus Buchstaben", "A route made of letters"),
-        ("Die Route „nnee“ heißt: zweimal nach oben, dann zweimal nach rechts. Geh sie mit einer Schleife Buchstabe für Buchstabe durch und lass die Drohne sie abfahren.",
-         "The route “nnee” means: up twice, then right twice. Go through it letter by letter with a loop and let the drone travel it."),
+        ("Ein alter Kurs, in Kurzschrift notiert: „nnee“ heißt zweimal nach oben, dann zweimal nach rechts. Geh ihn mit einer Schleife Buchstabe "
+         "für Buchstabe durch und lass die Drohne ihn abfahren.",
+         "An old course, noted in shorthand: “nnee” means up twice, then right twice. Go through it letter by letter with a loop and let the drone "
+         "travel it."),
         [("Wo bei den Richtungen die Liste stand, steht jetzt die Route in Anführungszeichen.", "Where the list was for the directions, there is now the route in quotation marks."),
          ("In der Schleife fragst du mit if, ob der Buchstabe ein „n“ ist. Dann geht es nach Norden, sonst nach Osten.", "Inside the loop, use if to ask whether the letter is an “n”. Then go north, otherwise east.")],
         "for letter in \"nnee\":\n    if letter == \"n\":\n        move(North)\n    else:\n        move(East)",
@@ -573,7 +655,7 @@ MISSIONS = [
            ("Für Python ist ein Text eine Reihe von Buchstaben. Deshalb kann for ihn durchgehen wie eine Liste.", "To Python, a text is a row of letters. So for can go through it just like a list."),
            ('for ‹name› in "‹Text›":\n    ‹etwas mit dem Buchstaben tun›', 'for ‹name› in "‹text›":\n    ‹do something with the letter›'),
            ("Statt des Textes darf auch ein Name stehen, hinter dem ein Text steckt. Leerzeichen zählen mit.", "Instead of the text you can also use a name that holds a text. Spaces count as well."),
-           ("Buchstabiere mir deinen Namen.", "Spell your name for me."))],
+           ("Buchstabier mir den Namen deines Boots über Funk.", "Spell your boat’s name for me over the radio."))],
         [("for letter in \"nnee\":", "Vier Buchstaben, vier Runden.", "Four letters, four rounds."),
          ("if letter == \"n\":", "n steht für Norden, also nach oben.", "n stands for north, so up."),
          ("else:", "Alles andere ist hier ein e, also nach rechts.", "Everything else here is an e, so right.")],
@@ -581,7 +663,13 @@ MISSIONS = [
     Mission(
         "glue",
         ("Klebe einen Text zusammen", "Glue a text together"),
-        ("Fang mit einem leeren Text an und häng in einer Schleife dreimal etwas an. Zeig am Ende den fertigen Text.", "Start with an empty text and attach something three times in a loop. Show the finished text at the end."),
+        ("Der Funkspruch kam in Stücken an. Fang mit einem leeren Text an und häng in einer Schleife dreimal etwas an. Zeig am Ende den fertigen "
+         "Text.", "The radio message arrived "
+                                                                                                                       "in pieces. Start with an "
+                                                                                                                       "empty text and attach "
+                                                                                                                       "something three times in a "
+                                                                                                                       "loop. Show the finished "
+                                                                                                                       "text at the end."),
         [("Vor der Schleife: ein Name und ein leerer Text, also zwei Anführungszeichen direkt hintereinander.", "Before the loop: a name and an empty text, which is two quotation marks right next to each other."),
          ('In der Schleife: Der Name bekommt seinen alten Inhalt + das neue Stück. Das Anzeigen steht unter der Schleife, nicht eingerückt.', "Inside the loop: the name gets its old content + the new piece. Showing it goes below the loop, not indented.")],
         'word = ""\nfor i in range(3):\n    word = word + "ha"\nprint(word)',
@@ -597,7 +685,10 @@ MISSIONS = [
     Mission(
         "contains",
         ("Kommt das darin vor?", "Is it in there?"),
-        ("Lass dein Programm nachsehen, ob ein bestimmter Buchstabe in einem Wort vorkommt, und dir das sagen.", "Let your program check whether a certain letter appears in a word, and tell you."),
+        ("Suche nach einem Zeichen: Lass dein Programm nachsehen, ob ein bestimmter Buchstabe in einem Wort vorkommt, und dir das sagen.", "Looking for a sign: let your "
+                                                                                                                 "program check whether a certain "
+                                                                                                                 "letter appears in a word, and "
+                                                                                                                 "tell you."),
         [("Ein if und darunter ein print(). Die Frage liest sich fast wie ein Satz: Buchstabe in Wort?", "An if and a print() below it. The question almost reads like a sentence: letter in word?"), ("Beides steht in Anführungszeichen, dazwischen das Wort in.", "Both go in quotation marks, with the word in between them.")],
         'if "a" in "submarine":\n    print("Yes")',
         [P("in", ("in: kommt es vor?", "in: is it in there?"),
@@ -605,14 +696,16 @@ MISSIONS = [
            ("if ‹was› in ‹worin›:\n    ‹es kommt vor›", "if ‹what› in ‹where›:\n    ‹it is in there›"),
            ("Du kennst in aus der for-Zeile. Hinter if hat es diese andere Bedeutung. Gleich brauchst du es, um Buchstaben von Leerzeichen zu unterscheiden.",
             "You know in from the for line. After if it has this other meaning. You will soon need it to tell letters from spaces."),
-           ("Steht mein Name auf der Liste? Dann lass mich rein.", "Is my name on the list? Then let me in."))],
+           ("Steht mein Name auf der Mannschaftsliste? Dann lass mich an Bord.", "Is my name on the crew list? Then let me on board."))],
         [('if "a" in "submarine":', "Ja, das a steckt drin.", "Yes, the a is in there.")],
         TEXT, names=("print",), forms=("if", "in", "text")),
     Mission(
         "caesar",
         ("Knack die Geheimschrift", "Crack the secret code"),
-        ("Beim Rätsel „caesar“ ist jeder Buchstabe im Alphabet um ein paar Stellen nach hinten gerutscht. Löse ein solches Rätsel mit deiner Boje.",
-         "In the “caesar” puzzle every letter has been moved a few places further along the alphabet. Solve one of these puzzles with your buoy."),
+        ("Ein Funkspruch in Geheimschrift! Beim Rätsel „caesar“ ist jeder Buchstabe im Alphabet um ein paar Stellen nach hinten gerutscht. Löse "
+         "ein solches Rätsel mit deiner Boje.",
+         "A radio message in secret code! In the “caesar” puzzle every letter has been moved a few places further along the alphabet. Solve one of "
+         "these puzzles with your buoy."),
         [("Das Rätsel schickt zwei Teile: data[0] sagt, um wie viele Stellen verschoben wurde, data[1] ist der Geheimtext. Schreib dafür einen eigenen Befehl, der beides bekommt.",
           "The puzzle sends two parts: data[0] says by how many places the letters were moved, data[1] is the secret text. Write a command of its own for it that takes both."),
          ("Fang mit einem leeren Text an. Geh den Geheimtext Buchstabe für Buchstabe durch: Such seine Stelle im Alphabet, zieh die Verschiebung ab und kleb den Buchstaben von dort an.",
@@ -626,19 +719,19 @@ MISSIONS = [
            None,
            ("Versuch es mit der Verschiebung 3 und dem Geheimtext „khoor“. Du suchst das k im Alphabet, gehst 3 zurück und landest beim h. Dann das h … Am Ende steht ein englischer Gruß da. Du hast bei jedem Buchstaben dasselbe getan, also ist es eine Schleife.",
             "Try it with the shift 3 and the secret text “khoor”. You look for the k in the alphabet, go back 3 and land on the h. Then the h … In the end you get a greeting. You did the same for every letter, so it is a loop."),
-           ("Jemand sieht dir beim Kochen zu und schreibt das Rezept mit.", "Somebody watches you cook and writes down the recipe.")),
+           ("Jemand sieht dir beim Reparieren zu und schreibt jeden Handgriff mit.", "Somebody watches you do a repair and writes down every step.")),
          P("", ("Und wenn man vor dem a landet?", "What if you end up before the a?"),
            ("Beim b drei zurück gibt die Stelle -2. Praktisch: Bei negativen Zahlen zählt Python vom Ende her. Stelle -1 ist das z, -2 das y.",
             "Going back three from b gives you place -2. Conveniently, Python counts negative numbers from the end. Place -1 is the z, -2 the y."),
            ("‹Alphabet›[‹Stelle› - ‹Verschiebung›]", "‹alphabet›[‹place› - ‹shift›]"),
            ("Du musst also nichts Besonderes tun, das Alphabet schließt sich von selbst zum Kreis.", "So you don't have to do anything special, the alphabet closes into a circle by itself."),
-           ("Auf der Uhr: 2 Uhr minus 3 Stunden ist 11 Uhr.", "On the clock: 2 o'clock minus 3 hours is 11 o'clock."))],
+           ("Auf der Borduhr: 2 Uhr minus 3 Stunden ist 11 Uhr.", "On the ship’s clock: 2 o’clock minus 3 hours is 11 o’clock."))],
         NOTES["caesar"],
         SIGNALS, proof=lambda w: "caesar" in w.kinds),
     Mission(
         "radio_3",
         ("Kaufe die dritte Funkboje", "Buy the third radio buoy"),
-        ("Noch eine Stufe, noch mehr Daten pro Rätsel.", "One more level, even more data per puzzle."),
+        ("Der Empfang war noch nie so klar. Noch eine Stufe, noch mehr Daten pro Rätsel.", "Reception has never been this clear. One more level, even more data per puzzle."),
         [("Alles Neue steckt schon in deinem großen Programm. Statt der Zeile zum Ausprobieren kommt der Einkaufszettel wieder darunter.", "Everything new is already in your big program. Instead of the line for trying things out, the shopping list goes back below it."),
          ("Für 6.000 Kristalle lohnen sich vorher ein größeres Gebiet und die „Resonanz“ auf Stufe 3.", "For 6,000 crystals a bigger area and “Resonance” at level 3 pay off first.")],
         SOLUTIONS["radio_3"],
@@ -647,13 +740,15 @@ MISSIONS = [
            None,
            ("Doppelt so viele Kristalle pro Ernte? Das hat sich nach wenigen Ernten bezahlt gemacht, und danach gewinnst du nur noch. Die Reihenfolge auf deinem Einkaufszettel macht viel aus. Probier verschiedene aus.",
             "Twice as many crystals per harvest? That has paid for itself after a few harvests, and from then on you only gain. The order on your shopping list makes a big difference. Try different ones."),
-           ("Wer viel Holz hacken muss, schärft zuerst die Axt.", "If you have a lot of wood to chop, sharpen the axe first."))],
+           ("Wer eine lange Fahrt vor sich hat, putzt zuerst die Schraube.", "If you have a long voyage ahead, clean the propeller first."))],
         NOTES["radio_3"],
         SIGNALS, upgrade="beacons", level=3),
     Mission(
         "is_prime",
         ("Ist das eine Primzahl?", "Is it a prime?"),
-        ("Schreib einen Befehl, der mit Ja oder Nein beantwortet, ob eine Zahl eine Primzahl ist. Probier ihn mit der 7 aus.", "Write a command that answers with yes or no whether a number is a prime. Try it with 7."),
+        ("Die Leitstelle kündigt Rätsel mit Primzahlen an. Schreib einen Befehl, der mit Ja oder Nein beantwortet, ob eine Zahl eine Primzahl ist. "
+         "Probier ihn mit der 7 aus.", "Control has announced puzzles about prime numbers. Write a command that answers with yes or no whether a "
+                                       "number is a prime. Try it with 7."),
         [("Geh mit einer Schleife alle kleineren Zahlen ab 2 durch und schau, ob eine davon ohne Rest hineinpasst.", "Go through all smaller numbers from 2 on with a loop and see if one of them divides it without a remainder."),
          ("Findest du so eine, gib sofort False zurück. Das return True steht unter der Schleife, nur so weit eingerückt wie das for. Dort kommt man nur an, wenn keine gepasst hat.",
           "If you find one, return False at once. The return True goes below the loop, indented only as far as the for. You only get there if none of them fit.")],
@@ -665,21 +760,25 @@ MISSIONS = [
             "def ‹is it so?›(‹number›):\n    for ‹other› in range(‹start›, ‹number›):\n        if ‹is there anything against it?›:\n            return False\n    return True"),
            ("Das ist ein Muster, das du oft brauchst: Such nach einem Gegenbeispiel. Findest du eins, ist die Antwort sofort Nein. Findest du keins, ist sie Ja.",
             "This is a pattern you will need often: look for a counterexample. If you find one, the answer is no right away. If you don't, it is yes."),
-           ("Sind alle Fenster zu? Geh durchs Haus. Ist eins offen: Nein! Keins gefunden: Ja.", "Are all windows closed? Walk through the house. One is open: no! None found: yes.")),
+           ("Sind alle Luken zu? Geh durchs Boot. Ist eine offen: Nein! Keine gefunden: Ja.", "Are all hatches closed? Walk through the boat. "
+                                                                                                "One is open: no! None found: yes.")),
          P("", ("Was ist eine Primzahl?", "What is a prime?"),
            ("Eine Zahl ab 2, die man durch keine andere teilen kann, außer durch 1 und sich selbst. 7 ist eine, 6 nicht, denn 2 mal 3 ist 6.",
             "A number from 2 on that can't be divided by any other, except for 1 and itself. 7 is one, 6 is not, because 2 times 3 is 6."),
            None,
            ("Ob eine Zahl hineinpasst, sagt dir der Rest mit %. Ist er 0, passt sie genau.", "The remainder with % tells you whether a number fits. If it is 0, it fits exactly."),
-           ("7 Bonbons lassen sich nicht gerecht aufteilen, außer auf 7 Kinder oder auf eins.", "You can't share 7 sweets fairly, except among 7 children or just one."))],
+           ("7 Kekse lassen sich nicht gerecht aufteilen, außer auf 7 Leute oder auf eine Person.", "You can’t share 7 biscuits fairly, except among 7 "
+                                                                                                "people or just one."))],
         [("for other in range(2, number):", "Alle kleineren Zahlen ab 2.", "All smaller numbers from 2 on."), ("if number % other == 0:", "Passt sie ohne Rest hinein?", "Does it fit without a remainder?"), ("return False", "Dann ist die Antwort sofort klar.", "Then the answer is clear at once."),
          ("return True", "Keine hat gepasst.", "None of them fit."), ("print(is_prime(7))", "Zeigt True.", "Shows True.")],
         FUNCTIONS_2, names=("range", "print"), forms=("return", "yesno", "second")),
     Mission(
         "gather",
         ("Schreib Messwerte mit", "Record your readings"),
-        ("Fahr über fünf Felder nebeneinander und miss auf jedem mit dem Sonar. Sammle die Werte in einer Liste, die am Anfang leer ist, und zeig sie am Ende.",
-         "Travel over five tiles next to each other and measure with the sonar on each. Gather the readings in a list that is empty at first, and show it at the end."),
+        ("Messfahrt: Fahr über fünf Felder nebeneinander und miss auf jedem mit dem Sonar. Sammle die Werte in einer Liste, die am Anfang leer "
+         "ist, und zeig sie am Ende.",
+         "A measuring trip: travel over five tiles next to each other and measure with the sonar on each. Gather the readings in a list that is "
+         "empty at first, and show it at the end."),
         [("Das geht wie beim Text, den du zusammengeklebt hast. Nur beginnst du mit leeren eckigen Klammern.", "It works like the text you glued together. Only now you start with empty square brackets."),
          ("Zum Anhängen schreibst du den Namen der Liste, einen Punkt, append und in die Klammern das Messen. Danach fährst du weiter.", "To add something, write the name of the list, a dot, append, and the measuring inside the brackets. Then move on.")],
         "found = []\nfor i in range(5):\n    found.append(sonar())\n    move(East)\nprint(found)",
@@ -688,7 +787,7 @@ MISSIONS = [
            ("‹liste› = []\nfor ‹etwas› in ‹irgendwo›:\n    ‹liste›.append(‹etwas›)\nprint(‹liste›)", "‹list› = []\nfor ‹thing› in ‹somewhere›:\n    ‹list›.append(‹thing›)\nprint(‹list›)"),
            ("Die leere Liste steht über der Schleife, sonst fängt sie in jeder Runde wieder leer an. Anders als beim Text brauchst du kein =, denn append verändert die Liste selbst.",
             "The empty list goes above the loop, otherwise it starts empty again in every round. Unlike with the text you don't need a =, because append changes the list itself."),
-           ("Schreib jedes Auto, das vorbeifährt, auf deinen Zettel.", "Write down every car that passes."))],
+           ("Schreib jeden Fisch, der vorbeischwimmt, auf deine Liste.", "Write down every fish that swims past."))],
         [("found = []", "Eine leere Liste.", "An empty list."),
          ("found.append(sonar())", "Messen und hinten anhängen.", "Measure and add to the end."),
          ("print(found)", "Zeigt alle fünf Werte.", "Shows all five readings.")],
@@ -696,8 +795,10 @@ MISSIONS = [
     Mission(
         "primes",
         ("Alle Primzahlen", "All the primes"),
-        ("Das Rätsel „primes“ schickt eine Zahl und will eine Liste aller Primzahlen bis dahin, sie selbst eingeschlossen. Löse eins mit deiner Boje.",
-         "The “primes” puzzle sends a number and wants a list of all primes up to it, including the number itself. Solve one with your buoy."),
+        ("Neue Aufgabe von der Leitstelle: Das Rätsel „primes“ schickt eine Zahl und will eine Liste aller Primzahlen bis dahin, sie selbst "
+         "eingeschlossen. Löse eins mit deiner Boje.",
+         "A new task from control: the “primes” puzzle sends a number and wants a list of all primes up to it, including the number itself. Solve "
+         "one with your buoy."),
         [("Du hast beide Teile gerade geschrieben: eine wachsende Liste und die Frage, ob eine Zahl eine Primzahl ist.", "You have just written both parts: a growing list and the question whether a number is a prime."),
          ("Schreib einen Befehl, der die letzte Zahl bekommt. Geh alle Zahlen ab 2 durch. Ist es eine Primzahl, häng sie an. Am Ende gibst du die Liste zurück.",
           "Write a command that takes the last number. Go through all numbers from 2 on. If it is a prime, add it. At the end give back the list."),
@@ -710,13 +811,21 @@ MISSIONS = [
            None,
            ("Wirkt eine Aufgabe zu groß, dann such darin eine kleine Frage, die du mit Ja oder Nein beantworten kannst. Schreib dafür einen Befehl. Der Rest ist meist nur noch eine Schleife.",
             "If a task seems too big, look for a small question in it that you can answer with yes or no. Write a command for that. The rest is usually just a loop."),
-           ("Welche Äpfel sind reif? Nimm jeden einzeln in die Hand: reif oder nicht?", "Which apples are ripe? Pick up each one: ripe or not?"))],
+           ("Welche Muscheln sind reif? Nimm jede einzeln in die Hand: reif oder nicht?", "Which mussels are ripe? Pick up each one: ripe or not?"))],
         NOTES["primes"],
         SIGNALS, proof=lambda w: "primes" in w.kinds),
     Mission(
         "replace",
         ("Ersetze ein Stück Text", "Replace a piece of text"),
-        ("Streich in einem Text alle Punkte heraus und zeig ihn an. Zeig danach an, wie viele Zeichen das Wort „Tiefsee“ hat.", "Remove all dots from a text and show it. Then show how many characters the word “sea” has."),
+        ("Ein Funkspruch voller Rauschen: Streich in einem Text alle Punkte heraus und zeig ihn an. Zeig danach an, wie viele Zeichen das Wort "
+         "„Tiefsee“ hat.", "A radio message "
+                                                                                                                                "full of static: "
+                                                                                                                                "remove all dots "
+                                                                                                                                "from a text and "
+                                                                                                                                "show it. Then "
+                                                                                                                                "show how many "
+                                                                                                                                "characters the "
+                                                                                                                                "word “sea” has."),
         [("Erste Zeile: der Text in Anführungszeichen, dann .replace mit zwei Angaben. Das Zweite ist ein leerer Text.", "First line: the text in quotation marks, then .replace with two values. The second one is an empty text."),
          ("Zweite Zeile: len, und in die Klammern das Wort in Anführungszeichen.", "Second line: len, with the word in quotation marks inside its brackets.")],
         'print("s.e.a".replace(".", ""))\nprint(len("sea"))',
@@ -725,19 +834,21 @@ MISSIONS = [
            ('‹Text›.replace("‹alt›", "‹neu›")', '‹text›.replace("‹old›", "‹new›")'),
            ("Der ursprüngliche Text bleibt unverändert, du bekommst einen neuen zurück. Willst du ihn behalten, leg ihn wieder in die Variable: ‹text› = ‹text›.replace(…).",
             "The original text stays the same, you get a new one back. If you want to keep it, put it back into the variable: ‹text› = ‹text›.replace(…)."),
-           ("Ersetz in der Geschichte jeden Hund durch eine Katze.", "Replace every dog in the story with a cat.")),
+           ("Ersetz im Logbuch jedes „Backbord“ durch „links“.", "Replace every “port side” in the logbook with “left”.")),
          P("len", ("len(): wie lang ist es?", "len(): how long is it?"),
            ("Zählt die Zeichen in einem Text oder die Werte in einer Liste.", "Counts the characters in a text or the values in a list."),
            ("len(‹Text oder Liste›)", "len(‹text or list›)"),
            ("Das kommt von „length“, also Länge.", "It is short for “length”."),
-           ("Wie viele Buchstaben hat dein Name?", "How many letters are there in your name?"))],
+           ("Wie viele Buchstaben hat der Name deines Boots?", "How many letters are there in your boat’s name?"))],
         [('print("s.e.a".replace(".", ""))', "Zeigt sea, die Punkte sind weg.", "Shows sea, the dots are gone."), ('print(len("sea"))', "Zeigt 3.", "Shows 3.")],
         TEXT, names=("replace", "len", "print"), forms=("text",)),
     Mission(
         "brackets",
         ("Passen die Klammern?", "Do the brackets match?"),
-        ("Das Rätsel „brackets“ schickt einen Text aus Klammern und will wissen, ob jede ihr passendes Gegenstück hat. Löse eins mit deiner Boje.",
-         "The “brackets” puzzle sends a text made of brackets and wants to know whether each one has its matching partner. Solve one with your buoy."),
+        ("Jede offene Luke muss wieder zu. Das Rätsel „brackets“ schickt einen Text aus Klammern und will wissen, ob jede ihr passendes Gegenstück "
+         "hat. Löse eins mit deiner Boje.",
+         "Every open hatch has to be closed again. The “brackets” puzzle sends a text made of brackets and wants to know whether each one has its "
+         "matching partner. Solve one with your buoy."),
         [("Such nach Paaren, die direkt nebeneinander stehen: (), [] und {}. Die sind in Ordnung und dürfen weg. Dadurch rücken vielleicht neue Paare zusammen.",
           "Look for pairs that stand right next to each other: (), [] and {}. They are fine and can go. That may bring new pairs together."),
          ("Wiederhol das Streichen in einer Schleife. So viele Runden, wie der Text Zeichen hat, reichen immer. In jeder Runde ersetzt du alle drei Paare durch nichts.",
@@ -750,13 +861,15 @@ MISSIONS = [
            None,
            ("Nimm ([]){} auf Papier und streich alles durch, was sicher passt. Erst [] und {}, übrig bleibt (). Das auch. Leer, also war alles richtig. Bei ([)] kannst du nichts streichen, da stimmt etwas nicht. Das dritte neue Rätsel, „path“, ist sehr knifflig. Das darfst du auslassen, im Handbuch steht es für alle, die mehr wollen.",
             "Take ([]){} on paper and cross out everything that surely matches. First [] and {}, which leaves (). That one, too. Empty, so everything was right. With ([)] you can't cross out anything, so something is wrong. The third new puzzle, “path”, is very tricky. You can skip it. It is in the handbook for anyone who wants more."),
-           ("Beim Memory: Gefundene Paare kommen vom Tisch. Ist er am Ende leer?", "A game of pairs: matching cards leave the table. Is it empty in the end?"))],
+           ("Tauchpaare melden sich ab: Immer zwei gehen zusammen von Bord. Bleibt am Ende jemand übrig?", "Divers sign off in pairs: two at a time leave the boat. Is "
+                                                                                   "anybody left over in the end?"))],
         NOTES["brackets"],
         SIGNALS, proof=lambda w: "brackets" in w.kinds),
     Mission(
         "surface",
         ("Tauche auf", "Surface"),
-        ("Sammle alles für die Rettungskapsel und kaufe „Auftauchen“.", "Gather everything for the escape pod and buy “Surface”."),
+        ("Das Schiff wartet genau über dir. Sammle alles für die Rettungskapsel und kaufe „Auftauchen“.", "The ship is waiting right above you. Gather everything for the escape pod "
+                                                                        "and buy “Surface”."),
         [("Dein großes Programm kann jetzt alles besorgen, auch Relikte. Es fehlt nur noch der Einkaufszettel.",
           "Your big program can now get everything, even relics. Only the shopping list is missing."),
          ("Schreib vor das Ziel ein paar Upgrades auf den Zettel, die sich lohnen: „Tempo“, „Scheinwerfer“, „Bohrer“, „Resonanz“ und das „Sonar“ auf Stufe 2.",
@@ -767,7 +880,7 @@ MISSIONS = [
            None,
            ("Läuft dein Programm, schau nach, worauf es am längsten wartet. Genau dort lohnt sich die nächste Verbesserung. Du kannst auch einen Befehl nach dem anderen durch einen besseren ersetzen, ohne den Rest anzufassen.",
             "Once your program is running, check what it waits for the longest. That is exactly where the next improvement pays off. You can also replace one command after another with a better one without touching the rest."),
-           ("Alle Musiker können ihr Stück. Jetzt spielt das ganze Orchester.", "All musicians know their part. Now the whole orchestra plays."))],
+           ("Alle an Bord können ihre Handgriffe. Jetzt läuft das ganze Boot aus.", "Everyone on board knows their job. Now the whole boat sets sail."))],
         NOTES["surface"],
         PLANNING, upgrade="surface"),
 ]

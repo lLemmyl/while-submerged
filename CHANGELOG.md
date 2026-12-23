@@ -2,6 +2,7 @@
 
 **English:**
 - A completely new look: you operate an old submarine made of steel, dials and rivets, and look things up in a worn logbook. The start screen is now a clear view into the sea.
+- The texts now read like a logbook: the story is told in diary entries, every mission comes from life on board, and there are handwritten notes in the margins. What you have to do is still said just as clearly.
 - New, easy to read fonts. The font for dyslexia is still in the settings.
 - “Time stands still”: a sign shows that your farm waits while no program is running.
 - After some progress, the game kindly asks for feedback, just once.
@@ -10,6 +11,7 @@
 
 **Deutsch:**
 - Ein ganz neues Aussehen: Du bedienst ein altes U-Boot aus Stahl, Anzeigen und Nieten und schlägst in einem abgegriffenen Logbuch nach. Der Startbildschirm gibt den Blick ins Meer frei.
+- Die Texte klingen jetzt nach Logbuch: Die Geschichte steht in Tagebuch-Einträgen, jede Mission kommt aus dem Alltag an Bord, und am Rand stehen handschriftliche Notizen. Was zu tun ist, steht weiter genauso klar da.
 - Neue, gut lesbare Schriften. Die Schrift für Legasthenie gibt es weiter in den Einstellungen.
 - „Die Zeit steht“: Ein Schild zeigt, dass deine Farm wartet, solange kein Programm läuft.
 - Wenn du ein Stück weit gekommen bist, fragt das Spiel einmal freundlich nach deiner Meinung.
