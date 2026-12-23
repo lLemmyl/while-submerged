@@ -57,6 +57,7 @@ class World:
         self.proven = set()       # Missionen, deren Probelauf gerade bestanden wurde (wird nicht gespeichert)
         self.shown = set()        # Missionen, deren Programm der Spieler gestartet und arbeiten gesehen hat (wird nicht gespeichert)
         self.kinds = set()        # welche Rätselarten schon gelöst sind
+        self.heard = False        # seit dem Spielstart schon ein Signal abgeholt?
         self.mission = 0                  # Nummer der aktuellen Mission
         self.skipped = set()              # Schlüssel übersprungener Missionen, zum Nachholen
         self.record = feats.Record()      # Statistik, Erfolge, Sterne
@@ -418,6 +419,7 @@ class World:
         cell = self._cell(d)
         if cell.kind != "beacon" or self.progress(cell) < 1:
             return None
+        self.heard = True
         return [cell.signal[0], cell.signal[1]]
 
     def do_send(self, d, answer):

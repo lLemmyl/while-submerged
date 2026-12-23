@@ -257,10 +257,15 @@ class Examiner:
         self.since = 0.0
         self.ends = False     # Wird das Programm von selbst fertig?
         self.verdict = None   # Satz, was noch fehlt. None: noch nicht geprüft oder alles gut
+        self.hurry = False    # sofort anfangen, der Spieler hat um Hilfe gebeten
 
     def forget(self):
         with self.lock:
             self.task = self.thread = self.verdict = None
+
+    def busy(self, name):
+        """Läuft gerade der Probelauf für dieses Programm? Dann ist noch offen, ob die Mission damit geschafft ist."""
+        return self.task is not None and self.task[2] == name and self.thread is not None and self.thread.is_alive()
 
     def look(self, world, mission, sources, name, ready=False):
         """Regelmäßig aufrufen. world: wo „geschafft“ vermerkt wird. ready: Das Programm wurde so schon gestartet."""
@@ -269,7 +274,7 @@ class Examiner:
             if task != self.task:
                 world.proven.discard(mission.key)
                 self.task, self.since, self.thread, self.verdict = task, time.monotonic(), None, None
-            if self.thread is None and (ready or time.monotonic() - self.since >= PAUSE):
+            if self.thread is None and (ready or self.hurry or time.monotonic() - self.since >= PAUSE):
                 self.thread = threading.Thread(target=self._examine, args=(self.task, world, mission, sources, name), daemon=True)
                 self.thread.start()
 

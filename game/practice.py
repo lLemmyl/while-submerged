@@ -67,7 +67,7 @@ def today():
 
 def refreshable(mission):
     """Kleine Aufgaben zu einem einzelnen Thema, die ein paar Minuten dauern."""
-    return bool(mission.wants_code and not (mission.rate or mission.record or mission.proof or mission.files or mission.follows)
+    return bool(mission.wants_code and not (mission.rate or mission.record or mission.proof and not mission.unproven or mission.files or mission.follows)
                 and mission.key not in solutions.SOLUTIONS and any(page[0] for page in mission.pages))
 
 

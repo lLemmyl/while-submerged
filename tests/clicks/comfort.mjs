@@ -47,6 +47,7 @@ await click('#missions-find input');
 await command('Input.insertText', { text: 'range' });
 await until(async () => (await count('.missions-list li')) !== some, 4000);
 const found = await count('.missions-list li');
+T('Der erste Treffer steht oben', await ev(`document.querySelector('.missions-list').scrollTop === 0`));
 T('Suche nach range', found > 0 && found < 40 && (await count('.missions-list li')) === (await ev(`document.querySelectorAll('.missions-list li:not([hidden])').length`)), [some, found]);
 await shot('suche');
 await command('Input.insertText', { text: ' xyzxyz' });

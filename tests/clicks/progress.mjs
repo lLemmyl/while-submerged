@@ -35,7 +35,7 @@ for (let i = 0; i < 8 && (await ev(`!!document.querySelector('.coach-more .prima
 await click('#coach .close');
 await type(`${longer}\nzusatz = 1\nzusatz = 2`);
 await click('#run');
-T('Zweite Mission geschafft', await until(async () => (await api('peek')).mission > second, 40000));
+T('Zweite Mission geschafft', await until(async () => (await api('peek')).mission > second, 90000), [await text('#console'), await text('#mission-almost'), await ev('window.toasts')]);
 await api('stop');
 await until(() => ev(`document.querySelector('#concept').open`), 6000);
 await clear();

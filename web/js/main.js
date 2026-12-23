@@ -558,7 +558,7 @@ function drawMission() {
     voice?.stop();
     const box = $('#mission'), total = game.missions.length, m = tasks()[index], bar = el('i');
     const [section, place, size] = m?.section ?? [];
-    bar.style.setProperty('--p', `${m ? (place - 1) / size * 100 : 100}%`);
+    bar.style.setProperty('--p', `${m ? (place - 1) / size * 100 : 100}%`);   // im freien Spiel siehe unten
     box.querySelector('.mission-count').replaceChildren(m ? `${section}: ${tr(`${place} von ${size}`, `${place} of ${size}`)}` : state.free ? tr('Aufgabe des Tages', 'Task of the day') : tr('Alle Missionen erfüllt', 'All missions completed'), bar,
       ...(again && !m.project ? [el('span', { className: 'badge', textContent: tr('Übung', 'Practice') })] : []),
       ...(m?.challenge ? [el('span', { className: 'badge', textContent: tr('Köpfchen', 'Think smart') })] : []));
@@ -579,6 +579,8 @@ function drawMission() {
   if (drawMission.goals !== key) {
     drawMission.goals = key;
     $('#mission .goals').replaceChildren(...bars(goals.map(([item, have, need, label]) => [item, have, need, label ?? `${resources[item].name} ${tasks()[index]?.per ?? ''}`]), resources, number));
+    // Der Balken über der Aufgabe des Tages: wie weit alle ihre Ziele zusammen sind
+    if (free) $('#mission .mission-count i').style.setProperty('--p', `${free.done ? 100 : free.goals.reduce((sum, [, have, need]) => sum + Math.min(1, have / need), 0) / Math.max(1, free.goals.length) * 100}%`);
     // Eingeklappt zählt nur, was am weitesten weg ist
     const [item, have, need] = [...goals].sort((a, b) => a[1] / a[2] - b[1] / b[2])[0] ?? [];
     $('#mission-brief').textContent = item ? `${number(Math.min(have, need))} / ${number(need)} ${resources[item].name}` : '';
@@ -693,7 +695,7 @@ function drawPractice() {
   const offer = refresh !== null && !training && !game.experienced && !tour.active, row = $('#refresh');
   row.hidden = !offer;
   $('#mission-all').classList.toggle('dot', offer);
-  if (offer) row.querySelector('span').textContent = `${tr('Kurz auffrischen', 'Quick refresher')}: ${game.missions[refresh].title}`;
+  if (offer) row.querySelector('span').textContent = `${tr('Kurz auffrischen', 'Quick refresher')}: ${tr(`„${game.missions[refresh].title}“`, `“${game.missions[refresh].title}”`)}`;
   drawFiles();
 }
 
@@ -802,17 +804,18 @@ function showMissions() {
       hits += here;
     }
     empty.hidden = hits > 0;
+    box.querySelector('.missions-list').scrollTop = 0;   // der erste Treffer steht oben
+    if (all) (box.querySelector('li.now') ?? box.querySelector('details[open]'))?.scrollIntoView({ block: 'center' });
     filters.forEach((button, i) => { button.ariaPressed = String(i === filter); });
   };
   find.value = '';
   find.oninput = search;
   filters.forEach((button, i) => { button.onclick = () => { filter = i; search(); }; });
   filters[2].hidden = !state.skipped.some((i) => i < now);
-  search();
   sound.open();
   box.showModal();
   box.querySelector('.missions-list').focus();
-  box.querySelector('li.now, details[open]')?.scrollIntoView({ block: 'center' });
+  search();   // erst im offenen Fenster lässt sich zur jetzigen Mission blättern
 }
 
 /** Ein zweiter Weg zum selben Ziel, freiwillig. */
@@ -917,9 +920,9 @@ function drawHelpButton() {
 }
 
 function showBook(chapter, heading) {
+  sheet('#handbook', true);   // zuerst, denn wo eine Überschrift steht, weiß der Browser erst im offenen Fenster
   showChapter.reset();
   showChapter(chapter, heading);
-  sheet('#handbook', true);
 }
 
 /** Für Leute, die schon programmieren: keine Übungen, Erklärungen zugeklappt, kein Leuchten. */
@@ -941,7 +944,7 @@ function skipAhead() {
   $('#menu').hidden = true;
   const ahead = stationsAhead(), past = !ahead.length;   // am Ende angekommen: nur im Entwicklermodus zu öffnen, dann mit allen
   openHeadStart($('#head'), { stations: past ? game.stations : ahead, paint, check: async (question, answer) => (await api('placement', { question, answer })).right,
-    stock: (items) => items.map(([item, amount]) => `${number(amount)} ${resources[item].name}`),
+    stock: (items) => items.map(([item, amount]) => amountOf(item, amount)),
     begin: guard(async (key) => { await save(); await (past ? api('dev', { action: 'jump', key }) : api('head_start', { key })); reload(); }) });
 }
 
@@ -1032,11 +1035,14 @@ function startTour(full = false) {
   tour.start(full);
 }
 
+/** 1 Knolle, 20 Knollen */
+const amountOf = (item, amount) => `${number(amount)} ${amount === 1 ? resources[item].one : resources[item].name}`;
+
 /** Was es für diese Missionen gibt: „+20 Knollen, +15 Erz“ */
 function rewardText(indices) {
   const sum = {};
   for (const i of indices) for (const [item, amount] of tasks()[i].reward) sum[item] = (sum[item] ?? 0) + amount;
-  return Object.entries(sum).map(([item, amount]) => `+${number(amount)} ${resources[item].name}`).join(', ');
+  return Object.entries(sum).map(([item, amount]) => `+${amountOf(item, amount)}`).join(', ');
 }
 
 function notify(kind, title, text, reward = '') {
@@ -1227,7 +1233,7 @@ function drawTree(force) {
     n.button.textContent = !cost ? tr('Voll ausgebaut', 'Fully built') : missing.length ? tr('Gesperrt', 'Locked') : level ? tr('Ausbauen', 'Upgrade') : tr('Freischalten', 'Unlock');
     n.price.replaceChildren(...(missing.length ? [`${tr('Braucht', 'Needs')} ${missing.map((k) => names[k]).join(tr(' und ', ' and '))}`]
       : Object.entries(cost ?? {}).map(([k, v]) => {
-        const span = el('span', { textContent: `${number(v)} ${resources[k].name}`, className: state.items[k] >= v ? '' : 'short' });
+        const span = el('span', { textContent: amountOf(k, v), className: state.items[k] >= v ? '' : 'short' });
         span.style.setProperty('--c', resources[k].color);
         return span;
       })));
@@ -1430,7 +1436,12 @@ const flash = (value) => { scene.post.final.uniforms.uFlash.value = value; };
 
 /** Das Ende eines Kapitels ('surface' oder 'station'): erst die Szene, dann das Fenster. again: aus „Alle Missionen“ noch einmal ansehen. */
 const finale = guard(async (key, again = false) => {
-  if (view === 'ending') return;
+  if (view === 'ending' || finale.waiting) return;
+  // Kommt der Schluss, während noch der Logbuch-Eintrag davor offen ist, hat er sich erledigt. Alles andere darf man in Ruhe zu Ende bringen
+  $('#concept').close();
+  finale.waiting = true;
+  while (document.querySelector('dialog[open]') || view === 'photo') await pause(200);
+  finale.waiting = false;
   const before = view;
   let skipped = false;
   const skip = new Promise((done) => { $('#skip').onclick = () => { skipped = true; done(); }; });
@@ -2008,7 +2019,7 @@ async function start() {
     } });
   riddles = new Riddles($('#riddles'), { paint, open: openRiddles, solved: () => state.riddles,
     check: async (key, answer) => { const result = await api('riddle', { key, answer }); if (result.right) sound.upgrade(); return result; },
-    gain: (reward) => reward.map(([item, amount]) => `+${number(amount)} ${resources[item].name}`).join(', ') });
+    gain: (reward) => reward.map(([item, amount]) => `+${amountOf(item, amount)}`).join(', ') });
   news = new ConceptWindow($('#concept'), paint, (tried) => {
     if (view !== 'play') return;
     const hint = !state.training && TIP_AFTER[game.missions[mission]?.key];

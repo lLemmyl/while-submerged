@@ -57,6 +57,8 @@ if (part === '1') {
   const things = await suggestions('Thing.');
   T('Gesperrtes steht grau am Ende', things.at(-1)?.[1] && !things[0]?.[1] && things.some(([line, locked]) => !locked && /DRILL/.test(line)), things);
   await shot('locked_things');
+  const usual = (await suggestions('co')).map(([line]) => line);
+  T('Nur übliche Wörter', usual.some((line) => /^collect/.test(line)) && !usual.some((line) => /^(compile|complex|copyright)/.test(line)), usual);
   const commands = await suggestions('me');
   T('measure ist frei', commands.some(([line, locked]) => /^measure/.test(line) && !locked), commands);
   const tune = await suggestions('tun');
@@ -85,7 +87,7 @@ if (part === '1') {
     await sleep(600);
     await done();
     await until(async () => !(await api('peek')).running, 15000);
-    await sleep(500);
+    await sleep(1300);   // warum nichts passiert ist, steht erst da, wenn klar ist, dass die Mission damit nicht geschafft ist
   };
   const both = 'if can_collect() and count(Item.NODULE) < 500:\n    collect()';
   await start('wait(5)\ncollect()');
@@ -115,6 +117,7 @@ if (part === '1') {
   await start(both);
   const [first] = await notes();
   T('Notiz nennt den Grund', L(/← Nein: can_collect\(\) war Nein/, /← No: can_collect\(\) was No/).test(first?.[1]), first);
+  await until(() => ev(`document.querySelector('.console .why') !== null`), 10000);
   T('Erklärung in der Ausgabe', L(/kein Fehler.*Zeile 1.*wait\(5\)/s, /not a mistake.*line 1.*wait\(5\)/s).test(await text('.console .why')), await text('.console'));
   T('Nichts ragt aus dem Codefenster', await ev(`(() => { const s = document.querySelector('.cm-scroller'); return s.scrollWidth <= s.clientWidth + 1; })()`));
   await shot('nothing');

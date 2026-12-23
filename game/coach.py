@@ -200,7 +200,25 @@ def explain_syntax(name, source, error):
         return result(tr("Eine Klammer ist zu viel oder die falsche", "There is one bracket too many, or the wrong one"),
                       tr("Zu jeder Klammer, die zugeht, gehört eine passende, die aufgeht: ( und ), [ und ].",
                          "Every closing bracket needs a matching opening one: ( and ), [ and ]."), right, book=missions.FIRST)
+    # print(Guten Morgen): zwei Wörter, die es im Programm nicht gibt, sollen fast immer ein Text sein
+    words = re.fullmatch(r"(.*\b(?:print|input)\()\s*([^\W\d][^()\[\]{}\"'=+*/<>#]*?)\s*(\).*)", bare)
+    if words and " " in words[2] and not {w for w in re.findall(r"[^\W\d]\w*", words[2])} & {*API, *keyword.kwlist, *re.findall(r"\b(\w+)\s*=(?!=)", source)}:
+        right = first_working([f'{words[1]}"{words[2]}"{words[3]}'])
+        if right:
+            return result(tr("Um den Text fehlen die Anführungszeichen", "The text needs quotation marks"),
+                          tr("Python hält jedes Wort für einen Befehl oder eine Variable. Erst die Anführungszeichen vorn und hinten sagen: "
+                             "Das ist Text, zeig ihn genau so an.",
+                             "Python takes every word for a command or a variable. Only quotation marks at the start and the end say: this is "
+                             "text, show it exactly like this."), right, book=missions.VALUES)
     if "unterminated" in message and "string" in message:
+        marks = [(i, c) for i, c in enumerate(bare) if c in "\"'"]
+        if len(marks) == 2 and marks[0][1] != marks[1][1]:
+            right = first_working([bare[:marks[1][0]] + marks[0][1] + bare[marks[1][0] + 1:]])
+            if right:
+                return result(tr("Die beiden Anführungszeichen sind verschieden", "The two quotation marks are different"),
+                              tr(f"Der Text beginnt mit {marks[0][1]} und muss auch mit {marks[0][1]} aufhören. Welches der beiden Zeichen du nimmst, ist egal.",
+                                 f"The text starts with {marks[0][1]} and has to end with {marks[0][1]} as well. It does not matter which of the two you use."),
+                              right, book=missions.VALUES)
         quote = "'" if text.count("'") % 2 else '"'
         tail = len(text) - len(text.rstrip(")]}:,"))
         ends = (text[:len(text) - i] + quote + text[len(text) - i:] for i in range(tail, -1, -1))
@@ -217,6 +235,12 @@ def explain_syntax(name, source, error):
                          "nicht, wo der Text aufhört.",
                          "Text starts and ends with a quotation mark. The second one is missing here, so Python does not know "
                          "where the text ends."), right, book=missions.VALUES)
+    turned = "cannot assign to" in message and re.fullmatch(r"([^=]+?)\s*(?<![=!<>+*/-])=(?!=)\s*([^\W\d]\w*)", bare)
+    if turned and first not in ("if", "while", "elif") and works(f"{turned[2]} = {turned[1]}"):
+        return result(tr("Die Variable gehört nach links", "The variable goes on the left"),
+                      tr("Links vom = steht der Name, rechts das, was hineinkommt. Python liest es so: Rechne rechts und leg das Ergebnis links ab.",
+                         "The name goes on the left of the =, and what goes into it on the right. Python reads it like this: work out the right side and put "
+                         "the result on the left."), f"{turned[2]} = {turned[1]}", book=missions.VALUES)
     doubled = re.sub(r"(?<![=!<>])=(?!=)", "==", text)
     if "Maybe you meant '=='" in message or (first in ("if", "while", "elif") and doubled != text and works(doubled)):
         return result(tr("Zum Vergleichen brauchst du zwei Gleichheitszeichen", "Comparing takes two equals signs"),
@@ -249,6 +273,34 @@ def explain_syntax(name, source, error):
         return result(tr("++ gibt es in Python nicht", "There is no ++ in Python"),
                       tr("Um 1 dazuzuzählen, schreibst du += 1.", "To add 1, write += 1."),
                       f"{variable.group()} += 1" if variable else None, book=missions.VALUES)
+    unit = re.fullmatch(r"(wait\()\s*(\d+(?:\.\d+)?)\s*[^\W\d]\w*\s*(\))", bare)
+    if unit:
+        return result(tr("Hier gehört nur die Zahl hin", "Only the number goes here"),
+                      tr("wait() rechnet immer in Sekunden. Das Wort dahinter versteht Python nicht.", "wait() always counts in seconds. Python does not understand the word after it."),
+                      "".join(unit.groups()), book=missions.FIRST)
+    if re.match(r"repeat\b", text):
+        times = re.search(r"\d+", text)
+        right = f"for i in range({times.group() if times else 3}):"
+        return result(tr("Wiederholen heißt in Python for", "Repeating is called for in Python"),
+                      tr("Ein repeat gibt es hier nicht. Mit for und range() sagst du, wie oft die eingerückten Zeilen drankommen.",
+                         "There is no repeat here. With for and range() you say how often the indented lines are run."), right if works(right) else None, book=missions.LOOPING)
+    # wait 4, move North, for i in range 3: oder collect[]
+    for word in dict.fromkeys(re.findall(r"\b[a-z_]+\b", bare)):
+        if word not in FUNCTIONS and word not in ("range", "len", "input", "int", "str", "sum", "max", "min", "sorted"):
+            continue
+        right = first_working([re.sub(rf"\b{word}\s*\[([^\[\]]*)\]", rf"{word}(\1)", bare, count=1), re.sub(rf"\b{word}\s*\{{([^{{}}]*)\}}", rf"{word}(\1)", bare, count=1),
+                               re.sub(rf"\b{word}\s+([^\s:()\[\]=][^:()\[\]]*?)(\s*:|$)", rf"{word}(\1)\2", bare, count=1)])
+        if right:
+            return result(tr(f"Hinter {word} gehören runde Klammern", f"{word} needs round brackets"),
+                          tr("Womit ein Befehl arbeiten soll, steht immer in runden Klammern direkt dahinter. Braucht er nichts, bleiben sie leer. "
+                             "Auf einer deutschen Tastatur machst du sie mit Umschalt und der 8 oder 9.",
+                             "What a command should work with always goes in round brackets right behind it. If it needs nothing, they stay empty."),
+                          right, book=missions.FIRST)
+    if re.match(r"for\s+in\b", text):
+        right = first_working([re.sub(r"^for\s+in\b", "for i in", text)])
+        return result(tr("Zwischen for und in fehlt ein Name", "A name is missing between for and in"),
+                      tr("In dieser Variable zählt die Schleife mit. Wie sie heißt, ist egal. Oft nimmt man einfach i.",
+                         "The loop counts in this variable. Its name does not matter. Many people simply use i."), right, book=missions.LOOPING)
     missing = text.count("(") > text.count(")") and first_working(_closings(bare, ")"))
     if "forgot a comma" in message and not missing:
         return result(tr("Hier fehlt wohl ein Komma", "There is probably a comma missing"),
@@ -325,6 +377,19 @@ def _defined(tree):
     return names
 
 
+def _wanted_kinds(node, parent):
+    """In welcher Liste der Name an dieser Stelle steht: count() will ein Item, build() ein Thing."""
+    command = getattr(parent.func, "id", None) if isinstance(parent, ast.Call) and node in parent.args else None
+    sides = [parent.left, *parent.comparators] if isinstance(parent, ast.Compare) else []
+    if command == "build" or any(isinstance(side, ast.Call) and getattr(side.func, "id", None) == "look" for side in sides):
+        return ["Thing"]
+    if command in ("unlock", "get_level"):
+        return ["Upgrade"]
+    if command == "get_cost":
+        return ["Upgrade", "Thing"]
+    return ["Item"] if command in ("count", "sell", "craft", "get_price", "get_recipe") else ["Item", "Thing"]
+
+
 def _similar(name, options):
     options = list(options)
     for option in options:
@@ -390,7 +455,9 @@ def mistakes(name, source):
             parent = parents.get(node)
             if known is not None and node.id not in known:
                 called = isinstance(parent, ast.Call) and parent.func is node
-                item = None if called or node.id in GERMAN_WORDS else names.meant(node.id, ("Item", "Thing"), rough=False)
+                kinds = _wanted_kinds(node, parent)
+                # „nodule“ ist eher die vertippte eigene Variable „nodules“ als das Ding im Spiel
+                item = None if called or node.id in GERMAN_WORDS or len(kinds) > 1 and _similar(node.id, defined) else names.meant(node.id, kinds, rough=False)
                 if item:
                     full = ".".join(item)
                     add(node, tr(f"{names.title(*item)} heißt im Code {full}", f"{names.title(*item)} is called {full} in code"),
@@ -467,6 +534,12 @@ def mistakes(name, source):
                     tr(f"In die Klammern gehört, womit der Befehl arbeiten soll, zum Beispiel {command}({example}).",
                        f"The brackets have to say what the command should work with, for example {command}({example})."),
                     re.sub(rf"\b{command}\(\s*\)", f"{command}({example})", lines[node.lineno - 1].strip(), count=1), missions.CHEATSHEET)
+            elif command == "wait" and args and isinstance(args[0], ast.Constant) and isinstance(args[0].value, str) and re.fullmatch(r"\s*\d+([.,]\d+)?\s*", args[0].value):
+                number = args[0].value.strip().replace(",", ".")
+                add(node, tr("Zahlen ohne Anführungszeichen", "No quotation marks for numbers"),
+                    tr("Was in Anführungszeichen steht, ist für Python Text. Mit Text kann wait() nicht zählen.",
+                       "Anything in quotation marks is text to Python. wait() can't count with text."),
+                    re.sub(r"\bwait\(\s*(['\"]).*?\1", f"wait({number}", lines[node.lineno - 1].strip(), count=1), missions.VALUES)
             elif command in EMPTY and args:
                 add(node, tr(f"Bei {command}() bleiben die Klammern leer", f"The brackets of {command}() stay empty"),
                     tr("Dieser Befehl arbeitet immer dort, wo die Drohne gerade ist. Er braucht keine Angaben.",
@@ -486,6 +559,11 @@ def mistakes(name, source):
                        f"kommen hinter ein Komma: launch({target}, 3).",
                        f"With brackets the first drone runs {target}() itself before the second one even starts. Put extra "
                        f"information after a comma: launch({target}, 3)."), f"launch({target})", missions.FLEET)
+        elif (isinstance(node, ast.Subscript) and isinstance(node.value, ast.Name) and node.value.id in FUNCTIONS - (defined or set())):
+            command, inside = node.value.id, ast.get_source_segment(source, node.slice) or ""
+            add(node, tr(f"Hinter {command} gehören runde Klammern", f"{command} needs round brackets"),
+                tr("Eckige Klammern sind für Listen da. Ein Befehl bekommt runde.", "Square brackets are for lists. A command gets round ones."),
+                lines[node.lineno - 1].strip().replace(ast.get_source_segment(source, node) or "", f"{command}({inside})", 1), missions.FIRST)
         elif (isinstance(node, ast.Expr) and isinstance(node.value, ast.Compare) and isinstance(node.value.left, ast.Name)
               and len(node.value.ops) == 1 and isinstance(node.value.ops[0], ast.Eq)):
             add(node, tr("== vergleicht nur, es merkt sich nichts", "== only compares, it does not remember anything"),
@@ -976,7 +1054,7 @@ def why_nothing(world, session):
                           f"Mach das Feld zuerst mit collect() leer{away}.",
                           f"{thing} built nothing: there is already something on this tile ({there.lower()}{', still from before' if same else ''}). "
                           f"Empty the tile first with collect(){away}.")
-            cost = tr(" und ", " and ").join(f"{n} {pick(B.ITEMS[k][1])}" for k, n in B.BUILD_COST[args[0]].items())
+            cost = tr(" und ", " and ").join(B.amount(k, n) for k, n in B.BUILD_COST[args[0]].items())
             return tr(f"{thing} hat nichts gebaut: Dafür brauchst du {cost}. So viel hattest du noch nicht. Sammle erst einen Vorrat.",
                       f"{thing} built nothing: it costs {cost.lower()}, and you did not have that much yet. Stock up first.")
         start = tr("Es ist nichts passiert. ", "Nothing happened. ")
@@ -1243,12 +1321,21 @@ def diagnose(s):
     if s.almost and s.mission and s.mission.trial:
         return finding(tr("Fast fertig: Dein Programm tut noch nicht ganz, was verlangt ist", "Almost done: your program does not quite do what is asked yet"),
                        s.almost, "todo", book=s.mission.book)
+    if s.mission and s.mission.unproven and s.ran == s.scripts and not s.running and not s.mission.proof(s.world):
+        title, text, _ = s.mission.unproven
+        return explain_habits(s) or finding(tr(*title), tr(*text), book=s.mission.book)
     if s.mission and s.mission.key == "first_run" and "collect" not in s.code.names:
         return finding(tr("Es fehlt der Befehl collect()", "The command collect() is missing"),
                        tr("Schreib ihn in eine eigene Zeile, mit beiden Klammern am Ende.",
                           "Write it on a line of its own, with both brackets at the end."), "todo", right="collect()",
                        book=missions.FIRST)
     return explain_progress(s)
+
+
+def _capital(text):
+    """Am Zeilenanfang groß, außer dort steht Code wie collect() oder else:"""
+    word = text.split()[0]
+    return text if not word.isalpha() or word in FUNCTIONS or keyword.iskeyword(word) else text[0].upper() + text[1:]
 
 
 def checklist(s):
@@ -1262,10 +1349,12 @@ def checklist(s):
     if m.wants_code:
         everything = m.missing(missions.Code())
         left = m.missing(s.code)
-        steps += [[text, text not in left] for text in everything]
+        steps += [[_capital(text), text not in left] for text in everything]
     if m.trial:
         steps.append([tr("Das Programm tut, was die Aufgabe verlangt", "The program does what the task asks for"), s.proven])
         steps.append([tr("Gestartet und zugesehen, was es macht", "Started it and watched what it does"), m.key in s.world.shown if s.watched is None else s.watched])
+    if m.unproven:
+        steps.append([tr(*m.unproven[2]), m.proof(s.world)])
     if m.bench is not None:
         steps.append([tr("Der Prüfstand ist zufrieden", "The test bench is happy") if m.bench
                       else tr("Das Programm ist bis zum Ende gelaufen", "The program has run to the end"), m.key in s.world.passed])
@@ -1275,6 +1364,6 @@ def checklist(s):
     if m.upgrade:
         goals = m.goals(s.world)
         steps.append([tr("Das Programm läuft", "The program is running"), s.running or all(h >= n for _, h, n in goals)])
-        steps += [[f"{need:,} {pick(B.ITEMS[item][1])}".replace(",", tr(".", ",")), have >= need] for item, have, need in goals]
+        steps += [[B.amount(item, need), have >= need] for item, have, need in goals]
         steps.append([tr("Upgrade kaufen", "Buy the upgrade"), False])
     return steps

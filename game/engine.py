@@ -49,6 +49,7 @@ class Session:
         self.unbuilt = None                  # ... und dasselbe für ein build(), dem auch später keins folgte, das klappte
         self.futile = None                   # sonst der erste Befehl, der nicht geklappt hat: (Befehl, Angaben, Gerät, Sekunden bis reif)
         self.explained = False               # hat das Spiel dann schon gesagt, warum?
+        self.ended = None                    # wann es zu Ende war (time.monotonic)
         self.stopped = False                 # vom Spieler angehalten, nicht von selbst zu Ende
         self.stops = stops or {}
         self._want_step = False
@@ -194,6 +195,7 @@ class Session:
                 self.world.drones = {0: self.world.drones[0]}
             self._anchor = (self.world.time, 0.0, 0.0)
             self.paused = self.asking = None
+            self.ended = time.monotonic()
             self.running = False
 
     def _fail(self, text):
@@ -229,6 +231,7 @@ class Session:
             world.time = max(world.time, drone.time)
             self._anchor = (world.time, self._target, 0.0)
             self.passes = max(self.passes, message.get("p", 0))
+            self.visible = self.visible or "w" in message
             if drone_id == 0 and message.get("l"):
                 self.line = (message["f"], message["l"])
             handle = self._handle if self.trace is None else self._record

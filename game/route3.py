@@ -42,7 +42,13 @@ MISSIONS = [
         [("build(Thing.BEACON)", "Kostet 60 Erz und 40 Kristalle, aber nur einmal.", "Costs 60 ore and 40 crystals, but only once."),
          ("wait(7)", "Das Signal braucht 6 Sekunden.", "The signal takes 6 seconds."), ("print(receive())", "Du siehst zwei Dinge in eckigen Klammern: den Namen der Aufgabe und ihre Daten.",
           "You see two things in square brackets: the name of the task and its data.")],
-        BEACONS, names=("build", "BEACON", "receive", "print")),
+        BEACONS, names=("build", "BEACON", "receive", "print"), proof=lambda w: w.heard,
+        unproven=(("Es ist noch kein Signal angekommen", "No signal has arrived yet"),
+                  ("Dein Code stimmt, aber None heißt: Unter der Drohne war keine Boje, die schon etwas empfangen hat. Meist steht auf dem Feld noch etwas anderes, "
+                   "und dann baut build() nichts. Fahr die Drohne auf ein leeres Feld oder mach dieses mit collect() frei. Dann starte noch einmal.",
+                   "Your code is right, but None means: there was no buoy below the drone that had received anything. Usually something else is still on the tile, "
+                   "and then build() builds nothing. Move the drone to an empty tile or clear this one with collect(). Then start again."),
+                  ("Ein Signal ist angekommen", "A signal has arrived"))),
     Mission(
         "unpack",
         ("Pack das Signal aus", "Unpack the signal"),

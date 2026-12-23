@@ -37,7 +37,11 @@ await click('#open-menu');
 for (let i = 0; i < 4; i++) await click('#version');
 T('Vier Klicks reichen nicht', !(await ev(`document.querySelector('#dialog').open`)));
 await click('#version');
-T('Fünf Klicks fragen nach', await until(() => ev(`document.querySelector('#dialog').open`), 3000));
+const asks = () => until(() => ev(`document.querySelector('#dialog').open`), 3000);
+let asked = await asks();
+// Zwischen zwei Klicks dürfen höchstens 2 Sekunden liegen. Das schafft ein überlasteter Testrechner nicht immer, dann noch einmal von vorn
+for (let round = 0; round < 3 && !asked; round++) { await sleep(2500); for (let i = 0; i < 5; i++) await click('#version'); asked = await asks(); }
+T('Fünf Klicks fragen nach', asked);
 await shot('frage');
 await click('#dialog .primary');
 T('Leiste ist da', await until(() => ev(`document.readyState === 'complete' && !document.querySelector('#dev').hidden`), 20000));

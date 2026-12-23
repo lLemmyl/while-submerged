@@ -41,7 +41,7 @@ def meant(word, kinds=("Item", "Thing", "Upgrade"), rough=True):
     rough: auch bei kleinen Abweichungen wie Knolle statt Knollen. kinds: wo gesucht wird, das Wahrscheinlichste zuerst."""
     word = _plain(word)
     for kind in kinds:
-        words = {_plain(name): code for code, titles in NAMES[kind].items() for name in titles}
+        words = {_plain(name): code for code, titles in NAMES[kind].items() for name in (code, *titles)}
         if word in words:
             return kind, words[word]
     if rough and len(word) > 3:
