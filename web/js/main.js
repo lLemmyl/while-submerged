@@ -29,6 +29,8 @@ const icon = (path) => {
   return holder.firstChild;
 };
 const number = (n) => Math.round(n).toLocaleString(locale());
+/** Große Zahlen dort, wo wenig Platz ist: 1,2 Mio. */
+const short = (n) => (n < 1e6 ? number(n) : `${(Math.floor(n / 1e5) / 10).toLocaleString(locale())} ${tr('Mio.', 'M')}`);
 const store = {
   get: (key, fallback) => { try { return localStorage.getItem(key) ?? fallback; } catch { return fallback; } },
   set: (key, value) => { try { localStorage.setItem(key, value); } catch { /* dann eben nicht merken */ } },
@@ -427,8 +429,8 @@ let floaters = [];
 
 function buildResources() {
   for (const item of game.items) {
-    const amount = el('b', { textContent: '0' }), rate = el('small');
-    const box = el('div', { className: 'resource' }, icon(ICONS[item.key]), el('div', {}, amount, rate),
+    const amount = el('b', { textContent: '0' }), name = el('small', { textContent: item.name }), rate = el('small', { className: 'rate' });
+    const box = el('div', { className: 'resource' }, icon(ICONS[item.key]), el('div', {}, amount, name, rate),
       el('span', { className: 'in-code' }, tr(`${item.name} im Code: `, `${item.name} in code: `), el('code', { textContent: item.code })));
     box.style.setProperty('--c', item.color);
     box.onclick = () => {   // für Touch, mit der Maus reicht Zeigen
@@ -571,6 +573,7 @@ function drawMission() {
     $('#mission-news').classList.toggle('new', Boolean(m) && !again && !explained(m));
     $('#mission-buy').hidden = !m?.upgrade;
     $('#mission-free').hidden = !free;
+    drawMission.tall = 0;
     drawFold();
     for (const n of Object.values(nodes)) n.node.classList.toggle('goal', n.key === m?.upgrade);
     drawMission.goals = null;
@@ -1222,7 +1225,7 @@ function drawTree(force) {
     const level = state.levels[n.key], cost = n.costs[level], missing = n.needs.filter((k) => !state.levels[k]);
     const able = cost && !missing.length && Object.entries(cost).every(([k, v]) => state.items[k] >= v);
     ready ||= able;
-    const key = JSON.stringify([level, able, missing, cost && Object.entries(cost).map(([k, v]) => state.items[k] >= v)]);
+    const key = JSON.stringify([level, able, missing, !missing.length && cost && Object.keys(cost).map((k) => Math.min(state.items[k], cost[k]))]);
     if (n.drawn === key && !force) continue;
     n.drawn = key;
     n.node.classList.toggle('owned', level > 0);
@@ -1233,14 +1236,15 @@ function drawTree(force) {
     n.button.textContent = !cost ? tr('Voll ausgebaut', 'Fully built') : missing.length ? tr('Gesperrt', 'Locked') : level ? tr('Ausbauen', 'Upgrade') : tr('Freischalten', 'Unlock');
     n.price.replaceChildren(...(missing.length ? [`${tr('Braucht', 'Needs')} ${missing.map((k) => names[k]).join(tr(' und ', ' and '))}`]
       : Object.entries(cost ?? {}).map(([k, v]) => {
-        const span = el('span', { textContent: amountOf(k, v), className: state.items[k] >= v ? '' : 'short' });
+        const enough = state.items[k] >= v, span = el('span', { textContent: enough ? amountOf(k, v) : `${number(state.items[k])} / ${amountOf(k, v)}`, className: enough ? '' : 'short' });
+        if (!enough) span.title = tr(`Es fehlen noch ${amountOf(k, v - state.items[k])}`, `You still need ${amountOf(k, v - state.items[k])}`);
         span.style.setProperty('--c', resources[k].color);
         return span;
       })));
   }
   $('#badge').hidden = !ready;
   if ($('#upgrades').hidden) return;
-  for (const [key, r] of Object.entries(resources)) r.coin.textContent = `${number(state.items[key])} ${r.name}`;
+  for (const [key, r] of Object.entries(resources)) r.coin.textContent = `${short(state.items[key])} ${r.name}`;
 }
 
 /** Kapitel 2 zeigt sich erst nach dem Auftauchen. Vorher wäre der Baum fast doppelt so breit. */
@@ -1280,11 +1284,12 @@ function sheet(id, open = $(id).hidden) {
 
 // Größe der Karten: verkleinert wird nur das Bild, die Karten selbst merken nichts davon
 let zoom = 1;
+const READABLE = 0.93;   // 13 Pixel große Schrift bleibt so bei 12
 const fitZoom = () => { const view = $('.tree-scroll'), tree = $('#tree'); return Math.min(1, (view.clientWidth - 40) / tree.offsetWidth, (view.clientHeight - 40) / tree.offsetHeight); };
-/** null: von selbst so, dass keine Reihe abgeschnitten ist, aber die Schrift lesbar bleibt */
+/** null: von selbst so, dass keine Reihe abgeschnitten ist, solange die Schrift lesbar bleibt. Sonst verschiebt man den Baum */
 function setZoom(value) {
   const tree = $('#tree'), rows = ($('.tree-scroll').clientHeight - 40) / tree.offsetHeight, least = Math.min(0.5, fitZoom());
-  zoom = Math.max(least, Math.min(1.3, Number(value) || Math.max(0.65, Math.min(1, rows))));
+  zoom = Math.max(least, Math.min(1.3, Number(value) || Math.max(READABLE, Math.min(1, rows))));
   tree.style.transform = `scale(${zoom})`;
   tree.style.margin = `0 ${tree.offsetWidth * (zoom - 1)}px ${tree.offsetHeight * (zoom - 1)}px 0`;
   const [less, , more] = $('#zoom').children;
@@ -1302,6 +1307,15 @@ function zoomTo(value, x, y) {
   view.scrollBy(after.left + (x - before.left) / old * zoom - x, after.top + (y - before.top) / old * zoom - y);
 }
 function zoomTree() {
+  // Kommt ein Rohstoff dazu, wird die Zeile oben höher. Dann rechnet das Fenster neu, wie viel Platz den Karten bleibt
+  let size = '';
+  new ResizeObserver(() => {
+    const now = [$('.tree-scroll').clientWidth, $('.tree-scroll').clientHeight, $('#tree').offsetWidth, $('#tree').offsetHeight].join();
+    if ($('#upgrades').hidden || now === size) return;
+    size = now;
+    drawLinks();
+    setZoom(store.get('zoom', null));
+  }).observe($('.tree-scroll'));
   const view = $('.tree-scroll'), [less, all, more] = $('#zoom').children, fingers = new Map();
   less.onclick = () => zoomTo(zoom / 1.2);
   more.onclick = () => zoomTo(zoom * 1.2);
@@ -1559,6 +1573,14 @@ function layout() {
     sheetBox.style.top = `${Math.round(top) + 10}px`;
     const right = sheetBox.offsetLeft + sheetBox.offsetWidth + g;
     if (left - right > 240) x = right;
+  }
+  // So hoch ist der Text der Aufgabe: Nur ein langer darf bei Platzmangel gescrollt werden, und dann bleiben zwei Zeilen
+  const text = $('#mission p'), wide = text.clientWidth;
+  if (wide && drawMission.tall !== wide) {
+    const range = document.createRange();
+    range.selectNodeContents(text);
+    drawMission.tall = wide;
+    text.style.setProperty('--tall', `${Math.ceil(range.getBoundingClientRect().height)}px`);
   }
   scene.free = { x, y: top, w: Math.max(120, left - x - g), h: Math.max(120, bottom - top) };
 }
@@ -2071,17 +2093,23 @@ async function start() {
       drawMission();
       drawConsole();
       drawTree();
-      const compact = state.known.length > 5, narrow = compact || $('#resources').offsetWidth < 760;
+      const compact = state.known.length > 5;
       $('#resources').classList.toggle('compact', compact);
-      const tight = $('#resources').offsetWidth / state.known.length < (compact ? 62 : 110);   // dort passt keine siebenstellige Zahl neben das Symbol
+      // Der längste Name und eine siebenstellige Zahl sollen neben das Symbol passen, auch bei großer Schrift: erst vier Spalten statt sechs, dann ohne Symbol, zuletzt drei
+      const type = Number(document.documentElement.style.getPropertyValue('--type')) || 1, room = $('#resources').offsetWidth, need = compact ? 44 + 66 * type : 110;
+      const columns = !compact ? state.known.length : room / 6 >= need ? 6 : room / 4 >= 5 + 66 * type ? 4 : 3, tight = room / columns < need;
+      $('#resources').style.setProperty('--columns', columns);
+      $('#resources').classList.toggle('three', compact && columns === 3);
       if (tight !== Boolean(drawResources.tight)) {
         drawResources.tight = tight;
         $('#resources').classList.toggle('tight', tight);
         for (const key in shown) shown[key] = null;
       }
+      let place = 0;
       for (const [key, r] of Object.entries(resources)) {
         const rate = state.rates[key];
-        r.rate.textContent = narrow ? (rate ? `${number(rate)}/min` : r.name) : `${r.name}, ${number(rate)}/min`;
+        r.box.classList.toggle('last', state.known.includes(key) && (++place % columns === 0 || place === state.known.length));   // ihr Schild klappt nach links auf
+        r.rate.textContent = `${number(rate)}/min`;
         r.box.classList.toggle('empty', !state.items[key] && !state.rates[key]);
         r.box.hidden = r.coin.hidden = !state.known.includes(key);   // Kapitel 2 erst zeigen, wenn es so weit ist
       }
@@ -2241,6 +2269,8 @@ async function start() {
   addEventListener('keydown', (e) => {
     const key = `${e.ctrlKey || e.metaKey ? 'Strg+' : ''}${e.shiftKey ? 'Shift+' : ''}${e.key}`;
     if (e.key === 'F11') { e.preventDefault(); if (!e.repeat) fullscreen(); return; }
+    // Strg+A meint den Code, nicht die Beschriftungen des ganzen Spiels
+    if (key === 'Strg+a' && !e.target.closest('input, textarea, [contenteditable=true]')) { e.preventDefault(); if (view === 'play' && !tour.active && !document.querySelector('dialog[open]') && !helpOpen()) editor.selectAll(); return; }
     if (document.querySelector('dialog[open]')) {   // Erst die Frage beantworten
       if (/^F\d/.test(e.key)) e.preventDefault();
       return;

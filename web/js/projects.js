@@ -11,7 +11,7 @@ export function showProjects(box, { open, done, begun, busy, prize, start, locke
   const sorted = [...open].reverse().sort((a, b) => done(a) - done(b));
   list.replaceChildren(...sorted.map((p) => {
     const ready = done(p), button = el('button', { type: 'button', className: ready ? '' : 'primary', onclick: () => { box.close(); start(p); } },
-      busy === p.key ? tr('Zurück zum Projekt', 'Back to the project') : begun(p) ? tr('Weiterbauen', 'Keep building') : tr('Anfangen', 'Start building'));
+      busy === p.key ? tr('Zurück zum Projekt', 'Back to the project') : ready ? tr('Noch einmal öffnen', 'Open again') : begun(p) ? tr('Weiterbauen', 'Keep building') : tr('Anfangen', 'Start building'));
     button.ariaLabel = `${button.textContent}: ${p.title}`;
     return el('article', { className: ready ? 'done' : '' }, el('h3', { textContent: p.title }, ...(ready ? [el('small', { textContent: tr('✓ geschafft', '✓ done') })] : [])), el('p', { textContent: p.text }),
       el('div', {}, el('small', { textContent: ready ? '' : `${tr('Belohnung', 'Reward')}: ${prize(p)}` }), button));

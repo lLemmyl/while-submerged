@@ -51,6 +51,7 @@ def tasks():
         yield f"headstart_{lang}", ["node", os.path.join(clicks, "headstart.mjs"), lang, size]
         yield f"desk_{lang}", ["node", os.path.join(clicks, "desk.mjs"), lang, size]
         yield f"comfort_{lang}", ["node", os.path.join(clicks, "comfort.mjs"), lang, size]
+        yield f"windows_{lang}", ["node", os.path.join(clicks, "windows.mjs"), lang, size]
         yield f"safety_{lang}", ["node", os.path.join(clicks, "safety.mjs"), lang, size]
         for part, *rest in (("1", size), ("2", "960x600"), ("1", "700x560", "calm")):
             yield f"story_{lang}_{part}{'_calm' if len(rest) > 1 else ''}", ["node", os.path.join(clicks, "story.mjs"), lang, part, *rest]
