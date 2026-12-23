@@ -185,7 +185,7 @@ class Slot:
                  "used": self.used if running else [], "edited": self.edited if running else []}
         if session and not running and session.error and not state["log"]:
             state["error"] = self.failed = session.error
-            session.error = None
+            session.error, session.explained = None, True   # der Fehler sagt schon alles, „nichts passiert“ wäre daneben falsch
         return state
 
 

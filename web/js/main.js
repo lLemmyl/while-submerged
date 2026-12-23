@@ -161,11 +161,14 @@ function showError(error, output = farmOutput) {
   if (!helpOpen() || !here) {
     output.append(el('button', { type: 'button', textContent: tr('Erklär mir den Fehler', 'Explain this error'), onclick: () => toggleHelp(true) }));
     const name = current;
-    if (here && !isPractice(name)) guard(async () => {   // nur anbieten, wenn es eine andere Fassung gibt, die lief
-      if (!(await api('versions', { name })).versions.some((v) => !v.open && !sameCode(v.text, editor.text)) || current !== name) return;
-      output.append(el('button', { type: 'button', className: 'back', textContent: tr('Zurück zu einer Fassung, die lief', 'Back to a version that worked'), onclick: guard(showVersions) }));
-      output.scrollTop = output.scrollHeight;
-    })();
+    if (here && !isPractice(name)) {   // nur anbieten, wenn es eine andere Fassung gibt, die lief. Der Platz ist von Anfang an frei, sonst verrutscht der Knopf darüber beim Klicken
+      const back = el('button', { type: 'button', className: 'back', textContent: tr('Zurück zu einer Fassung, die lief', 'Back to a version that worked'), onclick: guard(showVersions) });
+      back.style.visibility = 'hidden';
+      output.append(back);
+      guard(async () => {
+        if ((await api('versions', { name })).versions.some((v) => !v.open && !sameCode(v.text, editor.text)) && current === name) back.style.visibility = '';
+      })();
+    }
     output.scrollTop = output.scrollHeight;
   }
   if (here) setTimeout(() => tip('help'), 1200);
@@ -1620,7 +1623,7 @@ function drawStart() {
     : tr(`Mission ${state.mission + 1} von ${total}: ${game.missions[state.mission].title}`, `Mission ${state.mission + 1} of ${total}: ${game.missions[state.mission].title}`)) : tr(`${total} Missionen, echtes Python`, `${total} missions, real Python`);
   if (game.runs > 1) $('#play small').prepend(`${game.run} · `);
   $('#start-new').hidden = !begun;
-  $('#start-load').hidden = !begun && game.runs < 2;
+  $('#start-load').hidden = false;   // auch ohne eigenen Spielstand: Vielleicht hat man einen als Datei dabei
   $('#play').disabled = false;
 }
 
@@ -1742,7 +1745,8 @@ async function showRuns(resetting) {
   const box = $('#runs'), list = box.querySelector('ul');
   box.querySelector('h2').textContent = resetting ? tr('Spielstand zurücksetzen', 'Reset a game') : tr('Spiel laden', 'Load game');
   const note = box.querySelector('p');
-  const say = (text = '') => { note.textContent = text || (resetting ? tr('Welcher soll wieder bei null anfangen?', 'Which one should start from zero again?') : tr('Welches möchtest du spielen? Mit „Als Datei“ nimmst du eins auf einen anderen Rechner mit.', 'Which one do you want to play? “As a file” lets you take one to another computer.')); };
+  const say = (text = '') => { note.textContent = text || (resetting ? tr('Welcher soll wieder bei null anfangen?', 'Which one should start from zero again?') : game.runs < 2 && $('#start-new').hidden ? tr('Hast du ein Spiel als Datei dabei? Dann öffne es unten mit „Aus Datei laden“.', 'Did you bring a game as a file? Then open it below with “Load from a file”.')
+    : tr('Welches möchtest du spielen? Mit „Als Datei“ nimmst du eins auf einen anderen Rechner mit.', 'Which one do you want to play? “As a file” lets you take one to another computer.')); };
   const act = (action) => async () => { try { await action(); } catch (e) { say(e.message); } };
   const draw = async () => {
     const { runs } = await api('runs');

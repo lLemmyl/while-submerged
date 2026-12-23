@@ -1,3 +1,29 @@
+# 1.1.10
+
+**English:**
+- The help reads programs more carefully: it recognises more typical beginner mistakes, no longer suggests a wrong fix, and no longer says “Nothing happened” about a mission you have just completed.
+- Clearer words for beginners, and the handbook, the search and the daily task show the right place and the right progress.
+- Every achievement now has its own badge.
+- The new look is finished: own checkboxes and lists, better steel and paper, no more tiny text, larger buttons, and nothing is cut off in the upgrades window.
+- A more beautiful sea: new manta rays, corals, turtles and a new drill, lights no longer burn out to white, and the drone is easy to find on large fields.
+- The game saves power while a window covers the sea.
+- On slow or busy computers, a correct program is no longer called stuck.
+- After an error, the button “Explain this error” no longer moves away while you click.
+- “Load game” is always available on the start screen, also on a new computer.
+- Saves keep working.
+
+**Deutsch:**
+- Die Hilfe liest Programme genauer: Sie erkennt mehr typische Anfängerfehler, schlägt nichts Falsches mehr vor und sagt nicht mehr „Es ist nichts passiert“, wenn du eine Mission gerade geschafft hast.
+- Klarere Worte für Anfänger, und Handbuch, Suche und Tagesaufgabe zeigen die richtige Stelle und den richtigen Fortschritt.
+- Jeder Erfolg hat jetzt sein eigenes Abzeichen.
+- Das neue Aussehen ist fertig: eigene Kästchen und Listen, besserer Stahl und besseres Papier, keine winzigen Texte mehr, größere Knöpfe, und im Upgrades-Fenster ist nichts mehr abgeschnitten.
+- Ein schöneres Meer: neue Rochen, Korallen, Schildkröten und ein neuer Bohrer, Lichter brennen nicht mehr weiß aus, und auf großen Feldern findest du die Drohne sofort.
+- Das Spiel spart Strom, solange ein Fenster das Meer verdeckt.
+- Auf langsamen oder ausgelasteten Computern heißt es bei einem richtigen Programm nicht mehr, dass es festhängt.
+- Nach einem Fehler verrutscht der Knopf „Erklär mir den Fehler“ nicht mehr, während du klickst.
+- „Spiel laden“ steht immer auf dem Startbildschirm, auch auf einem neuen Computer.
+- Spielstände laufen weiter.
+
 # 1.1.9
 
 **English:**

@@ -38,7 +38,7 @@ Die Abschnitte bauen in dieser Reihenfolge aufeinander auf. Im Spiel heißen sie
 | Dein großes Programm | 4 | kleine Befehle zu einem Programm zusammensetzen |
 | Funkrätsel | 16 | Listen, `return`, `None`, mit Beispielen ausprobieren, Code aufräumen |
 | Wracks suchen | 5 | aus Entfernungen eine Position finden |
-| Vorausplanen | 13 | Wörterbücher (Dictionarys), Listen durchgehen, erste Rekursion |
+| Vorausplanen | 13 | Wörterbücher (Dictionaries), Listen durchgehen, erste Rekursion |
 | Die Flotte | 3 | mehrere Drohnen gleichzeitig, Arbeit gerecht aufteilen |
 | Schwere Rätsel | 8 | `sorted()`, Zugriff über die Platznummer, Texte durchgehen, Caesar-Verschlüsselung |
 | Texte zerlegen | 8 | Ausschnitte, `split()`, `join()`, `int()`, `try` und `except` |
@@ -108,7 +108,8 @@ Alles danach passt für einen Kurs über ein ganzes Jahr, eine AG oder für alle
 ## Spielstand und Daten
 
 - **Wo liegt er?** Spielstand und Programme liegen nur auf dem Computer, unter `%LOCALAPPDATA%\While Submerged`. Werden Ihre
-  Computer nach jeder Stunde zurückgesetzt, kopieren Sie diesen Ordner vorher.
+  Computer nach jeder Stunde zurückgesetzt, speichern alle ihr Spiel vorher als Datei: „Spiel laden“ im Hauptmenü, dann „Als Datei“.
+  In der nächsten Stunde geht es dort mit „Aus Datei laden“ weiter, auch auf einem anderen Computer.
 - **Mehrere an einem Computer:** „Neues Spiel“ im Hauptmenü legt ein eigenes Spiel mit eigenen Programmen an. Wer am Computer
   sitzt, kann alle Spiele öffnen.
 - **Was geht ins Internet?** Beim Start fragt das Spiel bei GitHub nach einer neuen Version. Das lässt sich im Menü unter

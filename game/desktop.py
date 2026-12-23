@@ -12,7 +12,7 @@ import webbrowser
 from .lang import tr
 
 NAME = "While Submerged"
-VERSION = "1.1.9"
+VERSION = "1.1.10"
 COPYRIGHT = "© 2026 lLemmyl. All rights reserved."   # derselbe Hinweis: LICENSE, READMEs, web/js/main.js und ending.js
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # Ordner mit update.json. Nie ändern: Schon installierte Spiele suchen nur hier.
@@ -63,6 +63,20 @@ def contain(process):
     kernel.SetInformationJobObject(job, 9, limits, len(limits))
     kernel.AssignProcessToJobObject(job, ctypes.c_void_p(int(process._handle)))
     return job
+
+
+def effort(job):
+    """Wie viele Sekunden der Prozessor schon für dieses Programm gerechnet hat. None: nicht herauszufinden."""
+    if sys.platform == "win32":
+        times = (ctypes.c_int64 * 6)()   # JOBOBJECT_BASIC_ACCOUNTING_INFORMATION, vorn die Zeiten in 100 Nanosekunden
+        okay = job is not None and ctypes.windll.kernel32.QueryInformationJobObject(job, 1, times, ctypes.sizeof(times), None)
+        return (times[0] + times[1]) / 1e7 if okay else None
+    try:
+        with open(f"/proc/{job}/stat", encoding="utf-8", errors="replace") as f:   # nur Linux
+            fields = f.read().rpartition(")")[2].split()
+        return (int(fields[11]) + int(fields[12])) / os.sysconf("SC_CLK_TCK")
+    except (OSError, ValueError, IndexError):
+        return None
 
 
 def release(job):

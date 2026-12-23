@@ -107,7 +107,8 @@ Everything after that suits a course for a whole year, a club or students who wa
 ## Progress and data
 
 - **Where is it?** Progress and programs are stored only on the computer, in `%LOCALAPPDATA%\While Submerged`. If your computers
-  are reset after each lesson, copy this folder beforehand.
+  are reset after each lesson, everyone saves their game as a file beforehand: “Load game” in the main menu, then “As a file”. Next
+  time they continue with “Load from a file” in the same place, on any computer.
 - **Several students at one computer:** “New game” in the main menu creates a separate game with its own programs. Anyone at the
   computer can open every game.
 - **What goes to the internet?** When it starts, the game asks GitHub for a new version. You can turn that off in the menu under

@@ -2140,6 +2140,20 @@ class TrialTests(CodeCase):
                     broken = missions.analyse({"main.py": mission.starter})
                     self.assertTrue(broken.broken or mission.missing(broken) or self.examine(mission, mission.starter))
 
+    def test_a_slow_computer_is_not_a_stuck_program(self):
+        """Bekommt das Programm keine Rechenzeit, hängt es nicht fest. Eine Schleife, die nur rechnet, schon."""
+        self.assertIsNone(self.examine(practice.by_key("crystal_column"), practice.by_key("crystal_column").solution))
+        session = SimpleNamespace(trace=[1], _job=None, thread=threading.Thread(target=time.sleep, args=(1.5,)))
+        for effort, okay in ((lambda job: 5.0, True), (lambda job: time.monotonic(), False), (lambda job: None, False)):
+            session.thread = threading.Thread(target=time.sleep, args=(1.0,), daemon=True)
+            session.thread.start()
+            with self.subTest(okay), unittest.mock.patch.multiple(trials, SILENT=0.3, START=30.0), unittest.mock.patch.object(trials.desktop, "effort", effort):
+                self.assertEqual(trials.follow(session, lambda: False), okay)
+        with unittest.mock.patch.object(trials, "SILENT", 2.0):
+            begin = time.monotonic()
+            self.assertIn("Schleife hängen", self.examine(practice.by_key("crystal_column"), "collect()\nwhile True:\n    pass"))
+            self.assertLess(time.monotonic() - begin, 20)
+
     def test_the_other_way_works_too(self):
         """„Geht auch so“ darf nichts Falsches zeigen."""
         from game import better
@@ -2721,6 +2735,22 @@ class ServerTests(unittest.TestCase):
             self.assertEqual([entry[:4] for entry in state["asked"]], [["main.py", 1, False, "can_collect() war Nein"]] if on else [])
             self.assertFalse(self.game.snapshot()["log"])   # nur einmal
         self.call("set_explain", on=True)
+
+    def test_an_error_is_not_called_nothing(self):
+        """Nach einem Fehler steht dort nur der Fehler, nicht auch noch „Dein Programm ist fertig, hat aber nichts getan“."""
+        for code in ("collect(", "collct()", "print(1/0)"):
+            self.call("save_script", name="main.py", content=code)
+            self.call("run", name="main.py")
+            log = []
+
+            def broken(state):
+                log.extend(state["log"])
+                return state["error"]
+            self.until(broken)
+            for _ in range(8):   # so lange, bis die Erklärung sonst käme
+                time.sleep(0.2)
+                log += self.game.snapshot()["log"]
+            self.assertFalse([text for kind, text in log if kind == "why"], code)
 
     def test_a_solved_mission_is_not_called_nothing(self):
         """Die Lösung stimmt, aber gerade war nichts reif: Dann darf danach nicht „Es ist nichts passiert“ dastehen."""

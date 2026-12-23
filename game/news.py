@@ -133,6 +133,14 @@ NEWS = {
         ("Ein Schild „Die Zeit steht“ zeigt dir, dass deine Farm wartet, solange kein Programm läuft.",
          "A sign saying “Time stands still” shows you that your farm waits while no program is running."),
     ],
+    "1.1.10": [
+        ("Die Hilfe versteht deine Programme besser: Sie erkennt mehr typische Fehler und sagt nicht mehr „Es ist nichts passiert“, wenn du eine Mission gerade geschafft hast.",
+         "The help understands your programs better: it recognises more typical mistakes and no longer says “Nothing happened” when you have just completed a mission."),
+        ("Das Meer ist schöner geworden: neue Rochen, Korallen und Schildkröten, ein neuer Bohrer, und auf großen Feldern findest du deine Drohne leichter.",
+         "The sea has become more beautiful: new rays, corals and turtles, a new drill, and on large fields your drone is easier to find."),
+        ("Jeder Erfolg hat jetzt sein eigenes Abzeichen, und kleine Texte und Knöpfe sind größer.",
+         "Every achievement now has its own badge, and small texts and buttons are larger."),
+    ],
 }
 
 
