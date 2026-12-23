@@ -1,7 +1,7 @@
 // Was das Meer vorbeischickt (Ereignisse, siehe game/sea.py): eine Kiste, eine Schildkröte oder eine Strömung.
 import * as T from '../vendor/three.js';
 import { cylinder, part, weld } from './models.js';
-import { fin, tube } from './nature.js';
+import { tube, wing } from './nature.js';
 import { seaMaterial } from './shaders.js';
 
 const V = (x, y, z) => new T.Vector3(x, y, z);
@@ -23,22 +23,71 @@ function chest() {
   return weld(T.mergeGeometries(parts));
 }
 
-function turtle() {
-  const skin = '#4f7a55', shell = '#4a3a1c', rim = '#a58c4a', belly = '#d8cf9c', parts = [];
-  parts.push(part(new T.SphereGeometry(0.3, 28, 14, 0, Math.PI * 2, 0, HALF), shell, { at: [0, 0.02, 0], scale: [0.86, 0.55, 1.08] }),
-    part(new T.SphereGeometry(0.3, 24, 8, 0, Math.PI * 2, HALF, HALF), belly, { at: [0, 0.02, 0], scale: [0.8, 0.22, 1.0] }),
-    part(new T.TorusGeometry(0.3, 0.022, 8, 36), rim, { at: [0, 0.02, 0], turn: [HALF, 0, 0], scale: [0.86, 1.08, 1] }));
-  for (let i = 0; i < 7; i++) {   // Schilder auf dem Panzer
-    const a = i * 1.047, r = i === 6 ? 0 : 0.165;
-    parts.push(part(new T.SphereGeometry(i === 6 ? 0.085 : 0.075, 6, 5), i % 2 ? '#b08a3a' : '#8c6a2c', { at: [Math.cos(a) * r * 0.86, 0.015 + 0.165 * Math.sqrt(1 - (r / 0.3) ** 2), Math.sin(a) * r * 1.08], turn: [Math.sin(a) * r * 3, 0, -Math.cos(a) * r * 3], scale: [1, 0.4, 1.05] }));
+/** Abstand zur Grenze zwischen den zwei nächsten Punkten (0 = genau auf der Fuge) und der nächste Punkt */
+function cell(p, seeds) {
+  let a = 9, b = 9, id = 0;
+  seeds.forEach((s, i) => { const d = Math.hypot(...s.map((v, k) => v - p[k])); if (d < a) { b = a; a = d; id = i; } else if (d < b) b = d; });
+  return [b - a, id, a];
+}
+/** Haut mit Schuppen: dunkle Flecken, helle Fugen */
+function skin(g, size = 0.040) {
+  const p = g.attributes.position, c = [], dark = new T.Color('#33452c'), deep = new T.Color('#222f21'), line = new T.Color('#83866a'), out = new T.Color(), v = V();
+  const jitter = (x, y, z) => { const s = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return s - Math.floor(s); };
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i).divideScalar(size);
+    const seeds = [], [x, y, z] = v.toArray().map(Math.floor);
+    for (let k = 0; k < 27; k++) { const o = [x + k % 3 - 1, y + Math.floor(k / 3) % 3 - 1, z + Math.floor(k / 9) - 1]; seeds.push(o.map((n, j) => n + 0.15 + 0.7 * jitter(o[0] + j * 17, o[1], o[2]))); }
+    const [edge, id] = cell(v.toArray(), seeds);
+    out.copy(id % 2 ? dark : deep).lerp(line, 1 - T.MathUtils.smoothstep(edge, 0.03, 0.26)).toArray(c, i * 3);
   }
-  parts.push(part(new T.SphereGeometry(0.085, 18, 14), skin, { at: [0, 0.05, 0.42], scale: [0.85, 0.8, 1.2] }), tube([V(0, 0.02, 0.26), V(0, 0.035, 0.34), V(0, 0.05, 0.42)], 0.065, 0.06, skin, skin, 10),
-    ...[-1, 1].map((s) => part(new T.SphereGeometry(0.014, 8, 6), '#0a0a0a', { at: [s * 0.058, 0.075, 0.465] })),
-    ...[-1, 1].map((s) => fin([[0, 0.05], [s * 0.16, -0.08], [s * 0.13, -0.15], [0, -0.05]], skin, { at: [s * 0.12, 0, -0.24], turn: [HALF, 0, 0] }, 0.02)));
+  g.setAttribute('color', new T.Float32BufferAttribute(c, 3));
+  g.deleteAttribute('uv');
+  return g.index ? g.toNonIndexed() : g;
+}
+
+/** Panzer: gewölbt, hinten schmaler, mit echten Schildern, Fugen und gezacktem Rand */
+function carapace() {
+  const rings = 26, around = 84, position = [], colors = [], index = [], out = new T.Color(), smooth = T.MathUtils.smoothstep;
+  const plates = [[0, 0.74], [0, 0.36], [0, -0.03], [0, -0.42], [0, -0.78], ...[-1, 1].flatMap((s) => [[s * 0.50, 0.58], [s * 0.60, 0.16], [s * 0.56, -0.28], [s * 0.42, -0.66]])];
+  const base = new T.Color('#3d2612'), light = new T.Color('#96622a'), dark = new T.Color('#120c06'), pale = new T.Color('#a08c54');
+  for (let j = 0; j <= rings; j++) for (let i = 0; i < around; i++) {
+    const q = j / rings, a = i / around * Math.PI * 2, x = Math.sin(a) * q, z = Math.cos(a) * q, rim = smooth(q, 0.845, 0.87);
+    const [edge, id, far] = cell([x, z], plates), part12 = (a / (Math.PI * 2) * 24) % 1, notch = Math.min(part12, 1 - part12);
+    const groove = Math.min(rim > 0.5 ? smooth(notch, 0, 0.13) : smooth(edge, 0, 0.075), smooth(Math.abs(q - 0.857), 0.0, 0.022));
+    const wide = 0.275 * (1 - 0.24 * Math.max(0, -z) ** 2) * (1 + 0.022 * rim * (smooth(notch, 0, 0.3) - 0.5)), long = z > 0 ? 0.32 : 0.375;
+    position.push(x * wide, 0.02 + 0.165 * (1 - q ** 2.3) ** 0.72 + 0.018 * smooth(q, 0.86, 1) - 0.007 * (1 - groove) + 0.010 * (1 - rim) * smooth(0.32 - far, 0, 0.3), z * long);
+    // Strahlen vom Kern jedes Schilds nach außen
+    const [cx, cz] = plates[id], ray = 0.5 + 0.5 * Math.sin(Math.atan2(z - cz, x - cx) * 9 + id * 2);
+    out.copy(base).lerp(light, (rim ? 0.25 : 0.15) + 0.6 * ray * smooth(far, 0.03, 0.2) * (1 - rim)).lerp(pale, rim * 0.75 * smooth(q, 0.95, 0.99)).lerp(dark, 0.85 * (1 - groove)).toArray(colors, position.length - 3);
+    if (j < rings) { const n = (i + 1) % around, k = j * around; index.push(k + i, k + around + i, k + around + n, k + i, k + around + n, k + n); }
+  }
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.Float32BufferAttribute(position, 3));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  g.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
+  return g.toNonIndexed();
+}
+
+function turtle() {
+  const head = new T.SphereGeometry(0.085, 30, 22).toNonIndexed(), p = head.attributes.position;
+  for (let i = 0; i < p.count; i++) {   // vorn schmaler, mit Schnabel
+    const z = p.getZ(i) / 0.085, k = 1 - 0.30 * Math.max(0, z) ** 2;
+    p.setXYZ(i, p.getX(i) * 0.80 * k, p.getY(i) * 0.80 * k - 0.012 * Math.max(0, z) ** 3, p.getZ(i) * 1.32);
+  }
+  head.computeVertexNormals();
+  const parts = [carapace(), part(new T.SphereGeometry(0.3, 40, 10, 0, Math.PI * 2, HALF, HALF), '#a39a6c', { at: [0, 0.032, -0.02], scale: [0.86, 0.24, 1.1] }),
+    skin(head.translate(0, 0.045, 0.43), 0.034), skin(tube([V(0, 0.02, 0.22), V(0, 0.028, 0.32), V(0, 0.042, 0.40)], 0.075, 0.056, '#fff', '#fff', 20, 10, 1)),
+    part(new T.SphereGeometry(0.030, 14, 8), '#8d875f', { at: [0, 0.018, 0.522], scale: [0.95, 0.62, 0.8] }), skin(tube([V(0, 0.01, -0.33), V(0, 0.005, -0.40), V(0, -0.005, -0.45)], 0.022, 0.006, '#fff', '#fff', 10, 8))];
+  for (const s of [-1, 1]) {
+    parts.push(part(new T.SphereGeometry(0.0165, 14, 10), '#07080a', { at: [s * 0.055, 0.062, 0.470] }), part(new T.TorusGeometry(0.0165, 0.0042, 6, 16), '#8f9468', { at: [s * 0.0585, 0.062, 0.471], turn: [0, s * 1.15, 0] }));
+  }
   return weld(T.mergeGeometries(parts));
 }
 
-const flipper = (s) => weld(fin([[0, 0.08], [0.16, 0.09], [0.34, -0.04], [0.44, -0.2], [0.38, -0.2], [0.2, -0.08], [0, -0.06]].map(([x, y]) => [s * x, y]), '#4f7a55', { turn: [HALF, 0, 0] }, 0.022));
+/** Vorderflosse: lang und geschwungen. Hinterflosse: ein kurzes Paddel. Der Drehpunkt liegt am Körper. */
+const flipper = (s) => weld(skin(wing(48, 18, (t) => [s * 0.47 * t, 0.055 + 0.075 * Math.sin(t * 2.6) - 0.235 * t ** 1.7, -0.062 - 0.030 * Math.sin(t * 3.1) - 0.150 * t ** 1.5, 0.017 * (1 - 0.8 * t), 0.012 * (1 - 0.8 * t)])));
+const paddle = (s) => weld(skin(wing(24, 16, (t) => [s * 0.17 * t, 0.045 - 0.10 * t ** 1.6, -0.050 - 0.080 * Math.sin(t * 2.0) - 0.005 * t, 0.013 * (1 - 0.7 * t), 0.010 * (1 - 0.7 * t)])));
 
 export class Visitors {
   /** Die Formen liegen von Anfang an unsichtbar bereit, dann sind ihre Shader schon übersetzt. */
@@ -47,9 +96,12 @@ export class Visitors {
     const material = seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, metalness: 0.25, roughness: 0.42, side: T.DoubleSide }), { caustics: '0.4' });
     this.chest = new T.Group();
     this.turtle = new T.Group();
-    this.flippers = [-1, 1].map((s) => { const m = new T.Mesh(flipper(s), material); m.position.set(s * 0.2, 0.02, 0.16); return m; });
+    const hide = seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, metalness: 0, roughness: 0.58, envMapIntensity: 0.6, side: T.DoubleSide }), { caustics: '0.45', relief: true, fragment: '{ vec2 r = rockRelief(vWorld * 1.6, nw, 0.35); diffuseColor.rgb *= 0.7 + 0.6 * r.x; }' });
+    const limb = (make, x, z) => [-1, 1].map((s) => { const m = new T.Mesh(make(s), hide); m.position.set(s * x, 0.02, z); return m; });
+    this.flippers = limb(flipper, 0.185, 0.17);
+    this.paddles = limb(paddle, 0.13, -0.27);
     this.chest.add(new T.Mesh(chest(), material));
-    this.turtle.add(new T.Mesh(turtle(), material), ...this.flippers);
+    this.turtle.add(new T.Mesh(turtle(), hide), ...this.flippers, ...this.paddles);
     for (const g of [this.chest, this.turtle]) { g.visible = false; g.traverse((o) => { o.castShadow = o.isMesh; }); scene.scene.add(g); }
     this.size = { chest: 0, turtle: 0 };
     this.beat = 0;
@@ -76,7 +128,10 @@ export class Visitors {
     this.chest.rotation.y = 0.35;
     this.turtle.position.y = 0.72 + Math.sin(time * 1.3) * 0.05;
     this.turtle.rotation.y += ((this.goal ?? HALF) - this.turtle.rotation.y) * (1 - Math.exp(-dt * 3));
-    this.flippers.forEach((m, i) => { m.rotation.z = (i ? 1 : -1) * (0.12 + Math.sin(time * 2.2) * 0.38); });
+    // Flügelschlag: beim Abschlag dreht sich die Vorderkante nach unten, die Paddel hinten steuern nur
+    this.flippers.forEach((m, i) => { m.rotation.set(Math.cos(time * 2.0) * 0.28, 0, (i ? 1 : -1) * (0.10 + Math.sin(time * 2.0) * 0.42)); });
+    this.paddles.forEach((m, i) => { m.rotation.set(0, (i ? 1 : -1) * (0.25 + Math.sin(time * 1.0) * 0.18), (i ? -1 : 1) * 0.10); });
+    this.turtle.rotation.x = Math.cos(time * 2.0) * -0.035;
     if (!event) return;
     this.beat -= dt;
     if (event.kind === 'current') {   // ein Schleier in der Farbe des Rohstoffs zieht über das Feld

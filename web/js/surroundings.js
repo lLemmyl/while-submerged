@@ -32,7 +32,7 @@ export class Surroundings {
     this.apply();
   }
 
-  build({ make, at: [x, z], turn, size, height }) {
+  build({ make, at: [x, z], turn, size, height, solid }) {
     const group = new T.Group(), env = this.environment;
     const materials = { rust: env.rust, steel: env.steel, light: env.light, stone: this.stone ??= seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), env.stone) };
     for (const [name, parts] of Object.entries(make())) group.add(new T.Mesh(T.mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g))), materials[name]));
@@ -41,7 +41,9 @@ export class Surroundings {
     group.scale.setScalar(size);
     group.visible = false;
     env.group.add(group);
-    return { group, ground: env.height(x, z), height: height * size, up: 0 };
+    const ground = env.height(x, z), block = solid && { at: [x, ground, z], r: solid, k: 0 };
+    if (block) env.solids.push(block);
+    return { group, ground, height: height * size, up: 0, block };
   }
 
   /** Beim ersten Mal gilt die Stimmung sofort, danach geht sie langsam in die nächste über. */
@@ -85,6 +87,7 @@ export class Surroundings {
       const goal = Number(i === this.index);
       if (m.up !== goal && !(goal && busy)) m.up = reduced ? (this.t > 0.5 ? goal : m.up) : T.MathUtils.clamp(m.up + (goal ? dt : -dt) / RISE, 0, 1);
       m.group.visible = m.up > 0;
+      if (m.block) m.block.k = m.up;
       m.group.position.y = m.ground - m.height * (1 - T.MathUtils.smootherstep(m.up, 0, 1));
     });
   }

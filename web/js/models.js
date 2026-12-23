@@ -1,7 +1,7 @@
 // Alle 3D-Modelle entstehen hier im Code, es gibt keine Modelldateien.
 import * as T from '../vendor/three.js';
 import { LAMPS, PAINTS, STICKERS } from './look.js';
-import { CONE_FRAGMENT, CONE_VERTEX, seaMaterial, uniforms } from './shaders.js';
+import { CONE_FRAGMENT, CONE_VERTEX, MARK_FRAGMENT, RAY_VERTEX, seaMaterial, uniforms } from './shaders.js';
 
 export function random(seed) {
   let a = seed * 2654435761 >>> 0;
@@ -76,34 +76,62 @@ export function noduleGeometry() {
   return w;
 }
 
+/** Stange von a nach b, r0 unten bei a, r1 oben bei b */
+export function strut(a, b, r0, color, sides = 6, r1 = r0) {
+  const from = new T.Vector3(...a), way = new T.Vector3(...b).sub(from), g = cylinder(r1, r0, way.length(), sides);
+  g.applyQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), way.clone().normalize()));
+  return part(g, color, { at: from.addScaledVector(way, 0.5).toArray() });
+}
+const lathe = (rows, sides) => new T.LatheGeometry(rows.map(([r, y]) => new T.Vector2(r, y)), sides);
+
+/** Bohrer: vier Beine auf Füßen, Motor mit Haube, dazwischen der glühende Kern. Nicht höher als 0,62, darüber schwebt die Drohne. */
 export function drillBody() {
-  const steel = '#51697a', dark = '#1b2a36', orange = '#e98a2b', parts = [];
+  const steel = '#a9bdc8', dark = '#43545f', orange = '#f39a34', flat = [Math.PI / 2, 0, 0], parts = [];
   for (let i = 0; i < 4; i++) {
-    const a = Math.PI / 4 + i * Math.PI / 2, x = Math.cos(a), z = Math.sin(a);
-    parts.push(part(cylinder(0.018, 0.026, 0.46, 8), steel,
-      { at: [x * 0.215, 0.2, z * 0.215], turn: [z * 0.45, 0, -x * 0.45] }));
-    parts.push(part(cylinder(0.05, 0.062, 0.035, 12), dark, { at: [x * 0.315, 0.02, z * 0.315] }));
-    parts.push(part(new T.BoxGeometry(0.035, 0.035, 0.12), orange,
-      { at: [x * 0.16, 0.39, z * 0.16], turn: [0, Math.PI / 2 - a, 0] }));
+    const a = Math.PI / 4 + i * Math.PI / 2, x = Math.cos(a), z = Math.sin(a), at = (r, y) => [x * r, y, z * r];
+    parts.push(part(lathe([[0.064, 0], [0.062, 0.018], [0.036, 0.038], [0, 0.04]], 9), dark, { at: at(0.315, 0) }), part(new T.SphereGeometry(0.026, 7, 5), steel, { at: at(0.315, 0.045) }),
+      strut(at(0.315, 0.045), at(0.235, 0.20), 0.024, orange, 7), strut(at(0.24, 0.19), at(0.135, 0.385), 0.0145, steel, 6), part(new T.TorusGeometry(0.0225, 0.007, 4, 8), dark, { at: at(0.235, 0.20), turn: flat }));
   }
-  parts.push(part(new T.TorusGeometry(0.15, 0.028, 8, 28), orange, { at: [0, 0.4, 0], turn: [Math.PI / 2, 0, 0] }));
-  parts.push(part(new T.TorusGeometry(0.2, 0.013, 6, 28), steel, { at: [0, 0.2, 0], turn: [Math.PI / 2, 0, 0] }));
-  parts.push(part(new T.TorusGeometry(0.16, 0.03, 6, 24), dark, { at: [0, 0.015, 0], turn: [Math.PI / 2, 0, 0] }));
-  return T.mergeGeometries(parts);
+  parts.push(part(new T.TorusGeometry(0.232, 0.010, 5, 22), steel, { at: [0, 0.205, 0], turn: flat }),
+    part(lathe([[0.098, 0.338], [0.150, 0.340], [0.166, 0.352], [0.166, 0.378], [0.150, 0.392], [0.098, 0.392]], 20), orange),
+    part(lathe([[0.098, 0.482], [0.146, 0.484], [0.156, 0.498], [0.156, 0.512], [0.147, 0.520], [0.140, 0.560], [0.112, 0.592], [0.060, 0.604], [0, 0.606]], 20), orange),
+    part(new T.TorusGeometry(0.152, 0.009, 5, 20), dark, { at: [0, 0.516, 0], turn: flat }), part(lathe([[0.040, 0.600], [0.040, 0.615], [0.030, 0.620], [0, 0.620]], 6), steel));
+  for (let i = 0; i < 8; i++) {   // Gitter um den Kern
+    const a = i * Math.PI / 4 + Math.PI / 8, x = Math.cos(a), z = Math.sin(a);
+    parts.push(strut([x * 0.126, 0.385, z * 0.126], [x * 0.126, 0.49, z * 0.126], 0.0085, dark, 4));
+  }
+  for (const s of [-1, 1]) {   // Schläuche vom Motor zum Kragen
+    const curve = new T.CatmullRomCurve3([[0.130, 0.55], [0.215, 0.545], [0.222, 0.45], [0.160, 0.366]].map(([r, y]) => new T.Vector3(r * s, y, 0)));
+    parts.push(part(new T.TubeGeometry(curve, 9, 0.012, 5), dark));
+  }
+  // Bohrloch mit Aushub
+  parts.push(part(new T.CircleGeometry(0.135, 20), '#0c1013', { at: [0, 0.004, 0], turn: [-Math.PI / 2, 0, 0] }));
+  for (let i = 0; i < 8; i++) {
+    const a = i * 0.7854 + 0.2 * Math.sin(i * 7), r = 0.145 + 0.03 * Math.sin(i * 5), s = 0.020 + 0.012 * Math.abs(Math.sin(i * 3));
+    parts.push(part(new T.IcosahedronGeometry(s, 0), i % 3 ? '#6a5a48' : '#c9743a', { at: [Math.cos(a) * r, s * 0.45, Math.sin(a) * r], turn: [i, i * 2, 0], scale: [1.2, 0.8, 1] }));
+  }
+  return T.mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)));
 }
 
+/** Bohrschnecke: ein Blech, das sich um die Welle windet */
 export function drillBit() {
-  const steel = '#9fb6c2', parts = [part(cylinder(0.035, 0.035, 0.5, 12), steel, { at: [0, 0.33, 0] })];
-  for (let i = 0; i < 7; i++) {
-    parts.push(part(new T.BoxGeometry(0.19 - i * 0.012, 0.022, 0.05), '#d6e2e8',
-      { at: [0, 0.3 - i * 0.042, 0], turn: [0.25, i * 0.75, 0] }));
+  const steel = '#8b9ea9', turns = 3.25, steps = 48, position = [], parts = [part(cylinder(0.026, 0.022, 0.40, 10), '#5f717c', { at: [0, 0.18, 0] }), part(lathe([[0, -0.075], [0.022, -0.035], [0.040, -0.004], [0.022, 0.012]], 10), '#aebcc4')];
+  const ring = (i) => {   // Querschnitt: innen oben, außen oben, außen unten, innen unten
+    const t = i / steps, a = -t * turns * Math.PI * 2, y = 0.005 + t * 0.325, r = 0.052 + 0.046 * Math.min(1, t * 1.6), c = Math.cos(a), s = Math.sin(a);
+    return [[0.018, 0.010], [r, 0.004], [r, -0.006], [0.018, -0.006]].map(([q, h]) => [c * q, y + h, s * q]);
+  };
+  for (let i = 0; i < steps; i++) {
+    const a = ring(i), b = ring(i + 1);
+    for (let k = 0; k < 3; k++) position.push(...a[k], ...b[k], ...a[k + 1], ...b[k], ...b[k + 1], ...a[k + 1]);
   }
-  parts.push(part(new T.ConeGeometry(0.06, 0.13, 12), steel, { at: [0, 0.01, 0], turn: [Math.PI, 0, 0] }));
-  parts.push(part(cylinder(0.075, 0.095, 0.05, 6), '#e98a2b', { at: [0, 0.6, 0] }));
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.Float32BufferAttribute(position, 3));
+  g.computeVertexNormals();
+  parts.push(part(g, steel));
   return T.mergeGeometries(parts);
 }
 
-export function drillCore() { return cylinder(0.088, 0.088, 0.1, 24).translate(0, 0.46, 0); }
+export function drillCore() { return cylinder(0.106, 0.106, 0.096, 24).translate(0, 0.437, 0); }
 
 export function crystalGeometry() {
   const parts = [], spike = (r, h, at, turn) => {
@@ -163,10 +191,11 @@ export function musselShell() {
     if (inner) { g.index.array.reverse(); g.computeVertexNormals(); }
     return g;
   };
-  const parts = [];
+  const parts = [part(new T.CapsuleGeometry(0.035, 0.13, 4, 10), '#8a7468', { at: [0, 0.105, -0.292], turn: [0, 0, Math.PI / 2] }),   // Scharnier
+    part(new T.SphereGeometry(1, 24, 10), '#f2c4b6', { at: [0, 0.085, -0.03], scale: [0.225, 0.035, 0.2] })];   // Fleisch, darauf liegt die Perle
   for (const [inner, tint] of [[false, '#ffffff'], [true, '#fff1f6']]) {
-    parts.push(part(half(inner), tint, { at: [0, 0.16, -0.3], turn: [-0.62, 0, 0] }));
-    parts.push(part(half(inner), tint, { at: [0, 0.14, -0.3], scale: [1, -1, 1] }));
+    parts.push(part(half(inner), tint, { at: [0, 0.112, -0.3], turn: [-0.55, 0, 0] }));
+    parts.push(part(half(inner), tint, { at: [0, 0.1, -0.3], scale: [1, -1, 1] }));
   }
   return T.mergeGeometries(parts);
 }
@@ -261,7 +290,7 @@ function stickerParts(key) {
 export function dress(look, levels) {
   const p = droneParts(), lamp = LAMPS[look.lamp][3], key = JSON.stringify([look.sticker, levels]);
   chosen = look.paint;
-  p.lampMaterial.color.setRGB(...lamp.glow);
+  p.lampMaterial.color.setRGB(...lamp.glow).multiplyScalar(0.45);
   p.coneMaterial.uniforms.uTint.value.setRGB(...lamp.beam);
   if (p.dressed === key) return false;
   const parts = [...fittings(levels), ...stickerParts(look.sticker)], old = p.details;
@@ -274,7 +303,7 @@ export const droneDetails = () => droneParts().details;
 
 function droneParts() {
   if (shared) return shared;
-  const dark = '#1a2732', steel = '#8ea4b1', white = '#f2f6f7';
+  const dark = '#1a2732', steel = '#8ea4b1', white = '#8796a0';   // Reinweiß würde unter der hellen Wasseroberfläche ausbrennen
   // Vorne ist +Z
   const profile = [[0, -0.36], [0.07, -0.35], [0.115, -0.28], [0.155, -0.14], [0.17, 0.02], [0.16, 0.15],
     [0.135, 0.22]].map(([r, y]) => new T.Vector2(r, y));
@@ -326,7 +355,7 @@ function droneParts() {
   shared = {
     hull: weld(T.mergeGeometries(hull)), bare: weld(T.mergeGeometries(details)), blades: weld(T.mergeGeometries(blades)),
     dome: new T.SphereGeometry(0.133, 32, 20, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI / 2),
-    inside: new T.SphereGeometry(0.07, 16, 12), lamp: new T.SphereGeometry(0.032, 14, 10), cone,
+    mark: new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), inside: new T.SphereGeometry(0.07, 16, 12), lamp: new T.SphereGeometry(0.032, 14, 10), cone,
     detailMaterial: seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, metalness: 0.65, roughness: 0.36 }), { caustics: '0.4' }),
     domeMaterial: new T.MeshPhysicalMaterial({ color: '#0d4a63', metalness: 0.1, roughness: 0.04, clearcoat: 1,
       transparent: true, opacity: 0.62, envMapIntensity: 3 }),
@@ -334,7 +363,7 @@ function droneParts() {
     portMaterial: new T.MeshBasicMaterial({ color: new T.Color(3.5, 0.25, 0.15) }),
     starMaterial: new T.MeshBasicMaterial({ color: new T.Color(0.2, 3.2, 0.7) }),
     beaconMaterial: new T.MeshBasicMaterial({ color: new T.Color(5, 1.2, 0.5) }),
-    lampMaterial: new T.MeshBasicMaterial({ color: new T.Color(5, 4.4, 3) }),
+    lampMaterial: new T.MeshBasicMaterial({ color: new T.Color(2.2, 2, 1.35) }),
     coneMaterial: new T.ShaderMaterial({ vertexShader: CONE_VERTEX, fragmentShader: CONE_FRAGMENT,
       uniforms: { uTime: uniforms.uTime, tSand: uniforms.tSand, uTint: { value: new T.Color(1, 0.9, 0.66) } }, transparent: true,
       depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide }),
@@ -384,8 +413,14 @@ export function createDrone(id) {
   beacon.position.set(0.02, 0.365, -0.08);
   beacon.scale.setScalar(0.6);
   body.add(beacon);
+  const mark = new T.Mesh(p.mark, new T.ShaderMaterial({ vertexShader: RAY_VERTEX, fragmentShader: MARK_FRAGMENT, transparent: true, depthWrite: false,
+    uniforms: { uColor: { value: paint.color }, uAlpha: { value: 0 } } }));
+  mark.position.y = -0.33;
+  mark.renderOrder = 3;
+  mark.visible = false;
+  group.add(mark);
   hull.castShadow = details.castShadow = true;
   body.scale.setScalar(1.12);
   group.add(body);
-  return { group, body, propeller, paint, beacon, details };
+  return { group, body, propeller, paint, beacon, details, mark };
 }

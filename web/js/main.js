@@ -2082,7 +2082,13 @@ async function start() {
     if (!$('#lost')) document.body.append(el('div', { id: 'lost', textContent: tr('Die Verbindung zum Spiel ist weg. Schließ das Fenster und starte While Submerged neu.', 'The connection to the game is gone. Close this window and start While Submerged again.') }));
   };
 
-  let before = performance.now(), slow = 0;
+  let before = performance.now(), slow = 0, hidden = '';
+  /** Verdeckt dieses Fenster das ganze Meer? Der Stahlrahmen deckt am Rand noch ein Stück ab. */
+  const covers = (sheet) => {
+    if (sheet.hidden || sheet.getAnimations().length) return false;
+    const a = sheet.getBoundingClientRect(), b = scene.canvas.getBoundingClientRect(), rim = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--gap')) || 0;
+    return a.left <= b.left + rim + 1 && a.top <= b.top + rim + 1 && a.right >= b.right - rim - 1 && a.bottom >= b.bottom - rim - 1;
+  };
   const frame = (now) => {
     requestAnimationFrame(frame);
     const dt = (now - before) / 1000;
@@ -2094,6 +2100,7 @@ async function start() {
       drawMission();
       drawConsole();
       drawTree();
+      hidden = ['#upgrades', '#handbook'].find((id) => covers($(id)));
       const compact = state.known.length > 5;
       $('#resources').classList.toggle('compact', compact);
       // Der längste Name und eine siebenstellige Zahl sollen neben das Symbol passen, auch bei großer Schrift: erst vier Spalten statt sechs, dann ohne Symbol, zuletzt drei
@@ -2115,6 +2122,7 @@ async function start() {
         r.box.hidden = r.coin.hidden = !state.known.includes(key);   // Kapitel 2 erst zeigen, wenn es so weit ist
       }
     }
+    scene.hide(view === 'ending' ? 0 : hidden && !$(hidden).hidden ? 2 : document.querySelector('dialog[open]') ? 1 : 0);
     scene.frame(dt, now / 1000);
     if (!state) return;
     let moving = 0;

@@ -3,7 +3,7 @@ import * as T from '../vendor/three.js';
 import { cylinder, part, random, weld } from './models.js';
 
 const V = (x, y, z) => new T.Vector3(x, y, z);
-const UP = V(0, 1, 0);
+const UP = V(0, 1, 0), HALF = Math.PI / 2;
 
 /** Kachelfreies 3D-Rauschen, -1..1 */
 function noise(x, y, z) {
@@ -47,12 +47,12 @@ export function rock(seed, detail) {
   });
 }
 
-/** Rohr durch Punkte mit veränderlichem Radius; die Farbe läuft von unten nach oben. */
-export function tube(points, r0, r1, low, high, sides = 6, segments = points.length * 2) {
+/** Rohr durch Punkte mit veränderlichem Radius; die Farbe läuft von unten nach oben. tip: wie weit das Ende zuläuft */
+export function tube(points, r0, r1, low, high, sides = 6, segments = points.length * 2, tip = 0.35) {
   const curve = new T.CatmullRomCurve3(points), g = new T.TubeGeometry(curve, segments, 1, sides);
   const p = g.attributes.position, n = g.attributes.normal, colors = [], a = new T.Color(low), b = new T.Color(high), c = new T.Color();
   for (let i = 0; i < p.count; i++) {
-    const t = Math.floor(i / (sides + 1)) / segments, q = curve.getPointAt(t), r = (r0 + (r1 - r0) * t) * (t > 0.999 ? 0.35 : 1);
+    const t = Math.floor(i / (sides + 1)) / segments, q = curve.getPointAt(t), r = (r0 + (r1 - r0) * t) * (t > 0.999 ? tip : 1);
     p.setXYZ(i, q.x + n.getX(i) * r, q.y + n.getY(i) * r, q.z + n.getZ(i) * r);
     c.lerpColors(a, b, t ** 2).toArray(colors, i * 3);
   }
@@ -68,7 +68,8 @@ export function branching(seed, { depth = 4, flat = 1, spread = 0.75, thick = 0.
     const bend = V(rnd() - 0.5, rnd() * 0.4, (rnd() - 0.5) * flat).multiplyScalar(len * 0.5);
     const mid = from.clone().addScaledVector(dir, len / 2).add(bend.multiplyScalar(0.5)), to = from.clone().addScaledVector(dir, len);
     const t0 = 1 - (left + 1) / (depth + 1), t1 = 1 - left / (depth + 1), shade = (t) => new T.Color().setScalar(0.25 + 0.75 * t ** 1.6);
-    parts.push(tube([from, mid, to], r, r * 0.72, shade(t0), shade(t1), left > 1 ? 5 : 4, left > 1 ? 3 : 2));
+    const start = left === depth ? from : from.clone().addScaledVector(dir, -r * 0.55);   // steckt ein Stück im vorigen Ast
+    parts.push(tube([start, mid, to], r, r * 0.76, shade(t0), shade(t1), left > 1 ? 6 : 4, left > 1 ? 3 : 2, left ? 1.04 : 0.35));
     if (!left) return;
     const n = left === depth ? ways + 1 : 2 + Math.floor(rnd() * (ways - 1));
     for (let i = 0; i < n; i++) {
@@ -96,16 +97,18 @@ export function brain() {
   return g.scale(1, 0.8, 1);
 }
 
-/** Tischkoralle: gestaffelte, gewellte Platten */
+/** Tischkoralle: gestaffelte, gewellte Platten mit rundem Rand */
 export function table(seed) {
-  const rnd = random(seed), parts = [tube([V(0, -0.1, 0), V(0.02, 0.2, 0), V(0, 0.45, 0)], 0.09, 0.14, '#444', '#777', 8)];
+  const rnd = random(seed), parts = [tube([V(0, -0.1, 0), V(0.02, 0.2, 0), V(0, 0.52, 0)], 0.10, 0.15, '#555', '#888', 8)];
+  // Halber Querschnitt von unten nach oben: Abstand zur Mitte, Höhe, Helligkeit
+  const profile = [[0.10, -0.12, 0.45], [0.52, -0.045, 0.62], [0.90, 0.012, 0.85], [0.985, 0.034, 1], [1, 0.052, 1], [0.965, 0.066, 0.95], [0.72, 0.048, 0.62], [0.36, 0.036, 0.46], [0, 0.034, 0.40]];
   for (let k = 0; k < 3; k++) {
-    const r = 0.62 - k * 0.14, g = new T.CylinderGeometry(r, r * 0.3, 0.1, 64, 3), p = g.attributes.position, c = [];
+    const r = 0.62 - k * 0.14, g = new T.LatheGeometry(profile.map(([x, y]) => new T.Vector2(x * r, y)), 44), p = g.attributes.position, c = [];
     for (let i = 0; i < p.count; i++) {
-      const x = p.getX(i), z = p.getZ(i), q = Math.hypot(x, z) / r, a = Math.atan2(z, x);
-      const s = 1 + (0.13 * Math.sin(a * 3 + k * 2 + seed) + 0.06 * Math.sin(a * 11)) * q;
-      p.setXYZ(i, x * s, p.getY(i) + q * q * 0.09 + Math.sin(a * 9 + k) * 0.015 * q, z * s);
-      const l = 0.22 + 0.78 * q ** 4; c.push(l, l, l);
+      const [q, y, l] = profile[i % profile.length], a = Math.atan2(p.getZ(i), p.getX(i));
+      const s = 1 + (0.13 * Math.sin(a * 3 + k * 2 + seed) + 0.05 * Math.sin(a * 11)) * q * q;
+      p.setXYZ(i, p.getX(i) * s, y + q * q * 0.05 + Math.sin(a * 7 + k) * 0.016 * q * q, p.getZ(i) * s);
+      c.push(l, l, l);
     }
     g.computeVertexNormals();
     g.setAttribute('color', new T.Float32BufferAttribute(c, 3));
@@ -234,27 +237,43 @@ export function fish() {
   ]);
 }
 
-export function manta() {
-  const surface = (top) => {
-    const g = new T.PlaneGeometry(2, 1, 40, 14), p = g.attributes.position, c = [];
-    for (let i = 0; i < p.count; i++) {
-      const u = p.getX(i), v = p.getY(i) + 0.5, a = Math.abs(u);   // u Spannweite, v von hinten nach vorn
-      const front = 0.46 - a ** 1.35 * 0.62 + 0.05 * Math.exp(-((a - 0.14) ** 2) * 220), rear = -0.52 + a * 0.42 + a ** 3 * 0.02;
-      const z = rear + (front - rear) * v, body = Math.exp(-u * u * 18) * 0.13 + 0.03 * (1 - a), round = Math.sqrt(Math.max(0, 1 - (2 * v - 1) ** 2));
-      p.setXYZ(i, u, (top ? 1 : -0.6) * body * round * (a < 0.999 ? 1 : 0), z);
-      const spot = top ? 0.07 + 0.3 * T.MathUtils.smoothstep(Math.sin(a * 9 + v * 4), 0.75, 1) * (v > 0.5 ? 1 : 0) : 0.75 - 0.35 * a;
-      c.push(spot, spot * 1.05, spot * 1.12);
+/** Flügel oder Flosse entlang x: at(t) liefert [x, vorn, hinten, Dicke oben, Dicke unten] für t von 0 bis 1. Überall rund. */
+export function wing(spans, sides, at) {
+  const position = [], index = [], flip = at(1)[0] < at(0)[0];
+  for (let i = 0; i <= spans; i++) {
+    const [x, front, rear, top, bottom] = at(i / spans), q = i * sides;
+    for (let k = 0; k < sides; k++) {
+      const p = k / sides * Math.PI * 2, along = Math.cos(p), up = Math.sin(p), n = (k + 1) % sides;   // vorn dicker als hinten
+      position.push(x, up * (up > 0 ? top : bottom) * (0.80 + 0.28 * along), (front + rear) / 2 + along * (front - rear) / 2);
+      if (i === spans) continue;
+      const face = [q + k, q + sides + k, q + n, q + n, q + sides + k, q + sides + n];
+      index.push(...(flip ? face.reverse() : face));
     }
-    if (!top) g.index.array.reverse();
-    g.index.array.reverse();
-    g.computeVertexNormals();
-    g.setAttribute('color', new T.Float32BufferAttribute(c, 3));
-    g.deleteAttribute('uv');
-    return g.toNonIndexed();
-  };
-  return T.mergeGeometries([surface(true), surface(false),
-    tube([V(0, 0.01, -0.48), V(0, 0.02, -0.95), V(0, -0.02, -1.5)], 0.022, 0.004, '#151a1e', '#22282c'),
-    ...[-1, 1].map((s) => tube([V(s * 0.13, 0, 0.44), V(s * 0.15, -0.01, 0.56), V(s * 0.1, -0.04, 0.63)], 0.032, 0.014, '#151a1e', '#2a3238'))]);
+  }
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.Float32BufferAttribute(position, 3));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  g.setAttribute('color', new T.Float32BufferAttribute(new Float32Array(position.length).fill(1), 3));
+  return g.toNonIndexed();
+}
+
+/** Rochen: runder Körper, der weich in die Flügel übergeht. Die Zeichnung malt der Shader, siehe giants(). */
+export function manta() {
+  const parts = [wing(46, 22, (t) => {
+    const w = t * 2 - 1, u = Math.sign(w) * Math.abs(w) ** 0.9, a = Math.abs(u), out = Math.max(0, a - 0.13) / 0.87, swell = T.MathUtils.smoothstep(a, 0.02, 0.5);
+    const front = 0.42 - 0.02 * Math.cos(Math.min(1, a / 0.13) * Math.PI) - 0.70 * out ** 1.75, rear = -0.47 + 0.27 * swell - 0.10 * Math.max(0, a - 0.5) ** 1.5;
+    const thick = 0.115 * Math.exp(-((a / 0.21) ** 2)) + 0.042 * (1 - a) ** 0.8 + 0.002;
+    return [u, front, Math.min(rear, front - 0.008), thick, thick * 0.62];
+  })];
+  parts.push(tube([V(0, 0.02, -0.40), V(0, 0.03, -0.75), V(0, 0.0, -1.15), V(0, -0.03, -1.5)], 0.026, 0.004, '#20262b', '#2b3338', 8, 14),
+    fin([[0, 0], [0.13, 0], [0.02, 0.085]], '#20262b', { at: [0, 0.045, -0.42], turn: [0, HALF, 0] }, 0.012));
+  for (const s of [-1, 1]) {   // Kopflappen, die das Futter in das Maul lenken, und Augen
+    const lobe = tube([V(s * 0.125, 0.012, 0.27), V(s * 0.148, 0.008, 0.42), V(s * 0.146, -0.012, 0.53), V(s * 0.118, -0.05, 0.585)], 0.05, 0.026, '#20262b', '#39434a', 10, 12);
+    parts.push(lobe, part(new T.SphereGeometry(0.022, 12, 8), '#07090a', { at: [s * 0.182, 0.016, 0.30] }));
+  }
+  parts.push(part(new T.SphereGeometry(1, 20, 8), '#0a0d0f', { at: [0, -0.012, 0.405], scale: [0.105, 0.022, 0.03] }));   // Maul
+  return T.mergeGeometries(parts);
 }
 
 export function whale() {

@@ -24,9 +24,14 @@ const QUALITY = {
 const clamp = T.MathUtils.clamp, damp = T.MathUtils.damp;
 const matrix = new T.Matrix4(), quaternion = new T.Quaternion(), euler = new T.Euler();
 const vector = new T.Vector3(), size3 = new T.Vector3(), color = new T.Color();
-const freqColors = FREQ_COLORS.map((c) => new T.Color(c));
+const freqColors = FREQ_COLORS.map((c, i) => new T.Color(i ? c : '#b3c9d8'));   // reines Weiß würde im Licht der Lampe ausbrennen
 const SMALL = new T.Color('#2f8fb0'), LARGE = new T.Color('#ff7fa8');   // Muscheln nach Größe
-const COLD = new T.Color(0.1, 1.1, 1.25), WARM = new T.Color(2.2, 1.1, 0.12), HOT = new T.Color(4, 0.35, 0.08);
+// Temperatur des Bohrers: türkis, grün, orange, rot. Hell genug zum Leuchten, aber nie weiß
+const HEAT = [[0, 0.01, 0.44, 0.52], [30, 0.10, 0.58, 0.10], [58, 1.10, 0.46, 0.015], [82, 1.90, 0.16, 0.012], [100, 2.2, 0.045, 0.012]];
+const heatColor = (heat, out) => {
+  const i = Math.max(1, HEAT.findIndex(([h]) => heat <= h)), [h0, ...a] = HEAT[i - 1], [h1, ...b] = HEAT[i], t = (heat - h0) / (h1 - h0);
+  return out.setRGB(...a.map((v, k) => v + (b[k] - v) * t));
+};
 
 /** Misst, wie lange die Grafikkarte für ein Bild braucht. Kann das Gerät das nicht, bleibt ms leer. */
 class Stopwatch {
@@ -152,6 +157,7 @@ export class Scene {
     this.middle = null;          // Bildmitte des Spielfelds in Pixeln
     this.reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;   // Schalter „Weniger Bewegung“
     this.limit = this.due = 0;   // höchstens so viele Bilder pro Sekunde, 0 = ohne Grenze
+    this.cover = 0;              // siehe hide()
 
     let r;
     try { r = this.renderer = new T.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); } catch (e) {
@@ -214,7 +220,7 @@ export class Scene {
     sun.shadow.bias = -0.0006;
     sun.shadow.normalBias = 0.025;
     this.scene.add(sun, sun.target);
-    this.lamp = new T.SpotLight('#ffe2a8', 34, 8, 0.6, 0.8, 1.5);
+    this.lamp = new T.SpotLight('#ffe2a8', 19, 8, 0.6, 0.8, 0.6);
     this.lamp.target = new T.Object3D();
     this.scene.add(this.lamp, this.lamp.target);
   }
@@ -240,11 +246,11 @@ export class Scene {
     this.beacons = new Batch(this.scene, beaconBody(), metal, CELLS);
     this.bulbs = new Batch(this.scene, new T.SphereGeometry(0.05, 18, 12), new T.MeshBasicMaterial(), CELLS, false);
     this.crystals = new Batch(this.scene, crystalGeometry(), seaMaterial(standard({ vertexColors: true, roughness: 0.12,
-      metalness: 0.05, flatShading: true, envMapIntensity: 4 }), { caustics: '0.3',
+      metalness: 0.05, flatShading: true, envMapIntensity: 2.2 }), { caustics: '0.3',
       fragment: `vec3 eye = normalize(vViewPosition); float rim = pow(clamp(1.0 - abs(dot(normalize(normal), eye)), 0.0, 1.0), 2.0);
         vec3 deep = refract(-eye, normalize(normal), 0.65);   // Schlieren im Inneren wandern mit dem Blickwinkel
         float vein = texture2D(tRock, vWorld.xy * 0.45 + deep.xy * 0.22).b * texture2D(tRock, vWorld.zy * 0.3 - deep.yx * 0.3).b;
-        totalEmissiveRadiance += vColor.rgb * (0.10 + rim * 0.95 + vein * vein * 1.3);` }), CELLS);
+        totalEmissiveRadiance += vColor.rgb * (0.06 + rim * 0.42 + vein * vein * 0.8);` }), CELLS);
     this.shells = new Batch(this.scene, musselShell(), seaMaterial(standard({ vertexColors: true, roughness: 0.34,
       envMapIntensity: 0.55, side: T.DoubleSide }), { caustics: '0.6', relief: true, fragment: /* glsl */`
         { float v = clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);   // Perlmutt schillert innen
@@ -425,6 +431,13 @@ export class Scene {
       this.camera.position.lerp(size3.set(0.4 * z, 2.7 * z, -2.6 * z), v);
       vector.lerp(size3.set(4.9 * z, 1.0 * z, -10.6 * z), v);
     }
+    if (!this.surface) {   // um Felsen herum, aber weich, damit es beim Drehen nie ruckt
+      const p = this.camera.position, raw = p.toArray();
+      this.environment.keepClear(p);
+      const goal = p.toArray().map((q, k) => q - raw[k]);
+      this.aside = this.aside ? this.aside.map((q, k) => damp(q, goal[k], 7, dt)) : goal;
+      p.fromArray(raw.map((q, k) => q + this.aside[k]));
+    }
     this.camera.lookAt(vector);
     const mx = f.x + f.w / 2, my = f.y + f.h / 2;
     this.middle ??= [mx, my];
@@ -581,15 +594,15 @@ export class Scene {
       else if (dt >= 0.03) this.quick = 0;
     }
     if (this.governor.tired && now < this.resume) return;
-    const limited = this.limit && !this.governor.tired;
+    const hidden = this.cover > 1, rate = hidden ? 10 : this.cover ? Math.min(this.limit || 30, 30) : this.limit, limited = rate && !this.governor.tired;
     if (limited) {   // Wunsch des Spielers. Gemessen wird trotzdem jedes Bild des Bildschirms, sonst hielte die Automatik die Pausen für Ruckeln
-      this.adapt(dt);
+      if (!hidden) this.adapt(dt);
       if (now < this.due - 0.003) return;
-      this.due = Math.max(this.due + 1 / this.limit, now);
+      this.due = Math.max(this.due + 1 / rate, now);
     }
     dt = this.owed;
     this.owed = 0;
-    this.drew = true;
+    this.drew = !hidden;
     if (!limited) this.adapt(dt);
     const step = Math.min(dt, 0.05);
     uniforms.uTime.value += step;
@@ -620,7 +633,16 @@ export class Scene {
     this.smoke(step, envScale);
     this.particles.update(step);
     this.environment.update(time, envScale, step, this.state?.stands != null, this.camera);
-    this.draw();
+    if (!hidden) this.draw();
+  }
+
+  /**
+   * Wie viel vom Meer ein Fenster verdeckt: 0 nichts, 1 ein Fenster liegt abgedunkelt darüber, 2 alles. Dann läuft nur die
+   * Bewegung weiter und die Grafikkarte ruht. Beim Aufdecken kommt noch im selben Bild ein frisches, deshalb flackert nichts.
+   */
+  hide(cover) {
+    if (cover < this.cover) this.due = 0;
+    this.cover = cover;
   }
 
   /** Zeichnet, was gerade zu sehen ist: den Meeresgrund oder die Szene über Wasser. */
@@ -661,7 +683,7 @@ export class Scene {
   }
 
   drawDrones(dt, now, time) {
-    const busy = this.state.running && this.state.paused === null;
+    const busy = this.state.running && this.state.paused === null, unit = this.height / (2 * Math.tan(this.camera.fov * Math.PI / 360));
     for (const [id, d] of this.drones) {
       if (!this.state.running) d.queue.length = 0;
       while (d.queue.length && d.queue[0][5] <= this.clock) {
@@ -681,7 +703,7 @@ export class Scene {
       } else if (!move) {
         d.x = damp(d.x, d.goal[0], 14, dt);
         d.y = damp(d.y, d.goal[1], 14, dt);
-        if (d.gone) { this.scene.remove(d.group); d.paint.dispose(); this.drones.delete(id); continue; }
+        if (d.gone) { this.scene.remove(d.group); d.paint.dispose(); d.mark.material.dispose(); this.drones.delete(id); continue; }
       }
       if (d.heading !== undefined) {
         const turn = Math.atan2(Math.sin(d.heading - d.yaw), Math.cos(d.heading - d.yaw));
@@ -697,6 +719,11 @@ export class Scene {
       d.group.scale.setScalar(Math.max(0.01, grow));
       d.body.rotation.x = d.tilt * 0.17 + dive * 0.8;
       d.beacon.visible = Math.sin(time * 4 + id) > 0.55;
+      // Ist die Drohne klein im Bild, hilft ein Ring in ihrer Farbe beim Finden
+      const pixels = unit / this.camera.position.distanceTo(d.group.position), alpha = (1 - T.MathUtils.smoothstep(pixels, 70, 105)) * (1 - this.cinema) * (1 - this.visit) * Number(!this.surface);
+      d.mark.visible = alpha > 0.01;
+      d.mark.material.uniforms.uAlpha.value = alpha;
+      d.mark.scale.setScalar(Math.max(1.5, 74 / pixels));
       d.propeller.rotation.z += dt * (busy ? 10 + d.tilt * 26 : 2);
       if (d.tilt > 0.4 && Math.random() < dt * 14) {   // Der Schub wirbelt Sediment auf
         this.particles.spawn(wx + (Math.random() - 0.5) * 0.5, 0.16, wz + (Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 0.5, 0.12,
@@ -710,7 +737,8 @@ export class Scene {
           0.03 + Math.random() * 0.05, color.setRGB(0.5, 0.95, 1), 0.55, 1.6);
       }
       if (id === 0) {
-        this.lamp.position.copy(d.group.position);
+        // Vor dem Greifer, sonst trifft ihn das Licht aus nächster Nähe und er wird reinweiß
+        this.lamp.position.copy(d.group.position).add(vector.set(Math.sin(d.yaw) * 0.42, 0.12, Math.cos(d.yaw) * 0.42));
         this.lamp.target.position.set(wx + Math.sin(d.yaw) * 1.5, 0, wz + Math.cos(d.yaw) * 1.5);
       }
     }
@@ -758,10 +786,9 @@ export class Scene {
         this.drillBits.add(wx + shake, ty + TOP + pump, wz + shake, 0, burnt ? 1 : time * (6 + heat * 0.06) + i, 0,
           spring, spring, spring, tint);
         if (burnt) color.setRGB(0.05, 0.02, 0.02);
-        else if (heat < 55) color.lerpColors(COLD, WARM, heat / 55);
-        else color.lerpColors(WARM, HOT, (heat - 55) / 45);
+        else heatColor(heat, color);
         if (heat > 80 && !burnt) color.multiplyScalar(0.75 + 0.45 * Math.sin(now * 14));
-        this.cores.add(wx, ty + TOP + pump * 0.4, wz, 0, 0, 0, spring, spring, spring, color);
+        this.cores.add(wx, ty + TOP, wz, 0, 0, 0, spring, spring, spring, color);
         gauge = burnt ? -1 : heat / 100;
         if (Math.random() < dt * (burnt ? 5 : heat > 70 ? 4 : 0.6)) {
           this.particles.spawn(wx, 0.3, wz, (Math.random() - 0.5) * 0.4, 0.5, (Math.random() - 0.5) * 0.4, 1.4,
@@ -781,7 +808,7 @@ export class Scene {
           color.lerpColors(SMALL, LARGE, large).multiplyScalar(0.45 + 0.55 * ripe));
         if (ripe > 0.3) {
           const pearl = size * (ripe - 0.3) / 0.7;
-          this.pearls.add(wx, ty + TOP + 0.15 * size, wz + 0.08 * size, 0, 0, 0, pearl, pearl, pearl,
+          this.pearls.add(wx, ty + TOP + 0.16 * size, wz + 0.08 * size, 0, 0, 0, pearl, pearl, pearl,
             vectorTint.setRGB(1, 0.9, 0.94));
         }
         gauge = ripe < 1 ? ripe : -1;
@@ -790,7 +817,7 @@ export class Scene {
         const bob = Math.sin(time * 1.3 + i) * 0.04;
         this.beacons.add(wx, ty + TOP, wz, bob, time * 0.2, bob, spring, spring, spring, color.setRGB(1, 1, 1));
         const blink = ready ? 2.2 + Math.sin(now * 7) * 1.4 : 0.6;
-        if (ready) color.setRGB(0.15 * blink, 1.1 * blink, 0.95 * blink); else color.setRGB(1.6, 0.25, 0.15);
+        if (ready) color.setRGB(0.01 * blink, 0.46 * blink, 0.36 * blink); else color.setRGB(1.1, 0.07, 0.03);
         const size = spring * (ready ? 1.25 : 1);
         this.bulbs.add(wx + bob * 0.6, ty + TOP + 0.65 * spring, wz - bob * 0.6, 0, 0, 0, size, size, size, color);
         if (ready && Math.random() < dt * 0.9) this.ring(wx, 0.72, wz, color.clone().multiplyScalar(0.4), 1.5, 1.3);
