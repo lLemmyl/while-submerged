@@ -68,7 +68,7 @@ Was du hier schreibst, ist das echte Python, wie es überall benutzt wird, ohne 
 # Zeit
 Zeit vergeht im Meer nur, solange ein Programm läuft. Nur Spielfunktionen kosten Zeit. Reines Python (rechnen, Listen, Dictionaries) ist kostenlos, also denk lieber einmal mehr nach, bevor du fährst.
 
-Dein Programm stimmt, aber das Sammeln dauert? Nach „Dein erstes langes Programm“ bekommst du den Zeitraffer: Der Knopf neben „Stopp“ lässt deine Farm doppelt so schnell laufen, nach „Viele Bohrer auf einmal“ sogar viermal so schnell. An deinem Programm ändert sich dadurch nichts. Übungen laufen immer in normalem Tempo.
+Dein Programm stimmt, aber das Sammeln dauert? Dafür gibt es das teure Upgrade „Zeitraffer“: Mit dem Knopf neben „Stopp“ läuft deine Farm dann doppelt so schnell, mit jeder weiteren Stufe noch schneller. An deinem Programm ändert sich dadurch nichts. So einen Knopf gibt es nur im Spiel: Echte Programme werden schneller, wenn du ihren Code verbesserst. Übungen laufen immer in normalem Tempo.
 
 # Dateien
 Deine Skripte liegen als .py-Dateien im Ordner „scripts“. Das Menü oben rechts öffnet ihn. Du kannst sie auch mit einem anderen Programm bearbeiten, zum Beispiel mit VS Code. Das ist kostenlos, und viele Leute programmieren damit. Das Spiel lädt die Dateien neu, sobald du zurückkommst. Mit „import name“ nutzt du Funktionen aus einer anderen Datei. Hast du mehrere, kannst du sie über das Zeichen neben dem + sortieren und wegräumen.
@@ -335,6 +335,7 @@ Aktuelle Stufe, 0 heißt gesperrt.
 | Upgrade.GROWTH | Nährstoffe
 | Upgrade.COOLING | Kühlung
 | Upgrade.TUNER | Stimmgabel
+| Upgrade.FAST_FORWARD | Zeitraffer
 | Upgrade.MUSSELS | Muschelbank
 | Upgrade.MARKET | Handelsfunk
 | Upgrade.WORKSHOP | Werkstatt

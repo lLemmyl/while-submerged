@@ -3,6 +3,7 @@
 import { open, sleep, until } from './browser.mjs';
 
 const lang = process.argv[2] ?? 'de', size = process.argv[3] ?? '1400x850';
+process.env.SAVED_BY = '1.0.7';   // zuletzt mit einer alten Version gespielt: Das Spiel zeigt, was neu ist
 const { say, bad, command, ev, click, type, shot, reloaded, close } = await open({ name: `comfort_${lang}_${size}`, lang, mission: 'limit', speed: '4', size, minutes: 6 });
 const T = (name, okay, info = '') => (okay ? say('ok', name) : bad(name, '>>', JSON.stringify(info)));
 const text = selector => ev(`document.querySelector(${JSON.stringify(selector)})?.innerText ?? ''`);
@@ -15,6 +16,17 @@ const small = async (where, least) => {
     .map((n) => { const r = n.getBoundingClientRect(); return [n.id || n.className || n.innerText.slice(0, 20), Math.round(r.width), Math.round(r.height)]; }).filter(([, w, h]) => Math.min(w, h) < ${least})`);
   T(`Groß genug: ${where}`, !list.length, list);
 };
+
+// --- Das ist neu
+await opened('#news');
+const latest = await count('#news .news-list > ul li');
+T('Nur die neueste Version steht da', latest >= 1 && latest <= 6 && (await count('#news h3')) === 0, latest);
+await shot('neu');
+await click('#news summary');
+T('Frühere Neuerungen', (await until(async () => (await count('#news h3')) >= 5, 4000)) && (await ev(`document.querySelector('#news .primary').getBoundingClientRect().bottom <= innerHeight`)), await count('#news h3'));
+await shot('neu_alles');
+await click('#news .primary');
+await sleep(500);
 
 await click('#play');
 await until(() => ev(`document.querySelector('#concept').open`), 6000);
@@ -82,4 +94,16 @@ T('Vorschau zeigt das Programm', await until(async () => /main\.py:\s+collect\(\
 await shot('feedback');
 await small('#feedback', 34);
 await click('#feedback [data-cancel]');
+
+// --- Das Fenster „Das ist neu“ kommt nur einmal, auch nicht nach einem neuen Spiel
+await click('#open-menu');
+await click('#to-start');
+await sleep(900);
+await reloaded(async () => {
+  await click('#start-new');
+  await opened('#dialog');
+  await click('#dialog .primary');
+});
+await sleep(800);
+T('Neuigkeiten kommen nicht noch einmal', !(await ev(`document.querySelector('#news').open`)));
 await close();

@@ -55,19 +55,20 @@ const stars = i => ev(`[...document.querySelectorAll('.missions-list li')].find(
 T('Zwei Sterne', /★.*★/.test(await stars(first)), await stars(first));
 T('Mit Lösung keiner', /☆.*☆/.test(await stars(second)), await stars(second));
 await shot('sterne');
+await click('#missions .close');
 
 // --- Statistik
+await click('#open-menu');
+await shot('menue');
 await click('#open-progress');
 await opened('#progress');
 T('Noch keine Kurve', (await ev(`!document.querySelector('.wait').hidden && !document.querySelector('.chart').checkVisibility()`)) && (await ev(`document.querySelectorAll('.feats li').length`)) >= 15);
 await click('#progress .close');
-await click('#missions .close');
 await type('while True:\n    wait(3)\n    collect()');
 await click('#run');
 await sleep(9000);   // gut vier Spielminuten
 await clear();   // die Mission ist damit auch geschafft
-await click('#mission-all');
-await opened('#missions');
+await click('#open-menu');
 await click('#open-progress');
 await opened('#progress');
 T('Kurve ist da', (await ev(`document.querySelector('.chart').checkVisibility() && document.querySelector('.chart .line').getAttribute('points').split(' ').length >= 3`)), await text('#progress'));

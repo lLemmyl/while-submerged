@@ -82,6 +82,11 @@ class World:
         return B.SPEED_FACTOR ** self.levels["speed"]
 
     @property
+    def fastest(self):
+        """So viel schneller darf die Farm im Zeitraffer höchstens laufen."""
+        return 1 + self.levels["fast_forward"]
+
+    @property
     def frequencies(self):
         return B.FREQUENCIES - self.levels["tuner"]
 
@@ -546,6 +551,8 @@ class World:
         w.glut = {k: tuple(v) for k, v in data.get("glut", {}).items()}
         for name in ("items", "total", "levels"):
             getattr(w, name).update(data[name])
+        if "fast_forward" not in data["levels"]:
+            w.levels["fast_forward"] = missions.given_pace(w)
         w.relic = tuple(data["relic"])
         w.cells = [[Cell.from_list(c) for c in row] for row in data["cells"]]
         w.size = len(w.cells)

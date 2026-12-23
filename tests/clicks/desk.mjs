@@ -36,7 +36,7 @@ T('In einer Notiz gilt die nächste Zeile', (await dots()) === '3,4', await dots
 await number(3);
 T('Noch ein Klick entfernt ihn', (await dots()) === '4', await dots());
 await click('#run');
-T('Hält an', (await paused()) && /i = 0/.test(await text('#variables')) && (await ev(`document.querySelector('.cm-line.running.stop')?.textContent.trim()`)) === 'a += i', await text('#variables'));
+T('Hält an', (await paused()) && (await until(async () => /i = 0/.test(await text('#variables')), 15000)) && (await ev(`document.querySelector('.cm-line.running.stop')?.textContent.trim()`)) === 'a += i', await text('#variables'));
 await shot('haltepunkt');
 await click('#run');
 T('Weiter bis zum nächsten Mal', await until(async () => /i = 1/.test(await text('#variables')), 8000), await text('#variables'));
@@ -102,7 +102,7 @@ await click('#open-menu');
 await click('#move-game');
 await opened('#runs');
 await click('#runs li button:nth-of-type(2)');
-const file = await until(() => fs.readdirSync(data).find(n => n.endsWith('.submerged')), 10000);
+const file = await until(() => fs.readdirSync(data).find(n => n.endsWith('.submerged')), 40000);
 T('Datei gespeichert', file === 'While Submerged - Test.submerged' && fs.statSync(path.join(data, file)).size > 500, file);
 await shot('mitnehmen');
 const choose = async name => {

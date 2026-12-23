@@ -43,12 +43,12 @@ const ICONS = {
   circuit: 'M7 7h10v10H7zM10 7V3M14 7V3M10 21v-4M14 21v-4M3 10h4M3 14h4M17 10h4M17 14h4',
   engine: 'M4 9h9l3 3h4v5h-4l-3 2H4zM7 9V5h4v4M8 12v4', module: 'M12 3l8 4.500v9L12 21l-8-4.500v-9zM4 7.500l8 4.500 8-4.500M12 12v9',
   growth: 'M12 21v-9M12 12c0-5-3-7-8-7 0 5 3 7 8 7M12 14c0-4 3-6 8-6 0 4-3 6-8 6', cooling: 'M12 3v18M4 7.500l16 9M20 7.500l-16 9M9 4l3 3 3-3M9 20l3-3 3 3',
-  tuner: 'M8 3v7a4 4 0 008 0V3M12 14v7', mussels: 'M12 20C6 18 3 13 4 8c3-4 13-4 16 0 1 5-2 10-8 12zM12 20V6M12 20L8 6.500M12 20l4-13.500',
+  fast_forward: 'M3 6l8 6-8 6zM12 6l8 6-8 6z', tuner: 'M8 3v7a4 4 0 008 0V3M12 14v7', mussels: 'M12 20C6 18 3 13 4 8c3-4 13-4 16 0 1 5-2 10-8 12zM12 20V6M12 20L8 6.500M12 20l4-13.500',
   market: 'M3 17l5-6 4 3 8-9M15 5h5v5', workshop: 'M14 6a4 4 0 015-1l-3 3 1 2 3-1a4 4 0 01-6 4l-7 7-3-3 7-7a4 4 0 013-4z',
   station: 'M4 18a8 8 0 0116 0zM12 10V5M9 5h6M2 21h20M9 18v-3a3 3 0 016 0v3',
 };
 const PLACES = { drive: [1, 2], speed: [1, 3], size: [2, 1], drills: [2, 2], nodules: [2, 3], crystals: [3, 2],
-  cooling: [3, 1], growth: [3, 3], tuner: [4, 1], beacons: [4, 2], sonar: [5, 1], fleet: [5, 3], surface: [6, 2],
+  cooling: [3, 1], growth: [3, 3], tuner: [4, 1], beacons: [4, 2], sonar: [5, 1], fleet: [5, 3], surface: [6, 2], fast_forward: [4, 3],
   mussels: [7, 1], market: [7, 3], workshop: [8, 2], station: [9, 2] };
 
 // --------------------------------------------------------------- Verbindung
@@ -764,12 +764,18 @@ function openNews(index = taskNumber(), told = false) {
   news.open(m.concepts, m.book == null ? null : () => showBook(m.book), m.challenge, m.names, story);
 }
 
-/** Öffnet das Fenster von selbst, aber nie mitten im Tippen und nicht über etwas anderem. */
+// Was die Hand gerade macht: Geht mitten in einem Klick ein Fenster auf, kommt der Klick nie an
+const hand = { down: false, at: 0 };
+for (const kind of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) {
+  addEventListener(kind, (e) => { hand.down = e.buttons > 0 && kind !== 'pointercancel'; hand.at = performance.now(); }, { capture: true, passive: true });
+}
+
+/** Öffnet das Fenster von selbst, aber nie mitten im Tippen oder Klicken und nicht über etwas anderem. */
 function offerNews() {
   const m = game.missions[mission], now = performance.now();
   if (!m || state.training || explained(m) || game.experienced || view !== 'play' || tour.active) return;
   if (m.key === 'first_run' && !store.get('tour')) return;   // gleich beginnt die Einführung
-  if (now - missionSince < 2600 || now - typed < 1500 || document.querySelector('dialog[open]')) return;
+  if (now - missionSince < 2600 || now - typed < 1500 || hand.down || now - hand.at < 700 || document.querySelector('dialog[open]')) return;
   if (!$('#upgrades').hidden || !$('#handbook').hidden || !$('#menu').hidden) return;
   if (program().paused !== null) return;   // wer gerade Schritt für Schritt zusieht, wird nicht unterbrochen
   openNews(mission, true);
@@ -875,7 +881,7 @@ function tip(name) {
   tour.tip(name);
 }
 
-/** Zeitraffer: Der Knopf erscheint, sobald eine Mission ihn freigeschaltet hat. Übungen laufen immer normal schnell. */
+/** Zeitraffer: Der Knopf erscheint, sobald das Upgrade gekauft ist. Übungen laufen immer normal schnell. */
 function drawPace() {
   const [pace, best] = state.fast, button = $('#pace'), key = `${pace} ${best} ${isPractice(current)}`;
   if (drawPace.key !== key) {
@@ -895,8 +901,7 @@ function drawPace() {
 }
 
 const nextPace = guard(() => {
-  const steps = [1, 2, 4].filter((n) => n <= state.fast[1]);
-  return api('set_pace', { pace: steps[(steps.indexOf(state.fast[0]) + 1) % steps.length] });
+  return api('set_pace', { pace: state.fast[0] % state.fast[1] + 1 });
 });
 
 /** full: die ganze Einführung aus dem Menü. Beim ersten Start kommt nur das Nötigste. */
@@ -949,14 +954,15 @@ const showProgress = guard(async () => {
 
 /** Nach einem Update mit neuen Funktionen: einmal zeigen, was neu ist. news: [[Version, [Text, ...]], ...], die neueste zuerst. */
 function showNews(news) {
-  const box = $('#news');
+  const box = $('#news'), list = ([, items]) => el('ul', {}, ...items.map((text) => el('li', { textContent: text })));
   box.querySelector('small').textContent = tr(`Update auf Version ${game.version}`, `Updated to version ${game.version}`);
   box.querySelector('h2').textContent = tr('Das ist neu', 'What’s new');
-  box.querySelector('.news-list').replaceChildren(...news.flatMap(([version, items]) => [
-    ...(news.length > 1 ? [el('h3', { textContent: `Version ${version}` })] : []),
-    el('ul', {}, ...items.map((text) => el('li', { textContent: text })))]),
+  box.querySelector('.news-list').replaceChildren(list(news[0]),
+    ...(news.length > 1 ? [el('details', {}, el('summary', { textContent: tr('Frühere Neuerungen anzeigen', 'Show earlier news') }),
+      ...news.slice(1).flatMap((entry) => [el('h3', { textContent: `Version ${entry[0]}` }), list(entry)]))] : []),
   el('p', { textContent: tr('Dein Fortschritt und deine Programme sind noch da.', 'Your progress and your programs are still here.') }));
   box.querySelector('.primary').onclick = () => box.close();
+  box.addEventListener('close', () => api('seen_news'), { once: true });
   box.showModal();
 }
 
@@ -1359,7 +1365,7 @@ function receive(next) {
   scene.apply(next);
   if (!fresh) {
     const old = receive.earned;
-    for (const key of next.earned.filter((k) => !old.includes(k))) cheer(tr('Erfolg', 'Achievement'), game.feats[key], tr('Alle stehen unter „Alle Missionen“, „Statistik und Erfolge“.', 'See them all under “All missions”, “Statistics and achievements”.'));
+    for (const key of next.earned.filter((k) => !old.includes(k))) cheer(tr('Erfolg', 'Achievement'), game.feats[key], tr('Alle stehen im Spielmenü unter „Statistik und Erfolge“.', 'See them all in the game menu under “Statistics and achievements”.'));
     if (next.training) {   // sonst stehen die Sterne in der Meldung zur geschafften Mission
       const { key, title } = game.missions[next.training.index], stars = newStars(next.stars[key], receive.stars[key]);
       if (stars) cheer(tr('Neuer Stern', 'New star'), title, stars);
@@ -1856,8 +1862,8 @@ async function start() {
   limit.onchange = () => { store.set('limit', limit.value); scene.limit = Number(limit.value); };
   scene.limit = Number(limit.value);
   $('#open-keys').onclick = showKeys;
-  $('#open-topics').onclick = showTopics;
-  $('#open-progress').onclick = showProgress;
+  $('#open-topics').onclick = () => { $('#menu').hidden = true; showTopics(); };
+  $('#open-progress').onclick = () => { $('#menu').hidden = true; showProgress(); };
   $('#slow button').onclick = () => { autoStep.on = !autoStep.on; autoStep.since = 0; };
   $('#quality').onchange = (e) => { store.set('quality', e.target.value); scene.setQuality(e.target.value, store.get('quality-auto', undefined)); showQuality(scene.governor); };
   const fullscreen = guard(async () => {
@@ -1874,7 +1880,7 @@ async function start() {
   $('#runs [data-cancel]').onclick = () => $('#runs').close();
   $('#version').textContent = `Version ${game.version}`;
   if (game.news?.length) showNews(game.news);
-  else if (game.updated) notify('Update', tr(`Jetzt Version ${game.version}`, `Now version ${game.version}`), tr('Dein Fortschritt ist noch da.', 'Your progress is still here.'));
+  else if (game.updated) { api('seen_news'); notify('Update', tr(`Jetzt Version ${game.version}`, `Now version ${game.version}`), tr('Dein Fortschritt ist noch da.', 'Your progress is still here.')); }
   const updates = $('#auto-update input');
   $('#auto-update').hidden = game.updates === null;
   updates.checked = game.updates;

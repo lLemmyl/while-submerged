@@ -133,7 +133,7 @@ svg.solid { fill: currentColor; stroke: none; }
 .cm-editor .cm-line.stop.running { background: linear-gradient(90deg, rgba(95, 240, 220, .3), rgba(255, 120, 150, .12)); }
 .cm-editor .cm-lineNumbers .cm-gutterElement { cursor: pointer; } .cm-editor .cm-lineNumbers .cm-gutterElement:hover { color: #ff9ab0; }
 .cm-editor .cm-line.answer::after { content: attr(data-answer); margin-left: 2ch; color: var(--muted); font-style: italic; opacity: .85; pointer-events: none; }
-.cm-editor .cm-line.answer.below::after { display: block; margin-left: 4ch; max-width: calc(var(--panel) - 110px); white-space: normal; line-height: 1.4; padding-bottom: 4px; }
+.cm-editor .cm-line.answer.below::after { display: block; margin-left: var(--indent); max-width: max(16ch, calc(var(--panel) - 110px - var(--indent))); white-space: normal; line-height: 1.4; padding-bottom: 4px; }
 .cm-editor .cm-matchingBracket { background: rgba(95, 240, 220, .2) !important; color: inherit !important; }
 .cm-editor .api { color: var(--glow); }
 .cm-editor .api-const { color: #ffcf6b; }
@@ -403,7 +403,7 @@ body.wide #world { width: 100vw; }
 #play b { display: block; font-weight: 600; font-size: 26px; line-height: 1.2; } #play small { font: 500 14px/1.4 var(--ui); }
 #play:disabled { opacity: .6; }
 /* Im Spiel klappt #menu klein unter dem Knopf auf, im Hauptmenü ist es eine Seitenleiste am rechten Rand */
-body:not(.menu) #menu :is(header, h3) { display: none; }
+body:not(.menu) #menu :is(header, h3:not(.shown)) { display: none; } #menu h3.shown { margin: 0; color: var(--sun); font: 600 calc(15px * var(--type)) var(--display); }
 .menu #menu { inset: 0 0 0 auto; max-height: none; width: min(440px, 100vw); box-sizing: border-box; align-content: start; gap: 6px; padding: 30px 34px 24px; overflow: auto; border: 0; border-left: 1px solid var(--edge-strong); border-radius: 0; background: linear-gradient(180deg, rgba(7, 44, 58, .97), rgba(3, 20, 29, .97)); box-shadow: -30px 0 90px rgba(0, 8, 14, .55); animation: drawer .32s cubic-bezier(.2, .8, .2, 1); }
 @keyframes drawer { from { transform: translateX(50px); opacity: 0; } }
 #menu header { display: flex; align-items: center; margin-bottom: 4px; } #menu header h2 { font-size: calc(27px * var(--type)); }

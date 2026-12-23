@@ -160,11 +160,27 @@ class LanguageTests(CodeCase):
             self.assertAlmostEqual(world.time, 8, delta=0.1)   # in der Welt vergeht genau so viel wie sonst
             session.thread.join(5)
 
-    def test_fast_forward_is_earned(self):
-        world, order = World(), [m.key for m in missions.MISSIONS]
+    def test_fast_forward_is_an_upgrade(self):
+        world = World()
+        self.assertEqual(world.fastest, 1)
+        world.levels["crystals"] = 1
+        costs = B.UPGRADES["fast_forward"][3]
+        for level, cost in enumerate(costs, 1):
+            world.items.update({item: 10 ** 6 for item in B.ITEMS})
+            self.assertTrue(world.unlock("fast_forward"))
+            self.assertEqual(world.fastest, 1 + level)
+        self.assertFalse(world.unlock("fast_forward"))
+
+    def test_old_saves_keep_their_fast_forward(self):
+        """Bis 1.1.4 kam er mit zwei Missionen."""
+        order = [m.key for m in missions.MISSIONS]
         for key, pace in (("first_run", 1), ("longer", 1), ("resonance", 2), ("drill_field", 2), ("choose", 4), ("station", 4)):
+            world = World()
             world.mission = order.index(key)
-            self.assertEqual(missions.fastest(world), pace, key)
+            data = json.loads(json.dumps(world.to_dict()))
+            self.assertEqual(World.from_dict(data).fastest, 1, key)   # neue Spielstände bekommen nichts geschenkt
+            del data["levels"]["fast_forward"]
+            self.assertEqual(World.from_dict(data).fastest, pace, key)
 
     def test_stops(self):
         """Haltepunkte: vor der richtigen Zeile, bei jedem Durchlauf, in Funktionen, in anderen Skripten und zusammen mit „Schritt“."""
@@ -1923,10 +1939,10 @@ class ServerTests(unittest.TestCase):
         self.call("run", name="main.py")
         seen = False
         while self.game.running:
-            state = self.game.snapshot()
-            if self.game.running:
+            state, key = self.game.snapshot(), self.current_key()
+            if self.game.running:   # erst danach fragen: Es kann genau dazwischen fertig werden
                 seen |= self.game.world.time - self.game.farm.started > trials.SHOW + 0.5
-                self.assertEqual(self.current_key(), "sequence")
+                self.assertEqual(key, "sequence")
                 self.assertEqual(state["asked"], [])
             time.sleep(0.05)
         self.assertTrue(seen)
@@ -1990,7 +2006,7 @@ class ServerTests(unittest.TestCase):
             self.assertIn("repair_1", self.game.world.practised)
             self.assertIs(self.game.session, farm)
             self.assertTrue(farm.running)                                 # die Farm hat nichts gemerkt
-            self.assertGreater(self.game.world.time, before)
+            self.until(lambda s: self.game.world.time > before)           # ihr nächster Schritt kann noch einen Moment dauern
             # Eine eigene Frage der Übung landet nicht auf der Farm
             self.call("save_script", name=name, content="print(input('Na? '))")
             self.call("run", name=name)

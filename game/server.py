@@ -658,6 +658,10 @@ class Game:
             "version": desktop.VERSION, "updated": self.updated, "news": news.since(self.updated) if self.updated else [],
             "updates": load_settings()["updates"] if source() else None, "window": desktop.window is not None}
 
+    def cmd_seen_news(self):
+        """Der Spieler weiß jetzt vom Update. Sonst käme das Fenster nach jedem neuen oder geladenen Spiel wieder."""
+        self.updated = None
+
     def cmd_scripts(self):
         return {"scripts": self.scripts(), "locked": self.locked}
 
@@ -720,11 +724,11 @@ class Game:
 
     def _pace(self):
         """Der gewählte Zeitraffer, aber nie mehr, als sich dieser Spielstand schon verdient hat."""
-        return min(self.pace, missions.fastest(self.world))
+        return min(self.pace, self.world.fastest)
 
     def cmd_set_pace(self, pace):
-        """Zeitraffer: Die Farm läuft doppelt oder viermal so schnell. Übungen bleiben, wie sie sind."""
-        if pace not in (1, *missions.FAST):
+        """Zeitraffer: Die Farm läuft so viel schneller. Übungen bleiben, wie sie sind."""
+        if type(pace) is not int or not 1 <= pace <= self.world.fastest:
             raise UserError("Unknown speed.")
         with self.lock:
             self.pace = pace
@@ -1063,7 +1067,7 @@ class Game:
             state = {
                 "reset": f"{self.reset}{f':{self.training.key}' if self.on_field else ''}", "update": self.updater.found,
                 "time": round(slot.session.view_time() if slot.running else shown.time, 4),
-                "pace": slot.session.pace if slot.running else 1, "fast": [self._pace(), missions.fastest(world)],
+                "pace": slot.session.pace if slot.running else 1, "fast": [self._pace(), world.fastest],
                 "speed": shown.speed, "size": shown.size, "items": dict(shown.items),
                 "rates": shown.rates(), "levels": dict(shown.levels), "won": world.won_at,
                 "station": world.station_at, "stands": shown.station_at, "grow": shown.nodule_time,
