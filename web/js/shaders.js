@@ -93,7 +93,7 @@ export function seaMaterial(material, extra = {}) {
         ${extra.fragment || ''}
         ${extra.relief ? 'normal = normalize(mat3(viewMatrix) * nw);' : ''}
         vec3 sunTint = mix(vec3(1.0), 0.15 + caustic(vWorld) * 7.5 * ${extra.caustics ?? '1.0'}, uCaustics);
-        { vec3 ember = uEmber.xyz - vWorld; float far = dot(ember, ember); totalEmissiveRadiance += diffuseColor.rgb * vec3(3.6, 0.95, 0.20) * uEmber.w * max(0.0, 0.35 + 0.65 * dot(nw, ember * inversesqrt(far + 0.01))) / (1.0 + far * 0.55) * smoothstep(46.0, 6.0, far); }
+        if (uEmber.w > 0.0) { vec3 ember = uEmber.xyz - vWorld; float far = dot(ember, ember); totalEmissiveRadiance += diffuseColor.rgb * vec3(3.6, 0.95, 0.20) * uEmber.w * max(0.0, 0.35 + 0.65 * dot(nw, ember * inversesqrt(far + 0.01))) / (1.0 + far * 0.55) * smoothstep(46.0, 6.0, far); }
         ${extra.thin ? `totalEmissiveRadiance += diffuseColor.rgb * sunTint * uDim * ${extra.thin};` : ''}`)
       .replace('#include <lights_fragment_begin>', T.ShaderChunk.lights_fragment_begin
         .replace(sun, `${sun} directLight.color *= sunTint;`));

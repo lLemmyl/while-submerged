@@ -204,7 +204,7 @@ def follow(session, cancelled, nap=None):
             since = desktop.effort(session._job)
             begin, first = (begin, first) if seen else (now, since)
             last, seen = now, len(session.trace)
-        if nap and not seen and now - last > nap and not busy(since, 0.3):
+        if nap and not seen and now - last > nap and (since is None or not busy(since, 0.3)):   # auf dem Mac gibt es keine Rechenzeit zu lesen, da zählt nur die Uhr
             return None
         # Vor dem ersten Befehl startet erst Python, das dauert je nach Rechner. Selbst dann gilt: Ohne Rechenzeit hängt nichts fest
         patience = SILENT if seen else START

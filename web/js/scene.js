@@ -1,5 +1,5 @@
 // Spielfeld, Drohnen, Effekte, Kamera und Rendering.
-import { Governor, guess } from './governor.js';
+import { Governor, guess, software } from './governor.js';
 import { tr } from './lang.js';
 import * as T from '../vendor/three.js';
 import { Ascent } from './ascent.js';
@@ -145,6 +145,7 @@ export class Scene {
     this.drew = false;
     const gl = r.getContext(), info = gl.getExtension('WEBGL_debug_renderer_info');
     this.gpu = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER) ?? '');
+    if (software(this.gpu)) r.capabilities.getMaxAnisotropy = () => 1;   // scharfe Texturen auf schrägen Flächen: Unter Linux dauerte damit ein einziges Bild vom Meer über eine Minute
     this.post = new Post(r);
     this.timer = new Stopwatch(r.getContext());
     r.shadowMap.type = T.PCFShadowMap;
@@ -289,7 +290,9 @@ export class Scene {
     const r = this.renderer, q = QUALITY[level], programs = new Set(), objects = [], post = this.post.materials(q);
     const sample = this.sample ??= createDrone(0).group;   // Drohnen kommen erst später dazu
     for (const root of scene === this.scene ? [scene, sample] : [scene]) root.traverse((o) => { if (o.material) objects.push(o); });
-    const add = (materials) => { for (const m of materials) programs.add(r.properties.get(m).currentProgram); };
+    // Danach muss jedes Material wieder die eigene Fassung bekommen. Materialien ohne Licht merken von selbst nicht, dass sie die
+    // einer anderen Stufe haben, und das nächste Bild stünde, bis die übersetzt ist
+    const add = (materials) => { for (const m of materials) { programs.add(r.properties.get(m).currentProgram); if (level !== this.level) m.needsUpdate = true; } };
     for (let i = 0, k = 0; i < objects.length || k < post.length;) {
       const shadows = r.shadowMap.enabled, end = performance.now() + 6;
       r.shadowMap.enabled = this.sun.castShadow = q.shadow > 0;
