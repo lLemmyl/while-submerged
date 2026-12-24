@@ -162,7 +162,7 @@ input[type=range]::-webkit-slider-thumb { appearance: none; width: 18px; height:
 
 /* Ein echtes Buch: links liegen die gelesenen Seiten, rechts die übrigen. --read ist, wie weit man geblättert hat. */
 dialog:is(#concept, #missions, #topics, #riddles, #projects, #free, #progress, #better, #news, #ending, #keys, #head), #coach { background: var(--stack), var(--edges), var(--page); } #concept { background: var(--stack), var(--edges), url(surfaces/coffee.webp) calc(100% + 66px) -64px/200px no-repeat padding-box, var(--page); }
-#handbook { --read: 0; } .book { position: relative; perspective: 1900px; perspective-origin: 30% 40%; overflow: clip; padding: 0 0 6px; } #concept { perspective: 1500px; }
+#handbook { --read: 0; } .book { position: relative; z-index: 5; perspective: 1500px; perspective-origin: 34% 55%; padding: 0 0 6px; } #handbook { overflow: visible; }   /* Die Seite hebt sich beim Umblättern vor den Titel und den Einband */ #concept { perspective: 1500px; }
 .book::before, .book::after { content: ""; position: absolute; z-index: 3; top: 0; bottom: 0; pointer-events: none; background: repeating-linear-gradient(90deg, #f1e2bb 0 1px, #a98a55 1px 2px, #dcc593 2px 3px); box-shadow: inset 0 0 5px #5a351066; transition: width .5s; }
 .book::before { left: 0; width: calc(2px + 9px * var(--read)); box-shadow: 2px 0 5px #5a351080; } .book::after { right: 0; width: calc(11px - 9px * var(--read)); box-shadow: -2px 0 5px #5a351080; }
 #handbook::after { content: ""; position: absolute; z-index: 3; left: 0; right: 0; bottom: 0; height: 6px; pointer-events: none; background: repeating-linear-gradient(#f1e2bb 0 1px, #a98a55 1px 2px, #dcc593 2px 3px); box-shadow: 0 -2px 5px #5a351080; }
