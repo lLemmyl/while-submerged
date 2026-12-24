@@ -34,10 +34,12 @@ jobs:
       - run: node tests/clicks/nvda.mjs de
         env:
           HEADED: 1
+          NO_GPU: 1
       - run: node tests/clicks/nvda.mjs en
         if: always()
         env:
           HEADED: 1
+          NO_GPU: 1
       - name: Everything NVDA said
         if: always()
         shell: pwsh
