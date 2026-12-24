@@ -23,6 +23,7 @@ for (let i = 0; i < 10 && !spot; i++) {
   await clear();
   await type('print("klick")' + ' '.repeat(i));
   spot = await ev(`(() => { localStorage.removeItem('explained'); if (document.querySelector('#concept').open) return null;
+    document.querySelector('#mission-news').classList.add('new');   // ging die Erklärung vorher schon einmal auf, leuchtet er nicht mehr
     const r = document.querySelector('#run').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
 }
 T('Erklärung steht noch aus', spot);

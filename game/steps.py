@@ -156,9 +156,9 @@ BEFORE = {
              SIGNALS, names=("receive", "send", "count", "replace"), looped=("send", "append"), forms=("recursion", "elif", "yesno", "return")),
         step("part_relics",
              ("Relikte auf Bestellung", "Relics on demand"),
-             ("Der Kapsel fehlen vor allem Relikte. Bring deinem großen Programm bei, auch sie zu besorgen. Lass es 20 mehr holen, als du gerade "
+             ("Der Meridian fehlen vor allem Relikte. Bring deinem großen Programm bei, auch sie zu besorgen. Lass es 20 mehr holen, als du gerade "
               "hast.",
-              "What the capsule lacks most is relics. Teach your big program to get them as well. Let it get 20 more than you have right now."),
+              "What the Meridian lacks most is relics. Teach your big program to get them as well. Let it get 20 more than you have right now."),
              [("Deine beiden Befehle für die Wracks aus „Finde Wracks schneller“ passen unverändert hinein.", "Your two commands for the wrecks from “Find wrecks faster” fit in without changes."),
               ("Beim Besorgen kommt ein elif dazu: Ist Item.RELIC gefragt, sucht die Drohne ein Wrack. Vorher muss sie dafür nichts holen.",
                "Getting things needs one more elif: if Item.RELIC is wanted, the drone looks for a wreck. It doesn't have to get anything beforehand.")],

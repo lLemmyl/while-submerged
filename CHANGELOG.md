@@ -1,3 +1,35 @@
+# 1.1.12
+
+**English:**
+- A new game begins with a short film: how the Meridian sank in a storm sixty years ago, and how your own boat gets stranded right next to her. You can skip it, or watch it again later in the list of missions.
+- The story makes more sense: you are looking for the Meridian, you find out why a light still burns inside her, and your broken boat becomes the radio buoy.
+- At the end of chapter 1 the repaired Meridian herself rises to the surface, with you on board.
+- Look inside: there are real rooms behind the portholes of the Meridian. The deep-sea station has been built from scratch, with rooms, a garden and lights.
+- What you buy and gather now shows around your field, every chapter looks different, and many models have more detail.
+- Help recognises many more typical mistakes, understands directions in German, and no longer suggests anything wrong.
+- Deleting a script can be undone, and pressing Enter by accident no longer deletes anything.
+- The first missions are calmer: rewards come after the output, and explanations wait until you have finished typing.
+- Windows, large text and very small or very wide screens have been checked everywhere, and nothing is cut off any more.
+- Better for screen readers and for playing with the keyboard only.
+- The game no longer freezes for two seconds shortly after starting. On computers without a graphics card, especially with Linux, it no longer hangs.
+- If a program falls asleep while it is being checked, the check starts again on its own, so a finished mission is always ticked off.
+- Saves keep working.
+
+**Deutsch:**
+- Ein neues Spiel beginnt mit einem kurzen Film: wie die Meridian vor sechzig Jahren im Sturm unterging und wie dein eigenes Boot genau neben ihr strandet. Du kannst ihn überspringen oder später in der Liste der Missionen noch einmal ansehen.
+- Die Geschichte ist schlüssiger: Du suchst die Meridian, erfährst, warum in ihr noch Licht brennt, und aus deinem kaputten Boot wird die Funkboje.
+- Am Ende von Kapitel 1 taucht die reparierte Meridian selbst auf, mit dir an Bord.
+- Schau hinein: Hinter den Bullaugen der Meridian sind richtige Zimmer. Die Tiefseestation ist ganz neu gebaut, mit Räumen, Garten und Lichtern.
+- Was du kaufst und sammelst, sieht man jetzt rund um dein Feld. Jeder Abschnitt sieht anders aus, und viele Modelle haben mehr Einzelheiten.
+- Die Hilfe erkennt viel mehr typische Fehler, versteht auch Richtungen auf Deutsch und schlägt nichts Falsches mehr vor.
+- Ein gelöschtes Skript lässt sich zurückholen, und ein versehentliches Enter löscht nichts mehr.
+- Die ersten Missionen sind ruhiger: Belohnungen kommen nach der Ausgabe, und Erklärungen warten, bis du fertig getippt hast.
+- Fenster, große Schrift und sehr kleine oder sehr breite Bildschirme sind überall geprüft, nichts ist mehr abgeschnitten.
+- Besser für Vorlese-Programme und für alle, die nur mit der Tastatur spielen.
+- Kurz nach dem Start bleibt das Bild nicht mehr zwei Sekunden stehen. Auf Rechnern ohne Grafikkarte, vor allem mit Linux, hängt das Spiel nicht mehr.
+- Schläft ein Programm beim Prüfen ein, beginnt die Prüfung von selbst neu. So wird eine geschaffte Mission immer abgehakt.
+- Spielstände laufen weiter.
+
 # 1.1.11
 
 **English:**

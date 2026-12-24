@@ -8,37 +8,37 @@ const lang = process.argv[2] ?? 'de', size = process.argv[3] ?? '1400x850';
 const { say, bad, ev, api, click, type, command, shot, reloaded, close } = await open({ name: `reader_${lang}_${size}`, lang, mission: 'every_row', speed: '1', size, minutes: 4,
   prepare: (d) => { const f = path.join(d, 'save.json'), s = JSON.parse(fs.readFileSync(f, 'utf8')); s.developer = true; fs.writeFileSync(f, JSON.stringify(s)); } });
 const T = (name, okay, info = '') => (okay ? say('ok', name) : bad(name, '>>', JSON.stringify(info)));
-const shut = () => ev(`for (const d of document.querySelectorAll('dialog[open]')) d.close(); for (const s of ['#handbook', '#coach', '#upgrades']) if (!document.querySelector(s).hidden) document.querySelector(s + ' .close').click(); document.querySelector('#menu').hidden = true`);
+const shut = () => ev(`for (const d of document.querySelectorAll('dialog[open]')) d.close(); for (const s of ['#handbook', '#coach', '#upgrades']) if (!document.querySelector(s).hidden) document.querySelector(s + ' .close').click(); document.querySelector('#menu').hidden = true; document.querySelector('#tour:not([hidden]) .primary')?.click()`);
 
 await click('#play');
-await until(() => ev(`document.querySelector('#concept').open`), 6000);
+await until(() => ev(`document.querySelector('#concept').open`), 30000);   // ohne Grafikkarte steht die Seite beim ersten Bild lange
 await shut();
 await ev(`document.head.append(Object.assign(document.createElement('style'), { textContent: '#dev { display: none !important }' }))`);
 await api('dev', { action: 'levels', value: 99, key: null });
-await type('for y in range(3):\n    print(y)\n');
-await sleep(700);
+await until(async () => { await shut(); await type('for y in range(3):\n    print(y)\n'); await sleep(700); return ev(`document.querySelector('.cm-content').textContent.includes('range')`); }, 15000);
 
 // --- Ohne Maus: hinein in den Code, wieder heraus, und die Trenner lassen sich verschieben
-for (let quiet = 0; quiet < 4; quiet++) { await sleep(200); if (await ev(`Boolean(document.querySelector('dialog[open]'))`)) { quiet = -1; await shut(); } }
+for (let quiet = 0; quiet < 10; quiet++) { await sleep(250); if (await ev(`Boolean(document.querySelector('dialog[open]'))`)) { quiet = -1; await shut(); } }
 const at = () => ev(`document.activeElement.id || document.activeElement.className`);
 const press = async (key, code, modifiers = 0) => { for (const kind of ['keyDown', 'keyUp']) await command('Input.dispatchKeyEvent', { type: kind, key, code: key, windowsVirtualKeyCode: code, modifiers }); await sleep(80); };
-await ev(`document.querySelector('.cm-content').focus()`);
-await press('Tab', 9);
-T('Tab rückt im Code ein', /cm-content/.test(await at()), await at());
+// Auf langsamen Rechnern dauert ein Bild fast eine Sekunde: warten, bis die Taste wirkt, und nicht eine feste Zeit
+const code = () => until(async () => { await ev(`document.querySelector('.cm-content').focus()`); return /cm-content/.test(await at()); }, 5000);
+for (let i = 0; i < 3; i++) { await code(); await press('Tab', 9); if (/cm-content/.test(await at())) break; await sleep(600); }
+T('Tab rückt im Code ein', /cm-content/.test(await at()), await ev(`[document.activeElement.outerHTML.slice(0, 160), document.querySelector('dialog[open]')?.id, document.querySelector('.cm-content').textContent]`));
 await press('Escape', 27); await press('Tab', 9);
-T('Esc, dann Tab verlässt den Code', (await at()) === 'split', await at());
+T('Esc, dann Tab verlässt den Code', await until(async () => (await at()) === 'split', 3000), await at());
 T('Trenner zeigt, dass er gewählt ist', await ev(`getComputedStyle(document.querySelector('#split'), '::after').outlineStyle === 'solid'`));
 const tall = () => ev(`document.querySelector('#editor').offsetHeight`), high = await tall();
 await press('ArrowUp', 38); await press('ArrowUp', 38);
-T('Trenner geht mit den Pfeiltasten', (await tall()) < high, [high, await tall()]);
+T('Trenner geht mit den Pfeiltasten', await until(async () => (await tall()) < high, 4000), [high, await tall()]);
 await ev(`document.querySelector('#grip').focus()`);
 const wide = () => ev(`document.querySelector('#panel').offsetWidth`), before = await wide();
 await press('ArrowLeft', 37);
-T('Breite geht mit den Pfeiltasten', (await wide()) > before, [before, await wide()]);
+T('Breite geht mit den Pfeiltasten', await until(async () => (await wide()) > before, 4000), [before, await wide()]);
 await shot('trenner');
-await ev(`document.querySelector('.cm-content').focus()`);
-await press('Escape', 27); await press('Tab', 9, 8);
-T('Und zurück mit Umschalt+Tab', !/cm-content/.test(await at()), await at());
+// Esc gilt zwei Sekunden lang. Steht die Seite ohne Grafikkarte so lange, muss man es wie ein Mensch noch einmal drücken
+const back = async () => { await code(); await press('Escape', 27); await press('Tab', 9, 8); return until(async () => !/cm-content/.test(await at()), 1500); };
+T('Und zurück mit Umschalt+Tab', (await back()) || (await back()) || (await back()), await at());
 
 // --- Der Baum, aus dem Vorlese-Programme lesen: Jeder Knopf, jedes Feld und jedes Fenster hat einen Namen
 await command('Accessibility.enable');

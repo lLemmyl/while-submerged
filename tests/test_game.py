@@ -2251,6 +2251,21 @@ class TrialTests(CodeCase):
                     broken = missions.analyse({"main.py": mission.starter})
                     self.assertTrue(broken.broken or mission.missing(broken) or self.examine(mission, mission.starter))
 
+    def test_a_program_asleep_at_the_start_gets_a_second_chance(self):
+        """Ein Virenscanner hält das Programm schon beim Start fest: neu starten, statt minutenlang stumm zu warten."""
+        starts, command = [], trials.desktop.runner_command
+
+        def sleepy():
+            starts.append(1)
+            return [sys.executable, "-S", "-c", "import time; time.sleep(60)"] if len(starts) == 1 else command()
+
+        mission = next(m for m in missions.MISSIONS if m.key == "way_back")
+        with unittest.mock.patch.object(trials.desktop, "runner_command", sleepy), unittest.mock.patch.object(trials, "NAP", 1.5):
+            begin = time.monotonic()
+            self.assertIsNone(trials.attempt(mission, {"main.py": mission.solution}, "main.py"))
+        self.assertGreater(len(starts), len(trials.CHECKS["way_back"].scenes))
+        self.assertLess(time.monotonic() - begin, 30)
+
     def test_a_slow_computer_is_not_a_stuck_program(self):
         """Bekommt das Programm keine Rechenzeit, hängt es nicht fest. Eine Schleife, die nur rechnet, schon."""
         self.assertIsNone(self.examine(practice.by_key("crystal_column"), practice.by_key("crystal_column").solution))
@@ -3186,7 +3201,7 @@ class ServerTests(unittest.TestCase):
 
         def edited(name, content):
             self.call("save_script", name=name, content=content)
-            for _ in range(25):   # auf langsamen Rechnern dauert es etwas, bis der neue Stand verglichen ist
+            for _ in range(100):   # auf langsamen Rechnern dauert es etwas, bis der neue Stand verglichen ist
                 time.sleep(0.3)
                 if self.game.snapshot()["edited"] == wanted.get((name, content), []):
                     break
@@ -3407,6 +3422,16 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(self.call("unlock", key="drive")[1], {"done": False})
         self.call("reset_game")
         self.assertEqual(self.game.snapshot()["items"]["nodule"], 0)
+
+    def test_snapshot_knows_the_yard(self):
+        """Rund ums Feld steht, was man gekauft und gesammelt hat (web/js/traces.js). Was noch bei null ist, wird nicht mitgeschickt."""
+        world = self.game.world
+        self.assertEqual(self.game.snapshot()["yard"], {"levels": dict(world.levels), "total": {}})
+        world.total["ore"] = 12.4
+        yard = self.game.snapshot()["yard"]
+        self.assertEqual(yard["total"], {"ore": 12})
+        json.dumps(yard)
+
 
 
 class UpdateTests(unittest.TestCase):

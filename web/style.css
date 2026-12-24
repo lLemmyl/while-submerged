@@ -192,7 +192,7 @@ svg.solid { fill: currentColor; stroke: none; }
 .controls > * { flex: none; white-space: nowrap; } .controls button { justify-content: center; } .controls .measure { position: absolute; visibility: hidden; white-space: pre; }
 /* Reicht der Platz nicht, fällt eins nach dem anderen weg, siehe fitControls */
 .controls:is(.no-keys, .slim) kbd { display: none; } .controls.slim { gap: 5px; } .controls.slim button { padding-inline: 9px !important; } .controls.no-icons button:not(#run, #pace) svg { display: none; } .controls button span { text-align: center; min-width: calc(var(--word, 0px) * var(--squeeze, 1)); } .controls.tiny button { font-size: calc(1em * var(--squeeze, 1)); padding-inline: 4px !important; } .controls.tiny button svg { display: none; } .controls.measuring > #status { flex: none; } .controls #status::before { flex: none; }
-.controls.lamp #status span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.controls.lamp #status span { position: absolute; min-width: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .controls #pace { gap: 5px; font-variant-numeric: tabular-nums; } .controls #pace.on { background: color-mix(in srgb, var(--glow) 24%, transparent); color: var(--glow); box-shadow: inset 0 0 0 1px var(--glow); }
 .controls .primary, .dialog-buttons .primary { background: var(--go); color: var(--go-ink); box-shadow: 0 4px 22px rgba(214, 160, 70, .28); }
 .controls .primary:hover:enabled, .dialog-buttons .primary:hover { background: var(--go); }

@@ -3,13 +3,14 @@
 [English](README.md)
 
 **Lerne programmieren und arbeite dich zurück ans Licht.** Du steuerst eine Tauchdrohne mit **echtem Python**, sammelst
-Rohstoffe, kaufst Upgrades und automatisierst alles, bis du die Rettungskapsel bauen und auftauchen kannst. Danach geht es
+Rohstoffe, kaufst Upgrades und automatisierst alles, bis die Meridian, ein altes U-Boot, wieder auftauchen kann. Danach geht es
 in Kapitel 2 zurück in die Tiefe, um eine Tiefseestation zu bauen.
 
 ![Kurzer Film: eine erste Schleife tippen, eine Drohne fährt das ganze Gebiet ab, später arbeitet eine ganze Flotte](docs/play-de.webp)
 
 - **Für Leute, die noch nie programmiert haben.** 178 kleine Missionen, jede mit höchstens einer neuen Sache, und alles wird vorher erklärt.
-- **Mit einer Geschichte:** Dein Boot liegt auf dem Meeresgrund, daneben ein uraltes U-Boot voller Rätsel. Wer nur programmieren will, schaltet sie ab.
+- **Mit einer Geschichte:** Du suchst ein U-Boot, das vor sechzig Jahren in einem Sturm verschwand. Genau daneben fällt deinem eigenen Boot der Strom aus. Ein
+  kurzer Film zeigt, wie alles begann. Wer nur programmieren will, schaltet die Geschichte ab.
 - **Echtes Python**, keine ausgedachte Sprache. Was du lernst, kannst du überall benutzen. Programme ohne Drohne speicherst du als Datei, und sie laufen auch ohne das Spiel.
 - **Eine Hilfe, die deinen Code liest**, dir sagt, woran es hakt, und die Lösung erst ganz am Ende zeigt.
 - **Läuft ohne Internet**, ohne Konto, ohne Werbung. Deutsch und Englisch.
@@ -104,7 +105,8 @@ Alle Funktionen stehen im Spiel im Reiter **Handbuch**.
 - `web/`: 3D-Oberfläche. `js/scene.js` Spielfeld, `js/models.js` Modelle, `js/environment.js`
   und `js/nature.js` Umgebung, `js/shaders.js`, `js/textures.js` und `js/post.js` Oberflächen und
   Licht, `js/audio.js` Musik und Effekte, `js/main.js` Anzeigen. Modelle, Meer und Töne entstehen im Code, dafür gibt es
-  keine Dateien. Nur Stahl und Papier der Fenster (`web/surfaces/`) sind Bilder, berechnet von `packaging/surfaces.py`
+  keine Dateien. Bilder sind nur Stahl und Papier der Fenster (`web/surfaces/`, berechnet von `packaging/surfaces.py`) und die
+  Tuschezeichnungen im Logbuch (`web/drawings/`, aus den 3D-Modellen gemacht von `packaging/drawings.mjs` und `packaging/drawings.py`)
 - `web/vendor/`: Three.js, CodeMirror und Schriften (Lizenzen in `LICENSES.txt`)
 - `extras/`: **Spoiler:** beste Farm für volle Upgrades
 - `tests/`: Tests. **Spoiler:** `solution_bot.py` spielt das ganze Spiel durch.

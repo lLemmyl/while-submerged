@@ -22,6 +22,7 @@ from .world import Cell
 
 LETTERS = {"North": "N", "East": "E", "South": "S", "West": "W"}
 START, SILENT, LONGEST = 60.0, 8.0, 40.0   # Höchstens so viele Sekunden: bis zum ersten Befehl, ohne neuen Befehl, insgesamt
+NAP = 12.0         # Kommt so lange gar kein Lebenszeichen, wird neu gestartet: Manchmal hält etwa ein Virenscanner ein Programm schon beim Start fest
 PAUSE = 1.5        # so lange muss der Code unverändert sein: Wer noch tippt, ist noch nicht fertig
 CHECKS = {}        # Schlüssel der Mission -> Check
 
@@ -184,12 +185,13 @@ def broken_off(run, sources):
     return told
 
 
-def follow(session, cancelled):
+def follow(session, cancelled, nap=None):
     """Wartet, bis der Probelauf fertig ist. Auf einem langsamen Rechner darf er dauern, nur Stillstand beendet ihn. Rückgabe: ob er vorankam
 
-    Ist der Rechner überlastet, bekommt das Programm sekundenlang keine Rechenzeit. Das ist kein Stillstand, deshalb zählt auch, wie viel es gerechnet hat."""
+    Ist der Rechner überlastet, bekommt das Programm sekundenlang keine Rechenzeit. Das ist kein Stillstand, deshalb zählt auch, wie viel es gerechnet hat.
+    nap: So lange darf es am Anfang ganz ohne Rechenzeit sein, danach kommt None zurück, und ein neuer Versuch lohnt sich."""
     begin = last = time.monotonic()
-    seen, first, since = 0, None, None
+    seen, first, since = 0, None, desktop.effort(session._job)
 
     def busy(before, seconds):
         used = desktop.effort(session._job)
@@ -202,7 +204,11 @@ def follow(session, cancelled):
             since = desktop.effort(session._job)
             begin, first = (begin, first) if seen else (now, since)
             last, seen = now, len(session.trace)
-        if now - last > START or seen and now - last > SILENT and busy(since, SILENT / 2):
+        if nap and not seen and now - last > nap and (since is None or not busy(since, 0.3)):   # auf dem Mac gibt es keine Rechenzeit zu lesen, da zählt nur die Uhr
+            return None
+        # Vor dem ersten Befehl startet erst Python, das dauert je nach Rechner. Selbst dann gilt: Ohne Rechenzeit hängt nichts fest
+        patience = SILENT if seen else START
+        if now - last > patience and busy(since, patience / 2 if seen else patience / 6) or now - last > 3 * START:
             return False
         if seen and now - begin > LONGEST and (now - begin > 3 * LONGEST or busy(first, LONGEST / 4)):
             break
@@ -224,14 +230,17 @@ def attempt(mission, sources, name, cancelled=lambda: False, runs=None):
                     f.write(text)
             for _ in range(plan.starts):
                 bench = plan.cases and plan.cases(sources)
-                session = Session(world, folder, name, realtime=False, max_time=world.time + plan.limit, trace=[],
-                                  bench=(mission.key, bench) if bench else None,
-                                  answers=plan.answers(number) if callable(plan.answers) else plan.answers)
-                stuck = not follow(session, cancelled)
-                session.stop()
+                for nap in (NAP, 2 * NAP, None):   # vor dem ersten Befehl ist auf dem Testfeld noch nichts passiert, es taugt also weiter
+                    session = Session(world, folder, name, realtime=False, max_time=world.time + plan.limit, trace=[],
+                                      bench=(mission.key, bench) if bench else None,
+                                      answers=plan.answers(number) if callable(plan.answers) else plan.answers)
+                    alive = follow(session, cancelled, nap)
+                    session.stop()
+                    if alive is not None:
+                        break
                 if cancelled():
                     return ""
-                if stuck:
+                if not alive:
                     return tr("Dein Programm bleibt in einer Schleife hängen, in der die Drohne nichts tut.",
                               "Your program gets stuck in a loop in which the drone does nothing.")
                 run = Run(session, world, folder)

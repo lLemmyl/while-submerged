@@ -1296,6 +1296,7 @@ class Game:
                 "pace": slot.session.pace if slot.running else 1, "fast": [self._pace(), world.fastest],
                 "speed": shown.speed, "size": shown.size, "items": dict(shown.items),
                 "rates": shown.rates(), "levels": dict(shown.levels), "won": world.won_at,
+                "yard": {"levels": dict(world.levels), "total": {k: round(v) for k, v in world.total.items() if v}},   # was rund ums Feld steht, auch auf dem Übungsfeld
                 "station": world.station_at, "stands": shown.station_at, "grow": shown.nodule_time,
                 "known": self._known(shown),
                 "mission": world.mission if mission else None,

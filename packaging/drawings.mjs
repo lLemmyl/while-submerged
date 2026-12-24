@@ -8,7 +8,7 @@ const out = process.argv[2], only = process.argv[3]?.split(',');
 fs.mkdirSync(out, { recursive: true });
 const g = await open({ name: 'drawings', lang: 'de', mission: 'every_row', speed: '1', size: '900x700', minutes: 5 });
 const names = await g.ev(`(async () => {
-  const T = await import('/vendor/three.js'), M = await import('/js/models.js'), N = await import('/js/nature.js'), Y = (await import('/js/meridian.js')).YARD;
+  const T = await import('/vendor/three.js'), M = await import('/js/models.js'), N = await import('/js/nature.js'), Y = (await import('/js/meridian.js')).YARD, { Station } = await import('/js/station.js');
   const W = 1600, H = 1200, renderer = new T.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
   renderer.setSize(W, H, false); renderer.setClearColor(0, 0);
   const mesh = (geometry, { at = [0, 0, 0], turn = [0, 0, 0], size = 1 } = {}) => {
@@ -66,7 +66,8 @@ const names = await g.ev(`(async () => {
     sponge: () => [mesh(N.sponge(3)), 0.4, 0.25],
     table: () => [mesh(N.table(4)), 0.4, 0.22],
     anemone: () => [mesh(N.anemone()), 0.4, 0.4],
-    station: () => { const s = N.station(); return [group(mesh(s.steel), mesh(s.glass), mesh(s.light)), 0.35, 0.28]; },
+    // Die Kuppeln sind auf Papier undurchsichtig, sonst wird aus dem Gewächshaus dahinter ein Tintenfleck
+    station: () => [group(...[0, 2, 4].map((k) => mesh(new Station(() => -0.05).meshes[k].geometry))), -0.3, 0.2],
     collect: () => [group(drone({ at: [0, 0.42, 0] }), nodules([[0.05, 0.42, 0.13, 0.3], [-0.26, 0.3, 0.1, 2], [0.32, 0.22, 0.09, 4], [0.02, 0.05, 0.11, 1]])), 0.8, 0.22],
     drill: () => [drill(), 0.6, 0.28],
     crystal: () => [mesh(M.crystalGeometry()), 0.5, 0.25],
@@ -75,7 +76,7 @@ const names = await g.ev(`(async () => {
     // Für die Einträge im Logbuch: was in diesem Abschnitt an der Meridian dazukommt
     lantern: () => [yard('lantern'), 0.5, 0.15], plans: () => [yard('plans'), 0.5, 0.4], posts: () => [yard('posts'), 0.35, 0.2], yard: () => [yard('yard'), 0.6, 0.25],
     buoy: () => { const g = yard('buoy', (y) => y > 2.7); return [g, 0.5, 0.12]; },
-    capsule: () => [yard('capsule'), 0.5, 0.15], hull: () => [yard('hull'), 1.1, 0.15], shelf: () => [yard('shelf'), 0.4, 0.18],
+    tank: () => [yard('tank'), 0.45, 0.2], tanks: () => [group(mesh(N.submarine(), { turn: [0.24, 0, 0.1] }), mesh(N.portholes(), { turn: [0.24, 0, 0.1] }), mesh(T.mergeGeometries(Object.values(Y.tanks()).flat().map((g) => { g = g.index ? g.toNonIndexed() : g; g.deleteAttribute('uv'); return g; })), { turn: [0.24, 0, 0.1] })), 0.35, 0.05], shelf: () => [yard('shelf'), 0.4, 0.18],
     cargo: () => [yard('cargo', (y) => y < 3), 0.3, 0.15], bench: () => [yard('bench'), 0.35, 0.2], oldbench: () => [yard('oldbench'), 0.45, 0.2], board: () => [yard('board'), 0.35, 0.1],
     porthole: () => [group(...porthole(), mesh(new T.CircleGeometry(0.8, 48), { at: [0, 0, 0.02] })), 0.45, 0.12],
     window: () => { const d = drone({ at: [-0.16, -0.12, -1.1], turn: [0, 0.75, 0] }), e = drone({ at: [0.5, 0.5, -2.1], turn: [0, 0.75, 0] }); d.scale.setScalar(1.7); e.scale.setScalar(1.3); return [group(...porthole(), d, e), 0.12, 0.05]; },

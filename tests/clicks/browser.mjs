@@ -27,7 +27,7 @@ export async function until(check, ms, step = 150) {
   }
 }
 
-export async function open({ name, lang, mission, speed, size = '1400x850', minutes, before, prepare, asked = 'end' }) {
+export async function open({ name, lang, mission, speed, size = '1400x850', minutes, before, prepare, asked = 'end', film = false }) {
   const [width, height] = size.split('x').map(Number);
   const results = path.join(HERE, '../results', name),
     data = fs.mkdtempSync(path.join(os.tmpdir(), 'submerged-'));
@@ -131,7 +131,7 @@ export async function open({ name, lang, mission, speed, size = '1400x850', minu
       socket.send(JSON.stringify({ id, method, params }));
     });
   // Ob ein Fenster auf den Bildschirm passt, sieht man erst, wenn es ganz aufgegangen ist
-  const opening = `[...document.querySelectorAll('dialog[open]')].some((d) => d.getAnimations().some((a) => a.playState === 'running' && a.effect.getComputedTiming().endTime !== Infinity))`;
+  const opening = `[...document.querySelectorAll('dialog[open]')].some((d) => d.getAnimations().some((a) => a.playState === 'running' && a.timeline === document.timeline && a.effect.getComputedTiming().endTime !== Infinity))`;
   const ev = async expression => {
     if (expression.includes('innerHeight')) await until(async () => !(await command('Runtime.evaluate', { expression: opening, returnByValue: true })).result?.value, 2000, 50);
     const { result, exceptionDetails } = await command('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
@@ -143,9 +143,15 @@ export async function open({ name, lang, mission, speed, size = '1400x850', minu
     headers: {'X-Token': sessionStorage.getItem('token'), 'Content-Type': 'application/json'}}).then(r => r.json())`);
   // Klickt nur, was ein Mensch auch treffen würde: sichtbar, eingeschaltet, nicht verdeckt.
   // settled(): Hat sich der Klick inzwischen erledigt? Dann ist es kein Fehler, wenn er nicht mehr geht
-  // Geht ein Fenster gerade erst auf, bewegt sich der Knopf noch und der Klick ginge daneben
+  // Geht ein Fenster gerade erst auf, bewegt sich der Knopf noch und der Klick ginge daneben.
+  // Der weiche Rand an Listen zählt nicht: Er hängt am Rollen und nicht an der Zeit, läuft also immer
   const still = selector => until(() => ev(`(() => { const b = document.querySelector(${JSON.stringify(selector)});
-    return !b || !document.getAnimations().some((a) => a.playState === 'running' && a.effect.getComputedTiming().endTime !== Infinity && a.effect.target?.contains(b)); })()`), 2000);
+    return !b || !document.getAnimations().some((a) => a.playState === 'running' && a.timeline === document.timeline && a.effect.getComputedTiming().endTime !== Infinity && a.effect.target?.contains(b)); })()`), 2000);
+  const skipFilm = async (patience = 0) => {
+    if (film || !(await until(() => ev(`document.querySelector('#prologue')?.hidden === false`), patience))) return;
+    await ev(`document.querySelector('#skip').click()`);
+    if (!(await until(() => ev(`document.querySelector('#prologue').hidden`), 20000))) bad('Der Film lässt sich nicht überspringen');
+  };
   const click = async (selector, settled) => {
     await still(selector);
     const spot = await ev(`(() => {
@@ -163,6 +169,8 @@ export async function open({ name, lang, mission, speed, size = '1400x850', minu
     }
     for (const type of ['mousePressed', 'mouseReleased'])
       await command('Input.dispatchMouseEvent', { type, x: spot[0], y: spot[1], button: 'left', buttons: 1, clickCount: 1 });
+    // Ein ganz neues Spiel beginnt mit dem Film. Den prüft opening.mjs, alle anderen überspringen ihn
+    if (selector === '#play') await skipFilm();
     return true;
   };
   const type = async text => {
@@ -185,12 +193,19 @@ export async function open({ name, lang, mission, speed, size = '1400x850', minu
     const { data: picture } = await command('Page.captureScreenshot', { format: 'jpeg', quality: 70 });
     if (process.env.NO_GPU) await ev('window.drawing = false');
     if (picture) fs.writeFileSync(path.join(results, `${title}.jpg`), Buffer.from(picture, 'base64'));
+    return picture;
   };
+  /** Wie hell der linke Rand eines Bildes ist, 0 bis 255. Dort liegt nie ein Fenster, nur die 3D-Welt. Ein schwarzes Bild meldet sonst kein Test */
+  const light = picture => ev(`(async () => { const map = await createImageBitmap(new Blob([Uint8Array.from(atob('${picture}'), (c) => c.charCodeAt(0))])), n = 24, c = new OffscreenCanvas(n, n).getContext('2d');
+    c.drawImage(map, 0, 0, map.width * 0.15, map.height, 0, 0, n, n); return c.getImageData(0, 0, n, n).data.reduce((sum, v, i) => sum + (i % 4 < 3 ? v : 0), 0) / n / n / 3; })()`);
   const ready = () => until(() => ev(`document.querySelector('#play')?.disabled === false`), 60000);
-  const reloaded = async action => {
+  /** fresh: Danach beginnt ein ganz neues Spiel, also ohne Klick mit dem Film */
+  const reloaded = async (action, fresh = false) => {
     await ev('window.old = 1');
     await action();
-    return until(() => ev(`!window.old && document.querySelector('#play')?.disabled === false`), 60000);
+    const back = await until(() => ev(`!window.old && document.querySelector('#play')?.disabled === false`), 60000);
+    await skipFilm(fresh ? 30000 : 400);
+    return back;
   };
 
   for (const area of ['Runtime', 'Log', 'Page']) await command(`${area}.enable`);
@@ -218,5 +233,5 @@ export async function open({ name, lang, mission, speed, size = '1400x850', minu
     await ev(`(() => { const gl = document.createElement('canvas').getContext('webgl2');
     return gl && gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info')?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER); })()`),
   );
-  return { data, width, height, say, bad, command, ev, api, click, type, shot, reloaded, close };
+  return { data, width, height, say, bad, command, ev, api, click, type, shot, light, reloaded, close };
 }

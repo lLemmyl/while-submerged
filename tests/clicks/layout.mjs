@@ -8,7 +8,7 @@ const lang = process.argv[2] ?? 'de', part = process.argv[3] ?? '1';
 const { say, bad, ev, api, click, type, command, shot, close } = await open({ name: `layout_${lang}_${part}`, lang, mission: 'every_row', speed: '1', size: '1400x850', minutes: 6,
   prepare: (d) => { const f = path.join(d, 'save.json'), s = JSON.parse(fs.readFileSync(f, 'utf8')); s.developer = true; fs.writeFileSync(f, JSON.stringify(s)); } });
 const T = (name, okay, info = '') => (okay ? say('ok', name) : bad(name, '>>', JSON.stringify(info)));
-const shut = () => ev(`for (const d of document.querySelectorAll('dialog[open]')) d.close(); for (const s of ['#handbook', '#coach', '#upgrades']) if (!document.querySelector(s).hidden) document.querySelector(s + ' .close').click(); document.querySelector('#menu').hidden = true`);
+const shut = () => ev(`for (const d of document.querySelectorAll('dialog[open]')) d.close(); for (const s of ['#handbook', '#coach', '#upgrades']) if (!document.querySelector(s).hidden) document.querySelector(s + ' .close').click(); document.querySelector('#menu').hidden = true; document.querySelector('#tour:not([hidden]) .primary')?.click()`);
 const pick = (id, value) => ev(`(s => { s.value = '${value}'; s.dispatchEvent(new Event('change', { bubbles: true })); })(document.querySelector('${id}'))`);
 const size = (width, height) => command('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
 /** Wartet, bis sich eine Messung nicht mehr ändert. */
@@ -70,7 +70,7 @@ if (part === '1') {
 await api('grant', { keys: ['nodule', 'ore', 'crystal', 'data', 'relic', 'pearl', 'coin', 'alloy', 'glass', 'circuit', 'engine', 'module'] });
 await until(async () => (await ev(`document.querySelectorAll('.resource:not([hidden])').length`)) === 12, 8000);
 await sleep(1500);
-const cut = () => ev(`[...document.querySelectorAll('.resource:not([hidden])')].flatMap((box) => { const r = box.getBoundingClientRect(); return [...box.querySelectorAll('small, b')].flatMap((n) => { const g = document.createRange(); g.selectNodeContents(n); const q = g.getBoundingClientRect(); return n.scrollWidth > n.clientWidth + 1 || q.right > r.right - 3 || q.left < r.left + 2 ? [n.textContent] : []; }); })`);
+const cut = () => ev(`[...document.querySelectorAll('.resource:not([hidden])')].flatMap((box) => { const r = box.getBoundingClientRect(); return [...box.querySelectorAll('small, b')].filter((n) => n.getClientRects().length || !n.matches('.low small')).flatMap((n) => { const g = document.createRange(); g.selectNodeContents(n); const q = g.getBoundingClientRect(); return n.scrollWidth > n.clientWidth + 1 || q.right > r.right - 3 || q.left < r.left + 2 ? [n.textContent] : []; }); })`);
 const narrow = [];
 for (const font of ['normal', 'dyslexic']) for (const letters of [1, 1.3]) {
   await pick('#font', font); await pick('#type', letters);

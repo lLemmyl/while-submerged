@@ -20,6 +20,8 @@ import { Scene } from './scene.js';
 import { Tour } from './tour.js';
 
 const $ = (selector) => document.querySelector(selector);
+/** Nur schreiben, was sich ändert: Sonst melden Vorlese-Programme jedes Mal etwas Neues, und der Browser rechnet umsonst neu */
+const put = (node, name, value) => { if (node[name] !== value) node[name] = value; };
 const el = (tag, props = {}, ...children) => {
   const node = Object.assign(document.createElement(tag), props);
   node.append(...children);
@@ -450,9 +452,9 @@ let floaters = [];
 function buildResources() {
   for (const item of game.items) {
     // Die Walzen sind einzelne Zeichen. Vorgelesen wird stattdessen die ganze Zahl mit ihrem Namen
-    const amount = el('b', { textContent: '0', ariaHidden: 'true' }), name = el('small', { textContent: item.name, ariaHidden: 'true' }), spoken = el('span', { className: 'sr' }), rate = el('small', { className: 'rate' });
+    const amount = el('b', { textContent: '0', ariaHidden: 'true' }), name = el('small', { textContent: item.name, ariaHidden: 'true' }), spoken = el('span', { className: 'sr' }), rate = el('small', { className: 'rate' }), flow = el('span', { className: 'flow' });
     const box = el('div', { className: 'resource' }, icon(ICONS[item.key]), el('div', {}, amount, name, spoken, rate),
-      el('span', { className: 'in-code' }, tr(`${item.name} im Code: `, `${item.name} in code: `), el('code', { textContent: item.code })));
+      el('span', { className: 'in-code' }, tr(`${item.name} im Code: `, `${item.name} in code: `), el('code', { textContent: item.code }), flow));
     box.style.setProperty('--c', item.color);
     box.onclick = () => {   // für Touch, mit der Maus reicht Zeigen
       box.classList.add('named');
@@ -463,7 +465,7 @@ function buildResources() {
     const coin = el('span');
     coin.style.setProperty('--c', item.color);
     $('#wallet').append(coin);
-    resources[item.key] = { ...item, box, amount, spoken, rate, coin };
+    resources[item.key] = { ...item, box, amount, spoken, rate, flow, coin };
     shown[item.key] = null;
   }
 }
@@ -481,9 +483,14 @@ function drums(box, text) {
   }
 }
 
+// Ändert sich, sobald eine Schrift fertig geladen ist: Was vorher gemessen wurde, stimmt dann nicht mehr
+let fontsLoaded = 0;
+document.fonts.addEventListener('loadingdone', () => fontsLoaded++);
+const fonts = () => document.fonts.status + fontsLoaded;
+
 /** So breit wird ein Zähler mit dem längsten Namen und der längsten Zahl. Gemessen, nicht geschätzt: Schriftart und Schriftgröße sind wählbar. */
 function counterWidth(names, compact, tight) {
-  const root = document.documentElement, key = [names.join(), compact, tight, root.style.getPropertyValue('--type'), root.dataset.font, innerWidth > 1000, innerHeight > 700, document.fonts.status].join('|');
+  const root = document.documentElement, key = [names.join(), compact, tight, root.style.getPropertyValue('--type'), root.dataset.font, innerWidth > 1000, innerHeight > 700, fonts()].join('|');
   if (counterWidth[key]) return counterWidth[key];
   const amount = el('b', { className: 'long' });
   drums(amount, number(tight ? 888888 : 8888888));
@@ -502,6 +509,7 @@ function placeCounters() {
   const ways = n > 5 ? [[6, 1, 0], [4, 1, 0], [4, 1, 1], [3, 1, 0], [3, 1, 1]] : [[n, 0, 0], [n, 1, 0], [n, 1, 1], [4, 0, 0], [3, 0, 0], [3, 1, 0], [3, 1, 1]].filter(([columns]) => columns <= n);
   const [columns, compact, tight] = (ways.find(([columns, ...how]) => room(columns) >= counterWidth(names, ...how)) ?? ways.at(-1)).map((v, i) => (i ? Boolean(v) : v));
   box.classList.toggle('compact', compact);
+  box.classList.toggle('low', n / columns > 2 && innerHeight < 640);   // niedriges Fenster: Die Menge je Minute steht dann nur im Schild, das aufklappt
   box.style.setProperty('--columns', columns);
   box.style.setProperty('--fit', Math.max(0.72, Math.min(1, (room(columns) - 16) / (counterWidth(names, compact, tight) - 12))).toFixed(2));
   if (tight !== Boolean(drawResources.tight)) {
@@ -551,7 +559,7 @@ function drawResources(dt) {
 /** Was im Meer gerade los ist, steht unter den Rohstoffen. Ein Klick erklärt es. */
 function drawSea() {
   const box = $('#sea'), event = state.sea;
-  box.hidden = !event;
+  put(box, 'hidden', !event);
   if (!event) return;
   box.style.top = `${Math.round($('#resources').getBoundingClientRect().bottom) + 10}px`;
   const { kind, x, y, item } = event, key = [kind, x, y, item].join();
@@ -629,7 +637,7 @@ function drawFloaters(dt) {
 
 function drawTip() {
   const info = scene.describe(), tip = $('#tip');
-  tip.hidden = !info;
+  put(tip, 'hidden', !info);
   if (!info) return;
   const key = `${info.title}|${info.x}|${info.y}|${info.info}`;
   if (tip.dataset.key !== key) {
@@ -708,7 +716,7 @@ function drawMission() {
   const hint = again?.done ? '' : state.missing.length ? state.long ?? ''
     : state.almost ?? (go ? tr('Sieht richtig aus! Klick auf Start und sieh zu, was dein Programm macht.', 'Looks right! Click Start and watch what your program does.')
       : right && program().paused === null ? tr('Läuft! Sieh in Ruhe zu. Weiter geht es, sobald du alles einmal gesehen hast.', 'Running! Take your time and watch. It goes on once you have seen everything once.') : '');
-  almost.hidden = !hint;
+  put(almost, 'hidden', !hint);
   almost.classList.toggle('ready', go && !state.almost);
   if (almost.textContent !== hint) almost.textContent = hint;
   drawAsk();
@@ -730,7 +738,7 @@ function drawMission() {
 const NEAR = ['near', 'brief', 'roll'];
 function fitMission() {
   const box = $('#mission'), text = $('#mission p'), root = document.documentElement;
-  const key = [box.clientWidth, innerWidth, innerHeight, root.style.getPropertyValue('--type'), root.dataset.font, document.fonts.status, box.className.includes('folded'), drawMission.card,
+  const key = [box.clientWidth, innerWidth, innerHeight, root.style.getPropertyValue('--type'), root.dataset.font, fonts(), box.className.includes('folded'), drawMission.card,
     ...$('#mission .goals').children.length ? [drawMission.names] : [], $('#mission-almost').textContent, ...['#mission-note', '#variables', '#slow'].map((id) => $(id).hidden), ...[...$('#mission .mission-actions').children].map((n) => n.hidden || n.textContent)].join('|');
   if (fitMission.key === key || !text.clientWidth) return;
   fitMission.key = key;
@@ -768,7 +776,7 @@ function drawConsole() {
   const panel = $('#panel').classList, empty = !outputOf(current).childElementCount && !(Number(store.get('console', 0)) > 0);
   if (!empty) { drawConsole.since = null; panel.remove('quiet'); return; }
   drawConsole.since ??= performance.now();
-  if (performance.now() - drawConsole.since > 3000) panel.add('quiet');
+  if (performance.now() - drawConsole.since > 3000 && !panel.contains('quiet')) panel.add('quiet');
 }
 
 // input(): Das Programm wartet, bis hier eine Antwort steht
@@ -910,6 +918,7 @@ function showMissions() {
       ...(missed ? [el('em', { textContent: tr(`${missed} übersprungen`, `${missed} skipped`) })] : []))),
     ...(list[0] <= now ? [el('div', { className: 'story' }, drawing(game.missions[list[0]].picture), el('p', { textContent: game.missions[list[0]].story }),
       ...(done === list.length ? [el('b', { className: 'stamp', textContent: tr('Kapitel geschafft', 'Chapter done') })] : []))] : []),
+    ...(list[0] === 0 ? [el('button', { type: 'button', className: 'again', textContent: `${tr('Noch einmal ansehen', 'Watch again')}: ${tr('Wie alles begann', 'How it all began')}`, onclick: () => { box.close(); opening(true); } })] : []),
     ...['surface', 'station'].filter((key) => state[key === 'surface' ? 'won' : 'station'] !== null && list.some((i) => game.missions[i].key === key)).map((key) => el('button', { type: 'button', className: 'again',
       textContent: `${tr('Noch einmal ansehen', 'Watch again')}: ${game.endings[key][1]}`, onclick: () => { box.close(); finale(key, true); } })),
     el('ul', {}, ...list.map((i) => {
@@ -1067,7 +1076,7 @@ function drawHelpButton() {
   if (progress.key !== key || earning || view !== 'play' || helpOpen()) progress = { key, at: now };
   if (running) failed = false;
   $('#open-coach').classList.toggle('call', !tour.active && !game.experienced && (failed || (taskNumber() !== null && !state.training?.done && now - progress.at > 180000)));
-  $('#open-coach').ariaExpanded = String(helpOpen());
+  put($('#open-coach'), 'ariaExpanded', String(helpOpen()));
 }
 
 function showBook(chapter, heading) {
@@ -1295,7 +1304,7 @@ function drawOutdated() {
     button.textContent = stale ? tr('Neu starten', 'Restart') : tr(`${current} starten`, `Start ${current}`);
   }
   box.querySelector('kbd').hidden = paused !== null;   // dort heißt F5 „Weiter“
-  box.hidden = !visible;
+  put(box, 'hidden', !visible);
 }
 
 // Zeitlupe: Schritt für Schritt von selbst, nachdem man „Schritt“ gedrückt hat
@@ -1317,7 +1326,7 @@ function drawSlow(running, paused) {
 /** Die Tasten unten stehen immer in einer Reihe. Gemessen mit der längsten Anzeige, damit beim Starten nichts springt. */
 const TRIMS = ['no-keys', 'slim', 'no-icons', 'lamp', 'tiny'];   // was nacheinander wegfällt: Tastenkürzel, Luft, Symbole, das Wort neben der Lampe, zuletzt wird die Schrift kleiner
 function fitControls() {
-  const row = $('.controls'), root = document.documentElement, key = [row.clientWidth, innerWidth > 1000, innerHeight > 700, root.style.getPropertyValue('--type'), root.dataset.font, document.fonts.status, $('#pace').hidden, $('#pace').textContent.length].join('|');
+  const row = $('.controls'), root = document.documentElement, key = [row.clientWidth, innerWidth > 1000, innerHeight > 700, root.style.getPropertyValue('--type'), root.dataset.font, fonts(), $('#pace').hidden, $('#pace').textContent.length].join('|');
   if (fitControls.key === key || !row.clientWidth) return;
   fitControls.key = key;
   row.classList.remove(...TRIMS);
@@ -1341,6 +1350,17 @@ function fitControls() {
   }
   row.classList.remove('measuring');
 }
+
+/** Neue Fenstergröße, Schriftgröße oder Schrift: sofort alles neu anordnen und nicht erst beim nächsten Bild, das auf langsamen Rechnern lange dauern kann. */
+function refit() {
+  if (!state) return;
+  layout();
+  fitMission();
+  placeCounters();
+  fitControls();
+}
+addEventListener('resize', refit);
+document.fonts.addEventListener('loadingdone', refit);
 
 function drawControls() {
   const { running, paused: values, line } = program(), practising = isPractice(current), other = practising ? state : state.lab;
@@ -1670,7 +1690,9 @@ const finale = guard(async (key, again = false) => {
   finale.waiting = false;
   const before = view;
   let skipped = false;
-  const skip = new Promise((done) => { $('#skip').onclick = () => { skipped = true; done(); }; });
+  $('#skip').onclick = () => { skipped = true; };
+  /** Wartet, bis die Szene so weit ist, wie played() sagt. Auf langsamen Rechnern läuft sie langsamer als die Uhr, dort gilt spätestens most */
+  const watch = async (least, most = least, played = () => true) => { const from = performance.now(), gone = () => performance.now() - from; while (!skipped && (gone() < least || (gone() < most && !played()))) await pause(60); };
   sheet('#upgrades', false);
   sheet('#coach', false);
   sheet('#handbook', false);
@@ -1679,30 +1701,100 @@ const finale = guard(async (key, again = false) => {
   try {
     if (key === 'surface') {
       const ready = scene.prepareAbove();
-      if (!scene.reduced && !again) {
+      if (!scene.reduced) {
         sound.rise();
-        await animate(5000, (t) => { scene.surface = t; flash(Math.max(0, t - 0.7) / 0.3 * 0.9); }, () => skipped);
+        await animate(10000, (t) => { scene.surface = 0.001 + t * 10; flash(Math.max(0, t - 0.93) / 0.07 * 0.95); }, () => skipped);
       }
       await Promise.race([ready, pause(8000)]);
       scene.surface = 0;
       scene.showAbove(true);
-      if (!scene.reduced && !again) await animate(1600, (t) => flash(0.9 * (1 - t) ** 2));
+      if (!scene.reduced && !skipped) {
+        sound.breach();
+        await animate(900, (t) => flash(0.95 * (1 - t) ** 2), () => skipped);
+      }
       flash(0);
-      await Promise.race([skip, pause(scene.reduced ? 1500 : again ? 2500 : 6500)]);
+      await (scene.reduced ? watch(1500) : watch(6000, 25000, () => scene.age > 10));
     } else {   // Kamerafahrt zur Station, während sie aus dem Boden wächst
       scene.mode = 'station';
-      if (!again) setTimeout(() => sound.mission('section'), 900);
-      await Promise.race([skip, pause(again ? 3000 : 5200)]);
+      scene.environment.parade = 'go';
+      setTimeout(() => sound.mission('section'), 900);
+      await (scene.reduced ? watch(2000) : watch(6000, 30000, () => scene.environment.lit === 1 && scene.visit > 0.999));
+      if (!scene.reduced) await watch(1200);
     }
     await ending.open({ ...chapterFacts(key), picture: await scene.photo() });
   } finally {
     flash(0);
     scene.surface = 0;
+    scene.environment.parade = null;
     scene.showAbove(false);
     show(before);
   }
   if (key === 'station' && !again) askSoon(true);
 });
+
+/** Der Film, mit dem ein neues Spiel beginnt, siehe prologue.js. Er endet genau dort, wo es losgeht. Was darin steht: von, bis, Text */
+const filmTexts = () => [
+  [0, 5.2, tr('Vor sechzig Jahren. Die „Meridian“ gerät in einen Sturm.', 'Sixty years ago. The “Meridian” is caught in a storm.')],
+  [6.6, 10.6, tr('Sie funkt noch einmal. Dann bleibt es still.', 'She sends one last call. Then there is silence.')],
+  [13.4, 19.6, tr('Tief unten kommt sie zur Ruhe.', 'Deep down, she comes to rest.')],
+  [22.2, 29.6, tr('Die Lichter gehen aus. Das Meer hat Zeit.', 'The lights go out. The sea has time.')],
+  [31.7, 35.0, tr('Jahrelang suchst du nach ihr. Heute bist du ganz nah.', 'For years you have been looking for her. Today you are close.')],
+  [35.6, 39.6, tr('Da fällt dir der Strom aus.', 'Then your power fails.')],
+  [40.2, 42.8, tr('Kein Licht. Kein Funk.', 'No light. No radio.')],
+  [43.4, 47.6, tr('Nur die Drohne antwortet noch.', 'Only the drone still answers.')]];
+const FILM_SOUNDS = [[0, 'storm'], [1.5, 'thunder', 0.8], [4.7, 'thunder', 0.4], [4.6, 'wave'], [6.1, 'thunder', 1], [9.4, 'thunder', 0.7], [11.2, 'under'], [13.2, 'thunder', 0.22], [16.4, 'thunder', 0.15], [17.1, 'ground'], [20.8, 'years'], [30.6, 'boat'], [34.5, 'fail'], [36.6, 'crash'], [39.0, 'dark'], [41.0, 'wake'], [42.8, 'home']];
+/** Ein neues Spiel, in dem noch nichts passiert ist. Wer die Geschichte abgeschaltet hat, fängt gleich an */
+const untouched = () => state.mission === 0 && !state.running && !state.training && !Object.values(state.items).some(Boolean) && game.story && !game.developer && store.get('opening') !== game.run_id;
+
+const opening = guard(async (again = false) => {
+  if (view === 'ending' || !scene.ready) return;
+  const before = view, box = $('#prologue'), line = box.querySelector('p'), veil = box.querySelector('.veil'), years = box.querySelector('.years'), count = years.querySelector('span');
+  let skipped = false, cue = 0, calm = scene.reduced;   // calm wird es auch, wenn der Rechner für den Film zu langsam ist
+  $('#skip').onclick = () => { skipped = true; };
+  store.set('opening', game.run_id);
+  for (const id of ['#upgrades', '#coach', '#handbook']) sheet(id, false);
+  tour.end(true);
+  // Der erste Satz steht schon da, während der Film noch vorbereitet wird
+  line.textContent = filmTexts()[0][2]; line.classList.add('on'); years.classList.remove('on'); count.replaceChildren(); years.querySelector('small').textContent = tr('Jahre zuvor', 'years earlier');
+  veil.style.opacity = 1;
+  box.classList.toggle('stills', calm);
+  box.hidden = false;
+  show('ending');
+  $('#skip').focus();
+  sound.quiet(true);
+  try {
+    await Promise.race([scene.preparePrologue(), (async () => { while (!skipped) await pause(60); })()]);
+    if (!skipped) {
+      const { prologue } = scene, { CUT, SHOWN } = await import('./prologue.js'), texts = filmTexts(), near = (s, at, half) => Math.max(0, 1 - Math.abs(s - at) / half);
+      prologue.begin(scene.reduced);
+      await animate(1e9, () => {
+        const { s } = prologue, part = prologue.shown % SHOWN;
+        if (prologue.calm && !calm) { calm = true; box.classList.add('stills'); sound.film('stop'); }
+        // Schwarzblenden an den Schnitten. Bei „Weniger Bewegung“ zwischen allen Bildern
+        veil.style.opacity = (calm ? Math.max(0, 1 - part / 0.7, 1 - (SHOWN - part) / 0.7) : Math.max(1 - s / 1.6, near(s, CUT.sink, 0.7) * 1.4, near(s, CUT.boat - 0.1, 0.55) * 1.3)).toFixed(3);
+        const text = calm ? texts.findLast(([at]) => at <= s + 1.4) : texts.find(([at, to]) => s >= at && s < to);
+        line.classList.toggle('on', Boolean(text) && (!calm || (part > 0.5 || prologue.shown < SHOWN) && part < SHOWN - 0.6));
+        if (text && line.textContent !== text[2]) line.textContent = text[2];
+        const rolling = s > CUT.years + 0.7 && s < CUT.boat - 0.45;
+        years.classList.toggle('on', rolling);
+        if (rolling) drums(count, String(calm ? 0 : prologue.years).padStart(2, '0'));
+        while (cue < FILM_SOUNDS.length && FILM_SOUNDS[cue][0] <= s) { const [at, name, level] = FILM_SOUNDS[cue++]; if (!calm && s - at < 1) sound.film(name, level); if (name === 'years') sound.quiet(false); }
+      }, () => skipped || prologue.over || prologue !== scene.prologue);
+    }
+  } finally {
+    // Übersprungen wird mit einer kurzen Blende, sonst springt das Bild. Am Ende steht die Kamera ohnehin schon richtig
+    sound.film('stop'); sound.quiet(false);
+    if (skipped) { veil.style.opacity = 1; await pause(60); }
+    scene.endPrologue();
+    line.classList.remove('on'); years.classList.remove('on');
+    show(again ? before : 'play');
+    if (skipped || calm) { veil.classList.add('soft'); veil.style.opacity = 0; await pause(450); veil.classList.remove('soft'); }
+    box.hidden = true;
+  }
+});
+
+/** Hinein ins Spiel. Ein ganz neues beginnt mit dem Film. Ist die Grafik noch nicht so weit, geht es damit los, sobald sie bereit ist */
+const dive = () => { dive.soon = untouched() && !scene.ready; if (dive.soon) show('menu'); else if (untouched()) opening(); else show('play'); };
 
 /** Was am Ende eines Kapitels zusammengezählt wird: alle Missionen bis dahin, ohne die übersprungenen. */
 function chapterFacts(key) {
@@ -1773,12 +1865,18 @@ function receive(next) {
   if (next.update && !known) notify('Update', tr(`Version ${next.update.version} ist da`, `Version ${next.update.version} is here`), next.update.auto
     ? tr('Sie wird beim Schließen des Spiels installiert.', 'It will be installed when you close the game.') : tr('Lade sie dort herunter, wo du das Spiel herhast.', 'Download it where you got the game.'));
   if (!fresh && next.won !== null && won === null) finale('surface');
-  if (!fresh && next.station !== null && station === null) finale('station');
+  if (!fresh && next.station !== null && station === null) { scene.environment.parade = 'wait'; finale('station'); }
 }
 
 function layout() {
   const g = 14, rim = view === 'play' ? $('#resources').offsetLeft - g : 0, bottom = innerHeight - g - rim;   // rim: so breit ist der Rahmen um die Welt
-  if (view !== 'play') { scene.free = { x: g, y: g, w: innerWidth - 2 * g, h: bottom - g }; return; }
+  if (view !== 'play') {
+    scene.free = { x: g, y: g, w: innerWidth - 2 * g, h: bottom - g };
+    let x = 0, y = 0; const nav = $('#start nav');
+    for (let node = nav; node; node = node.offsetParent) { x += node.offsetLeft; y += node.offsetTop; }   // ohne die Bewegung beim Einblenden
+    scene.signs = [x, y, x + nav.offsetWidth, y + nav.offsetHeight];
+    return;
+  }
   const left = $('#panel').offsetLeft - rim, top = $('#resources').getBoundingClientRect().bottom;
   let x = g + rim;
   if (helpOpen()) {   // Die Rohstoffe bleiben sichtbar, und die Welt rückt neben die Hilfe, wenn Platz ist
@@ -1808,11 +1906,11 @@ function show(next) {
   // Das Bild wird erst schmaler, wenn die Konsole es ganz verdeckt
   clearTimeout(wideTimer);
   if (play) wideTimer = setTimeout(() => body.remove('wide'), scene.reduced ? 0 : 800); else body.add('wide');
-  if (play && state.mission === 0 && !store.get('tour') && !game.developer && before === 'menu') setTimeout(() => { if (view === 'play' && !tour.active) startTour(); }, 900);
-  if (play) editor.focus();
+  if (play && state.mission === 0 && !store.get('tour') && !game.developer && (before === 'menu' || before === 'ending')) setTimeout(() => { if (view === 'play' && !tour.active) startTour(); }, 900);
+  if (play) { editor.focus(); scene.coolPrologue(); }
   else if (next === 'menu') { drawStart(); $('#play').focus(); }
   if (next === 'photo') scene.framePhoto();
-  else if (before === 'photo') Object.assign(scene.orbit, { goalYaw: 0, goalPitch: 0.6, goalZoom: 1 });
+  else if (before === 'photo') scene.lookHome();
   show.back = before === 'photo' ? 'play' : before;
   layout();
 }
@@ -1828,6 +1926,7 @@ function drawStart() {
   $('#start-load').hidden = false;   // auch ohne eigenen Spielstand: Vielleicht hat man einen als Datei dabei
   $('#play').disabled = false;
   window.boot.done();
+  if (untouched()) setTimeout(() => { if (view === 'menu') guard(() => scene.warmPrologue())(); }, 500);
 }
 
 function download(blob, kind = '', name = '') {
@@ -1930,7 +2029,7 @@ function buildDeveloper() {
       ...Object.fromEntries(['nodule', 'ore', 'crystal', 'data', 'relic', 'pearl'].map((item) => [`gain ${item}`, () => sound.gain(item)])),
       mission: () => sound.mission(), 'mission section': () => sound.mission('section'), 'mission smart': () => sound.mission('smart') },
     scenes: {
-      [tr('Auftauchen', 'Surfacing')]: () => finale('surface'), [tr('Station', 'Station')]: () => finale('station'),
+      [tr('Anfang', 'Opening')]: () => opening(true), [tr('Auftauchen', 'Surfacing')]: () => finale('surface'), [tr('Station', 'Station')]: () => finale('station'),
       [tr('Logbuch und Erklärung', 'Logbook and explanation')]: act(() => { store.set('told', ''); openNews(state.mission ?? 0, true); }),
       [tr('Einführung', 'Introduction')]: act(() => startTour(true)),
       [tr('Geht auch so', 'Another way')]: act(() => showBetter(mission().better ? mission() : game.missions.find((m) => m.better))),
@@ -2203,6 +2302,7 @@ async function start() {
     if (!state || view !== 'menu') return;
     drawStart();
     if (document.activeElement === document.body) $('#play').focus();
+    if (dive.soon) dive();
   });
   // Setzt Windows die Grafikkarte zurück, weil sie zu lange gebraucht hat: mit deutlich weniger Grafik neu laden
   $('#world').addEventListener('webglcontextlost', (e) => {
@@ -2285,7 +2385,7 @@ async function start() {
     // Nach einem Sprachwechsel oder bei laufendem Programm direkt weiter
     let resume = state.running;
     try { resume ||= sessionStorage.getItem('resume') === '1'; sessionStorage.removeItem('resume'); } catch { /* dann eben ins Menü */ }
-    if (resume) show('play'); else show('menu');
+    if (resume) dive(); else show('menu');
     sound.start();   // Wo der Browser noch einen Klick verlangt, geht der Ton danach an
   };
   events.onerror = () => {
@@ -2318,11 +2418,12 @@ async function start() {
       for (const [key, r] of Object.entries(resources)) {
         const rate = state.rates[key];
         r.box.classList.toggle('last', state.known.includes(key) && (++place % columns === 0 || place === state.known.length));   // ihr Schild klappt nach links auf
-        r.rate.textContent = `${number(rate)}/min`;
+        put(r.rate, 'textContent', `${number(rate)}/min`);
+        put(r.flow, 'textContent', `, ${r.rate.textContent}`);
         const spoken = `${amountOf(key, Math.floor(state.items[key]))}, `;
-        if (r.spoken.textContent !== spoken) r.spoken.textContent = spoken;
+        put(r.spoken, 'textContent', spoken);
         r.box.classList.toggle('empty', !state.items[key] && !state.rates[key]);
-        r.box.hidden = r.coin.hidden = !state.known.includes(key);   // Kapitel 2 erst zeigen, wenn es so weit ist
+        for (const part of [r.box, r.coin]) put(part, 'hidden', !state.known.includes(key));   // Kapitel 2 erst zeigen, wenn es so weit ist
       }
     }
     scene.hide(view === 'ending' ? 0 : hidden && !$(hidden).hidden ? 2 : document.querySelector('dialog[open]') ? 1 : 0);
@@ -2380,7 +2481,7 @@ async function start() {
     fill();
     slider.oninput = () => { fill(); sound.setVolume(name, Number(slider.value)); store.set(name, slider.value); if (name === 'effects') sound.gain('nodule'); };
   }
-  $('#play').onclick = () => show('play');
+  $('#play').onclick = dive;
   $('#start-photo').onclick = $('#photo').onclick = () => show('photo');
   $('#to-start').onclick = () => show('menu');
   $('#photo-save').onclick = savePhoto;
@@ -2390,7 +2491,7 @@ async function start() {
   const light = $('#water-light');
   let drift = 0;
   setInterval(() => {
-    light.hidden = scene.level === 'low';
+    put(light, 'hidden', scene.level === 'low');
     if (light.hidden || scene.reduced || document.hidden || scene.mode !== 'play') return;
     drift = (drift + 0.7) % 260;
     light.style.setProperty('--drift', `${drift.toFixed(1)}px`);
@@ -2405,6 +2506,7 @@ async function start() {
       document.documentElement.style.setProperty(`--${name}`, choice.value);
       editor.view.requestMeasure();
       if (!$('#upgrades').hidden) drawLinks();
+      refit();
     };
     choice.value = store.get(name, '1');
     if (!choice.value) choice.value = '1';
@@ -2412,7 +2514,7 @@ async function start() {
     apply();
   }
   const font = $('#font');
-  const dress = () => { document.documentElement.dataset.font = font.value; if (!$('#upgrades').hidden) drawLinks(); };
+  const dress = () => { document.documentElement.dataset.font = font.value; if (!$('#upgrades').hidden) drawLinks(); refit(); };
   font.value = store.get('font', 'normal');
   if (!font.value) font.value = 'normal';
   font.onchange = () => { store.set('font', font.value); dress(); };

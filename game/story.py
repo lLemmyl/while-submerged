@@ -9,72 +9,77 @@ from .lang import pick
 # Die Tuschezeichnung zu jedem Eintrag, Bilder in web/drawings. Sie zeigt, wovon er erzählt
 PICTURES = {
     "first_run": "drone", "first_move": "boat", "ask": "porthole", "first_drill": "plans", "edge": "posts", "first_crystal": "crystal", "counting": "lantern", "part_nodules": "yard",
-    "first_signal": "buoy", "ping": "sonar", "directions": "capsule", "second_drone": "fleet", "radio_2": "antenna", "cut": "window", "radio_3": "book", "places": "hull",
+    "first_signal": "buoy", "ping": "sonar", "directions": "tank", "second_drone": "fleet", "radio_2": "antenna", "cut": "window", "radio_3": "book", "places": "tanks",
     "mussel_bed": "mussel", "own_file": "shelf", "trade": "cargo", "ask_name": "drone", "part_pearls": "oldbench", "first_part": "bench", "blueprint": "board", "part_make": "station",
 }
 
 # Erste Mission des Abschnitts -> (Deutsch, Englisch)
 STORY = {
     "first_run": (
-        "Tag 1. Stromausfall. Mein Boot ist auf den Meeresgrund gesunken und lässt sich nicht mehr steuern. Mir geht es gut, Luft ist mehr als "
-        "genug da. Nur die kleine Tauchdrohne draußen antwortet noch. Sie versteht aber nur eine Sprache: Code.",
-        "Day 1. Power failure. My boat has sunk to the seabed and no longer obeys the controls. I am fine, and there is more than enough air. Only "
-        "the little diving drone outside still answers. But it understands just one language: code."),
+        "Tag 1. Seit Jahren suche ich die „Meridian“, ein U-Boot, das vor sechzig Jahren in einem Sturm verschwand. Heute, kurz über dem Grund, "
+        "fiel bei mir der Strom aus, und mein kleines Boot ist abgesackt. Mir geht es gut, Luft ist genug da. Nur die Tauchdrohne draußen antwortet "
+        "noch. Sie versteht aber nur eine Sprache: Code.",
+        "Day 1. For years I have been looking for the “Meridian”, a submarine that vanished in a storm sixty years ago. Today, just above the seabed, "
+        "my power failed and my little boat went down. I am fine, and there is enough air. Only the diving drone outside still answers. But it "
+        "understands just one language: code."),
     "first_move": (
-        "Tag 1, abends. Der Antrieb läuft! Im Licht der Drohne sehe ich zum ersten Mal, wo ich gelandet bin. Ganz in der Nähe liegt noch ein "
-        "U-Boot, uralt und voller Rost. Ich bin also nicht die erste Person hier unten.",
-        "Day 1, evening. The drive works! In the drone’s light I can see for the first time where I have landed. Another submarine is lying close "
-        "by, ancient and covered in rust. So I am not the first person down here."),
+        "Tag 1, abends. Der Antrieb läuft! Im Licht der Drohne sehe ich zum ersten Mal, wo ich gelandet bin. Ganz in der Nähe liegt ein großes "
+        "U-Boot, uralt und voller Rost. Sollte ich sie wirklich gefunden haben?",
+        "Day 1, evening. The drive works! In the drone’s light I can see for the first time where I have landed. A large submarine is lying close "
+        "by, ancient and covered in rust. Could I really have found her?"),
     "ask": (
-        "Tag 2. Mit der Drohne am alten U-Boot entlanggefahren. Unter dem Rost wird ein Name lesbar: „Meridian“. Hinter einem Bullauge flackert "
-        "Licht. Nach so vielen Jahren hat dort noch etwas Strom.",
-        "Day 2. Took the drone along the old submarine. A name appears beneath the rust: “Meridian”. A light is flickering behind one of the "
-        "portholes. After all these years, something in there still has power."),
+        "Tag 2. Mit der Drohne am alten U-Boot entlanggefahren. Unter dem Rost wird ein Name lesbar: „Meridian“. Sie ist es! Aber hinter einem "
+        "Bullauge flackert Licht. Wie kann da nach sechzig Jahren noch Strom sein?",
+        "Day 2. Took the drone along the old submarine. A name appears beneath the rust: “Meridian”. It is her! But a light is flickering behind "
+        "one of the portholes. How can there still be power after sixty years?"),
     "first_drill": (
-        "Tag 3. Eine Kiste aus der offenen Luke der Meridian geholt. Darin: Baupläne für Bohrer, sauber gezeichnet und noch gut lesbar. Am Rand "
-        "hat jemand notiert: „Geduld! Erst messen, dann graben.“ Das merke ich mir.",
-        "Day 3. Pulled a crate out of the Meridian’s open hatch. Inside: building plans for drills, neatly drawn and still easy to read. Somebody "
-        "made a note in the margin: “Patience! Measure first, then dig.” I will remember that."),
+        "Tag 3. Neben der Meridian eine Kiste aus dem Sand gezogen, noch fest verschlossen. Darin: ihr Logbuch und Baupläne für Bohrer, sauber "
+        "gezeichnet und gut lesbar. Am Rand hat jemand notiert: „Geduld! Erst messen, dann graben.“ Das merke ich mir.",
+        "Day 3. Pulled a crate out of the sand beside the Meridian, still tightly sealed. Inside: her logbook and building plans for drills, "
+        "neatly drawn and easy to read. Somebody made a note in the margin: “Patience! Measure first, then dig.” I will remember that."),
     "edge": (
-        "Tag 5. Die neuen Scheinwerfer reichen weiter, als ich gehofft habe. Zwischen den Felsen stehen alte Pfosten in einer geraden Reihe. Die "
-        "Leute von der Meridian haben hier gearbeitet. Es sieht aus, als wollten sie bleiben.",
-        "Day 5. The new floodlights reach further than I had hoped. Old posts stand between the rocks in a straight row. The people from the "
-        "Meridian worked here. It looks as if they meant to stay."),
+        "Tag 5. Schlechte Nachricht: Beim Aufprall ist der Rumpf meines Boots gebrochen, es kommt nie wieder hoch. Gute Nachricht: Die Meridian "
+        "ist dicht. Im Licht der neuen Scheinwerfer stehen alte Pfosten in einer geraden Reihe. Ihre Leute haben hier gearbeitet, und es sieht "
+        "aus, als wollten sie bleiben.",
+        "Day 5. Bad news: the hull of my boat broke when I hit the seabed, it will never rise again. Good news: the Meridian is watertight. In "
+        "the light of the new floodlights, old posts stand in a straight row. Her people worked here, and it looks as if they meant to stay."),
     "first_crystal": (
-        "Tag 8. In einer Spalte leuchtet etwas: Kristalle. Im Logbuch der Meridian steht dazu nur ein Satz: „Sie wachsen, wenn man ihnen den "
-        "richtigen Ton vorspielt.“ Unterschrieben: Ada, Technik.",
-        "Day 8. Something is glowing in a crevice: crystals. The Meridian’s logbook has just one sentence about them: “They grow if you play them "
-        "the right note.” Signed: Ada, engineering."),
+        "Tag 8. In einer Spalte leuchtet etwas: Kristalle. So einer steckt auch in der Lampe hinter dem Bullauge, darum brennt sie noch! Im "
+        "Logbuch der Meridian steht dazu nur ein Satz: „Sie wachsen, wenn man ihnen den richtigen Ton vorspielt.“ Unterschrieben: Ada, Technik.",
+        "Day 8. Something is glowing in a crevice: crystals. There is one in the lamp behind the porthole, too, that is why it still burns! The "
+        "Meridian’s logbook has just one sentence about them: “They grow if you play them the right note.” Signed: Ada, engineering."),
     "counting": (
-        "Tag 9. Mit den Kristallen kehrt ein wenig Strom ins Boot zurück. Eine Lampe geht an, dann noch eine. Wenn ich das ganze Gebiet nutze, "
-        "reicht es vielleicht bald für mehr als Licht.",
-        "Day 9. The crystals bring a little power back to the boat. One lamp comes on, then another. If I use the whole area, there may soon be "
-        "enough for more than light."),
+        "Tag 9. Ich bin umgezogen, in die Meridian. Mit den Kristallen kehrt der Strom in sie zurück. Die Luftpumpe brummt wieder, eine Lampe "
+        "geht an, dann noch eine. Wenn ich das ganze Gebiet nutze, reicht es vielleicht bald für mehr als Licht.",
+        "Day 9. I have moved into the Meridian. The crystals bring the power back to her. The air pump is humming again, one lamp comes on, then "
+        "another. If I use the whole area, there may soon be enough for more than light."),
     "part_nodules": (
-        "Tag 12. In Adas Unterlagen liegt der Plan für eine Funkboje. Damit könnte ich nach oben rufen! Sie braucht viel Material. Aber die Drohne "
-        "kann ja arbeiten, während ich nachdenke.",
-        "Day 12. Among Ada’s papers is the plan for a radio buoy. With it I could call the surface! It takes a lot of material. But the drone can "
-        "work while I think."),
+        "Tag 12. In Adas Unterlagen liegt der Plan für eine Funkboje. Damit könnte ich nach oben rufen! Mein kleines Boot fährt nie wieder, also "
+        "zerlege ich es: Seine Tauchtanks sollen die Boje tragen. Den Rest sammelt die Drohne, während ich nachdenke.",
+        "Day 12. Among Ada’s papers is the plan for a radio buoy. With it I could call the surface! My little boat will never sail again, so I am "
+        "taking it apart: its diving tanks shall carry the buoy. The drone gathers the rest while I think."),
     "first_signal": (
         "Tag 15. Es rauscht, dann eine Stimme: „Hier Leitstelle. Ist da unten jemand?“ Sofort ist die Verbindung wieder weg. Nur kurze Rätsel "
         "kommen noch durch. Jede richtige Antwort sagt der Leitstelle: Ich bin da, und ich denke mit.",
         "Day 15. Static, then a voice: “This is control. Is anybody down there?” The connection drops right away. Only short puzzles still get "
         "through. Every correct answer tells control: I am here, and I am thinking."),
     "ping": (
-        "Tag 18. Die Leitstelle hat in alten Akten nachgesehen. Die Meridian verschwand vor sechzig Jahren, aber alle an Bord wurden gerettet. Mir "
-        "ist ein Stein vom Herzen gefallen. Ihre Ausrüstung liegt noch hier. Mit dem Sonar kann ich sie finden.",
-        "Day 18. Control has looked through old files. The Meridian disappeared sixty years ago, but everyone on board was rescued. What a relief. "
-        "Their equipment is still down here. With the sonar I can find it."),
+        "Tag 18. Die Leitstelle hat in alten Akten nachgesehen. Die Meridian sollte hier die erste Station am Meeresgrund bauen, dann kam der "
+        "Sturm. Alle an Bord wurden gerettet, nur den Platz hat niemand aufgeschrieben. Mir ist ein Stein vom Herzen gefallen. Ihre Ausrüstung "
+        "liegt noch hier, und mit dem Sonar kann ich sie finden.",
+        "Day 18. Control has looked through old files. The Meridian was meant to build the first station on the seabed here, then the storm came. "
+        "Everyone on board was rescued, but nobody wrote down the place. What a relief. Their equipment is still down here, and with the sonar I "
+        "can find it."),
     "directions": (
-        "Tag 21. Besonderer Fund: eine Blechdose mit einer Zeichnung darin. Sie zeigt eine Kapsel, die von allein nach oben steigt. So sind die "
-        "Leute von der Meridian also entkommen. Und so komme auch ich nach Hause.",
-        "Day 21. A special find: a tin with a drawing inside. It shows a capsule that rises to the surface by itself. So that is how the people "
-        "from the Meridian escaped. And that is how I will get home, too."),
+        "Tag 21. Besonderer Fund: eine Blechdose mit einer Zeichnung darin. Sie zeigt Tanks, die man mit Luft füllt, bis sie ein ganzes U-Boot "
+        "nach oben tragen. Die alten sind im Sturm gerissen. Aber neue kann ich bauen. Dann bringt mich die Meridian nach Hause.",
+        "Day 21. A special find: a tin with a drawing inside. It shows tanks that you fill with air until they carry a whole submarine to the "
+        "surface. The old ones cracked in the storm. But I can build new ones. Then the Meridian will take me home."),
     "second_drone": (
-        "Tag 24. Im Bauch der Meridian standen noch Drohnen, ordentlich aufgereiht. Den ganzen Tag geschraubt, jetzt laufen sie wieder. Zum ersten "
-        "Mal, seit ich hier bin, arbeitet meine Drohne nicht mehr allein.",
-        "Day 24. There were more drones inside the Meridian, lined up neatly. Spent all day on them, and now they are running again. For the first "
-        "time since I arrived, my drone is no longer working alone."),
+        "Tag 24. Im Bauch der Meridian standen noch Drohnen, ordentlich aufgereiht. Ada hat sie gebaut, aber ihnen fehlte, was meine hat: ein "
+        "Programm. Den ganzen Tag geschraubt, jetzt laufen sie. Zum ersten Mal, seit ich hier bin, arbeitet meine Drohne nicht mehr allein.",
+        "Day 24. There were more drones inside the Meridian, lined up neatly. Ada built them, but they lacked what mine has: a program. Spent all "
+        "day on them, and now they are running. For the first time since I arrived, my drone is no longer working alone."),
     "radio_2": (
         "Tag 26. Die Verbindung nach oben wird besser. „Wir schicken dir schwerere Aufgaben“, sagt die Leitstelle. „Bei den leichten bist du uns "
         "zu schnell.“ Man hört, dass da oben jemand lächelt.",
@@ -86,20 +91,22 @@ STORY = {
         "Day 29. Between two puzzles control asks: “What will you do first when you are back up here?” I looked through the porthole at my drones "
         "in the blue light. The answer was harder than I thought."),
     "radio_3": (
-        "Tag 31. Adas letzten Eintrag gefunden: „Die Kapsel ist fertig. Wir müssen gehen, aber unsere Station bleibt ein Traum. Wer das hier "
-        "findet: Bau sie zu Ende.“ Die Seite liegt jetzt vorn in diesem Buch.",
-        "Day 31. Found Ada’s last entry: “The capsule is ready. We have to leave, and our station remains a dream. Whoever finds this: finish it.” "
-        "I now keep the page at the front of this book."),
+        "Tag 31. Adas letzten Eintrag gefunden: „Die Tanks sind gerissen, und für neue fehlt uns das Material. Morgen holt uns eine Taucherglocke "
+        "ab. Die Meridian muss hierbleiben, und unsere Station bleibt ein Traum. Wer das findet: Bring beides zu Ende.“ Die Seite liegt jetzt "
+        "vorn in diesem Buch.",
+        "Day 31. Found Ada’s last entry: “The tanks are cracked, and we lack the material for new ones. Tomorrow a diving bell will fetch us. The "
+        "Meridian has to stay here, and our station remains a dream. Whoever finds this: finish them both.” I now keep the page at the front of "
+        "this book."),
     "places": (
-        "Tag 35. Die Hülle meiner Kapsel steht. Es fehlt noch viel Material, und am meisten fehlen Relikte. „Wir haben ein Schiff geschickt“, "
-        "meldet die Leitstelle. „Es wartet genau über dir.“",
-        "Day 35. The hull of my capsule is standing. It still needs a lot of material, and relics most of all. “We have sent a ship,” control "
-        "reports. “It is waiting right above you.”"),
+        "Tag 35. Die neuen Tanks sitzen am Rumpf der Meridian. Es fehlt noch viel Material, und am meisten fehlen Relikte. „Wir haben ein Schiff "
+        "geschickt“, meldet die Leitstelle. „Es wartet genau über dir. So tief tauchen kann es nicht, hoch musst du selbst.“",
+        "Day 35. The new tanks are fixed to the Meridian’s hull. She still needs a lot of material, and relics most of all. “We have sent a "
+        "ship,” control reports. “It is waiting right above you. It cannot dive that deep, so the way up is yours.”"),
     "mussel_bed": (
-        "Zweite Fahrt, Tag 1. Nach zwei Wochen an der Sonne war mir klar: Ich will zurück, und diesmal freiwillig. Das Boot ist repariert, Adas "
-        "Pläne sind an Bord. Die Station soll endlich gebaut werden. Ihr Garten macht den Anfang: eine Muschelbank.",
-        "Second voyage, day 1. After two weeks in the sun I knew: I want to go back, and this time by choice. The boat is repaired, and Ada’s "
-        "plans are on board. It is time to build the station at last. Its garden comes first: a mussel bed."),
+        "Zweite Fahrt, Tag 1. Nach zwei Wochen an der Sonne war mir klar: Ich will zurück, und diesmal freiwillig. Also sind wir wieder abgetaucht, "
+        "die Meridian und ich, genau an den alten Platz. Adas Station soll endlich gebaut werden. Ihr Garten macht den Anfang: eine Muschelbank.",
+        "Second voyage, day 1. After two weeks in the sun I knew: I want to go back, and this time by choice. So we dived again, the Meridian and "
+        "I, right to the old spot. It is time to build Ada’s station at last. Its garden comes first: a mussel bed."),
     "own_file": (
         "Zweite Fahrt, Tag 4. In der Meridian hing an jeder Schublade ein Schild: Was man oft braucht, hatte bei Ada einen festen Platz. Mein "
         "Programm ist inzwischen ganz schön lang geworden. Auch meine Befehle verdienen Schubladen.",
@@ -140,10 +147,12 @@ STORY = {
 # Kauf, mit dem ein Kapitel endet -> (Kapitel, Überschrift, Text)
 ENDINGS = {
     "surface": (("Kapitel 1 geschafft", "Chapter 1 complete"), ("Aufgetaucht!", "Surfaced!"), (
-        "Tag 40. Die Kapsel bricht durch die Wellen. Ich öffne die Luke, und zum ersten Mal seit Langem rieche ich Wind. Neben mir schaukelt die "
-        "Drohne im Sonnenlicht.\n\n„Willkommen zurück“, sagt die Leitstelle. Ich habe mich selbst gerettet, Zeile für Zeile.",
-        "Day 40. The capsule breaks through the waves. I open the hatch, and for the first time in ages I can smell the wind. The drone is bobbing "
-        "beside me in the sunlight.\n\n“Welcome back,” says control. I have rescued myself, line by line.")),
+        "Tag 40. Ein Ruck, und die Meridian löst sich vom Grund. Nach sechzig Jahren bricht sie durch die Wellen. Ich öffne die Luke und rieche zum "
+        "ersten Mal seit Langem wieder Wind. Neben uns schaukelt die Drohne im Sonnenlicht.\n\n„Willkommen zurück“, sagt die Leitstelle, „ihr alle "
+        "drei.“ Ich habe uns nach Hause gebracht, Zeile für Zeile.",
+        "Day 40. A jolt, and the Meridian breaks free from the ground. After sixty years she bursts through the waves. I open the hatch, and for "
+        "the first time in ages I can smell the wind. The drone is bobbing beside us in the sunlight.\n\n“Welcome back,” says control, “all three "
+        "of you.” I have brought us home, line by line.")),
     "station": (("Kapitel 2 geschafft", "Chapter 2 complete"), ("Die Station steht!", "The station is built!"), (
         "Zweite Fahrt, letzter Eintrag. Hinter den runden Fenstern geht Licht an, eins nach dem anderen. Sechzig Jahre lang war diese Station nur "
         "eine Zeichnung.\n\n„Sie ist schöner als auf meinem Papier“, sagt Ada leise. Dann lacht sie: „Und jetzt mach mir einen Tee. Ich komme "

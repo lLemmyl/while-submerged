@@ -8,7 +8,7 @@ const [, , lang = 'de', part = '1', size, calm] = process.argv,
   one = part === '1',
   end = one ? 'surface' : 'station',
   name = `story_${lang}_${part}${calm ? '_calm' : ''}`;
-const { data, say, bad, command, ev, api, click, shot, reloaded, close } = await open({
+const { data, say, bad, command, ev, api, click, shot, light, reloaded, close } = await open({
   name,
   lang,
   size,
@@ -31,7 +31,7 @@ const fits = async name =>
 
 const downloads = fs.mkdtempSync(path.join(os.tmpdir(), 'submerged-saved-'));
 await command('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: downloads });
-if (calm) await command('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+await command('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: calm ? 'reduce' : 'no-preference' }] });
 await ev(`localStorage.setItem('tour','1');localStorage.setItem('pace','4')`);
 await reloaded(() => command('Page.reload'));
 await click('#play');
@@ -84,7 +84,9 @@ T('Fenster am Ende', await until(() => shows('#ending'), 40000));
 await sleep(600);
 T('Geschichte zu Ende erzählt', (await text('#ending h2')) === (one ? L('Aufgetaucht!', 'Surfaced!') : L('Die Station steht!', 'The station is built!')), await text('#ending h2'));
 await fits('Seite 1 passt');
-await shot('ending_1');
+await sleep(1200);
+const behind = await light(await shot('ending_1'));
+T('Hinter dem Fenster sieht man die Welt', behind > 14, behind);
 await click('#ending .primary');
 await sleep(300);
 const facts = await ev(`[...document.querySelectorAll('.facts b')].map(n => n.textContent)`);
@@ -118,8 +120,9 @@ await shot('back');
 // --- Noch einmal ansehen, diesmal übersprungen
 await until(async () => (await ev(`document.querySelector('#concept').close(); !document.querySelector('dialog[open]')`)), 5000);
 await click('#mission-all');
-await ev(`document.querySelector('#missions .again:last-of-type').closest('details').open = true`);
-await click(one ? '#missions .again' : '#missions details:last-child .again');
+// Der erste Knopf gehört zum Film am Anfang (opening.mjs), der letzte zu diesem Kapitel
+await ev(`(() => { const b = [...document.querySelectorAll('#missions .again')].at(-1); b.id = 'watch'; b.closest('details').open = true; })()`);
+await click('#watch');
 T('Szene kommt noch einmal', await until(() => has('ending'), 10000));
 await sleep(1400);
 if (!calm && !(await shows('#ending'))) await click('#skip', () => shows('#ending'));
