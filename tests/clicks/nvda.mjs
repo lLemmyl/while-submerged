@@ -16,19 +16,20 @@ await ev(`for (const d of document.querySelectorAll('dialog[open]')) d.close()`)
 await command('Page.bringToFront');
 await type('for y in range(3):\n    print(y)\n');
 await ev(`document.activeElement.blur()`); await sleep(500);
-let from = size();
+await sleep(3000); let from = size(); await sleep(10000); const idle = heard(from); say('10 Sekunden nichts tun:', idle.join(' | ')); T('Es bleibt still', idle.length < 2, idle);
+from = size();
 keys('esc', 'ctrl+home'); keys('ins+down'); await sleep(15000); keys('ctrl');
 const all = heard(from); say('Alles vorlesen:', all.join(' | '));
 T('Zähler als ganze Zahl', all.some((t) => /300 (Knollen|Nodules)/.test(t)), '');
 await ev(`document.querySelector('#files [aria-selected=true]').focus()`); await sleep(400);
-from = size(); keys(...Array(14).fill('tab')); await sleep(500);
+from = size(); for (let i = 0; i < 16; i++) { keys('tab'); await sleep(700); }
 const names = heard(from); say('Mit Tab weiter:', names.join(' | '));
 T('Neues Skript hat einen Namen', names.some((t) => /Neues Skript|New script/.test(t)));
 T('Kommt im Code an', names.some((t) => /Python-Code|Python code/.test(t)));
 await ev(`document.querySelector('.cm-content').focus()`); await sleep(400);
-from = size(); keys('esc', 'tab'); await sleep(400);
+from = size(); keys('esc'); await sleep(500); keys('tab'); await sleep(2500);
 const out = heard(from); say('Esc, Tab:', out.join(' | '));
 T('Aus dem Code heraus zum Trenner', out.some((t) => /Größe der Ausgabe|output size/.test(t)), out);
-await click('#new-script'); await sleep(900); const field = heard(from).slice(-4); say('Neues Skript:', field.join(' | '));
+from = size(); await click('#new-script'); await sleep(3500); const field = heard(from); say('Neues Skript:', field.join(' | '));
 T('Feld heißt Neues Skript', field.some((t) => /Neues Skript|New script/.test(t)), field);
 await shot('bild'); await close();
