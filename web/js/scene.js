@@ -27,6 +27,8 @@ const QUALITY = {
 const clamp = T.MathUtils.clamp, damp = T.MathUtils.damp;
 const matrix = new T.Matrix4(), quaternion = new T.Quaternion(), euler = new T.Euler();
 const vector = new T.Vector3(), size3 = new T.Vector3(), color = new T.Color();
+/** Größe der Umgebung zu einem Feld mit s Feldern Kantenlänge */
+const envScale = (s) => Math.max(0.6, (s + 1.2) / 7.9);
 const freqColors = FREQ_COLORS.map((c, i) => new T.Color(i ? c : '#b3c9d8'));   // reines Weiß würde im Licht der Lampe ausbrennen
 const SMALL = new T.Color('#2f8fb0'), LARGE = new T.Color('#ff7fa8');   // Muscheln nach Größe
 // Temperatur des Bohrers: türkis, grün, orange, rot. Hell genug zum Leuchten, aber nie weiß
@@ -158,7 +160,7 @@ export class Scene {
     this.glow = new Float32Array(CELLS);
     this.rings = [];
     this.hover = null;
-    this.orbit = { yaw: 0, pitch: 0.6, zoom: 1, goalYaw: 0, goalPitch: 0.6, goalZoom: 1 };
+    this.orbit = { yaw: 0, pitch: 0.6, zoom: 1, goalYaw: 0, goalPitch: 0.6, goalZoom: 1, own: false };   // own: Der Spieler hat den Blick selbst gedreht
     this.free = { x: 0, y: 90, w: 700, h: 600 };
     this.distance = 26;
     this.span = 3;
@@ -403,6 +405,7 @@ export class Scene {
         return;
       }
       if (!drag) return;
+      this.orbit.own = true;
       this.orbit.goalYaw = drag.yaw - (e.clientX - drag.x) * 0.006;
       this.orbit.goalPitch = clamp(drag.pitch + (e.clientY - drag.y) * 0.005, this.mode === 'photo' ? 0.08 : 0.28, 1.45);
     });
@@ -414,7 +417,38 @@ export class Scene {
       e.preventDefault();
       this.orbit.goalZoom = clamp(this.orbit.goalZoom * Math.exp(e.deltaY * 0.0012), this.mode === 'photo' ? 0.2 : 0.45, 1.8);
     }, { passive: false });
-    canvas.addEventListener('dblclick', () => (this.mode === 'photo' ? this.framePhoto() : Object.assign(this.orbit, { goalYaw: 0, goalPitch: 0.6, goalZoom: 1 })));
+    canvas.addEventListener('dblclick', () => (this.mode === 'photo' ? this.framePhoto() : this.lookHome()));
+  }
+
+  /** Zurück zum gewohnten Blick auf das Feld */
+  lookHome() { Object.assign(this.orbit, { goalYaw: 0, goalPitch: this.frameField().pitch, goalZoom: 1, own: false }); }
+
+  /**
+   * Der gewohnte Blick im Spiel: das Feld so groß wie möglich und dahinter, frei von den Schildern der Rohstoffe, die Meridian mit
+   * ihrem Turm. Wird der Platz knapp, schaut die Kamera etwas flacher, dann rücken die beiden zusammen.
+   */
+  frameField() {
+    const { width: w, height: h, free: f } = this, n = this.state?.size ?? 3, key = [w, h, f.x, f.y, f.w, f.h, n, this.state?.stands != null].map(Math.round).join();
+    if (this.fit?.key === key) return this.fit;
+    const c = new T.PerspectiveCamera(this.camera.fov, w / h, 0.5, 500), v = new T.Vector3(), half = n / 2, k = envScale(n), high = [this.environment.meridian.tower, ...(this.state?.stands != null ? [this.environment.summit] : [])];
+    const at = (x, y, z) => { v.set(x, y, z).project(c); return [(v.x + 1) / 2 * w, (1 - v.y) / 2 * h]; }, left = f.x - 10, right = f.x + f.w + 10, top = f.y + 5;
+    let best = null;
+    for (let pitch = 0.6; pitch > 0.449; pitch -= 0.015) {
+      let near = half, far = n * 12 + 40, view = null;
+      for (let i = 0; i < 18; i++) {   // so nah heran, wie alles gerade noch hineinpasst
+        const d = (near + far) / 2;
+        c.position.set(0, Math.sin(pitch) * d, Math.cos(pitch) * d);
+        c.lookAt(0, 0, 0);
+        c.setViewOffset(w, h, w / 2 - f.x - f.w / 2, 0, w, h);
+        c.updateMatrixWorld();
+        const back = at(half, 0, -half), front = at(half, 0, half), rim = at(half + 0.34, -0.4, half + 0.34), other = at(-half - 0.34, -0.4, half + 0.34);
+        // Vorn liegt die Uhr über dem Rahmen des Felds, aber nie über einem Feld
+        const shift = Math.min(f.y + f.h - 28 - front[1], f.y + f.h + 8 - rim[1]), okay = other[0] > left && rim[0] < right && high.every(([bx, by, bz]) => at(bx * k, by * k, bz * k)[1] + shift > top);
+        if (okay) { far = d; view = { key, pitch, distance: d, middle: h / 2 + shift, score: (back[0] - f.x - f.w / 2 + front[0] - f.x - f.w / 2) * (front[1] - back[1]) }; } else near = d;
+      }
+      if (view && view.score > (best?.score ?? 0)) best = view;
+    }
+    return (this.fit = best ?? { key, pitch: 0.6, distance: n * 2.4 + 2, middle: f.y + f.h / 2 });
   }
 
   /** Erster Blick im Fotomodus: Farm, Drohne und Meridian ganz im Bild, bei jeder Feldgröße und Fensterform. Danach dreht man sich um dieselbe Mitte. */
@@ -443,12 +477,17 @@ export class Scene {
   moveCamera(dt, time) {
     const o = this.orbit, n = this.state?.size ?? 3, w = this.width, h = this.height, f = this.free;
     this.span = damp(this.span, n, 2.2, dt);
+    const fit = this.frameField();
+    if (this.mode === 'play' && !o.own) o.goalPitch = fit.pitch;
     o.yaw = damp(o.yaw, o.goalYaw, 9, dt);
     o.pitch = damp(o.pitch, o.goalPitch, 9, dt);
     o.zoom = damp(o.zoom, o.goalZoom, 9, dt);
     const s = this.span, k = 2 * Math.tan(this.camera.fov * Math.PI / 360);
     this.framed = damp(this.framed ?? 0, Number(this.mode === 'photo'), 3, dt);   // im Fotomodus um eine andere Mitte, siehe framePhoto
-    const goal = this.mode === 'photo' && this.far ? this.far : Math.max((s * 0.74 + 1.2) * h / f.h / k, (s * 1.14 + 0.7) * h / f.w / k) + s * 0.25;
+    // Wer selbst dreht, dreht sich um die Mitte des Felds, und das passt aus jeder Richtung ins Bild
+    const turned = clamp(Math.abs(o.goalYaw) * 2 + Math.abs(o.goalPitch - fit.pitch) * 3 + Math.abs(o.goalZoom - 1) * 2, 0, 1), round = Math.max((s * 0.74 + 1.2) * h / f.h / k, (s * 1.14 + 0.7) * h / f.w / k) + s * 0.25;
+    this.turned = damp(this.turned ?? 0, turned, 4, dt);
+    const goal = this.mode === 'photo' && this.far ? this.far : fit.distance + (Math.max(round, fit.distance) - fit.distance) * this.turned;
     this.distance = damp(this.distance, goal, 4, dt);
     this.intro = damp(this.intro, 0, 1.5, dt);
     const sway = this.reduced ? 0 : 1;
@@ -469,13 +508,15 @@ export class Scene {
     // Im Hauptmenü gleitet die Kamera dicht über dem Grund am Wrack entlang
     this.cinema = this.reduced ? Number(this.mode === 'menu') : damp(this.cinema, this.mode === 'menu' ? 1 : 0, 2.4, dt);
     this.visit = damp(this.visit ?? 0, this.mode === 'station' ? 1 : 0, 1.6, dt);
-    const c0 = this.cinema, e = c0 * c0 * (3 - 2 * c0), z = Math.max(0.6, (s + 1.2) / 7.9), t = time * 0.07 * sway;
+    const c0 = this.cinema, e = c0 * c0 * (3 - 2 * c0), z = envScale(s), t = time * 0.07 * sway;
     this.camera.position.lerp(size3.set((4.6 + Math.sin(t) * 1.6) * z, (2.0 + Math.sin(t * 1.7) * 0.35) * z, (9.4 + Math.cos(t) * 0.9) * z), e);
     vector.lerp(size3.set(((this.state?.stands != null ? -1.0 : -3.1) + Math.sin(t * 0.8) * 0.5) * z, 1.75 * z, -6 * z), e);
     const v = this.visit * this.visit * (3 - 2 * this.visit);
     if (v > 0.001) {
-      this.camera.position.lerp(size3.set(0.4 * z, 2.7 * z, -2.6 * z), v);
-      vector.lerp(size3.set(4.9 * z, 1.0 * z, -10.6 * z), v);
+      // So weit weg, dass die ganze Station in jedes Fenster passt
+      const [sx, sy, sz] = this.environment.summit, away = Math.max(2.05 / Math.tan(this.camera.fov * Math.PI / 360), 3.9 / Math.tan(this.camera.fov * Math.PI / 360) / (w / h)), a = -0.34 + 0.10 * Math.sin(time * 0.10) * sway;
+      this.camera.position.lerp(size3.set((sx + Math.sin(a) * away) * z, (sy + 0.3) * z, (sz + Math.cos(a) * away) * z), v);
+      vector.lerp(size3.set(sx * z, (sy - 1.05) * z, sz * z), v);
     }
     this.peek = damp(this.peek, Number(this.glance > 0), this.glance > 0 ? 2.1 : 3.4, dt);
     const g = this.peek * this.peek * (3 - 2 * this.peek);
@@ -491,11 +532,11 @@ export class Scene {
       p.fromArray(raw.map((q, k) => q + this.aside[k]));
     }
     this.camera.lookAt(vector);
-    const mx = f.x + f.w / 2, my = f.y + f.h / 2;
+    const mx = f.x + f.w / 2, own = Math.max(this.turned, e, this.framed), my = fit.middle + (f.y + f.h / 2 + (1 - e) * h * 0.022 - fit.middle) * own;
     this.middle ??= [mx, my];
     this.middle = [damp(this.middle[0], mx, 5, dt), damp(this.middle[1], my, 5, dt)];
     // Im Hauptmenü rückt das Bild nach rechts, damit die Drohne nicht hinter Titel und Knöpfen schwebt. In schmalen Fenstern mehr
-    this.camera.setViewOffset(w, h, w / 2 - this.middle[0] - e * w * clamp(0.13 + (1366 - w) * 0.00022, 0.13, 0.24), h / 2 - this.middle[1] - (1 - e) * h * 0.022, w, h);
+    this.camera.setViewOffset(w, h, w / 2 - this.middle[0] - e * w * clamp(0.13 + (1366 - w) * 0.00022, 0.13, 0.24), h / 2 - this.middle[1], w, h);
     this.scene.fog.density = (0.4 / (d + 5)) * (1 - e) + e * 0.030 / z;
     const mix = (a, b) => a + (b - a) * e;
     if (this.surface) this.post.focus(0, 1e3, 1); else this.post.focus(mix(d - s * 0.85 - 0.8, 1) * (1 - v), mix(d + s * 0.8 + 0.5, 21 * z) + v * 12 * z, mix(d * 1.1 + 3, 26 * z));
@@ -669,8 +710,8 @@ export class Scene {
     }
     this.showChapter(step);
     this.moveCamera(step, time);
-    const envScale = Math.max(0.6, (this.span + 1.2) / 7.9);
-    this.wonders.update(step, time, envScale, this.mode === 'play' && !this.cover && !this.visit, this.reduced);
+    const scale = envScale(this.span);
+    this.wonders.update(step, time, scale, this.mode === 'play' && !this.cover && !this.visit, this.reduced);
     this.surroundings.update(step, this.reduced, this.wonders.light);
     if (this.state) {
       this.tick(dt);
@@ -687,12 +728,13 @@ export class Scene {
       ring.mesh.material.uniforms.uAlpha.value = (1 - t) ** 1.6;
       ring.active = t < 1;
     }
-    this.smoke(step, envScale);
+    this.smoke(step, scale);
     this.environment.meridian.update(time, step, this.reduced);
-    this.environment.meridian.spray(this.particles, step, envScale, time);
+    this.environment.meridian.spray(this.particles, step, scale, time);
     this.particles.update(step);
-    this.residents.update(step, [...this.drones.values()].filter((d) => d.group.visible).map((d) => [d.group.position.x, d.group.position.z]), envScale, this.reduced);
-    this.environment.update(time, envScale, step, this.state?.stands != null, this.camera);
+    this.residents.update(step, [...this.drones.values()].filter((d) => d.group.visible).map((d) => [d.group.position.x, d.group.position.z]), scale, this.reduced);
+    this.environment.update(time, scale, step, this.state?.stands != null, this.camera);
+    this.environment.still = this.reduced;
     if (!hidden) this.draw();
   }
 
@@ -792,17 +834,20 @@ export class Scene {
       d.tilt = damp(d.tilt, speed, 7, dt);
       d.dip = Math.max(0, d.dip - dt * 3.2);
       const [wx, wz] = this.place(d.x, d.y), grow = clamp((now - d.born) * 2.5, 0, 1);
+      // Auf großen Feldern ist ein Feld nur wenige Pixel groß. Dort wird die Drohne größer, damit man sie überall gleich findet
+      const pixels = unit / this.camera.position.distanceTo(vector.set(wx, 0.9, wz)), quiet = (1 - this.cinema) * (1 - this.visit) * (1 - (this.framed ?? 0)) * Number(!this.surface);   // nur im Spiel
+      const big = d.big = 1 + (clamp(62 / pixels, 1, 1.75) - 1) * quiet;
       const dive = Math.sin(Math.PI * d.dip) * 0.16, sink = this.intro * 2.5 + this.surface * this.surface * 60;
-      d.group.position.set(wx, 0.88 + Math.sin(time * 1.5 + id * 2) * 0.035 - dive + sink, wz);
+      d.group.position.set(wx, 0.88 + (big - 1) * 0.36 + Math.sin(time * 1.5 + id * 2) * 0.035 - dive + sink, wz);
       d.group.rotation.y = d.yaw;
-      d.group.scale.setScalar(Math.max(0.01, grow));
+      d.group.scale.setScalar(Math.max(0.01, grow * big));
       d.body.rotation.x = d.tilt * 0.17 + dive * 0.8;
       d.beacon.visible = Math.sin(time * 4 + id) > 0.55;
       // Ist die Drohne klein im Bild, hilft ein Ring in ihrer Farbe beim Finden
-      const pixels = unit / this.camera.position.distanceTo(d.group.position), alpha = (1 - T.MathUtils.smoothstep(pixels, 70, 105)) * (1 - this.cinema) * (1 - this.visit) * (1 - (this.framed ?? 0)) * Number(!this.surface);   // auf Fotos stört er
+      const alpha = (1 - T.MathUtils.smoothstep(pixels, 48, 78)) * quiet;   // auf Fotos stört er
       d.mark.visible = alpha > 0.01;
       d.mark.material.uniforms.uAlpha.value = alpha;
-      d.mark.scale.setScalar(Math.max(1.5, 74 / pixels));
+      d.mark.scale.setScalar(Math.max(1.5, 74 / pixels) / big);
       d.propeller.rotation.z += dt * (busy ? 10 + d.tilt * 26 : 2);
       if (d.tilt > 0.4 && Math.random() < dt * 14) {   // Der Schub wirbelt Sediment auf
         this.particles.spawn(wx + (Math.random() - 0.5) * 0.5, 0.16, wz + (Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 0.5, 0.12,
@@ -822,7 +867,7 @@ export class Scene {
       }
       if (id === 0) {
         // Vor dem Greifer, sonst trifft ihn das Licht aus nächster Nähe und er wird reinweiß
-        this.lamp.position.copy(d.group.position).add(vector.set(Math.sin(d.yaw) * 0.42, 0.12, Math.cos(d.yaw) * 0.42));
+        this.lamp.position.copy(d.group.position).add(vector.set(Math.sin(d.yaw) * 0.42 * big, 0.12, Math.cos(d.yaw) * 0.42 * big));
         this.lamp.target.position.set(wx + Math.sin(d.yaw) * 1.5, 0, wz + Math.cos(d.yaw) * 1.5);
       }
     }

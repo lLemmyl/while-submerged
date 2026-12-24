@@ -1,4 +1,4 @@
-// Formen der Umgebung: Felsen, Korallen, Pflanzen, Tiere, das gesunkene U-Boot und die Station.
+// Formen der Umgebung: Felsen, Korallen, Pflanzen, Tiere und das gesunkene U-Boot. Die Station steht in station.js.
 import * as T from '../vendor/three.js';
 import { cylinder, part, random, weld } from './models.js';
 
@@ -319,34 +319,4 @@ export function portholes() {
     parts.push(part(new T.CircleGeometry(0.14, 20), ['#ffd08a', '#ffd08a', '#241a10', '#ffc070', '#241a10'][i], { at: [-0.95 + i * 0.62, 0.3, s * 0.79], turn: [s > 0 ? -0.35 : 0.35, s > 0 ? 0 : Math.PI, 0] }));
   }
   return T.mergeGeometries(parts);
-}
-
-/** Tiefseestation: drei Kuppeln mit Gängen, Masten und Landeplatz. Liefert Stahl, Glas und Licht getrennt. */
-export function station() {
-  const white = '#7f8f96', dark = '#26343d', orange = '#f09a2c', steel = [], glass = [], light = [], flat = [Math.PI / 2, 0, 0];
-  const domes = [[0, 0, 1.35], [2.5, 0.9, 0.95], [-2.3, 1.0, 0.85]];
-  for (const [x, z, r] of domes) {
-    steel.push(part(cylinder(r * 1.04, r * 1.16, 0.42, 48), white, { at: [x, 0.35, z] }), part(new T.TorusGeometry(r * 1.06, 0.05, 8, 48), orange, { at: [x, 0.57, z], turn: flat }),
-      part(cylinder(r * 0.16, r * 0.2, 0.16, 20), white, { at: [x, 0.58 + r * 0.98, z] }));
-    for (let i = 0; i < 4; i++) steel.push(part(new T.TorusGeometry(r, 0.026, 6, 40, Math.PI), white, { at: [x, 0.56, z], turn: [0, i * Math.PI / 4, 0] }));
-    steel.push(part(new T.TorusGeometry(r * 0.8, 0.022, 6, 48), white, { at: [x, 0.56 + r * 0.6, z], turn: flat }));
-    glass.push(part(new T.SphereGeometry(r * 0.985, 40, 18, 0, Math.PI * 2, 0, Math.PI / 2), '#ffffff', { at: [x, 0.56, z] }));
-    light.push(part(cylinder(r * 0.42, r * 0.5, 0.06, 24), '#ffd9a0', { at: [x, 0.62, z] }), part(new T.SphereGeometry(0.07, 12, 8), '#ff5030', { at: [x, 0.72 + r, z] }));
-    for (let i = 0; i < 6; i++) {
-      const a = i * Math.PI / 3 + 0.4;
-      steel.push(part(new T.BoxGeometry(0.1, 0.7, 0.16), dark, { at: [x + Math.cos(a) * r * 1.16, 0.12, z + Math.sin(a) * r * 1.16], turn: [0, -a, 0] }),
-        part(cylinder(0.02, 0.02, r * 0.4, 6), dark, { at: [x + Math.cos(a) * r * 0.65, 0.75, z + Math.sin(a) * r * 0.65] }));
-      light.push(part(new T.BoxGeometry(0.03, 0.12, r * 0.5), '#ffcf8a', { at: [x + Math.cos(a + 0.5) * r * 1.1, 0.36, z + Math.sin(a + 0.5) * r * 1.1], turn: [0, -a - 0.5, 0] }));
-    }
-    for (let i = 0; i < 5; i++) {   // Gewächshaus im Inneren
-      const a = i * 1.2566; steel.push(part(new T.IcosahedronGeometry(r * 0.16, 2), ['#2f7a35', '#4a8f30', '#256b4a'][i % 3], { at: [x + Math.cos(a) * r * 0.6, 0.78, z + Math.sin(a) * r * 0.6], scale: [1, 1.5, 1] }));
-    }
-  }
-  for (const [x, z] of [domes[1], domes[2]]) {
-    const a = Math.atan2(z, x), l = Math.hypot(x, z);
-    steel.push(part(cylinder(0.3, 0.3, l, 20), white, { at: [x / 2, 0.42, z / 2], turn: [Math.PI / 2, 0, Math.PI / 2 - a] }));
-    for (const t of [0.46, 0.56, 0.66]) steel.push(part(new T.TorusGeometry(0.31, 0.025, 6, 24), orange, { at: [x * t, 0.42, z * t], turn: [0, Math.PI / 2 - a, 0] }));
-  }
-  steel.push(part(cylinder(0.025, 0.045, 2.2, 8), dark, { at: [-0.9, 1.7, -1.2] }), part(new T.SphereGeometry(0.34, 24, 8, 0, 6.2832, 0, 1.1), white, { at: [-0.9, 2.6, -1.2], turn: [2.4, 0, 0.3] }));
-  return { steel: T.mergeGeometries(steel), glass: T.mergeGeometries(glass), light: T.mergeGeometries(light) };
 }

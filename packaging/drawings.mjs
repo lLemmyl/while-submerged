@@ -8,7 +8,7 @@ const out = process.argv[2], only = process.argv[3]?.split(',');
 fs.mkdirSync(out, { recursive: true });
 const g = await open({ name: 'drawings', lang: 'de', mission: 'every_row', speed: '1', size: '900x700', minutes: 5 });
 const names = await g.ev(`(async () => {
-  const T = await import('/vendor/three.js'), M = await import('/js/models.js'), N = await import('/js/nature.js'), Y = (await import('/js/meridian.js')).YARD;
+  const T = await import('/vendor/three.js'), M = await import('/js/models.js'), N = await import('/js/nature.js'), Y = (await import('/js/meridian.js')).YARD, { Station } = await import('/js/station.js');
   const W = 1600, H = 1200, renderer = new T.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
   renderer.setSize(W, H, false); renderer.setClearColor(0, 0);
   const mesh = (geometry, { at = [0, 0, 0], turn = [0, 0, 0], size = 1 } = {}) => {
@@ -66,7 +66,7 @@ const names = await g.ev(`(async () => {
     sponge: () => [mesh(N.sponge(3)), 0.4, 0.25],
     table: () => [mesh(N.table(4)), 0.4, 0.22],
     anemone: () => [mesh(N.anemone()), 0.4, 0.4],
-    station: () => { const s = N.station(); return [group(mesh(s.steel), mesh(s.glass), mesh(s.light)), 0.35, 0.28]; },
+    station: () => [group(...new Station(() => -0.05).meshes.slice(0, 3).map((m) => mesh(m.geometry))), -0.3, 0.2],
     collect: () => [group(drone({ at: [0, 0.42, 0] }), nodules([[0.05, 0.42, 0.13, 0.3], [-0.26, 0.3, 0.1, 2], [0.32, 0.22, 0.09, 4], [0.02, 0.05, 0.11, 1]])), 0.8, 0.22],
     drill: () => [drill(), 0.6, 0.28],
     crystal: () => [mesh(M.crystalGeometry()), 0.5, 0.25],

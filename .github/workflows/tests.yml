@@ -61,6 +61,21 @@ jobs:
           NO_GPU: ""
           SOFT_GPU: "1"
 
+  oldest:
+    name: Oldest Python
+    needs: plan
+    if: needs.plan.outputs.rules != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.10"
+      # The README promises Python 3.10. Newer syntax would stop the game from starting there.
+      - run: python -W error -m compileall -q -f game main.py
+      - run: python -c "import game.server"
+
   missions:
     name: ${{ matrix.name }}
     needs: plan
@@ -254,7 +269,7 @@ jobs:
   # Übersprungen heißt: war schon grün, und seitdem hat sich nichts geändert, was den Teil betrifft.
   tests:
     if: always()
-    needs: [plan, rules, missions, features, app, systems]
+    needs: [plan, rules, oldest, missions, features, app, systems]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}

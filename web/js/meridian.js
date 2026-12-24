@@ -4,6 +4,7 @@ import * as T from '../vendor/three.js';
 import { crystalGeometry, cylinder, musselShell, part, random, strut, toyDrone, weld } from './models.js';
 import { anemone, branching, grass, portholes, sponge, submarine, tube } from './nature.js';
 import { seaMaterial, uniforms } from './shaders.js';
+import { plan } from './station.js';
 
 const V = (x, y, z) => new T.Vector3(x, y, z), flat = [Math.PI / 2, 0, 0], side = [0, 0, Math.PI / 2];
 const steel = '#8f9ea4', dark = '#27343c', brass = '#c2913f', orange = '#e8892b', red = '#b8432e', wood = '#7d5a38', cream = '#cfc6b0', rope = '#8d8468';
@@ -168,9 +169,12 @@ function workbench(running) {
 function drawingBoard() {   // der eigene Bauplan, groß an der Tafel
   const p = [strut([-0.62, -0.1, 0.25], [-0.5, 1.6, -0.06], 0.03, wood, 7), strut([0.62, -0.1, 0.25], [0.5, 1.6, -0.06], 0.03, wood, 7), strut([0, -0.1, -0.6], [0, 1.45, -0.08], 0.026, wood, 7), box(1.56, 1.05, 0.04, '#16457a', [0, 1.05, 0.06], [-0.18, 0, 0]), box(1.64, 0.05, 0.08, wood, [0, 0.52, 0.18])];
   const line = (x0, y0, x1, y1) => { const a = V(x0, y0, 0.026), b = V(x1, y1, 0.026), g = part(new T.BoxGeometry(a.distanceTo(b), 0.011, 0.006), '#bfe4ff', { at: a.clone().lerp(b, 0.5).toArray(), turn: [0, 0, Math.atan2(y1 - y0, x1 - x0)] }); return g.rotateX(-0.18).translate(0, 1.05, 0.06); };
-  const light = [line(-0.7, -0.3, 0.7, -0.3), line(-0.7, -0.44, 0.35, -0.44), line(0.5, -0.4, 0.7, -0.4), line(0.5, -0.45, 0.66, -0.45)];
-  for (const [cx, r] of [[0, 0.36], [-0.5, 0.17], [0.5, 0.17]]) for (let i = 0; i < 10; i++) { const a = i * Math.PI / 10, b = (i + 1) * Math.PI / 10; light.push(line(cx + Math.cos(a) * r, -0.3 + Math.sin(a) * r, cx + Math.cos(b) * r, -0.3 + Math.sin(b) * r)); }
-  light.push(line(0, 0.06, 0, 0.4), line(-0.12, 0.3, 0.12, 0.3), line(-0.33, -0.16, 0.33, -0.16));
+  // Die Station von der Seite, genau wie sie einmal dasteht, darüber die Wellen mit dem Schiff, unten Maß und Schriftfeld
+  const k = 0.198, light = plan().map(([a, b, c, d]) => line(a * k, b * k - 0.30, c * k, d * k - 0.30));
+  for (let i = 0; i < 16; i++) { const wave = (x) => 0.415 + 0.012 * Math.sin(x * 34), x = -0.7 + i * 0.0875; light.push(line(x, wave(x), x + 0.0875, wave(x + 0.0875))); }
+  light.push(line(0.24, 0.43, 0.50, 0.43), line(0.24, 0.43, 0.20, 0.475), line(0.50, 0.43, 0.54, 0.475), line(0.20, 0.475, 0.54, 0.475), line(0.33, 0.475, 0.33, 0.51), line(0.33, 0.51, 0.42, 0.51), line(0.42, 0.51, 0.42, 0.475));
+  for (let i = 0; i < 5; i++) light.push(line(0.46, 0.40 - i * 0.075, 0.46, 0.365 - i * 0.075));   // das Seil, an dem die Räume herunterkommen
+  light.push(line(-0.69, -0.40, 0.30, -0.40), line(-0.69, -0.385, -0.69, -0.415), line(0.30, -0.385, 0.30, -0.415), line(0.44, -0.375, 0.70, -0.375), line(0.44, -0.475, 0.70, -0.475), line(0.44, -0.375, 0.44, -0.475), line(0.70, -0.375, 0.70, -0.475), line(0.48, -0.41, 0.64, -0.41), line(0.48, -0.44, 0.58, -0.44));
   return { steel: p, light };
 }
 function site() {   // der freigeräumte Platz für die Station
@@ -276,6 +280,7 @@ export class Meridian {
         // Die Scheinwerfer im Hof strahlen den Rumpf von vorn an
         totalEmissiveRadiance += diffuseColor.rgb * vec3(1.25, 1.05, 0.72) * mix(0.62, 0.4, front) * uFlood * max(0.0, nw.z * 0.8 + 0.25) * smoothstep(3.1, 0.3, length(vec2(vPart.x + 0.4, vPart.y * 1.3))) * 0.8; }` });
     const boat = this.boat = new T.Group(), yard = this.yard = new T.Group();
+    this.tower = [x + 0.45 * Math.cos(turn), env.height(x, z) + 0.62 + 1.75, z - 0.45 * Math.sin(turn)];   // Spitze des Turms, siehe frameField in scene.js
     const ship = new T.Mesh(weld(submarine()), this.hull);
     this.glass = new T.Mesh(portholes(), new T.MeshBasicMaterial({ vertexColors: true }));
     this.tones = Array.from({ length: 5 }, () => ({ now: 0, goal: 0 }));

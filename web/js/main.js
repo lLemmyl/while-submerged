@@ -450,9 +450,9 @@ let floaters = [];
 function buildResources() {
   for (const item of game.items) {
     // Die Walzen sind einzelne Zeichen. Vorgelesen wird stattdessen die ganze Zahl mit ihrem Namen
-    const amount = el('b', { textContent: '0', ariaHidden: 'true' }), name = el('small', { textContent: item.name, ariaHidden: 'true' }), spoken = el('span', { className: 'sr' }), rate = el('small', { className: 'rate' });
+    const amount = el('b', { textContent: '0', ariaHidden: 'true' }), name = el('small', { textContent: item.name, ariaHidden: 'true' }), spoken = el('span', { className: 'sr' }), rate = el('small', { className: 'rate' }), flow = el('span', { className: 'flow' });
     const box = el('div', { className: 'resource' }, icon(ICONS[item.key]), el('div', {}, amount, name, spoken, rate),
-      el('span', { className: 'in-code' }, tr(`${item.name} im Code: `, `${item.name} in code: `), el('code', { textContent: item.code })));
+      el('span', { className: 'in-code' }, tr(`${item.name} im Code: `, `${item.name} in code: `), el('code', { textContent: item.code }), flow));
     box.style.setProperty('--c', item.color);
     box.onclick = () => {   // für Touch, mit der Maus reicht Zeigen
       box.classList.add('named');
@@ -463,7 +463,7 @@ function buildResources() {
     const coin = el('span');
     coin.style.setProperty('--c', item.color);
     $('#wallet').append(coin);
-    resources[item.key] = { ...item, box, amount, spoken, rate, coin };
+    resources[item.key] = { ...item, box, amount, spoken, rate, flow, coin };
     shown[item.key] = null;
   }
 }
@@ -481,9 +481,14 @@ function drums(box, text) {
   }
 }
 
+// Ändert sich, sobald eine Schrift fertig geladen ist: Was vorher gemessen wurde, stimmt dann nicht mehr
+let fontsLoaded = 0;
+document.fonts.addEventListener('loadingdone', () => fontsLoaded++);
+const fonts = () => document.fonts.status + fontsLoaded;
+
 /** So breit wird ein Zähler mit dem längsten Namen und der längsten Zahl. Gemessen, nicht geschätzt: Schriftart und Schriftgröße sind wählbar. */
 function counterWidth(names, compact, tight) {
-  const root = document.documentElement, key = [names.join(), compact, tight, root.style.getPropertyValue('--type'), root.dataset.font, innerWidth > 1000, innerHeight > 700, document.fonts.status].join('|');
+  const root = document.documentElement, key = [names.join(), compact, tight, root.style.getPropertyValue('--type'), root.dataset.font, innerWidth > 1000, innerHeight > 700, fonts()].join('|');
   if (counterWidth[key]) return counterWidth[key];
   const amount = el('b', { className: 'long' });
   drums(amount, number(tight ? 888888 : 8888888));
@@ -502,6 +507,7 @@ function placeCounters() {
   const ways = n > 5 ? [[6, 1, 0], [4, 1, 0], [4, 1, 1], [3, 1, 0], [3, 1, 1]] : [[n, 0, 0], [n, 1, 0], [n, 1, 1], [4, 0, 0], [3, 0, 0], [3, 1, 0], [3, 1, 1]].filter(([columns]) => columns <= n);
   const [columns, compact, tight] = (ways.find(([columns, ...how]) => room(columns) >= counterWidth(names, ...how)) ?? ways.at(-1)).map((v, i) => (i ? Boolean(v) : v));
   box.classList.toggle('compact', compact);
+  box.classList.toggle('low', n / columns > 2 && innerHeight < 640);   // niedriges Fenster: Die Menge je Minute steht dann nur im Schild, das aufklappt
   box.style.setProperty('--columns', columns);
   box.style.setProperty('--fit', Math.max(0.72, Math.min(1, (room(columns) - 16) / (counterWidth(names, compact, tight) - 12))).toFixed(2));
   if (tight !== Boolean(drawResources.tight)) {
@@ -730,7 +736,7 @@ function drawMission() {
 const NEAR = ['near', 'brief', 'roll'];
 function fitMission() {
   const box = $('#mission'), text = $('#mission p'), root = document.documentElement;
-  const key = [box.clientWidth, innerWidth, innerHeight, root.style.getPropertyValue('--type'), root.dataset.font, document.fonts.status, box.className.includes('folded'), drawMission.card,
+  const key = [box.clientWidth, innerWidth, innerHeight, root.style.getPropertyValue('--type'), root.dataset.font, fonts(), box.className.includes('folded'), drawMission.card,
     ...$('#mission .goals').children.length ? [drawMission.names] : [], $('#mission-almost').textContent, ...['#mission-note', '#variables', '#slow'].map((id) => $(id).hidden), ...[...$('#mission .mission-actions').children].map((n) => n.hidden || n.textContent)].join('|');
   if (fitMission.key === key || !text.clientWidth) return;
   fitMission.key = key;
@@ -1317,7 +1323,7 @@ function drawSlow(running, paused) {
 /** Die Tasten unten stehen immer in einer Reihe. Gemessen mit der längsten Anzeige, damit beim Starten nichts springt. */
 const TRIMS = ['no-keys', 'slim', 'no-icons', 'lamp', 'tiny'];   // was nacheinander wegfällt: Tastenkürzel, Luft, Symbole, das Wort neben der Lampe, zuletzt wird die Schrift kleiner
 function fitControls() {
-  const row = $('.controls'), root = document.documentElement, key = [row.clientWidth, innerWidth > 1000, innerHeight > 700, root.style.getPropertyValue('--type'), root.dataset.font, document.fonts.status, $('#pace').hidden, $('#pace').textContent.length].join('|');
+  const row = $('.controls'), root = document.documentElement, key = [row.clientWidth, innerWidth > 1000, innerHeight > 700, root.style.getPropertyValue('--type'), root.dataset.font, fonts(), $('#pace').hidden, $('#pace').textContent.length].join('|');
   if (fitControls.key === key || !row.clientWidth) return;
   fitControls.key = key;
   row.classList.remove(...TRIMS);
@@ -1691,13 +1697,14 @@ const finale = guard(async (key, again = false) => {
       await Promise.race([skip, pause(scene.reduced ? 1500 : again ? 2500 : 6500)]);
     } else {   // Kamerafahrt zur Station, während sie aus dem Boden wächst
       scene.mode = 'station';
-      if (!again) setTimeout(() => sound.mission('section'), 900);
-      await Promise.race([skip, pause(again ? 3000 : 5200)]);
+      if (!again) { scene.environment.parade = 'go'; setTimeout(() => sound.mission('section'), 900); }
+      await Promise.race([skip, pause(scene.reduced ? 2000 : again ? 3000 : 10500)]);
     }
     await ending.open({ ...chapterFacts(key), picture: await scene.photo() });
   } finally {
     flash(0);
     scene.surface = 0;
+    scene.environment.parade = null;
     scene.showAbove(false);
     show(before);
   }
@@ -1773,7 +1780,7 @@ function receive(next) {
   if (next.update && !known) notify('Update', tr(`Version ${next.update.version} ist da`, `Version ${next.update.version} is here`), next.update.auto
     ? tr('Sie wird beim Schließen des Spiels installiert.', 'It will be installed when you close the game.') : tr('Lade sie dort herunter, wo du das Spiel herhast.', 'Download it where you got the game.'));
   if (!fresh && next.won !== null && won === null) finale('surface');
-  if (!fresh && next.station !== null && station === null) finale('station');
+  if (!fresh && next.station !== null && station === null) { scene.environment.parade = 'wait'; finale('station'); }
 }
 
 function layout() {
@@ -1812,7 +1819,7 @@ function show(next) {
   if (play) editor.focus();
   else if (next === 'menu') { drawStart(); $('#play').focus(); }
   if (next === 'photo') scene.framePhoto();
-  else if (before === 'photo') Object.assign(scene.orbit, { goalYaw: 0, goalPitch: 0.6, goalZoom: 1 });
+  else if (before === 'photo') scene.lookHome();
   show.back = before === 'photo' ? 'play' : before;
   layout();
 }
@@ -2319,6 +2326,7 @@ async function start() {
         const rate = state.rates[key];
         r.box.classList.toggle('last', state.known.includes(key) && (++place % columns === 0 || place === state.known.length));   // ihr Schild klappt nach links auf
         r.rate.textContent = `${number(rate)}/min`;
+        r.flow.textContent = `, ${r.rate.textContent}`;
         const spoken = `${amountOf(key, Math.floor(state.items[key]))}, `;
         if (r.spoken.textContent !== spoken) r.spoken.textContent = spoken;
         r.box.classList.toggle('empty', !state.items[key] && !state.rates[key]);

@@ -3186,7 +3186,7 @@ class ServerTests(unittest.TestCase):
 
         def edited(name, content):
             self.call("save_script", name=name, content=content)
-            for _ in range(25):   # auf langsamen Rechnern dauert es etwas, bis der neue Stand verglichen ist
+            for _ in range(100):   # auf langsamen Rechnern dauert es etwas, bis der neue Stand verglichen ist
                 time.sleep(0.3)
                 if self.game.snapshot()["edited"] == wanted.get((name, content), []):
                     break

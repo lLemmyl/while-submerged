@@ -189,7 +189,7 @@ def follow(session, cancelled):
 
     Ist der Rechner überlastet, bekommt das Programm sekundenlang keine Rechenzeit. Das ist kein Stillstand, deshalb zählt auch, wie viel es gerechnet hat."""
     begin = last = time.monotonic()
-    seen, first, since = 0, None, None
+    seen, first, since = 0, None, desktop.effort(session._job)
 
     def busy(before, seconds):
         used = desktop.effort(session._job)
@@ -202,7 +202,9 @@ def follow(session, cancelled):
             since = desktop.effort(session._job)
             begin, first = (begin, first) if seen else (now, since)
             last, seen = now, len(session.trace)
-        if now - last > START or seen and now - last > SILENT and busy(since, SILENT / 2):
+        # Vor dem ersten Befehl startet erst Python, das dauert je nach Rechner. Selbst dann gilt: Ohne Rechenzeit hängt nichts fest
+        patience = SILENT if seen else START
+        if now - last > patience and busy(since, patience / 2 if seen else patience / 6) or now - last > 3 * START:
             return False
         if seen and now - begin > LONGEST and (now - begin > 3 * LONGEST or busy(first, LONGEST / 4)):
             break

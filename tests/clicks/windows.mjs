@@ -7,7 +7,7 @@ const { say, bad, ev, api, click, type, shot, close } = await open({ name: `wind
 const T = (name, okay, info = '') => (okay ? say('ok', name) : bad(name, '>>', JSON.stringify(info)));
 const key = (at, k) => ev(`document.querySelector(${JSON.stringify(at)}).dispatchEvent(new KeyboardEvent('keydown', { key: '${k}', code: 'Key${k.toUpperCase()}', keyCode: ${k.toUpperCase().charCodeAt(0)}, ctrlKey: true, bubbles: true, cancelable: true }))`);
 const letters = (value) => ev(`(s => { s.value = '${value}'; s.dispatchEvent(new Event('change', { bubbles: true })); })(document.querySelector('#type'))`);
-const shut = () => ev(`for (const d of document.querySelectorAll('dialog[open]')) d.close(); for (const s of ['#handbook', '#coach', '#upgrades']) if (!document.querySelector(s).hidden) document.querySelector(s + ' .close').click(); document.querySelector('#menu').hidden = true`);
+const shut = () => ev(`for (const d of document.querySelectorAll('dialog[open]')) d.close(); for (const s of ['#handbook', '#coach', '#upgrades']) if (!document.querySelector(s).hidden) document.querySelector(s + ' .close').click(); document.querySelector('#menu').hidden = true; document.querySelector('#tour:not([hidden]) .primary')?.click()`);
 // Was in den vier Ecken einer Stahlplatte auf einer Schraube liegt, und welche Knöpfe aus dem Fenster ragen. In den Upgrades wandert die Karte unter den Rand, dort zählt nur der Kopf
 const look = () => ev(`(() => {
   const seam = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--seam')), a = seam * 1.18, z = seam * 2.02, wrong = [];
@@ -47,7 +47,7 @@ const windows = async (note) => {
     if (!(await ev(`(b => { if (!b) return false; b.hidden = false; b.click(); return true; })(document.querySelector('${at}'))`))) { wrong.push(`${at} fehlt`); continue; }
     await until(() => ev(`Boolean(document.querySelector('dialog[open], #menu:not([hidden]), #upgrades:not([hidden])'))`), 4000);
     // Erst messen, wenn das Fenster nicht mehr hereinrutscht
-    await until(() => ev(`[...document.querySelectorAll('dialog[open], #menu:not([hidden]), #upgrades:not([hidden])')].every((n) => n.getAnimations().every((a) => a.playState !== 'running'))`), 5000);
+    await until(() => ev(`[...document.querySelectorAll('dialog[open], #menu:not([hidden]), #upgrades:not([hidden])')].every((n) => n.getAnimations().every((a) => a.playState !== 'running' || a.timeline !== document.timeline))`), 5000);
     await sleep(200);
     wrong.push(...await look(), ...await tiny());
     if (at === '#open-versions') T(`Leeres Fenster ist klein${note}`, await ev(`document.querySelector('#versions').offsetHeight < 260`), await ev(`document.querySelector('#versions').offsetHeight`));

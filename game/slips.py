@@ -140,7 +140,8 @@ def broken(text, message, lines, number, works):
                 return (tr("Hinter den Namen gehören Klammern", "The name has to be followed by brackets"),
                         tr("Braucht dein Befehl keine Angaben, bleiben sie leer. Danach kommt der Doppelpunkt.", "If your command needs no information, they stay empty. After that comes the colon."), right, missions.DEFINING)
         else:
-            right = working(f"def {name}{re.sub(r'(?<=[\w])\s+(?=[^\W\d])', ', ', inside)}:")
+            listed = re.sub(r"(?<=[\w])\s+(?=[^\W\d])", ", ", inside)   # nicht im f-String: Das kann Python erst ab 3.12
+            right = working(f"def {name}{listed}:")
             if right and name == named[1] and re.search(r"\w\s+\w", inside):
                 return (tr("Zwischen den Angaben fehlt ein Komma", "There is a comma missing between the inputs"),
                         tr("Nimmt dein Befehl mehrere Angaben an, trennst du ihre Namen mit Kommas.", "If your command takes several inputs, separate their names with commas."), right, missions.DEFINING)
