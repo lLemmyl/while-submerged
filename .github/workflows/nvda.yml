@@ -35,6 +35,9 @@ jobs:
         env:
           HEADED: 1
           NO_GPU: 1
+      - run: sed -i 's/ aria-label="Ausgabe" data-en-label="Output"//' web/index.html && git diff --stat
+        shell: bash
+        if: always()
       - run: node tests/clicks/nvda.mjs en
         if: always()
         env:
