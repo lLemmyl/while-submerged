@@ -336,7 +336,12 @@ function site() {   // der freigeräumte Platz für die Station
   // Das Schiff über uns leuchtet herunter, vier Seile mit Haken warten schon auf die Räume
   const beam = [];
   for (const [x, z, sx] of [[-2.25, 0.35, -0.9], [0, -0.45, 0.2], [2.3, 0.40, 1.0]]) {
-    beam.push(part(new T.CylinderGeometry(0.16, 1.15, 13, 30, 24, true), '#ffeec8', { at: [x + sx * 0.5, 6.4, z - 0.6], turn: [0.09, 0, sx * 0.075] }));
+    const cone = part(new T.CylinderGeometry(0.16, 1.15, 13, 48, 24, true), '#ffeec8', { at: [x + sx * 0.5, 6.4, z - 0.6], turn: [0.09, 0, sx * 0.075] }), { position, color } = cone.attributes;
+    for (let i = 0; i < position.count; i++) {   // Wasser schluckt Licht: Nach unten wird es schwächer und kühler
+      const y = T.MathUtils.clamp(position.getY(i) / 13, 0, 1), k = 0.16 + 0.62 * y ** 1.5;
+      color.setXYZ(i, k * (0.62 + 0.38 * y), k * (0.92 + 0.02 * y), k * (0.90 - 0.12 * y));
+    }
+    beam.push(cone);
     p.push(tube([V(x, 1.5, z), V(x + 0.05, 5, z - 0.1), V(x + sx * 0.4, 13, z - 0.6)], 0.030, 0.030, rope, '#b3a987', 8, 30), can(0.07, 0.09, 0.16, orange, [x, 1.46, z]), ring(0.075, 0.022, steel, [x, 1.28, z], [0, 0.4, 0], 5.0));
     light.push(ball(0.045, '#ff8a5a', [x, 1.60, z + 0.05]));
   }
@@ -498,7 +503,7 @@ export class Meridian {
       vertexShader: /* glsl */`varying vec3 vTone, vAt; varying float vEdge;
         void main() { vTone = color; vAt = (modelMatrix * vec4(position, 1.0)).xyz; vEdge = abs(dot(normalize((modelMatrix * vec4(normal, 0.0)).xyz), normalize(cameraPosition - vAt))); gl_Position = projectionMatrix * viewMatrix * vec4(vAt, 1.0); }`,
       fragmentShader: /* glsl */`varying vec3 vTone, vAt; varying float vEdge; uniform float uTime, uPower;
-        void main() { float dust = 0.82 + 0.18 * sin(vAt.x * 5.0 + vAt.y * 1.7 - uTime * 0.5) * sin(vAt.z * 4.0 + vAt.y * 2.3 + uTime * 0.4); gl_FragColor = vec4(vTone * uPower * 0.21 * smoothstep(0.0, 0.8, vEdge) * smoothstep(-0.6, 1.2, vAt.y) * dust, 1.0); }` });
+        void main() { float dust = 0.82 + 0.18 * sin(vAt.x * 5.0 + vAt.y * 1.7 - uTime * 0.5) * sin(vAt.z * 4.0 + vAt.y * 2.3 + uTime * 0.4); gl_FragColor = vec4(vTone * uPower * 0.21 * pow(smoothstep(0.0, 1.0, vEdge), 1.7) * smoothstep(-0.6, 1.8, vAt.y) * dust, 1.0); }` });
   }
 
   /** Formen einer Sache, fertig verschoben: am Boot, im Hof oder am Platz der Station */

@@ -1747,7 +1747,7 @@ const untouched = () => state.mission === 0 && !state.running && !state.training
 const opening = guard(async (again = false) => {
   if (view === 'ending' || !scene.ready) return;
   const before = view, box = $('#prologue'), line = box.querySelector('p'), veil = box.querySelector('.veil'), years = box.querySelector('.years'), count = years.querySelector('span');
-  let skipped = false, cue = 0;
+  let skipped = false, cue = 0, calm = scene.reduced;   // calm wird es auch, wenn der Rechner für den Film zu langsam ist
   $('#skip').onclick = () => { skipped = true; };
   store.set('opening', game.run_id);
   for (const id of ['#upgrades', '#coach', '#handbook']) sheet(id, false);
@@ -1766,15 +1766,16 @@ const opening = guard(async (again = false) => {
       prologue.begin(scene.reduced);
       await animate(1e9, () => {
         const { s } = prologue, part = prologue.shown % SHOWN;
+        if (prologue.calm && !calm) { calm = true; sound.film('stop'); }
         // Schwarzblenden an den Schnitten. Bei „Weniger Bewegung“ zwischen allen Bildern
-        veil.style.opacity = (scene.reduced ? Math.max(0, 1 - part / 0.7, 1 - (SHOWN - part) / 0.7) : Math.max(1 - s / 1.6, near(s, CUT.sink, 0.7) * 1.4, near(s, CUT.boat - 0.1, 0.55) * 1.3)).toFixed(3);
-        const text = scene.reduced ? texts.findLast(([at]) => at <= s + 1.4) : texts.find(([at, to]) => s >= at && s < to);
-        line.classList.toggle('on', Boolean(text) && (!scene.reduced || (part > 0.5 || prologue.shown < SHOWN) && part < SHOWN - 0.6));
+        veil.style.opacity = (calm ? Math.max(0, 1 - part / 0.7, 1 - (SHOWN - part) / 0.7) : Math.max(1 - s / 1.6, near(s, CUT.sink, 0.7) * 1.4, near(s, CUT.boat - 0.1, 0.55) * 1.3)).toFixed(3);
+        const text = calm ? texts.findLast(([at]) => at <= s + 1.4) : texts.find(([at, to]) => s >= at && s < to);
+        line.classList.toggle('on', Boolean(text) && (!calm || (part > 0.5 || prologue.shown < SHOWN) && part < SHOWN - 0.6));
         if (text && line.textContent !== text[2]) line.textContent = text[2];
         const rolling = s > CUT.years + 0.7 && s < CUT.boat - 0.45;
         years.classList.toggle('on', rolling);
-        if (rolling) drums(count, String(scene.reduced ? 0 : prologue.years).padStart(2, '0'));
-        while (cue < FILM_SOUNDS.length && FILM_SOUNDS[cue][0] <= s) { const [at, name, level] = FILM_SOUNDS[cue++]; if (!scene.reduced && s - at < 1) sound.film(name, level); if (name === 'years') sound.quiet(false); }
+        if (rolling) drums(count, String(calm ? 0 : prologue.years).padStart(2, '0'));
+        while (cue < FILM_SOUNDS.length && FILM_SOUNDS[cue][0] <= s) { const [at, name, level] = FILM_SOUNDS[cue++]; if (!calm && s - at < 1) sound.film(name, level); if (name === 'years') sound.quiet(false); }
       }, () => skipped || prologue.over || prologue !== scene.prologue);
     }
   } finally {
@@ -1784,7 +1785,7 @@ const opening = guard(async (again = false) => {
     scene.endPrologue();
     line.classList.remove('on'); years.classList.remove('on');
     show(again ? before : 'play');
-    if (skipped || scene.reduced) { veil.classList.add('soft'); veil.style.opacity = 0; await pause(450); veil.classList.remove('soft'); }
+    if (skipped || calm) { veil.classList.add('soft'); veil.style.opacity = 0; await pause(450); veil.classList.remove('soft'); }
     box.hidden = true;
   }
 });

@@ -8,7 +8,7 @@ const [, , lang = 'de', part = '1', size, calm] = process.argv,
   one = part === '1',
   end = one ? 'surface' : 'station',
   name = `story_${lang}_${part}${calm ? '_calm' : ''}`;
-const { data, say, bad, command, ev, api, click, shot, reloaded, close } = await open({
+const { data, say, bad, command, ev, api, click, shot, light, reloaded, close } = await open({
   name,
   lang,
   size,
@@ -84,7 +84,9 @@ T('Fenster am Ende', await until(() => shows('#ending'), 40000));
 await sleep(600);
 T('Geschichte zu Ende erzählt', (await text('#ending h2')) === (one ? L('Aufgetaucht!', 'Surfaced!') : L('Die Station steht!', 'The station is built!')), await text('#ending h2'));
 await fits('Seite 1 passt');
-await shot('ending_1');
+await sleep(1200);
+const behind = await light(await shot('ending_1'));
+T('Hinter dem Fenster sieht man die Welt', behind > 14, behind);
 await click('#ending .primary');
 await sleep(300);
 const facts = await ev(`[...document.querySelectorAll('.facts b')].map(n => n.textContent)`);

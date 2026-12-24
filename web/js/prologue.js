@@ -10,6 +10,7 @@ import { bolt, STORM, Storm } from './storm.js';
 export const CUT = { sink: STORM, years: 20.6, boat: 30.6, fail: 34.5, dark: 39.0, wake: 41.0, home: 42.8, end: 48.1 };
 /** „Weniger Bewegung“: lauter Standbilder an diesen Stellen, je SHOWN Sekunden, dazwischen wird abgeblendet */
 export const STILLS = [4.1, 19.6, 30.2, 34.0, 38.2, 42.6], SHOWN = 4.2;
+const CRAWL = 0.125, ENOUGH = 2.5;   // Bilder, die länger als CRAWL Sekunden brauchen, ruckeln. Kommen sie ENOUGH Sekunden lang, geht es mit Standbildern weiter
 const smooth = T.MathUtils.smoothstep, soft = T.MathUtils.smootherstep, lerp = T.MathUtils.lerp, clamp = T.MathUtils.clamp, V = () => new T.Vector3();
 const v = V(), w = V(), look = V(), tint = new T.Color(), either = () => Math.random() - 0.5;
 const TOUCH = CUT.sink + 5.9, FALL = CUT.fail + 2.1;   // da setzen die beiden auf
@@ -41,7 +42,7 @@ export class Prologue {
   /** calm: „Weniger Bewegung“ */
   begin(calm) {
     const { scene } = this, { environment: env, drones } = scene, m = env.meridian, d = drones.get(0);
-    Object.assign(this, { active: true, s: 0, calm, shown: 0, hit: false, thud: false, lost: false, tiles: false });
+    Object.assign(this, { active: true, s: 0, calm, shown: 0, crawl: 0, hit: false, thud: false, lost: false, tiles: false });
     m.tones.forEach((tone) => { tone.now = tone.goal = 1; });
     for (const mesh of this.grown) mesh.visible = true;
     this.past(0);
@@ -59,12 +60,17 @@ export class Prologue {
 
   /** Eine Bildzeit weiter. Danach weiß die Scene, ob sie Sturm oder Meeresgrund zeichnet */
   advance(dt) {
+    this.crawl = Math.max(0, this.crawl + (dt > CRAWL ? dt : -dt));
+    if (!this.calm && this.crawl > ENOUGH) {   // zu langsam für einen Film: lieber ruhige Bilder als Ruckeln
+      const next = STILLS.findIndex((at) => at >= this.s);
+      this.calm = true; this.shown = (next < 0 ? STILLS.length : next) * SHOWN;
+    }
     if (this.calm) {
-      this.shown += dt;
+      this.shown += Math.min(dt, 1.5);
       this.s = STILLS[Math.min(STILLS.length - 1, Math.floor(this.shown / SHOWN))];
       if (this.shown > STILLS.length * SHOWN) this.s = CUT.end;
-    } else this.s = Math.min(CUT.end, this.s + dt);
-    this.storm.age = this.s;
+    } else this.s = Math.min(CUT.end, this.s + Math.min(dt, 0.25));
+    this.storm.clock = this.s;
     this.scene.above = this.s < CUT.sink ? this.storm : null;
     this.scene.environment.meridian.look.uWet.value = Number(Boolean(this.scene.above));
     if (this.s > CUT.dark + 1.6) this.scene.wonders.fixed = null;   // es ist dunkel, da fällt der Wechsel zur echten Uhrzeit nicht auf

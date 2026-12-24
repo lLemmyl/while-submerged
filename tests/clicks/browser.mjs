@@ -193,7 +193,11 @@ export async function open({ name, lang, mission, speed, size = '1400x850', minu
     const { data: picture } = await command('Page.captureScreenshot', { format: 'jpeg', quality: 70 });
     if (process.env.NO_GPU) await ev('window.drawing = false');
     if (picture) fs.writeFileSync(path.join(results, `${title}.jpg`), Buffer.from(picture, 'base64'));
+    return picture;
   };
+  /** Wie hell der linke Rand eines Bildes ist, 0 bis 255. Dort liegt nie ein Fenster, nur die 3D-Welt. Ein schwarzes Bild meldet sonst kein Test */
+  const light = picture => ev(`(async () => { const map = await createImageBitmap(new Blob([Uint8Array.from(atob('${picture}'), (c) => c.charCodeAt(0))])), n = 24, c = new OffscreenCanvas(n, n).getContext('2d');
+    c.drawImage(map, 0, 0, map.width * 0.15, map.height, 0, 0, n, n); return c.getImageData(0, 0, n, n).data.reduce((sum, v, i) => sum + (i % 4 < 3 ? v : 0), 0) / n / n / 3; })()`);
   const ready = () => until(() => ev(`document.querySelector('#play')?.disabled === false`), 60000);
   const reloaded = async action => {
     await ev('window.old = 1');
@@ -228,5 +232,5 @@ export async function open({ name, lang, mission, speed, size = '1400x850', minu
     await ev(`(() => { const gl = document.createElement('canvas').getContext('webgl2');
     return gl && gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info')?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER); })()`),
   );
-  return { data, width, height, say, bad, command, ev, api, click, type, shot, reloaded, close };
+  return { data, width, height, say, bad, command, ev, api, click, type, shot, light, reloaded, close };
 }

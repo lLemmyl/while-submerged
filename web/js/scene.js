@@ -659,7 +659,7 @@ export class Scene {
     const step = Math.min(dt, 0.05);
     uniforms.uTime.value += step;
     const time = uniforms.uTime.value;
-    if (this.prologue?.active) this.prologue.advance(Math.min(dt, 0.25));   // in echter Zeit, damit Ton und Texte auch auf langsamen Rechnern passen
+    if (this.prologue?.active) this.prologue.advance(dt);   // in echter Zeit, damit Ton und Texte auch auf langsamen Rechnern passen
     if (this.above) {   // über Wasser: nur diese eine Szene, der Meeresgrund wartet
       this.age += step;
       this.draw();
@@ -716,7 +716,7 @@ export class Scene {
   draw() {
     const top = this.above;
     if (top) {
-      top.update(this.reduced ? 3 : uniforms.uTime.value, top.age ?? (this.reduced ? 12 : this.age), this.width / this.height);
+      top.update(this.reduced ? 3 : uniforms.uTime.value, top.clock ?? (this.reduced ? 12 : this.age), this.width / this.height);
       top.scale.value = this.particles.material.uniforms.uScale.value;
       this.post.focus(0, 1e3, 1);
       this.post.shared.uShafts.value = 0;

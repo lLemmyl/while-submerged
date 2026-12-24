@@ -2,7 +2,7 @@
 // und später noch einmal ansehen. node tests/clicks/opening.mjs SPRACHE [BREITExHÖHE] [calm]     calm: mit „reduzierter Bewegung“
 import { open, sleep, until } from './browser.mjs';
 const [, , lang = 'de', size, calm] = process.argv;
-const { say, bad, command, ev, api, click, shot, reloaded, close } = await open({ name: `opening_${lang}${calm ? '_calm' : ''}`, lang, size, speed: '4', minutes: 6, film: true });
+const { say, bad, command, ev, api, click, shot, light, reloaded, close } = await open({ name: `opening_${lang}${calm ? '_calm' : ''}`, lang, size, speed: '4', minutes: 6, film: true });
 const T = (what, okay, info = '') => (okay ? say('ok', what) : bad(what, '>>', JSON.stringify(info)));
 const runs = () => ev(`!document.querySelector('#prologue').hidden && document.body.classList.contains('ending')`);
 const over = () => ev(`document.querySelector('#prologue').hidden && !document.body.classList.contains('ending')`);
@@ -24,13 +24,14 @@ T('Der Film beginnt', await until(runs, 3000));
 T('Der erste Satz steht sofort da', /Meridian/.test(await ev(`document.querySelector('#prologue p.on')?.textContent ?? ''`)));
 T('Nichts liegt darüber', !(await ev(`document.querySelector('dialog[open]')`)));
 await until(() => ev(`told.length > 1`), 40000);
-let misfit = '';
+let misfit = '', brightest = 0;
 for (let i = 0; i < 80 && !(await over()); i++) {
   misfit ||= await ev(FITS);
-  if (i % 12 === 2) await shot(`film_${i}`);
+  if (i % 8 === 2) brightest = Math.max(brightest, await light(await shot(`film_${i}`)));
   await sleep(1000);
 }
 T('Er endet von selbst im Spiel', await until(over, 30000));
+T('Der Film zeigt Bilder', brightest > 14, brightest);
 T('Text, Zählwerk und Knopf passen ins Fenster', !misfit, misfit);
 const told = await ev(`told`);
 T('Alle Sätze kamen der Reihe nach', told.length === (calm ? 6 : 8) && /60|sechzig|Sixty/.test(told[0]) && /Drohne|drone/.test(told.at(-1)), told);

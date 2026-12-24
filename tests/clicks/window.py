@@ -33,7 +33,11 @@ def app():
 def drive(desktop, game):
     """Läuft neben dem Fenster und bedient es."""
     def ev(code):
-        return desktop.window.evaluate_js(code)
+        start = time.monotonic()
+        value = desktop.window.evaluate_js(code)
+        if time.monotonic() - start > 5:   # sonst sieht man bei einem Abbruch nicht, worauf gewartet wurde
+            print(f"       {time.monotonic() - start:.0f} s auf Antwort gewartet: {code[:60]}", flush=True)
+        return value
 
     def until(code, seconds):
         end = time.monotonic() + seconds
@@ -65,7 +69,11 @@ def drive(desktop, game):
         print("       Grafik:", ev("(() => { const g = document.querySelector('#world').getContext('webgl2'), i = g.getExtension('WEBGL_debug_renderer_info');"
                                     " return g.getParameter(i ? i.UNMASKED_RENDERER_WEBGL : g.RENDERER); })()"), flush=True)
         ev("document.querySelector('#play').click(); 1")
-        check("Einführung erscheint", until("Boolean(document.querySelector('#tour:not([hidden]) button'))", 20))
+        # Der Film vom Untergang läuft zuerst, danach kommt die Einführung
+        check("Film läuft an", until("document.querySelector('#prologue')?.hidden === false && !document.querySelector('#skip').disabled", 60))
+        time.sleep(2)
+        ev("document.querySelector('#skip').click(); 1")
+        check("Einführung erscheint", until("Boolean(document.querySelector('#tour:not([hidden]) button'))", 30))
         ev("document.querySelector('#tour button').click(); 1")
         time.sleep(1)
         ev("document.querySelector('#run').click(); 1")
