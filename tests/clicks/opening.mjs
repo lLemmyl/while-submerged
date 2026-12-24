@@ -31,7 +31,7 @@ for (let i = 0; i < 80 && !(await over()); i++) {
   await sleep(1000);
 }
 T('Er endet von selbst im Spiel', await until(over, 30000));
-T('Der Film zeigt Bilder', brightest > 14, brightest);
+T('Der Film zeigt Bilder', brightest > 5, brightest);   // es ist Nacht, ein schwarzes Bild hat 0
 T('Text, Zählwerk und Knopf passen ins Fenster', !misfit, misfit);
 const told = await ev(`told`), stills = await ev(`document.querySelector('#prologue').classList.contains('stills')`);
 if (stills && !calm) say('   Dieser Rechner war zu langsam für den Film, er wurde zu Standbildern');

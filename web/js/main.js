@@ -20,6 +20,8 @@ import { Scene } from './scene.js';
 import { Tour } from './tour.js';
 
 const $ = (selector) => document.querySelector(selector);
+/** Nur schreiben, was sich ändert: Sonst melden Vorlese-Programme jedes Mal etwas Neues, und der Browser rechnet umsonst neu */
+const put = (node, name, value) => { if (node[name] !== value) node[name] = value; };
 const el = (tag, props = {}, ...children) => {
   const node = Object.assign(document.createElement(tag), props);
   node.append(...children);
@@ -557,7 +559,7 @@ function drawResources(dt) {
 /** Was im Meer gerade los ist, steht unter den Rohstoffen. Ein Klick erklärt es. */
 function drawSea() {
   const box = $('#sea'), event = state.sea;
-  box.hidden = !event;
+  put(box, 'hidden', !event);
   if (!event) return;
   box.style.top = `${Math.round($('#resources').getBoundingClientRect().bottom) + 10}px`;
   const { kind, x, y, item } = event, key = [kind, x, y, item].join();
@@ -635,7 +637,7 @@ function drawFloaters(dt) {
 
 function drawTip() {
   const info = scene.describe(), tip = $('#tip');
-  tip.hidden = !info;
+  put(tip, 'hidden', !info);
   if (!info) return;
   const key = `${info.title}|${info.x}|${info.y}|${info.info}`;
   if (tip.dataset.key !== key) {
@@ -714,7 +716,7 @@ function drawMission() {
   const hint = again?.done ? '' : state.missing.length ? state.long ?? ''
     : state.almost ?? (go ? tr('Sieht richtig aus! Klick auf Start und sieh zu, was dein Programm macht.', 'Looks right! Click Start and watch what your program does.')
       : right && program().paused === null ? tr('Läuft! Sieh in Ruhe zu. Weiter geht es, sobald du alles einmal gesehen hast.', 'Running! Take your time and watch. It goes on once you have seen everything once.') : '');
-  almost.hidden = !hint;
+  put(almost, 'hidden', !hint);
   almost.classList.toggle('ready', go && !state.almost);
   if (almost.textContent !== hint) almost.textContent = hint;
   drawAsk();
@@ -774,7 +776,7 @@ function drawConsole() {
   const panel = $('#panel').classList, empty = !outputOf(current).childElementCount && !(Number(store.get('console', 0)) > 0);
   if (!empty) { drawConsole.since = null; panel.remove('quiet'); return; }
   drawConsole.since ??= performance.now();
-  if (performance.now() - drawConsole.since > 3000) panel.add('quiet');
+  if (performance.now() - drawConsole.since > 3000 && !panel.contains('quiet')) panel.add('quiet');
 }
 
 // input(): Das Programm wartet, bis hier eine Antwort steht
@@ -1074,7 +1076,7 @@ function drawHelpButton() {
   if (progress.key !== key || earning || view !== 'play' || helpOpen()) progress = { key, at: now };
   if (running) failed = false;
   $('#open-coach').classList.toggle('call', !tour.active && !game.experienced && (failed || (taskNumber() !== null && !state.training?.done && now - progress.at > 180000)));
-  $('#open-coach').ariaExpanded = String(helpOpen());
+  put($('#open-coach'), 'ariaExpanded', String(helpOpen()));
 }
 
 function showBook(chapter, heading) {
@@ -1302,7 +1304,7 @@ function drawOutdated() {
     button.textContent = stale ? tr('Neu starten', 'Restart') : tr(`${current} starten`, `Start ${current}`);
   }
   box.querySelector('kbd').hidden = paused !== null;   // dort heißt F5 „Weiter“
-  box.hidden = !visible;
+  put(box, 'hidden', !visible);
 }
 
 // Zeitlupe: Schritt für Schritt von selbst, nachdem man „Schritt“ gedrückt hat
@@ -2416,12 +2418,12 @@ async function start() {
       for (const [key, r] of Object.entries(resources)) {
         const rate = state.rates[key];
         r.box.classList.toggle('last', state.known.includes(key) && (++place % columns === 0 || place === state.known.length));   // ihr Schild klappt nach links auf
-        r.rate.textContent = `${number(rate)}/min`;
-        r.flow.textContent = `, ${r.rate.textContent}`;
+        put(r.rate, 'textContent', `${number(rate)}/min`);
+        put(r.flow, 'textContent', `, ${r.rate.textContent}`);
         const spoken = `${amountOf(key, Math.floor(state.items[key]))}, `;
-        if (r.spoken.textContent !== spoken) r.spoken.textContent = spoken;
+        put(r.spoken, 'textContent', spoken);
         r.box.classList.toggle('empty', !state.items[key] && !state.rates[key]);
-        r.box.hidden = r.coin.hidden = !state.known.includes(key);   // Kapitel 2 erst zeigen, wenn es so weit ist
+        for (const part of [r.box, r.coin]) put(part, 'hidden', !state.known.includes(key));   // Kapitel 2 erst zeigen, wenn es so weit ist
       }
     }
     scene.hide(view === 'ending' ? 0 : hidden && !$(hidden).hidden ? 2 : document.querySelector('dialog[open]') ? 1 : 0);
@@ -2489,7 +2491,7 @@ async function start() {
   const light = $('#water-light');
   let drift = 0;
   setInterval(() => {
-    light.hidden = scene.level === 'low';
+    put(light, 'hidden', scene.level === 'low');
     if (light.hidden || scene.reduced || document.hidden || scene.mode !== 'play') return;
     drift = (drift + 0.7) % 260;
     light.style.setProperty('--drift', `${drift.toFixed(1)}px`);
