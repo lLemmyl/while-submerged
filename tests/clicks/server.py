@@ -35,7 +35,7 @@ def save(folder, lang, number=None):
 
 
 def run(speed):
-    from game import engine, missions, server
+    from game import engine, missions, server, solutions
     speed = float(speed)
 
     class Time:
@@ -65,7 +65,7 @@ def run(speed):
         world = game.world
         m = missions.MISSIONS[world.mission] if world.mission < len(missions.MISSIONS) else None
         return {"mission": world.mission, "count": len(missions.MISSIONS), "key": m and m.key, "time": world.time, "start": game.farm.session.number if game.farm.session else 0, "upgrade": m and m.upgrade,
-                "practice": bool(m and m.bench is not None), "solution": m and m.solution, "files": m and m.files,
+                "practice": bool(m and m.bench is not None), "solution": m and solutions.spoken(m.key, m.solution), "files": m and m.files,
                 "goals": m.goals(world) if m else [], "running": game.running}
 
     engine.time, engine.threading = Time(), Threads()
