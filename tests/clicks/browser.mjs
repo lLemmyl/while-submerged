@@ -27,7 +27,7 @@ export async function until(check, ms, step = 150) {
   }
 }
 
-export async function open({ name, lang, mission, speed, size = '1400x850', minutes, before, prepare, asked = 'end' }) {
+export async function open({ name, lang, mission, speed, size = '1400x850', minutes, before, prepare, asked = 'end', film = false }) {
   const [width, height] = size.split('x').map(Number);
   const results = path.join(HERE, '../results', name),
     data = fs.mkdtempSync(path.join(os.tmpdir(), 'submerged-'));
@@ -147,6 +147,11 @@ export async function open({ name, lang, mission, speed, size = '1400x850', minu
   // Der weiche Rand an Listen zählt nicht: Er hängt am Rollen und nicht an der Zeit, läuft also immer
   const still = selector => until(() => ev(`(() => { const b = document.querySelector(${JSON.stringify(selector)});
     return !b || !document.getAnimations().some((a) => a.playState === 'running' && a.timeline === document.timeline && a.effect.getComputedTiming().endTime !== Infinity && a.effect.target?.contains(b)); })()`), 2000);
+  const skipFilm = async (patience = 0) => {
+    if (film || !(await until(() => ev(`document.querySelector('#prologue')?.hidden === false`), patience))) return;
+    await ev(`document.querySelector('#skip').click()`);
+    if (!(await until(() => ev(`document.querySelector('#prologue').hidden`), 20000))) bad('Der Film lässt sich nicht überspringen');
+  };
   const click = async (selector, settled) => {
     await still(selector);
     const spot = await ev(`(() => {
@@ -164,6 +169,8 @@ export async function open({ name, lang, mission, speed, size = '1400x850', minu
     }
     for (const type of ['mousePressed', 'mouseReleased'])
       await command('Input.dispatchMouseEvent', { type, x: spot[0], y: spot[1], button: 'left', buttons: 1, clickCount: 1 });
+    // Ein ganz neues Spiel beginnt mit dem Film. Den prüft opening.mjs, alle anderen überspringen ihn
+    if (selector === '#play') await skipFilm();
     return true;
   };
   const type = async text => {
@@ -191,7 +198,9 @@ export async function open({ name, lang, mission, speed, size = '1400x850', minu
   const reloaded = async action => {
     await ev('window.old = 1');
     await action();
-    return until(() => ev(`!window.old && document.querySelector('#play')?.disabled === false`), 60000);
+    const back = await until(() => ev(`!window.old && document.querySelector('#play')?.disabled === false`), 60000);
+    await skipFilm(400);   // nach „Neues Spiel“ geht es ohne Klick los
+    return back;
   };
 
   for (const area of ['Runtime', 'Log', 'Page']) await command(`${area}.enable`);

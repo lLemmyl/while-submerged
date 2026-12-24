@@ -158,8 +158,8 @@ UPGRADES = {
                {"data": 1200, "relic": 100}, {"data": 2500, "relic": 250},
                {"coin": 900, "pearl": 700}, {"coin": 2500, "engine": 5}], ["beacons"]),
     "surface": ("SURFACE", ("Auftauchen", "Surface"),
-                ("Das große Ziel: Bau die Rettungskapsel und kehre ans Licht zurück.",
-                 "The big goal: build the escape pod and return to the light."),
+                ("Das große Ziel: Mach die Meridian flott und bring sie zurück ans Licht.",
+                 "The big goal: get the Meridian afloat and bring her back to the light."),
                 [{"nodule": 5000, "ore": 10000, "crystal": 20000, "data": 2000, "relic": 250}],
                 ["sonar", "fleet"]),
     # Freiwillige Helfer

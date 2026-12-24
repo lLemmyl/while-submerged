@@ -3,13 +3,14 @@
 [Deutsch](README.de.md)
 
 **Learn to program by coding your way back to the light.** You control a diving drone with **real Python**, gather
-resources, buy upgrades and automate everything until you can build the escape pod and surface. After that, chapter 2
+resources, buy upgrades and automate everything until the Meridian, an old submarine, can surface again. After that, chapter 2
 takes you back down to build a deep-sea station.
 
 ![Short film: typing a first loop, a drone covering the whole area, and later a whole fleet at work](docs/play-en.webp)
 
 - **Made for people who have never programmed.** 178 small missions, each with at most one new thing, all explained first.
-- **With a story:** your boat is stuck on the seabed, right next to an ancient submarine full of secrets. You can switch it off.
+- **With a story:** you are searching for a submarine that vanished in a storm sixty years ago. Right next to it, your own boat loses power. A short
+  film shows how it all began. You can switch the story off.
 - **Real Python**, not a made-up language. What you learn works everywhere else, too. Programs without the drone can be saved as a file and run without the game.
 - **Help that reads your code**, says what is wrong and only shows the solution at the very end.
 - **Runs offline**, no account, no ads. English and German.
@@ -99,8 +100,9 @@ All functions are explained in the in-game **handbook**.
 - `game/engine.py`, `game/runner.py`: run your code in its own process
 - `game/server.py`: connects game and interface (only reachable from your own computer)
 - `game/desktop.py`: everything that depends on the operating system, `packaging/`: app build
-- `web/`: 3D interface. Models, sea, music and sounds are generated while the game runs, there are no model or sound files. Only
-  the steel and paper of the windows (`web/surfaces/`) are pictures, calculated by `packaging/surfaces.py`
+- `web/`: 3D interface. Models, sea, music and sounds are generated while the game runs, there are no model or sound files. The
+  only pictures are the steel and paper of the windows (`web/surfaces/`, calculated by `packaging/surfaces.py`) and the ink
+  drawings in the logbook (`web/drawings/`, made from the 3D models by `packaging/drawings.mjs` and `packaging/drawings.py`)
 - `web/vendor/`: Three.js, CodeMirror and fonts (licences in `LICENSES.txt`)
 - `extras/`: **spoiler:** the best farm for maxed-out upgrades
 - `tests/`: tests. **Spoiler:** `solution_bot.py` plays the whole game.

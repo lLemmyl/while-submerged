@@ -5,7 +5,7 @@ import { open, sleep, until } from './browser.mjs';
 const lang = process.argv[2] ?? 'de', size = process.argv[3] ?? '1400x850';
 const { say, bad, ev, click, shot, close } = await open({ name: `surroundings_${lang}_${size}`, lang, mission: process.env.MISSION ?? 'mussel_bed', speed: '4', size, minutes: 4 });
 const T = (name, okay, info = '') => (okay ? say('ok', name) : bad(name, '>>', JSON.stringify(info)));
-const NAMES = ['ankommen', 'riff', 'werkstatt', 'tief', 'licht'], MARKS = [0, 1, 2, 4, 6];   // Wahrzeichen in der Mitte jeder Stimmung
+const NAMES = ['ankommen', 'riff', 'werkstatt', 'tief', 'licht'], MARKS = [0, 1, 3, 5, 7];   // Wahrzeichen in der Mitte jeder Stimmung
 
 // Die Szene ist nicht von außen zu erreichen: Beim nächsten Bild verrät sie sich selbst
 await ev(`import('/js/surroundings.js').then(({ Surroundings }) => { const { update } = Surroundings.prototype;
@@ -13,7 +13,7 @@ await ev(`import('/js/surroundings.js').then(({ Surroundings }) => { const { upd
 T('Umgebung gefunden', await until(() => ev(`Boolean(window.around)`), 20000));
 const now = () => ev(`(() => { const s = window.around; return { index: s.index, t: s.t, marks: s.marks.map((m) => (m ? m.up : null)), shown: s.marks.map((m) => Boolean(m?.group.visible)), water: s.scene.fog.color.toArray(), lit: s.now.glow[0] }; })()`);
 const loaded = await now();
-T('Beim Laden gilt die Stimmung sofort', loaded.t === 1 && loaded.index === 3 && loaded.marks[4] === 1 && loaded.shown.filter(Boolean).length === 1, loaded);
+T('Beim Laden gilt die Stimmung sofort', loaded.t === 1 && loaded.index === 3 && loaded.marks[5] === 1 && loaded.shown.filter(Boolean).length === 1, loaded);
 await shot('menue');
 if (process.env.MENU) for (const [i, name] of NAMES.entries()) { await ev(`window.around.index = null; window.around.set(${(i + 0.5) / NAMES.length})`); await sleep(400); await shot(`menue_${name}`); }
 await click('#play');
@@ -32,10 +32,10 @@ for (const [i, name] of NAMES.entries()) {
 await ev(`(() => { const s = window.around; s.index = null; s.set(0.3); s.set(0.5); window.mixed = null;
   const look = () => { if (s.t > 0.3 && s.t < 1) window.mixed ??= { t: s.t, lit: s.now.glow[0] }; if (s.t < 1) requestAnimationFrame(look); }; look(); })()`);
 const before = await now();
-T('Übergang fängt beim alten Stand an', before.index === 2 && before.t < 0.3 && before.marks[2] === 0 && before.marks[1] === 1, before);
+T('Übergang fängt beim alten Stand an', before.index === 2 && before.t < 0.3 && before.marks[3] === 0 && before.marks[1] === 1, before);
 const middle = await until(() => ev(`window.mixed`), 40000);
 T('Dazwischen gemischt', middle && middle.lit < 1.25 && middle.lit > 0.8, middle);
-const after = await until(async () => { const s = await now(); return s.t === 1 && s.marks[2] === 1 && s; }, 60000);
+const after = await until(async () => { const s = await now(); return s.t === 1 && s.marks[3] === 1 && s; }, 60000);
 T('Am Ende nur das neue Wahrzeichen', after && after.shown.filter(Boolean).length === 1 && after.lit === 0.8, after ?? await now());
 
 await ev(`import('/js/scene.js').then(({ Scene }) => { const { draw } = Scene.prototype; window.drawn = 0;
@@ -47,12 +47,12 @@ const steps = await ev(`import('/js/meridian.js').then(({ CHAPTERS }) => CHAPTER
   return { mark: s.mark, water: s.goal.water.map((v) => v.toFixed(3)).join(), reef: s.environment.goal, animals: r.kinds.filter((k) => k.size === 1).length + r.home.size }; }))`);
 T('Mit fast jedem Abschnitt ändert sich das Wasser', steps.slice(3, 22).every((s, i) => s.water !== steps[i + 2].water), steps.map((s) => s.water));
 T('Das Riff wird immer dichter', steps.every((s, i) => !i || s.reef > steps[i - 1].reef));
-T('Immer steht ein Wahrzeichen da, nur ganz am Anfang nicht', steps.every((s, i) => (i ? s.mark >= 0 : s.mark === -1)) && new Set(steps.map((s) => s.mark)).size === 8, steps.map((s) => s.mark));
+T('Immer steht ein Wahrzeichen da, nur ganz am Anfang nicht', steps.every((s, i) => (i ? s.mark >= 0 : s.mark === -1)) && new Set(steps.map((s) => s.mark)).size === 9, steps.map((s) => s.mark));
 T('Tiere ziehen ein und bleiben', steps[0].animals === 0 && steps.at(-1).animals === 7 && steps.every((s, i) => !i || s.animals >= steps[i - 1].animals), steps.map((s) => s.animals));
 
 // --- Tageszeit: Auch nachts ist das Feld gut zu sehen
 const bright = (time) => ev(`(() => { const S = window.S, W = S.wonders; W.name = null; W.fixed = '${time}'; W.update(0.001, 1, 1, false, false); window.around.update(0.001, false, W.light); S.draw();
-  const gl = S.renderer.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, n = Math.round(Math.min(w, h) * 0.3), px = new Uint8Array(n * n * 4); gl.readPixels(Math.round(w * 0.27 - n / 2), Math.round(h * 0.42 - n / 2), n, n, gl.RGBA, gl.UNSIGNED_BYTE, px);
+  const gl = S.renderer.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, n = Math.round(Math.min(w, h) * 0.3), c = (S.state.size - 1) / 2, [x, y] = S.project(c, c, 0), px = new Uint8Array(n * n * 4); gl.readPixels(Math.round(x / S.width * w - n / 2), Math.round((1 - y / S.height) * h - n / 2), n, n, gl.RGBA, gl.UNSIGNED_BYTE, px);
   let sum = 0; for (let i = 0; i < px.length; i += 4) sum += px[i] * 0.21 + px[i + 1] * 0.72 + px[i + 2] * 0.07; return sum / (n * n); })()`);
 await ev(`window.around.index = null; window.around.set(0.7); window.drawing = true`);
 const day = await bright('noon'), night = await bright('night');

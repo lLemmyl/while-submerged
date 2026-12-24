@@ -3408,6 +3408,16 @@ class ServerTests(unittest.TestCase):
         self.call("reset_game")
         self.assertEqual(self.game.snapshot()["items"]["nodule"], 0)
 
+    def test_snapshot_knows_the_yard(self):
+        """Rund ums Feld steht, was man gekauft und gesammelt hat (web/js/traces.js). Was noch bei null ist, wird nicht mitgeschickt."""
+        world = self.game.world
+        self.assertEqual(self.game.snapshot()["yard"], {"levels": dict(world.levels), "total": {}})
+        world.total["ore"] = 12.4
+        yard = self.game.snapshot()["yard"]
+        self.assertEqual(yard["total"], {"ore": 12})
+        json.dumps(yard)
+
+
 
 class UpdateTests(unittest.TestCase):
     """Nachgestellter Update-Server mit eigenem, kleinem Schlüssel."""

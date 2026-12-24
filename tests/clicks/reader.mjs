@@ -18,13 +18,12 @@ await api('dev', { action: 'levels', value: 99, key: null });
 await until(async () => { await shut(); await type('for y in range(3):\n    print(y)\n'); await sleep(700); return ev(`document.querySelector('.cm-content').textContent.includes('range')`); }, 15000);
 
 // --- Ohne Maus: hinein in den Code, wieder heraus, und die Trenner lassen sich verschieben
-for (let quiet = 0; quiet < 4; quiet++) { await sleep(200); if (await ev(`Boolean(document.querySelector('dialog[open]'))`)) { quiet = -1; await shut(); } }
+for (let quiet = 0; quiet < 10; quiet++) { await sleep(250); if (await ev(`Boolean(document.querySelector('dialog[open]'))`)) { quiet = -1; await shut(); } }
 const at = () => ev(`document.activeElement.id || document.activeElement.className`);
 const press = async (key, code, modifiers = 0) => { for (const kind of ['keyDown', 'keyUp']) await command('Input.dispatchKeyEvent', { type: kind, key, code: key, windowsVirtualKeyCode: code, modifiers }); await sleep(80); };
 // Auf langsamen Rechnern dauert ein Bild fast eine Sekunde: warten, bis die Taste wirkt, und nicht eine feste Zeit
 const code = () => until(async () => { await ev(`document.querySelector('.cm-content').focus()`); return /cm-content/.test(await at()); }, 5000);
-await code();
-await press('Tab', 9);
+for (let i = 0; i < 3; i++) { await code(); await press('Tab', 9); if (/cm-content/.test(await at())) break; await sleep(600); }
 T('Tab rückt im Code ein', /cm-content/.test(await at()), await ev(`[document.activeElement.outerHTML.slice(0, 160), document.querySelector('dialog[open]')?.id, document.querySelector('.cm-content').textContent]`));
 await press('Escape', 27); await press('Tab', 9);
 T('Esc, dann Tab verlässt den Code', await until(async () => (await at()) === 'split', 3000), await at());

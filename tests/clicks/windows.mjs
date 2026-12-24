@@ -23,7 +23,7 @@ const look = () => ev(`(() => {
       if (q.right > x + 1 && q.left < x + z - a - 1 && q.bottom > y + 2 && q.top < y + z - a - 2) wrong.push(box.id + ' auf einer Schraube: ' + what);
   }
   return wrong; })()`);
-const counters = () => ev(`[...document.querySelectorAll('.resource:not([hidden])')].flatMap((box) => { const r = box.getBoundingClientRect(); return [...box.querySelectorAll('small, b')].flatMap((n) => {
+const counters = () => ev(`[...document.querySelectorAll('.resource:not([hidden])')].flatMap((box) => { const r = box.getBoundingClientRect(); return [...box.querySelectorAll('small, b')].filter((n) => n.checkVisibility()).flatMap((n) => {
   const g = document.createRange(); g.selectNodeContents(n); const q = g.getBoundingClientRect(); return n.scrollWidth > n.clientWidth + 1 || q.right > r.right || q.left < r.left ? [n.textContent] : []; }); })`);
 
 await click('#play');

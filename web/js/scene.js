@@ -2,15 +2,18 @@
 import { Governor, guess } from './governor.js';
 import { tr } from './lang.js';
 import * as T from '../vendor/three.js';
+import { Ascent } from './ascent.js';
 import { Environment } from './environment.js';
 import { Horizon } from './horizon.js';
 import { beaconBody, cornerPost, createDrone, crystalGeometry, dress, drillBit, drillBody, drillCore, droneDetails, hullColor, musselShell, noduleGeometry, random, weld }
   from './models.js';
+import { Particles } from './particles.js';
 import { Post } from './post.js';
-import { BASE, PARTICLE_FRAGMENT, PARTICLE_VERTEX, RAY_VERTEX, RING_FRAGMENT, SUN, TILE, WATER, seaMaterial, uniforms }
+import { BASE, RAY_VERTEX, RING_FRAGMENT, SUN, TILE, WATER, seaMaterial, uniforms }
   from './shaders.js';
 import { CHAPTERS } from './meridian.js';
 import { Residents } from './residents.js';
+import { LANDINGS } from './station.js';
 import { Surroundings } from './surroundings.js';
 import { bakeTextures } from './textures.js';
 import { Visitors } from './visitors.js';
@@ -102,51 +105,6 @@ class Batch {
   }
 }
 
-class Particles {
-  constructor(scene, count = 900) {
-    this.count = count;
-    this.next = 0;
-    this.data = new Float32Array(count * 8);   // Geschwindigkeit, Leben, Dauer, Größe, Auftrieb, Alpha
-    this.position = new T.BufferAttribute(new Float32Array(count * 3).fill(-999), 3);
-    this.color = new T.BufferAttribute(new Float32Array(count * 4), 4);
-    this.size = new T.BufferAttribute(new Float32Array(count), 1);
-    const g = new T.BufferGeometry();
-    g.setAttribute('position', this.position);
-    g.setAttribute('aColor', this.color);
-    g.setAttribute('aSize', this.size);
-    this.material = new T.ShaderMaterial({ uniforms: { uScale: { value: 800 } }, vertexShader: PARTICLE_VERTEX,
-      fragmentShader: PARTICLE_FRAGMENT, transparent: true, depthWrite: false, blending: T.AdditiveBlending });
-    const points = new T.Points(g, this.material);
-    points.frustumCulled = false;
-    points.renderOrder = 5;
-    scene.add(points);
-  }
-
-  spawn(x, y, z, vx, vy, vz, life, size, tint, alpha = 1, lift = 0) {
-    const i = this.next;
-    this.next = (i + 1) % this.count;
-    this.position.setXYZ(i, x, y, z);
-    this.color.setXYZW(i, tint.r, tint.g, tint.b, alpha);
-    this.data.set([vx, vy, vz, life, life, size, lift, alpha], i * 8);
-  }
-
-  update(dt) {
-    const d = this.data, p = this.position.array, drag = Math.exp(-2.2 * dt);
-    for (let i = 0; i < this.count; i++) {
-      const k = i * 8;
-      if (d[k + 3] <= 0) { this.size.array[i] = 0; continue; }
-      d[k + 3] -= dt;
-      d[k] *= drag; d[k + 2] *= drag;
-      d[k + 1] = d[k + 1] * drag + d[k + 6] * dt;
-      p[i * 3] += d[k] * dt; p[i * 3 + 1] += d[k + 1] * dt; p[i * 3 + 2] += d[k + 2] * dt;
-      const t = Math.max(0, d[k + 3] / d[k + 4]);
-      this.color.array[i * 4 + 3] = d[k + 7] * Math.min(1, t * 2.5) * Math.min(1, (1 - t) * 8);
-      this.size.array[i] = d[k + 5] * (0.5 + 0.5 * t);
-    }
-    this.position.needsUpdate = this.color.needsUpdate = this.size.needsUpdate = true;
-  }
-}
-
 export class Scene {
   constructor(canvas, times) {
     this.times = times;
@@ -165,7 +123,7 @@ export class Scene {
     this.distance = 26;
     this.span = 3;
     this.intro = 1;
-    this.surface = 0;
+    this.surface = 0;            // Sekunden seit Beginn des Auftauchens, 0 = gerade nicht, siehe ascent.js
     this.mode = 'menu';           // 'play', 'menu' (Kamerafahrt) oder 'photo' (frei)
     this.cinema = 1;
     this.middle = null;          // Bildmitte des Spielfelds in Pixeln
@@ -204,6 +162,7 @@ export class Scene {
     this.surroundings = new Surroundings(this.scene, this.environment, this.post, this.sky, this.sun);
     this.board();
     this.particles = new Particles(this.scene);
+    this.ascent = new Ascent(this);
     this.visitors = new Visitors(this);
     this.residents = new Residents(this.environment, this.visitors.turtle);
     this.wonders = new Wonders(this.environment, this.particles);
@@ -374,7 +333,7 @@ export class Scene {
     this.post.setSize(w * this.ratio, h * this.ratio);
     this.camera.aspect = w / h;
     const scale = h * this.ratio / (2 * Math.tan(this.camera.fov * Math.PI / 360));
-    this.particles.material.uniforms.uScale.value = scale;
+    this.particles.material.uniforms.uScale.value = this.ascent.bubbles.material.uniforms.uScale.value = scale;
     this.environment.snowMaterial.uniforms.uScale.value = scale;
   }
 
@@ -494,16 +453,9 @@ export class Scene {
     const yaw = o.yaw + Math.sin(time * 0.11) * 0.035 * sway + this.intro * 1.1;
     const pitch = clamp(o.pitch + Math.sin(time * 0.17) * 0.012 * sway - this.intro * 0.45, 0.08, 1.5);
     const d = this.distance * o.zoom * (1 + this.intro * 0.9);
-    // Beim Auftauchen sinkt die Kamera unter die Drohne und schaut ihr hinterher ins Licht
-    const lift = this.surface * this.surface * 60, under = 1 - 2.3 * T.MathUtils.smootherstep(this.surface, 0.3, 0.8);
-    this.camera.position.set(Math.sin(yaw) * Math.cos(pitch) * d, Math.sin(pitch) * d * under + lift,
+    this.camera.position.set(Math.sin(yaw) * Math.cos(pitch) * d, Math.sin(pitch) * d,
       Math.cos(yaw) * Math.cos(pitch) * d);
-    if (this.surface) {
-      const near = 1 - 0.7 * T.MathUtils.smootherstep(this.surface, 0.3, 0.85);
-      this.camera.position.x *= near; this.camera.position.z *= near; this.camera.position.y = lift + (this.camera.position.y - lift) * near;
-    }
-    const lead = this.drones.get(0)?.group.position, follow = T.MathUtils.smoothstep(this.surface, 0.05, 0.5);
-    vector.set((lead?.x ?? 0) * follow, lift + this.surface * 1.5, (lead?.z ?? 0) * follow);
+    vector.set(0, 0, 0);
     if (this.look && this.framed > 0.001) { size3.copy(this.look).multiplyScalar(this.framed); vector.add(size3); this.camera.position.add(size3); }
     // Im Hauptmenü gleitet die Kamera dicht über dem Grund am Wrack entlang
     this.cinema = this.reduced ? Number(this.mode === 'menu') : damp(this.cinema, this.mode === 'menu' ? 1 : 0, 2.4, dt);
@@ -514,7 +466,7 @@ export class Scene {
     const v = this.visit * this.visit * (3 - 2 * this.visit);
     if (v > 0.001) {
       // So weit weg, dass die ganze Station in jedes Fenster passt
-      const [sx, sy, sz] = this.environment.summit, away = Math.max(2.05 / Math.tan(this.camera.fov * Math.PI / 360), 3.9 / Math.tan(this.camera.fov * Math.PI / 360) / (w / h)), a = -0.34 + 0.10 * Math.sin(time * 0.10) * sway;
+      const [sx, sy, sz] = this.environment.summit, away = Math.max(2.05 / Math.tan(this.camera.fov * Math.PI / 360), 3.9 / Math.tan(this.camera.fov * Math.PI / 360) / (w / h)), a = -0.44 + 0.08 * Math.sin(time * 0.10) * sway;
       this.camera.position.lerp(size3.set((sx + Math.sin(a) * away) * z, (sy + 0.3) * z, (sz + Math.cos(a) * away) * z), v);
       vector.lerp(size3.set(sx * z, (sy - 1.05) * z, sz * z), v);
     }
@@ -524,7 +476,9 @@ export class Scene {
       this.camera.position.lerp(size3.set((this.environment.meridian.focus[0] * 0.8 + 1.3) * z, 4.8 * z, (this.environment.meridian.focus[2] + 9.6) * z), g);
       vector.lerp(size3.fromArray(this.environment.meridian.focus).multiplyScalar(z), g);
     }
-    if (!this.surface) {   // um Felsen herum, aber weich, damit es beim Drehen nie ruckt
+    if (this.surface) this.ascent.film(this.surface, z, w / h, this.camera.position, vector);
+    const film = this.prologue?.active ? this.prologue.film(z, w / h, this.camera.position, vector) : 0;   // 1: Der Film bestimmt den Blick, 0: wieder wie immer
+    if (this.surface < 5 && !film) {   // um Felsen herum, aber weich, damit es beim Drehen nie ruckt
       const p = this.camera.position, raw = p.toArray();
       this.environment.keepClear(p);
       const goal = p.toArray().map((q, k) => q - raw[k]);
@@ -538,8 +492,10 @@ export class Scene {
     // Im Hauptmenü rückt das Bild nach rechts, damit die Drohne nicht hinter Titel und Knöpfen schwebt. In schmalen Fenstern mehr
     this.camera.setViewOffset(w, h, w / 2 - this.middle[0] - e * w * clamp(0.13 + (1366 - w) * 0.00022, 0.13, 0.24), h / 2 - this.middle[1], w, h);
     this.scene.fog.density = (0.4 / (d + 5)) * (1 - e) + e * 0.030 / z;
+    if (this.surface) this.scene.fog.density = T.MathUtils.lerp(this.scene.fog.density, 0.024 / z, T.MathUtils.smoothstep(this.surface, 0, 2));
+    if (film) this.scene.fog.density = T.MathUtils.lerp(this.scene.fog.density, 0.026 / z, film);
     const mix = (a, b) => a + (b - a) * e;
-    if (this.surface) this.post.focus(0, 1e3, 1); else this.post.focus(mix(d - s * 0.85 - 0.8, 1) * (1 - v), mix(d + s * 0.8 + 0.5, 21 * z) + v * 12 * z, mix(d * 1.1 + 3, 26 * z));
+    if (this.surface || film > 0.5) this.post.focus(0, 1e3, 1); else this.post.focus(mix(d - s * 0.85 - 0.8, 1) * (1 - v), mix(d + s * 0.8 + 0.5, 21 * z) + v * 12 * z, mix(d * 1.1 + 3, 26 * z));
     this.post.shared.uShafts.value = mix(clamp(9 / (d + 2), 0.2, 0.9), 0.75);
     const r = s * 0.8 + 2.2, c = this.sun.shadow.camera;
     this.sun.position.copy(SUN).multiplyScalar(r * 2.55);
@@ -703,6 +659,7 @@ export class Scene {
     const step = Math.min(dt, 0.05);
     uniforms.uTime.value += step;
     const time = uniforms.uTime.value;
+    if (this.prologue?.active) this.prologue.advance(Math.min(dt, 0.25));   // in echter Zeit, damit Ton und Texte auch auf langsamen Rechnern passen
     if (this.above) {   // über Wasser: nur diese eine Szene, der Meeresgrund wartet
       this.age += step;
       this.draw();
@@ -732,9 +689,17 @@ export class Scene {
     this.environment.meridian.update(time, step, this.reduced);
     this.environment.meridian.spray(this.particles, step, scale, time);
     this.particles.update(step);
+    this.ascent.update(this.surface, step, scale, time);
     this.residents.update(step, [...this.drones.values()].filter((d) => d.group.visible).map((d) => [d.group.position.x, d.group.position.z]), scale, this.reduced);
     this.environment.update(time, scale, step, this.state?.stands != null, this.camera);
+    this.land(scale);
+    if (this.state?.yard) {
+      this.environment.traces.set(this.state.yard);
+      this.environment.traces.update(step, this.span / 2 / scale, this.state.running && this.state.paused === null, this.reduced, (x, y, z) => this.dust(x, y, z, 0.32, 26, scale));
+    }
     this.environment.still = this.reduced;
+    if (this.prologue?.active) this.prologue.update(step, scale, time);
+    this.environment.visit = this.visit > 0.002 ? this.visit : 0;
     if (!hidden) this.draw();
   }
 
@@ -751,7 +716,8 @@ export class Scene {
   draw() {
     const top = this.above;
     if (top) {
-      top.update(this.reduced ? 3 : uniforms.uTime.value, this.reduced ? 9 : this.age, this.width / this.height);
+      top.update(this.reduced ? 3 : uniforms.uTime.value, top.age ?? (this.reduced ? 12 : this.age), this.width / this.height);
+      top.scale.value = this.particles.material.uniforms.uScale.value;
       this.post.focus(0, 1e3, 1);
       this.post.shared.uShafts.value = 0;
       this.post.shared.uTint.value.setScalar(1);
@@ -764,11 +730,14 @@ export class Scene {
   /** Baut die Szene über Wasser und übersetzt ihre Shader nebenbei. Erfüllt sich, sobald sie ohne Ruckeln zu sehen sein kann. */
   async prepareAbove() {
     this.horizon ??= new Horizon(this.renderer);
+    this.horizon.moor(this.environment.meridian);
     await this.compile(this.level, this.horizon.scene, this.horizon.camera);
   }
 
   /** Stimmung des Meers, part: wie weit man im Spiel ist, 0 bis 1 */
   setSea(part) {
+    this.sea = part;
+    if (this.prologue?.active) return;   // der Film spielt vor dem ersten Abschnitt, danach gilt wieder der eigene
     this.surroundings.set(part);
     this.chapter = Math.min(CHAPTERS.length - 1, Math.round(part * CHAPTERS.length));
     if (this.environment.meridian.chapter === null) this.environment.meridian.set(this.chapter);
@@ -787,9 +756,49 @@ export class Scene {
     this.glance = this.mode === 'play' && !this.cover ? Math.max(0, this.glance - dt) : 0;
   }
 
+  /** Die Sturmnacht des Films schon im Hauptmenü bauen und übersetzen, solange noch niemand darauf wartet */
+  async warmPrologue() {
+    const { Storm } = await import('./storm.js');
+    if (this.storm || this.prologue) return;
+    this.storm = new Storm(this.renderer);
+    this.storm.moor(this.environment.meridian);
+    await this.compile(this.level, this.storm.scene, this.storm.camera);
+  }
+
+  coolPrologue() { this.storm?.done(); this.storm = null; }
+
+  /** Bereitet den Film am Anfang vor: Das Meer sieht dafür aus wie im ersten Abschnitt, auch wenn man ihn später noch einmal ansieht. */
+  async preparePrologue() {
+    const { Prologue } = await import('./prologue.js');
+    this.chapter = 0;
+    this.restage(0);
+    this.environment.parade = 'wait';
+    this.prologue = new Prologue(this);
+    await this.prologue.prepare();
+  }
+
+  endPrologue() {
+    if (!this.prologue) return;
+    this.prologue.end();
+    this.prologue = null;
+    this.environment.parade = null;
+    this.restage(this.sea ?? 0);
+  }
+
+  /** Setzt das Meer ohne Übergang auf den Stand part */
+  restage(part) {
+    const { surroundings, environment, residents } = this;
+    surroundings.index = environment.garden = environment.meridian.chapter = residents.chapter = null;
+    surroundings.set(part);
+    this.chapter = Math.min(CHAPTERS.length - 1, Math.round(part * CHAPTERS.length));
+    environment.meridian.set(this.chapter);
+    residents.set(this.chapter);
+  }
+
   /** Wechselt über Wasser und wieder zurück auf den Meeresgrund. */
   showAbove(on) {
     this.above = on ? this.horizon : null;
+    this.environment.meridian.soak(on);
     this.age = 0;
   }
 
@@ -801,6 +810,27 @@ export class Scene {
     if (Math.abs(gap) > pace) this.clock = goal;
     else this.clock += gap * Math.min(1, dt * 5);
     s.time += s.running && s.paused === null ? dt * pace : 0;
+  }
+
+  /**
+   * Im Hauptmenü schwebt die Drohne neben den Schildern, in jedem Kapitel und jedem Fenster ganz zu sehen. Beim Abtauchen fliegt sie auf ihr Feld.
+   * signs: Kasten der Schilder in Pixeln, siehe layout() in main.js
+   */
+  pose(d, dt, time, unit) {
+    const c = this.camera, w = this.width, h = this.height, [left, top, right, bottom] = this.signs ?? [0, h * 0.4, w * 0.3, h * 0.8], sway = this.reduced ? 0 : 1;
+    const beside = w - right, away = clamp(1.45 * unit / Math.min(360, w * 0.20 + 40, beside * 0.75), 3.2, 12), half = 0.74 * unit / away;   // so weit weg, dass sie gut in den Platz passt
+    const px = Math.min(right + w * 0.022 + half, w - half), py = top + (bottom - top) * 0.30;
+    c.updateMatrixWorld();
+    const goal = vector.set(px / w * 2 - 1, 1 - py / h * 2, 0.5).unproject(c).sub(c.position), front = size3.set(0, 0, -1).applyQuaternion(c.quaternion);
+    goal.multiplyScalar(away / goal.dot(front)).add(c.position);
+    goal.y = Math.max(goal.y, 1.15);
+    if (!d.stage || this.reduced) d.stage = goal.clone(); else d.stage.set(damp(d.stage.x, goal.x, 1.6, dt), damp(d.stage.y, goal.y, 1.6, dt), damp(d.stage.z, goal.z, 1.6, dt));
+    const e = this.cinema * this.cinema * (3 - 2 * this.cinema), look = Math.atan2(-front.x, -front.z) + 0.95 + Math.sin(time * 0.31) * 0.16 * sway;   // schräg nach vorn, das Auge ist zu sehen
+    const yaw = d.yaw + Math.atan2(Math.sin(look - d.yaw), Math.cos(look - d.yaw)) * e;
+    d.group.position.lerp(goal.copy(d.stage).setY(d.stage.y + Math.sin(time * 1.1) * 0.045 * sway), e);
+    d.group.rotation.y = yaw;
+    if (this.cinema < 0.02) d.stage = null;
+    return yaw;
   }
 
   drawDrones(dt, now, time) {
@@ -837,11 +867,13 @@ export class Scene {
       // Auf großen Feldern ist ein Feld nur wenige Pixel groß. Dort wird die Drohne größer, damit man sie überall gleich findet
       const pixels = unit / this.camera.position.distanceTo(vector.set(wx, 0.9, wz)), quiet = (1 - this.cinema) * (1 - this.visit) * (1 - (this.framed ?? 0)) * Number(!this.surface);   // nur im Spiel
       const big = d.big = 1 + (clamp(62 / pixels, 1, 1.75) - 1) * quiet;
-      const dive = Math.sin(Math.PI * d.dip) * 0.16, sink = this.intro * 2.5 + this.surface * this.surface * 60;
+      const dive = Math.sin(Math.PI * d.dip) * 0.16, sink = this.intro * 2.5;
       d.group.position.set(wx, 0.88 + (big - 1) * 0.36 + Math.sin(time * 1.5 + id * 2) * 0.035 - dive + sink, wz);
       d.group.rotation.y = d.yaw;
       d.group.scale.setScalar(Math.max(0.01, grow * big));
       d.body.rotation.x = d.tilt * 0.17 + dive * 0.8;
+      if (this.surface && id === 0) this.ascent.escort(this.surface, d);
+      const yaw = id === 0 && this.cinema > 0.004 ? this.pose(d, dt, time, unit) : d.yaw;
       d.beacon.visible = Math.sin(time * 4 + id) > 0.55;
       // Ist die Drohne klein im Bild, hilft ein Ring in ihrer Farbe beim Finden
       const alpha = (1 - T.MathUtils.smoothstep(pixels, 48, 78)) * quiet;   // auf Fotos stört er
@@ -867,8 +899,9 @@ export class Scene {
       }
       if (id === 0) {
         // Vor dem Greifer, sonst trifft ihn das Licht aus nächster Nähe und er wird reinweiß
-        this.lamp.position.copy(d.group.position).add(vector.set(Math.sin(d.yaw) * 0.42 * big, 0.12, Math.cos(d.yaw) * 0.42 * big));
-        this.lamp.target.position.set(wx + Math.sin(d.yaw) * 1.5, 0, wz + Math.cos(d.yaw) * 1.5);
+        const at = d.group.position;
+        this.lamp.position.copy(at).add(vector.set(Math.sin(yaw) * 0.42 * big, 0.12, Math.cos(yaw) * 0.42 * big));
+        this.lamp.target.position.set(at.x + Math.sin(yaw) * 1.5, 0, at.z + Math.cos(yaw) * 1.5);
       }
     }
   }
@@ -964,18 +997,20 @@ export class Scene {
       this.tiles.add(wx, ty, wz, 0, 0, 0, 1, 1, 1, vectorTint.copy(this.dark).multiplyScalar(shade));
     }
     this.posts.begin(); this.postLights.begin();
-    const corner = this.span / 2 + 0.2, beat = 0.75 + 0.25 * Math.sin(time * 1.6);
+    const risen = this.prologue?.active ? this.prologue.field : 1, sunk = 1.5 * (1 - risen);
+    const corner = this.span / 2 + 0.2, beat = 0.75 + 0.25 * Math.sin(time * 1.6), lamp = 1 - T.MathUtils.smoothstep(this.surface, 0, 0.8);   // beim Auftauchen schaut die Kamera dicht darüber hinweg, da blenden sie nur
     for (let i = 0; i < 4; i++) {
       const sx = i & 1 ? 1 : -1, sz = i & 2 ? 1 : -1;
-      this.posts.add(sx * corner, -0.5, sz * corner, 0, Math.atan2(sx, sz), 0, 1, 1, 1, vectorTint.setRGB(1, 1, 1));
-      this.postLights.add(sx * corner, 0.385, sz * corner, 0, 0, 0, 1, 1, 1, s.running ? vectorTint.setRGB(0.5 * beat, 3 * beat, 2.6 * beat) : vectorTint.setRGB(3.4 * beat, 1.7 * beat, 0.4 * beat));
+      if (risen > 0) this.posts.add(sx * corner, -0.5 - sunk, sz * corner, 0, Math.atan2(sx, sz), 0, 1, 1, 1, vectorTint.setRGB(1, 1, 1));
+      if (risen > 0) this.postLights.add(sx * corner, 0.385 - sunk, sz * corner, 0, 0, 0, lamp, lamp, lamp, s.running ? vectorTint.setRGB(0.5 * beat, 3 * beat, 2.6 * beat) : vectorTint.setRGB(3.4 * beat, 1.7 * beat, 0.4 * beat));
     }
     this.posts.end(); this.postLights.end();
     for (const b of batches) b.end();
     this.tileState.needsUpdate = this.tileColor.needsUpdate = true;
     const width = this.span + 0.22;
     this.base.scale.set(width, 1, width);
-    this.base.position.y = -0.27;
+    this.base.position.y = -0.27 - 0.5 * (1 - risen);
+    this.base.visible = risen > 0;
   }
 
   smoke(dt, scale) {
@@ -985,6 +1020,22 @@ export class Scene {
       this.particles.spawn(v.x * scale, v.y * scale, v.z * scale, (Math.random() - 0.5) * 0.3, 1.1,
         (Math.random() - 0.5) * 0.3, hot ? 1.4 : 4, (hot ? 0.12 : 1) * scale,
         hot ? vectorTint.setRGB(3, 0.9, 0.2) : vectorTint.setRGB(0.22, 0.34, 0.36), hot ? 0.9 : 0.10, 0.9);
+    }
+  }
+
+  /** Setzt in der Schlussszene ein Raum der Station auf, wirbelt rundherum Sand auf */
+  land(scale) {
+    const { built, station } = this.environment, before = this.landed ?? built;
+    this.landed = built;
+    if (this.mode === 'station' && !this.reduced) for (const [at, x, z, r] of LANDINGS) if (before < at && built >= at) this.dust(station.position.x + x, station.position.y + 0.08, station.position.z + z, r, 120, scale);
+  }
+
+  /** Aufgewirbelter Sand rund um etwas, das gerade aufsetzt. Platz und Radius in den Maßen der Umgebung */
+  dust(x, y, z, r, count, scale) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * 6.283, q = r * (0.75 + Math.random() * 0.45), out = (0.3 + Math.random()) * (0.3 + r) * scale, wide = Math.min(1, 0.3 + r * 0.55);
+      this.particles.spawn((x + Math.cos(a) * q) * scale, y * scale, (z + Math.sin(a) * q) * scale,
+        Math.cos(a) * out, (0.15 + Math.random() * 0.5) * scale * wide, Math.sin(a) * out, 1.2 + Math.random() * 1.6, (0.35 + Math.random() * 0.6) * scale * wide, color.setRGB(0.42, 0.44, 0.36), 0.11, 0.05);
     }
   }
 

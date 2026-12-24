@@ -151,6 +151,15 @@ NEWS = {
         ("Die Bedienung fühlt sich mehr nach U-Boot an: Knöpfe aus Messing, Zählwerke, die sich drehen, und eine Stromanzeige.",
          "The controls feel more like a submarine: brass buttons, counters that roll and a power gauge."),
     ],
+    "1.1.12": [
+        ("Wie alles begann: Ein kurzer Film zeigt, wie die Meridian vor sechzig Jahren unterging. Du findest ihn unter „Alle Missionen“, ganz oben im ersten Kapitel.",
+         "How it all began: a short film shows how the Meridian sank sixty years ago. You find it under “All missions”, at the very top of the first chapter."),
+        ("Du kannst jetzt in die Meridian hineinschauen, am Ende taucht sie selbst auf, und die Tiefseestation ist ganz neu gebaut.",
+         "You can now look inside the Meridian, she rises to the surface herself at the end, and the deep-sea station has been built from scratch."),
+        ("Was du kaufst und sammelst, siehst du jetzt auch rund um dein Feld.", "What you buy and gather now also shows around your field."),
+        ("Die Hilfe erkennt viel mehr Tippfehler, und ein gelöschtes Skript lässt sich zurückholen.",
+         "Help recognises many more typing mistakes, and a deleted script can be brought back."),
+    ],
 }
 
 

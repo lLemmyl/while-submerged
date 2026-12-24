@@ -118,8 +118,9 @@ await shot('back');
 // --- Noch einmal ansehen, diesmal übersprungen
 await until(async () => (await ev(`document.querySelector('#concept').close(); !document.querySelector('dialog[open]')`)), 5000);
 await click('#mission-all');
-await ev(`document.querySelector('#missions .again:last-of-type').closest('details').open = true`);
-await click(one ? '#missions .again' : '#missions details:last-child .again');
+// Der erste Knopf gehört zum Film am Anfang (opening.mjs), dann kommen Kapitel 1 und 2
+await ev(`(() => { const b = document.querySelectorAll('#missions .again')[${one ? 1 : 2}]; b.id = 'watch'; b.closest('details').open = true; })()`);
+await click('#watch');
 T('Szene kommt noch einmal', await until(() => has('ending'), 10000));
 await sleep(1400);
 if (!calm && !(await shows('#ending'))) await click('#skip', () => shows('#ending'));

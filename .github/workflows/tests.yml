@@ -204,6 +204,10 @@ jobs:
         if: "!cancelled() && matrix.part == 'story'"
       - run: node tests/clicks/story.mjs ${{ matrix.lang }} 1 700x560 calm
         if: "!cancelled() && matrix.part == 'story'"
+      - run: node tests/clicks/opening.mjs ${{ matrix.lang }} 1366x768
+        if: "!cancelled() && matrix.part == 'story'"
+      - run: node tests/clicks/opening.mjs ${{ matrix.lang }} 700x560 calm
+        if: "!cancelled() && matrix.part == 'story'"
       - uses: actions/upload-artifact@v7
         if: always()
         with:

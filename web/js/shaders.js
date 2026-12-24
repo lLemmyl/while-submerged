@@ -3,7 +3,8 @@ import * as T from '../vendor/three.js';
 
 export const SUN = new T.Vector3(-0.7, 2.4, -0.5).normalize();   // Richtung zur Sonne
 export const uniforms = { uTime: { value: 0 }, uCaustics: { value: 1 }, tCaustic: { value: null },
-  tSand: { value: null }, tRock: { value: null }, uSunDir: { value: SUN }, uGlow: { value: 1 }, uReef: { value: 1 } };
+  tSand: { value: null }, tRock: { value: null }, uSunDir: { value: SUN }, uGlow: { value: 1 }, uReef: { value: 1 }, uWake: { value: 1 }, uDim: { value: 1 },
+  uEmber: { value: new T.Vector4(0, 0, 0, 0) } };   // Schein der ausbrechenden Quelle: Ort und Stärke, siehe eruption.js
 
 // Farbe des offenen Wassers je Blickrichtung. Himmel, Nebel und Spiegelungen benutzen dieselbe Funktion,
 // deshalb lösen sich entfernte Dinge nahtlos im Wasser auf.
@@ -33,7 +34,8 @@ T.ShaderChunk.fog_fragment = /* glsl */`#ifdef USE_FOG
 #endif`;
 
 const SEA = /* glsl */`
-uniform float uTime, uCaustics, uGlow, uReef;
+uniform float uTime, uCaustics, uGlow, uReef, uDim;
+uniform vec4 uEmber;
 uniform sampler2D tCaustic, tSand, tRock;
 uniform vec3 uSunDir;
 varying vec3 vWorld;
@@ -91,13 +93,46 @@ export function seaMaterial(material, extra = {}) {
         ${extra.fragment || ''}
         ${extra.relief ? 'normal = normalize(mat3(viewMatrix) * nw);' : ''}
         vec3 sunTint = mix(vec3(1.0), 0.15 + caustic(vWorld) * 7.5 * ${extra.caustics ?? '1.0'}, uCaustics);
-        ${extra.thin ? `totalEmissiveRadiance += diffuseColor.rgb * sunTint * ${extra.thin};` : ''}`)
+        { vec3 ember = uEmber.xyz - vWorld; float far = dot(ember, ember); totalEmissiveRadiance += diffuseColor.rgb * vec3(3.6, 0.95, 0.20) * uEmber.w * max(0.0, 0.35 + 0.65 * dot(nw, ember * inversesqrt(far + 0.01))) / (1.0 + far * 0.55) * smoothstep(46.0, 6.0, far); }
+        ${extra.thin ? `totalEmissiveRadiance += diffuseColor.rgb * sunTint * uDim * ${extra.thin};` : ''}`)
       .replace('#include <lights_fragment_begin>', T.ShaderChunk.lights_fragment_begin
         .replace(sun, `${sun} directLight.color *= sunTint;`));
   };
   material.customProgramCacheKey = () => JSON.stringify({ ...extra, uniforms: 0 });
   return material;
 }
+
+// Das Auge der Drohne: eine Kameralinse mit Blende, leuchtender Iris und Spiegelungen. Ab und zu blinzelt es, und die Blende regelt nach
+export const EYE_VERTEX = /* glsl */`varying vec3 vPart, vN, vV; void main() { vPart = normalize(position); vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`;
+export const EYE_FRAGMENT = /* glsl */`varying vec3 vPart, vN, vV; uniform float uTime, uWake;
+void main() {
+  float a = atan(vPart.y, vPart.x), r = acos(clamp(vPart.z, -1.0, 1.0)) / 1.5708, facing = max(dot(normalize(vN), normalize(vV)), 0.0);
+  float open = 0.27 + 0.035 * sin(uTime * 0.7) + 0.025 * sin(uTime * 1.9), blade = abs(fract(a / 6.2832 * 7.0 + r * 1.4) - 0.5);   // sieben Lamellen
+  float fibre = 0.55 + 0.45 * sin(a * 46.0 + sin(r * 30.0) * 1.5) * (0.6 + 0.4 * sin(a * 17.0));
+  vec3 iris = mix(vec3(0.02, 0.42, 0.46), vec3(0.35, 1.75, 1.65), smoothstep(0.72, 0.30, r)) * (0.55 + 0.6 * fibre) * (0.72 + 0.28 * smoothstep(0.03, 0.10, blade));
+  vec3 c = mix(vec3(0.004, 0.012, 0.018), iris, smoothstep(open, open + 0.035, r) * smoothstep(0.76, 0.70, r));
+  c += vec3(0.30, 1.40, 1.35) * smoothstep(0.035, 0.0, abs(r - open - 0.025)) * 0.9 + vec3(0.10, 0.55, 0.60) * smoothstep(0.02, 0.0, abs(r - 0.80));   // Rand der Blende, Ring außen
+  c = mix(c, vec3(0.030, 0.045, 0.055) * (0.5 + facing), smoothstep(0.84, 0.88, r));   // Fassung
+  float lid = max(pow(max(0.0, sin(uTime * 0.43 + 1.0)), 90.0), 1.0 - uWake);   // uWake: im Einstiegsfilm geht es zum ersten Mal auf
+  c *= 0.04 + 0.96 * smoothstep(0.0, 0.25, uWake); c *= 1.0 - 0.92 * lid * smoothstep(0.02, 0.0, abs(vPart.y) - 1.0 + lid * 1.02);
+  vec3 h = normalize(normalize(vV) + normalize(vec3(-0.35, 0.8, 0.45))); c += vec3(1.6, 1.9, 1.9) * pow(max(dot(normalize(vN), h), 0.0), 130.0) + vec3(0.10, 0.28, 0.30) * pow(1.0 - facing, 3.0);
+  gl_FragColor = vec4(c, 1.0);
+}`;
+
+// Haut des Wals: Kehlfurchen, Mundlinie, helle Sprenkel und Narben. Dazu gehört vPart = position
+export const WHALE = /* glsl */`{ vec2 r = rockRelief(vPart * 0.55, nw, 0.10); vec2 fine = texture2D(tRock, vPart.zy * vec2(0.45, 1.3)).ba; float s = abs(vPart.x), front = smoothstep(-0.9, 0.2, vPart.z);
+  float around = atan(vPart.y + 0.02, s), pleat = front * smoothstep(-0.28, -0.42, around) * smoothstep(2.95, 2.4, vPart.z), groove = 0.5 + 0.5 * cos(around * 40.0);
+  float lip = -0.10 - 0.16 * smoothstep(2.4, 1.6, vPart.z) + 0.05 * smoothstep(2.2, 3.0, vPart.z), mouth = smoothstep(0.022, 0.006, abs(vPart.y - lip)) * smoothstep(1.62, 1.72, vPart.z) * smoothstep(3.10, 2.98, vPart.z) * step(0.10, s);
+  diffuseColor.rgb *= (0.74 + 0.42 * r.y) * (0.90 + 0.22 * fine.y) * (1.0 - pleat * 0.62 * smoothstep(0.55, 0.95, groove)) * (1.0 - 0.8 * mouth);
+  nw = normalize(nw + vec3(0.0, -sin(around * 40.0) * 0.16 * pleat, 0.0));
+  float fleck = smoothstep(0.80, 0.88, texture2D(tRock, vPart.zy * vec2(0.9, 1.1) + 0.37).a) * smoothstep(0.1, -0.35, vPart.y), scar = 0.0;
+  for (int i = 0; i < 2; i++) {   // Kratzer: je Feld höchstens einer, fein und an beiden Enden auslaufend
+    vec2 q = vPart.zy * (1.5 + float(i) * 1.3) + float(i) * 5.3 + sign(vPart.x) * 2.7, id = floor(q), h = fract(sin(vec2(dot(id, vec2(127.1, 311.7)), dot(id, vec2(269.5, 183.3)))) * 43758.5453);
+    float turn = (h.x - 0.5) * 2.4; q = mat2(cos(turn), -sin(turn), sin(turn), cos(turn)) * (fract(q) - 0.5 - (h - 0.5) * 0.3); q.y += q.x * q.x * (h.y - 0.5) * 1.4;
+    scar += step(0.45, h.y) * smoothstep(0.011, 0.002, abs(q.y)) * smoothstep(0.32, 0.12, abs(q.x)) * smoothstep(-0.45, 0.1, vPart.y);
+  }
+  scar *= smoothstep(0.022, 0.008, length(fwidth(vPart.zy)));   // am Rand und in der Ferne nur noch Flimmern, also weg
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.48, 0.50), clamp(fleck * 0.55 + scar * 0.32, 0.0, 0.7)); }`;
 
 // Feld: Leuchtkante, Ringanzeige (Temperatur/Reife) und Punkte für die Frequenz
 export const TILE = {
@@ -170,6 +205,7 @@ export const PARTICLE_VERTEX = /* glsl */`
   void main() {
     vColor = aColor;
     vec4 mv = modelViewMatrix * vec4(position, 1.0);
+    vColor.a *= smoothstep(0.8, 2.6, -mv.z);   // dicht vor der Kamera wäre ein Funke so groß wie das halbe Bild
     gl_PointSize = aSize * uScale / -mv.z;
     gl_Position = projectionMatrix * mv;
   }`;

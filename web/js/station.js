@@ -6,7 +6,7 @@ import { tube } from './nature.js';
 import { seaMaterial, uniforms } from './shaders.js';
 
 const V = (x, y, z) => new T.Vector3(x, y, z), TAU = Math.PI * 2, flat = [Math.PI / 2, 0, 0], smooth = T.MathUtils.smoothstep, clamp = T.MathUtils.clamp;
-const cream = '#ddd2b4', shade = '#9fa79f', dark = '#27343c', steel = '#8f9ea4', brass = '#cf9038', orange = '#e07a24', soil = '#3a2a1c', wood = '#8a6238';
+const cream = '#ddd2b4', roof = '#5c7470', shade = '#9fa79f', dark = '#27343c', steel = '#8f9ea4', brass = '#cf9038', orange = '#e07a24', soil = '#3a2a1c', wood = '#8a6238';
 const can = (top, bottom, h, color, at, turn = [0, 0, 0], sides = 20) => part(cylinder(top, bottom, h, sides), color, { at, turn });
 const ring = (r, thick, color, at, turn = flat, sides = 6, arc = TAU) => part(new T.TorusGeometry(r, thick, sides, Math.round(arc * (r * 7 + 2.6)) + 2, arc), color, { at, turn });
 const ball = (r, color, at, scale = [1, 1, 1]) => part(new T.SphereGeometry(r, 14, 10), color, { at, scale });
@@ -157,7 +157,10 @@ function build(ground) {
     legs(out, m, 5, 0.65, ground);
     drum(out, m, FLOOR, WALL);
     m.wall = r;
-    out.steel.push(lathe([[r, WALL], [r, high - 0.05], [r * 1.05, high - 0.03], [r * 1.05, high + 0.015], [r * 0.95, high + 0.05], [r * 0.55, high + 0.13], [r * 0.30, high + 0.15], [0, high + 0.155]], cream, [m.x, 0, m.z], 44),
+    out.steel.push(lathe([[r, WALL], [r, high - 0.05], [r * 1.05, high - 0.03]], cream, [m.x, 0, m.z], 44),
+      lathe([[r * 1.05, high - 0.03], [r * 1.05, high + 0.015], [r * 0.95, high + 0.05], [r * 0.55, high + 0.13], [r * 0.30, high + 0.15], [0, high + 0.155]], roof, [m.x, 0, m.z], 44),
+      ...around(12, (s, c) => [strut([m.x + s * r * 0.97, high + 0.048, m.z + c * r * 0.97], [m.x + s * r * 0.28, high + 0.155, m.z + c * r * 0.28], 0.007, shade, 4)]),   // Stehfalze auf dem Blechdach
+     
       ring(r * 1.05, 0.024, orange, [m.x, high, m.z]), ring(r * 1.005, 0.012, shade, [m.x, 1.24, m.z]));
     for (let i = 0; i < 8; i++) porthole(out, { ...m, wall: m.r }, m.turn + i / 8 * TAU, 0.535, 0.112, 0.25 + Math.min(i, 8 - i) * 0.13, i * 5.1 + 40);
     for (let i = 0; i < 8; i++) if (i) porthole(out, m, m.turn + i / 8 * TAU, 1.04, 0.098, 0.40 + Math.min(i, 8 - i) * 0.12, i * 2.9 + 71);
@@ -170,7 +173,7 @@ function build(ground) {
     // Schüssel: dünne Schale mit Rand, Speichen dahinter und dem Empfänger auf drei Beinen davor
     const bowl = [], face = new T.LatheGeometry(Array.from({ length: 9 }, (_, i) => { const q = 0.36 * i / 8; return new T.Vector2(Math.max(0.0001, q), q * q * 0.95); }), 34), back = face.clone().translate(0, -0.012, 0);
     { const k = back.index.array; for (let i = 0; i < k.length; i += 3) [k[i], k[i + 1]] = [k[i + 1], k[i]]; back.computeVertexNormals(); }
-    bowl.push(part(face, '#e3dcc6'), part(back, shade), ring(0.36, 0.013, orange, [0, 0.123, 0]), ...around(8, (s, c) => [strut([s * 0.07, -0.03, c * 0.07], [s * 0.33, 0.085, c * 0.33], 0.007, steel, 4)]), can(0.05, 0.08, 0.06, dark, [0, -0.04, 0]),
+    bowl.push(part(face, '#8d958c'), part(back, shade), ring(0.36, 0.013, orange, [0, 0.123, 0]), ...around(8, (s, c) => [strut([s * 0.07, -0.03, c * 0.07], [s * 0.33, 0.085, c * 0.33], 0.007, steel, 4)]), can(0.05, 0.08, 0.06, dark, [0, -0.04, 0]),
       ...around(3, (s, c) => [strut([s * 0.33, 0.11, c * 0.33], [0, 0.31, 0], 0.006, steel, 4)]), can(0.026, 0.040, 0.07, dark, [0, 0.31, 0], [0, 0, 0], 12), can(0.036, 0.020, 0.03, brass, [0, 0.265, 0], [0, 0, 0], 12));
     for (const g of bowl) out.steel.push(g.rotateX(0.85).rotateY(-0.35).translate(m.x + 0.06, high + 0.37, m.z + 0.06));
     out.steel.push(can(0.07, 0.11, 0.10, dark, [m.x + 0.08, high + 0.18, m.z]), strut([m.x + 0.08, high + 0.18, m.z], [m.x + 0.06, high + 0.36, m.z + 0.02], 0.035, steel, 9), ball(0.05, dark, [m.x + 0.06, high + 0.36, m.z + 0.02]));
@@ -239,6 +242,9 @@ const LAND = { vertexHead: 'attribute vec3 aStep; uniform float uBuild, uLit; va
   vertex: /* glsl */`vPart = position; vOrder = aStep.y;
     { float q = clamp((uBuild - aStep.x) / 0.28, 0.0, 1.0), left = 1.0 - q; transformed.y += left * left * 11.0; transformed.x += left * left * 1.4; transformed *= step(0.0001, q); }` };
 
+/** Wann (Aufbau 0 bis 1) welcher Raum aufsetzt: Zeitpunkt, x, z, Radius. Dort wirbelt Sand auf, siehe land() in scene.js */
+export const LANDINGS = [[0, GARDEN], [0.30, LAB], [0.52, DOCK]].map(([turn, { x, z, r }]) => [(turn + 0.24) / 1.02, x, z, r * 1.25]);
+
 export class Station {
   /** ground(x, z): Höhe des Bodens neben der Mitte der Station */
   constructor(ground) {
@@ -253,7 +259,7 @@ export class Station {
     }
     const sea = (material, extra) => seaMaterial(material, { ...LAND, uniforms: this.look, ...extra });
     const centers = [GARDEN, LAB, DOCK].map(({ x, z, r }) => `vec3(${x.toFixed(3)}, ${z.toFixed(3)}, ${r.toFixed(3)})`);
-    const hull = sea(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.35 }), { relief: true, fragment: /* glsl */`
+    const hull = sea(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.35 }), { relief: true, caustics: '0.6', fragment: /* glsl */`
       { // Blech: Nähte mit Nieten rund um jeden Raum, darunter leichte Laufspuren
         vec3 m = ${centers[0]}; if (length(vPart.xz - ${centers[1]}.xy) < 1.0) m = ${centers[1]}; if (length(vPart.xz - ${centers[2]}.xy) < 1.05) m = ${centers[2]};
         vec2 off = vPart.xz - m.xy; float wall = smoothstep(0.55, 0.80, length(off) / m.z) * step(abs(nw.y), 0.45) * step(0.42, vColor.r) * step(vColor.b, vColor.r * 0.86), a = atan(off.x, off.y) * m.z;
@@ -262,6 +268,8 @@ export class Station {
         float rivet = smoothstep(0.0085, 0.0045, length(vec2(abs(fract(a * 2.9) - 0.5) / 2.9 - 0.016, (fract(vPart.y * 16.0) - 0.5) / 16.0)));
         float drip = smoothstep(0.55, 0.95, texture2D(tRock, vec2(a * 0.9, vPart.y * 0.10)).b) * 0.35;
         diffuseColor.rgb *= (0.66 + 0.5 * r.x) * (1.0 - wall * (0.42 * smoothstep(0.007, 0.002, seam) + drip * 0.5)) * (1.0 + wall * rivet * 0.22);
+        float pale = smoothstep(0.35, 0.60, vColor.r) * smoothstep(0.30, 0.50, vColor.b);   // heller Lack ist matt, sonst brennt die Sonne einen weißen Fleck hinein
+        roughnessFactor = mix(roughnessFactor, 0.80, pale); metalnessFactor *= 1.0 - 0.8 * pale;
         nw = normalize(nw + vec3(0.0, wall * rivet * 0.18, 0.0)); }` });
     const leaves = sea(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, side: T.DoubleSide }), { thin: '0.10', caustics: '0.5',
       fragment: 'totalEmissiveRadiance += diffuseColor.rgb * vec3(1.05, 0.90, 0.95) * uLit * 0.30;' });   // das Pflanzenlicht

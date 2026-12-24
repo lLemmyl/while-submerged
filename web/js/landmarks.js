@@ -31,6 +31,28 @@ function arch() {
     grown(branching(6), '#e0603c', -2.75, 1.7, 0.75, 1.0, 0.5), grown(branching(4), '#a06ad8', 2.5, 1.9, 0.6, 0.9, -0.5)] };
 }
 
+/** Die alte Funkschüssel der Meridian-Leute, halb im Sand, mit Empfänger, Kabelrolle und Gerätekisten */
+function relay() {
+  const rust = [], light = [], coral = [], pale = '#b9b39c', dark = '#2f3a40', iron = '#7d4a34', R = 1.9, pose = (g) => g.rotateX(0.92).rotateY(-0.42).translate(0.1, 2.05, 0);
+  const rows = Array.from({ length: 13 }, (_, i) => new T.Vector2(Math.max(0.001, R * i / 12), 0.62 * (i / 12) ** 2)), bowl = new T.LatheGeometry(rows, 56), back = bowl.clone().translate(0, -0.035, 0);
+  { const k = back.index.array; for (let i = 0; i < k.length; i += 3) [k[i], k[i + 1]] = [k[i + 1], k[i]]; back.computeVertexNormals(); }
+  rust.push(pose(part(bowl, pale)), pose(part(back, iron)), pose(part(new T.TorusGeometry(R, 0.05, 8, 60), dark, { at: [0, 0.62, 0], turn: [Math.PI / 2, 0, 0] })));
+  for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2, at = (r, y) => [Math.cos(a) * r, y, Math.sin(a) * r]; rust.push(pose(strut(at(0.15, -0.10), at(R * 0.98, 0.55), 0.022, dark, 5)), pose(strut(at(0.3, 0.030), at(R * 0.97, 0.605), 0.010, '#8c8468', 4))); }
+  for (const [r, y] of [[0.7, 0.045], [1.3, 0.26]]) rust.push(pose(part(new T.TorusGeometry(r, 0.024, 5, 40), dark, { at: [0, y, 0], turn: [Math.PI / 2, 0, 0] })));
+  for (let i = 0; i < 3; i++) { const a = i * 2.094 + 0.5; rust.push(pose(strut([Math.cos(a) * R * 0.92, 0.55, Math.sin(a) * R * 0.92], [0, 1.75, 0], 0.028, iron, 7))); }
+  rust.push(pose(part(cylinder(0.17, 0.24, 0.30, 20), dark, { at: [0, 1.72, 0] })), pose(part(cylinder(0.24, 0.10, 0.12, 20), pale, { at: [0, 1.53, 0] })), pose(part(cylinder(0.30, 0.42, 0.30, 18), dark, { at: [0, -0.16, 0] })));
+  light.push(pose(part(new T.SphereGeometry(0.09, 14, 10), '#ff5a3a', { at: [0, 1.95, 0] })));
+  for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2; light.push(pose(part(new T.SphereGeometry(0.045, 10, 7), i % 2 ? '#ffd48a' : '#7fe8ff', { at: [Math.cos(a) * R * 1.02, 0.66, Math.sin(a) * R * 1.02] }))); }
+  for (const [x, z] of [[-1.15, 0.75], [1.2, 0.7], [-0.95, -1.05], [1.05, -1.1]]) rust.push(strut([x, -0.5, z], [x * 0.16, 1.92, z * 0.16], 0.075, iron, 9), part(cylinder(0.22, 0.30, 0.16, 12), dark, { at: [x, 0.02, z] }));
+  for (const y of [0.55, 1.1]) for (let i = 0; i < 4; i++) { const c = [[-1.15, 0.75], [1.2, 0.7], [1.05, -1.1], [-0.95, -1.05]], k = 1 - y / 2.3, [a, b] = [c[i], c[(i + 1) % 4]]; rust.push(strut([a[0] * k, y, a[1] * k], [b[0] * k, y, b[1] * k], 0.030, dark, 6)); }
+  // Gerätekisten und eine Rolle Kabel, das zur Meridian hinüberführt
+  for (const [x, z, a, w] of [[2.35, 0.95, 0.3, 0.7], [2.05, 1.70, -0.25, 0.55], [-2.25, 1.35, 0.5, 0.6]]) rust.push(part(new T.RoundedBoxGeometry(w, w * 0.62, w * 0.72, 2, 0.04), '#55665f', { at: [x, w * 0.28, z], turn: [0, a, 0] }), part(new T.BoxGeometry(w * 1.02, 0.05, w * 0.74), dark, { at: [x, w * 0.42, z], turn: [0, a, 0] })), light.push(part(new T.BoxGeometry(0.16, 0.05, 0.02), '#7dffb0', { at: [x + Math.sin(a) * w * 0.37, w * 0.26, z + Math.cos(a) * w * 0.37], turn: [0, a, 0] }));
+  for (const s of [-1, 1]) rust.push(part(cylinder(0.46, 0.46, 0.06, 26), '#7d5a38', { at: [-1.0, 0.40, 2.05 + s * 0.22], turn: [Math.PI / 2, 0, 0] }));
+  rust.push(part(cylinder(0.33, 0.33, 0.40, 22), dark, { at: [-1.0, 0.40, 2.05], turn: [Math.PI / 2, 0, 0] }), tube([V(-1.3, 0.35, 2.05), V(-2.0, 0.04, 2.1), V(-3.1, 0.03, 1.7), V(-4.1, 0.03, 2.0)], 0.035, 0.035, dark, dark, 7, 26));
+  coral.push(grown(sponge(9), '#e0a83a', 1.35, 0, -0.9, 0.9), grown(branching(6), '#e0603c', -1.7, -0.05, -0.4, 1.0), grown(table(5), '#8a9a5a', 0.65, 3.22, -0.80, 0.55, -0.2, -0.3), grown(branching(4), '#a06ad8', 2.7, 0, 0.0, 0.9));
+  return { rust, light, coral };
+}
+
 /** Verlassener Bohrturm mit Tanks, eine Lampe brennt noch */
 function rig() {
   const rust = [], light = [], steel = '#8a4a34', dark = '#30363a', pale = '#8f9a96', H = 5.2;
@@ -97,7 +119,7 @@ function buoys() {
     steel.push(part(cylinder(0.24, 0.32, 0.34, 8), dark, { at: [x, 0.08, z] }), part(new T.TorusGeometry(0.09, 0.022, 6, 16), orange, { at: [x, 0.3, z] }),
       tube([V(x, 0.2, z), V(x + drift * 0.4, y * 0.5, z), V(x + drift, y - 0.2, z)], 0.014, 0.014, '#6f7f84', '#9fb0b4', 5, 10),
       part(cylinder(0.17, 0.1, 0.16, 18), orange, { at: [x + drift, y - 0.12, z] }), part(cylinder(0.07, 0.17, 0.12, 18), '#dfe8ea', { at: [x + drift, y + 0.2, z] }));
-    light.push(part(cylinder(0.14, 0.14, 0.18, 18), '#ffd48a', { at: [x + drift, y + 0.05, z] }));
+    light.push(part(cylinder(0.14, 0.14, 0.18, 18), new T.Color('#ffd48a').multiplyScalar(0.6), { at: [x + drift, y + 0.05, z] }));
   }
   return { steel, light };
 }
@@ -197,10 +219,11 @@ function clam() {
 /** Alle Wahrzeichen: Form, Platz, Drehung, Größe, from/to = in welchen Abschnitten es zu sehen ist, solid = daran schwimmen Fische vorbei, height = wie tief es sonst versinkt. */
 export const LANDMARKS = [
   { make: anchor, from: 1, to: 5, at: [2.75, -8.3], turn: 0.25, size: 0.60, height: 6.0 },
-  { make: arch, from: 5, to: 10, at: [2.7, -8.4], turn: -0.2, size: 0.62, height: 5.2 },
+  { make: arch, from: 5, to: 8, at: [2.7, -8.4], turn: -0.2, size: 0.62, height: 5.2 },
+  { make: relay, from: 8, to: 10, at: [2.75, -8.5], turn: 0, size: 0.60, height: 5.6 },
   { make: rig, from: 10, to: 13, at: [2.6, -8.6], turn: 0.35, size: 0.6, height: 6.6, solid: [1.0, 3.9, 1.0] },
   { make: plane, from: 13, to: 15, at: [2.75, -8.6], turn: -0.75, size: 0.66, height: 4.4 },
   { make: bones, from: 15, to: 18, at: [2.7, -8.5], turn: 0.2, size: 0.62, height: 3.6 },
   { make: clam, from: 18, to: 20, at: [2.65, -8.2], turn: -0.12, size: 0.72, height: 3.4 },
-  { make: buoys, from: 20, at: [1.7, -9.4], turn: 1.2, size: 0.75, height: 9.2 },
+  { make: buoys, from: 20, at: [-0.4, -13.6], turn: 1.0, size: 0.75, height: 9.2 },
 ];
