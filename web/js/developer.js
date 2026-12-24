@@ -40,7 +40,8 @@ export class DeveloperBar {
       if (value >= 0 && value <= costs.length) actions.dev('level', value, key);
     };
     const mood = el('select', { ariaLabel: tr('Stimmung des Meers', 'Mood of the sea') }, el('option', { value: '', textContent: tr('Meer: passend zur Mission', 'Sea: to match the mission') }),
-      ...[tr('Ankommen', 'Arriving'), tr('Riff', 'Reef'), tr('Werkstatt', 'Workshop'), tr('Tiefe', 'Depth'), tr('Licht', 'Light')].map((name, i) => el('option', { value: (i + 0.5) / 5, textContent: `${tr('Meer', 'Sea')}: ${name}` })));
+      ...[tr('Ankommen', 'Arriving'), tr('Riff', 'Reef'), tr('Werkstatt', 'Workshop'), tr('Tiefe', 'Depth'), tr('Licht', 'Light')].map((name, i) => el('option', { value: (i + 0.5) / 5, textContent: `${tr('Meer', 'Sea')}: ${name}` })),
+      ...[...new Set(game.missions.map((m) => m.section[0]))].map((name, i, all) => el('option', { value: i / all.length, textContent: `${tr('Kapitel', 'Chapter')}: ${name}` })));
     mood.onchange = () => actions.mood(mood.value === '' ? null : Number(mood.value));
     const sounds = el('select', { ariaLabel: tr('Ton', 'Sound') }, ...Object.keys(actions.sounds).map((name) => el('option', { value: name, textContent: name })));
     this.rush = el('input', { type: 'checkbox', onchange: (e) => actions.dev('rush', e.target.checked) });

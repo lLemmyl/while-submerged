@@ -301,6 +301,13 @@ export function dress(look, levels) {
 }
 export const droneDetails = () => droneParts().details;
 
+/** Eine Drohne als ein einziges Netz, für die Reihe neben der Meridian */
+export function toyDrone(color) {
+  const p = droneParts(), hull = p.hull.toNonIndexed(), tint = new T.Color(color), c = hull.attributes.color;
+  for (let i = 0; i < c.count; i++) c.setXYZ(i, tint.r, tint.g, tint.b);
+  return T.mergeGeometries([hull, p.bare.toNonIndexed(), part(p.dome.clone(), '#123a4a', { at: [0, 0, 0.21] })]);
+}
+
 function droneParts() {
   if (shared) return shared;
   const dark = '#1a2732', steel = '#8ea4b1', white = '#8796a0';   // Reinweiß würde unter der hellen Wasseroberfläche ausbrennen

@@ -1,14 +1,15 @@
 // Die Umgebung rund um das Spielfeld: Landschaft, Riff, Tiere, das gesunkene U-Boot und später die Station.
 import * as T from '../vendor/three.js';
+import { Meridian } from './meridian.js';
 import { random, weld } from './models.js';
-import { anemone, brain, branching, fish, grass, kelp, manta, portholes, rock, sponge, starfish, station, submarine, table, whale }
+import { anemone, brain, branching, fish, grass, kelp, manta, rock, sponge, starfish, station, table, whale }
   from './nature.js';
 import { SKY_FRAGMENT, SNOW_FRAGMENT, SNOW_VERTEX, seaMaterial, uniforms } from './shaders.js';
 
 const CLEAR = 5.6;   // Radius, der für das Spielfeld frei bleibt (bei Skalierung 1)
-const WRECK = [-4.4, -11.2], STATION = [5.0, -10.6];
-// Hier wächst nichts: U-Boot, Station, Sicht der Kamera von vorn (x, z, Radius)
-const KEEP = [[...WRECK, 3.4], [...STATION, 3.9], [0, 13, 4.5], [-9.5, -10, 1.6], [-12, -8.4, 1.2], [10.5, -13, 1.8]];
+const WRECK = [-3.7, -9.4], STATION = [5.0, -10.6];
+// Hier wächst nichts: U-Boot mit seinem Hof, Station, Sicht der Kamera von vorn (x, z, Radius)
+const KEEP = [[...WRECK, 3.4], [WRECK[0] - 0.9, WRECK[1] + 2.4, 2.1], [WRECK[0] + 2.0, WRECK[1] + 2.9, 1.9], [WRECK[0] + 4.4, WRECK[1] + 1.8, 1.4], [...STATION, 3.9], [0, 13, 4.5], [-9.5, -10, 1.6], [-12, -8.4, 1.2], [10.5, -13, 1.8]];
 const dummy = new T.Object3D();
 const smooth = T.MathUtils.smoothstep;
 const standard = (o) => new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, ...o });
@@ -309,20 +310,14 @@ export class Environment {
   }
 
   wreck() {
-    const g = new T.Group(), [x, z] = WRECK;
-    const rust = this.rust = seaMaterial(standard({ roughness: 0.75, metalness: 0.35 }), { relief: true, fragment: /* glsl */`
+    const [x, z] = WRECK;
+    this.rust = seaMaterial(standard({ roughness: 0.75, metalness: 0.35 }), { relief: true, fragment: /* glsl */`
       { float up = nw.y; vec2 r = rockRelief(vWorld * 0.55, nw, 0.65);
         float worn = smoothstep(0.35, 0.65, r.y + (r.x - 0.5) * 0.5);
         diffuseColor.rgb = mix(diffuseColor.rgb * vec3(0.55, 0.62, 0.66), vec3(0.20, 0.075, 0.028) * (0.4 + r.x * 1.3), worn * 0.75);
         float moss = smoothstep(0.35, 0.9, up + (r.x - 0.5) * 0.7);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.085, 0.125, 0.070) * (0.5 + r.x), moss * 0.72);
         metalnessFactor *= 1.0 - max(worn, moss); roughnessFactor = mix(0.5, 0.95, max(worn, moss)); }` });
-    const boat = new T.Mesh(weld(submarine()), rust), glass = this.portholes = new T.Mesh(portholes(), new T.MeshBasicMaterial({ vertexColors: true }));
-    boat.receiveShadow = true;
-    g.add(boat, glass);
-    g.position.set(x, height(x, z) + 0.62, z);
-    g.rotation.set(-0.16, -0.32, 0.09);
-    this.group.add(g);
     const deck = height(x, z) + 0.62, turn = -0.32;
     this.solids.push({ at: [x, deck, z], r: [3.7, 1.15, 1.25], turn }, { at: [x + 0.4, deck + 1.35, z + 0.1], r: [0.95, 1.15, 0.65], turn });
 
@@ -330,6 +325,8 @@ export class Environment {
     this.steel = seaMaterial(standard({ roughness: 0.4, metalness: 0.45 }), { relief: true,
       fragment: '{ vec2 r = rockRelief(vWorld * 0.8, nw, 0.12); diffuseColor.rgb *= 0.55 + 0.7 * r.x; }' });
     this.light = new T.MeshBasicMaterial({ vertexColors: true, color: new T.Color(1.25, 1.15, 1.0) });
+    this.coral = seaMaterial(standard({ roughness: 0.75, side: T.DoubleSide }), { relief: true, fragment: '{ vec2 r = rockRelief(vWorld * 1.7, nw, 0.7); diffuseColor.rgb *= 0.65 + 0.7 * r.x; }' });
+    this.meridian = new Meridian(this, WRECK, STATION, turn);
     home.add(new T.Mesh(weld(parts.steel), this.steel), new T.Mesh(parts.light, this.light),
     new T.Mesh(parts.glass, new T.MeshPhysicalMaterial({ color: '#9fe8ee', roughness: 0.03, metalness: 0.1, transparent: true, opacity: 0.16,
       envMapIntensity: 5, emissive: '#ffb45a', emissiveIntensity: 0.10, depthWrite: false })));
@@ -508,9 +505,6 @@ export class Environment {
       j.g.position.x = j.x + Math.sin(time * 0.13 + j.seed) * 1.4;
       j.g.rotation.z = Math.sin(time * 0.3 + j.seed) * 0.16;
     }
-    // Im Wrack flackert noch Notstrom
-    const flicker = Math.sin(time * 1.7) + Math.sin(time * 4.1) > 1.55 ? 0.25 : 1;
-    this.portholes.material.color.setScalar(1.5 * flicker * (0.94 + 0.06 * Math.sin(time * 37)));
     this.built = hasStation ? Math.min(1, this.built + dt / 2.5) : 0;
     this.station.visible = this.built > 0;
     const ease = 1 - (1 - this.built) ** 3;

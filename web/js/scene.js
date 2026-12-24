@@ -9,6 +9,7 @@ import { beaconBody, cornerPost, createDrone, crystalGeometry, dress, drillBit, 
 import { Post } from './post.js';
 import { BASE, PARTICLE_FRAGMENT, PARTICLE_VERTEX, RAY_VERTEX, RING_FRAGMENT, SUN, TILE, WATER, seaMaterial, uniforms }
   from './shaders.js';
+import { CHAPTERS } from './meridian.js';
 import { Surroundings } from './surroundings.js';
 import { bakeTextures } from './textures.js';
 import { Visitors } from './visitors.js';
@@ -167,6 +168,9 @@ export class Scene {
     this.reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;   // Schalter „Weniger Bewegung“
     this.limit = this.due = 0;   // höchstens so viele Bilder pro Sekunde, 0 = ohne Grenze
     this.cover = 0;              // siehe hide()
+    this.glance = this.peek = 0; // kurzer Blick zur Meridian, siehe showChapter()
+    this.touched = -1e9;
+    for (const kind of ['pointerdown', 'keydown', 'wheel']) window.addEventListener(kind, () => { this.touched = performance.now(); this.glance = 0; }, { capture: true, passive: true });
 
     let r;
     try { r = this.renderer = new T.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); } catch (e) {
@@ -440,6 +444,12 @@ export class Scene {
       this.camera.position.lerp(size3.set(0.4 * z, 2.7 * z, -2.6 * z), v);
       vector.lerp(size3.set(4.9 * z, 1.0 * z, -10.6 * z), v);
     }
+    this.peek = damp(this.peek, Number(this.glance > 0), this.glance > 0 ? 2.1 : 3.4, dt);
+    const g = this.peek * this.peek * (3 - 2 * this.peek);
+    if (g > 0.001) {
+      this.camera.position.lerp(size3.set((this.environment.meridian.focus[0] * 0.8 + 1.3) * z, 4.8 * z, (this.environment.meridian.focus[2] + 9.6) * z), g);
+      vector.lerp(size3.fromArray(this.environment.meridian.focus).multiplyScalar(z), g);
+    }
     if (!this.surface) {   // um Felsen herum, aber weich, damit es beim Drehen nie ruckt
       const p = this.camera.position, raw = p.toArray();
       this.environment.keepClear(p);
@@ -452,7 +462,7 @@ export class Scene {
     this.middle ??= [mx, my];
     this.middle = [damp(this.middle[0], mx, 5, dt), damp(this.middle[1], my, 5, dt)];
     // Im Hauptmenü rückt das Bild nach rechts, damit die Drohne nicht hinter Titel und Knöpfen schwebt. In schmalen Fenstern mehr
-    this.camera.setViewOffset(w, h, w / 2 - this.middle[0] - e * w * clamp(0.13 + (1366 - w) * 0.00022, 0.13, 0.24), h / 2 - this.middle[1], w, h);
+    this.camera.setViewOffset(w, h, w / 2 - this.middle[0] - e * w * clamp(0.13 + (1366 - w) * 0.00022, 0.13, 0.24), h / 2 - this.middle[1] - (1 - e) * h * 0.022, w, h);
     this.scene.fog.density = (0.4 / (d + 5)) * (1 - e) + e * 0.030 / z;
     const mix = (a, b) => a + (b - a) * e;
     if (this.surface) this.post.focus(0, 1e3, 1); else this.post.focus(mix(d - s * 0.85 - 0.8, 1) * (1 - v), mix(d + s * 0.8 + 0.5, 21 * z) + v * 12 * z, mix(d * 1.1 + 3, 26 * z));
@@ -621,6 +631,7 @@ export class Scene {
       this.draw();
       return;
     }
+    this.showChapter(step);
     this.moveCamera(step, time);
     this.surroundings.update(step, this.reduced);
     if (this.state) {
@@ -640,6 +651,8 @@ export class Scene {
     }
     const envScale = Math.max(0.6, (this.span + 1.2) / 7.9);
     this.smoke(step, envScale);
+    this.environment.meridian.update(time, step, this.reduced);
+    this.environment.meridian.spray(this.particles, step, envScale, time);
     this.particles.update(step);
     this.environment.update(time, envScale, step, this.state?.stands != null, this.camera);
     if (!hidden) this.draw();
@@ -673,7 +686,23 @@ export class Scene {
   }
 
   /** Stimmung des Meers, part: wie weit man im Spiel ist, 0 bis 1 */
-  setSea(part) { this.surroundings.set(part); }
+  setSea(part) {
+    this.surroundings.set(part);
+    this.chapter = Math.min(CHAPTERS.length - 1, Math.round(part * CHAPTERS.length));
+    if (this.environment.meridian.chapter === null) this.environment.meridian.set(this.chapter);
+  }
+
+  /** Ein neuer Abschnitt verändert die Meridian. Damit das niemand verpasst, wartet es, bis kein Fenster mehr davor liegt, dann schaut die
+      Kamera kurz hin. Jede Taste und jeder Klick holt sie sofort zurück. */
+  showChapter(dt) {
+    const { meridian } = this.environment, clear = !this.cover && !this.surface && this.mode !== 'station';
+    this.calm = clear ? (this.calm ?? 0) + dt : 0;
+    if (this.chapter !== undefined && this.chapter !== meridian.chapter && this.calm > (this.mode === 'play' ? 1.2 : 0)) {
+      const news = meridian.set(this.chapter);
+      if (news && this.mode === 'play' && !this.reduced && performance.now() - this.touched > 2500) this.glance = 4.6;
+    }
+    this.glance = this.mode === 'play' && !this.cover ? Math.max(0, this.glance - dt) : 0;
+  }
 
   /** Wechselt über Wasser und wieder zurück auf den Meeresgrund. */
   showAbove(on) {

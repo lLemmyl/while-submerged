@@ -1035,6 +1035,17 @@ class CoachTests(CodeCase):
             self.assertLess(max(course.GROUPS), len(book))
             self.assertEqual(len(course.PICTURES), len(book))   # jedes Kapitel hat seine Zeichnung
 
+    def test_the_meridian_knows_every_chapter(self):
+        """Die 3D-Welt zeigt, was im Logbuch steht. Kommt dort ein Abschnitt dazu, muss auch das Boot davon wissen."""
+        with open(os.path.join(ROOT, "web", "js", "meridian.js"), encoding="utf-8") as f:
+            text = f.read()
+        chapters = re.findall(r"'(\w+)'", text[text.index("export const CHAPTERS"):].split(";")[0])
+        self.assertEqual(chapters, list(story.STORY))
+        named = set(re.findall(r"(?:from|to): '(\w+)'", text)) | set(re.findall(r"when\('(\w+)'\)", text))
+        self.assertLessEqual(named, set(chapters))
+        changes = set(re.findall(r"(?:from|to): '(\w+)'", text)) | set(re.findall(r"\['(\w+)', [\d.]", text))
+        self.assertEqual(set(chapters) - changes, set())   # jedes Kapitel verändert etwas
+
     def test_every_drawing_exists(self):
         folder = os.path.join(ROOT, "web", "drawings")
         self.assertEqual({f"{name}.webp" for name in (*course.PICTURES, "boat")}, set(os.listdir(folder)))
