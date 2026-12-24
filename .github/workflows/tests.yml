@@ -155,6 +155,8 @@ jobs:
         if: "!cancelled() && matrix.part == 'extras'"
       - run: node tests/clicks/sound.mjs ${{ matrix.lang }} 700x560
         if: "!cancelled() && matrix.part == 'extras'"
+      - run: node tests/clicks/reader.mjs ${{ matrix.lang }} 700x560
+        if: "!cancelled() && matrix.part == 'extras'"
       - run: node tests/clicks/drone.mjs ${{ matrix.lang }} 700x560
         if: "!cancelled() && matrix.part == 'extras'"
       - run: node tests/clicks/freeplay.mjs ${{ matrix.lang }} 700x560

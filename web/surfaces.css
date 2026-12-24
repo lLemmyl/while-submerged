@@ -67,7 +67,8 @@ body::after { content: ""; position: fixed; z-index: 3; inset: auto var(--panel)
 #panel { isolation: isolate; } #water-light { position: absolute; z-index: -1; inset: 0; overflow: hidden; pointer-events: none; opacity: .32; } #water-light::before { content: ""; position: absolute; inset: -260px 0 0 -260px; background: url(surfaces/caustics.webp) 0 0/260px; translate: var(--drift, 0px) var(--drift, 0px); will-change: translate; }
 #panel { background: url(surfaces/algae.webp) 0 calc(100% + 14px)/420px 131px repeat-x, linear-gradient(90deg, #0008, transparent 12px), linear-gradient(#0000 60%, #0004), var(--wall); border: 0; box-shadow: -4px 0 0 #1a1f21, -8px 0 24px #000c; padding: 4px 0 0; }
 #editor, #variables, .console, #split { margin-inline: var(--side); }
-#grip:hover { background: linear-gradient(90deg, var(--brass), transparent); }
+#grip { left: -5px; width: 13px; touch-action: none; } #grip::after { content: ""; position: absolute; left: 3px; top: calc(50% - 26px); width: 5px; height: 52px; border-radius: 3px; background: linear-gradient(90deg, #e8ecec, #7d8688); box-shadow: 0 1px 2px #000; } #grip:is(:hover, :active, :focus-visible)::after { background: var(--brass); }
+:is(#grip, #split):focus-visible { outline: none; } :is(#grip, #split):focus-visible::after { outline: 2px solid var(--brass); outline-offset: 3px; }
 #panel::after { order: 1; } .controls { order: 2; }   /* Schweißnaht über den Tasten */
 #panel::after { content: ""; flex: none; height: 22px; margin: -4px 0 -8px; background: url(surfaces/weld.webp) 0 50%/528px 30px repeat-x; pointer-events: none; }
 .top { border: 0; padding: 7px calc(var(--side) + 6px) 4px; align-items: flex-end; } .views { padding-bottom: 0; } .views button { padding: 5px 12px; } #badge, #mission-all.dot::after { flex: none; width: 10px; height: 10px; background: var(--brass); box-shadow: 0 0 0 1.5px #14191b, 0 0 7px 2px var(--brass); }

@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>While Submerged</title>
   <link rel="icon" href="icon.png">
+  <script src="js/boot.js"></script>
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="surfaces.css">
   <script type="module" src="js/main.js"></script>
@@ -22,7 +23,7 @@
 
   <aside id="panel" class="quiet">
     <div id="water-light" aria-hidden="true"></div>
-    <div id="grip" title="Breite ändern" data-en-label="Change width"></div>
+    <div id="grip" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Breite des Codes ändern" data-en-label="Change the width of the code"></div>
     <nav class="top">
       <div class="tabs">
         <div id="files" role="tablist" aria-label="Skripte" data-en-label="Scripts"></div>
@@ -32,7 +33,7 @@
         <button id="open-upgrades" type="button">Upgrades<i id="badge" hidden></i></button>
         <button id="open-handbook" type="button" data-en="Handbook">Handbuch</button>
         <button id="open-menu" type="button" aria-label="Menü" data-en-label="Menu">
-          <svg viewBox="0 0 20 20"><path d="M3 5h14M3 10h14M3 15h14"/></svg></button>
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14"/></svg></button>
       </div>
     </nav>
     <section id="mission" aria-label="Aktuelle Mission" data-en-label="Current mission">
@@ -67,11 +68,11 @@
     <form id="ask" hidden><label for="ask-field"></label><input id="ask-field" type="text" autocomplete="off" spellcheck="false"><button type="submit" data-en="Answer">Antworten</button></form>
     <div id="outdated" role="status" hidden><span></span><button type="button"><span></span><kbd>F5</kbd></button><button class="close" type="button" aria-label="Hinweis schließen" data-en-label="Close note">×</button></div>
     <div class="controls">
-      <button id="run" class="primary" type="button"><svg viewBox="0 0 20 20" class="solid"><path d="M5 3l12 7-12 7z"/></svg><span>Start</span><kbd>F5</kbd></button>
-      <button id="step" type="button"><svg viewBox="0 0 20 20" class="solid"><path d="M4 4l8 6-8 6zM13 4h3v12h-3z"/></svg><span data-en="Step">Schritt</span><kbd>F10</kbd></button>
-      <button id="stop" type="button"><svg viewBox="0 0 20 20" class="solid"><path d="M5 5h10v10H5z"/></svg><span data-en="Stop">Stopp</span></button>
-      <button id="pace" type="button" hidden><svg viewBox="0 0 20 20" class="solid"><path d="M3 4l7 6-7 6zM10 4l7 6-7 6z"/></svg><span></span></button>
-      <button id="open-coach" type="button" aria-expanded="false"><svg viewBox="0 0 20 20"><path d="M7 7.500a3 3 0 115 2.200c-1.200 1-2 1.500-2 3M10 15.500v.1"/></svg><span data-en="Help">Hilfe</span><kbd>F1</kbd></button>
+      <button id="run" class="primary" type="button"><svg viewBox="0 0 20 20" class="solid" aria-hidden="true"><path d="M5 3l12 7-12 7z"/></svg><span>Start</span><kbd>F5</kbd></button>
+      <button id="step" type="button"><svg viewBox="0 0 20 20" class="solid" aria-hidden="true"><path d="M4 4l8 6-8 6zM13 4h3v12h-3z"/></svg><span data-en="Step">Schritt</span><kbd>F10</kbd></button>
+      <button id="stop" type="button"><svg viewBox="0 0 20 20" class="solid" aria-hidden="true"><path d="M5 5h10v10H5z"/></svg><span data-en="Stop">Stopp</span></button>
+      <button id="pace" type="button" hidden><svg viewBox="0 0 20 20" class="solid" aria-hidden="true"><path d="M3 4l7 6-7 6zM10 4l7 6-7 6z"/></svg><span></span></button>
+      <button id="open-coach" type="button" aria-expanded="false"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 7.500a3 3 0 115 2.200c-1.200 1-2 1.500-2 3M10 15.500v.1"/></svg><span data-en="Help">Hilfe</span><kbd>F1</kbd></button>
       <output id="status"></output>
     </div>
   </aside>
@@ -155,13 +156,13 @@
     <small id="version"></small>
   </section>
 
-  <dialog id="dialog"><form method="dialog">
-    <h2></h2><p></p><input type="text" spellcheck="false" autocomplete="off">
+  <dialog id="dialog" aria-labelledby="dialog-title"><form method="dialog">
+    <h2 id="dialog-title"></h2><p></p><input type="text" spellcheck="false" autocomplete="off">
     <label class="check" hidden><input type="checkbox"><span></span></label>
     <div class="dialog-buttons"><button value="cancel" type="button" data-cancel>Abbrechen</button><button value="ok" class="primary">OK</button></div>
   </form></dialog>
 
-  <dialog id="news"><small></small><h2></h2><div class="news-list"></div>
+  <dialog id="news" aria-labelledby="news-title"><small></small><h2 id="news-title"></h2><div class="news-list"></div>
     <div class="dialog-buttons"><button type="button" autofocus class="primary" data-en="Got it">Verstanden</button></div>
   </dialog>
 
@@ -171,7 +172,7 @@
     <ul></ul>
   </dialog>
 
-  <dialog id="runs"><h2></h2><p role="status"></p><ul></ul>
+  <dialog id="runs" aria-labelledby="runs-title"><h2 id="runs-title"></h2><p role="status"></p><ul></ul>
     <div class="dialog-buttons"><button type="button" data-import data-en="Load from a file">Aus Datei laden</button><input type="file" accept=".submerged" hidden><button type="button" data-cancel data-en="Close">Schließen</button></div>
   </dialog>
 
@@ -230,7 +231,7 @@
       <h3 data-en="Harvest per minute of game time">Ernte je Spielminute</h3>
       <div class="pick" role="group"></div>
       <p class="reading" role="status"></p>
-      <div class="chart"><small class="top-label"></small><div><svg viewBox="0 0 600 150" preserveAspectRatio="none" role="img" tabindex="0"></svg><i class="dot" hidden></i></div>
+      <div class="chart"><small class="top-label"></small><div><svg viewBox="0 0 600 150" preserveAspectRatio="none" role="img" tabindex="0" aria-hidden="true"></svg><i class="dot" hidden></i></div>
         <small class="axis"><span class="from"></span><span data-en="now">jetzt</span></small></div>
       <p class="wait" data-en="Nothing recorded yet. Let a program run for a few minutes, then a curve appears here.">Noch nichts aufgezeichnet. Lass ein Programm ein paar Minuten laufen, dann erscheint hier eine Kurve.</p>
       <h3 class="feats-title"></h3>
@@ -292,8 +293,8 @@
     <div class="dialog-buttons"><button type="button" data-back data-en="Back">Zurück</button><button type="button" class="primary"></button></div>
   </dialog>
 
-  <dialog id="feedback"><form method="dialog">
-    <h2 data-en="Give feedback">Feedback geben</h2><div class="scroll" tabindex="-1">
+  <dialog id="feedback" aria-labelledby="feedback-title"><form method="dialog">
+    <h2 id="feedback-title" data-en="Give feedback">Feedback geben</h2><div class="scroll" tabindex="-1">
     <label><span data-en="What is it about?">Worum geht es?</span>
       <select><option value="bug" data-en="Something is broken">Etwas funktioniert nicht</option><option value="idea" data-en="I have an idea">Ich habe eine Idee</option>
         <option value="stuck" data-en="I didn’t understand something">Ich habe etwas nicht verstanden</option><option value="other" data-en="Something else">Etwas anderes</option></select></label>

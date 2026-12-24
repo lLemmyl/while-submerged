@@ -94,6 +94,7 @@ function dialog({ title, text, ok = 'OK', cancel = tr('Abbrechen', 'Cancel'), in
   no.hidden = cancel === null;
   field.hidden = input === null;
   field.value = input ?? '';
+  field.ariaLabel = title;
   const option = box.querySelector('.check'), tick = option.querySelector('input');
   option.hidden = check === null;
   option.querySelector('span').textContent = check ?? '';
@@ -282,11 +283,11 @@ function drawFiles() {
     tab.ariaSelected = String(name === current);
     tabs.push(tab);
     if (name === current && name !== 'main.py' && !isPractice(name)) {
-      tabs.push(el('button', { type: 'button', className: 'delete', textContent: '×', title: tr(`${name} löschen`, `Delete ${name}`),
+      tabs.push(el('button', { type: 'button', className: 'delete', textContent: '×', title: tr(`${name} löschen`, `Delete ${name}`), ariaLabel: tr(`${name} löschen`, `Delete ${name}`),
         onclick: guard(deleteScript) }));
     }
   }
-  tools.push(el('button', { type: 'button', id: 'new-script', textContent: '+', title: tr('Neues Skript', 'New script'), onclick: guard(createScript) }));
+  tools.push(el('button', { type: 'button', id: 'new-script', textContent: '+', title: tr('Neues Skript', 'New script'), ariaLabel: tr('Neues Skript', 'New script'), onclick: guard(createScript) }));
   if (names.filter((name) => !isPractice(name)).length > 1) {
     const sort = el('button', { type: 'button', id: 'open-files', title: tr('Skripte ordnen', 'Organise scripts'), onclick: showScripts }, icon('M3 5h9M3 10h9M3 15h9M15.500 4v12M13.500 14l2 2 2-2'));
     sort.ariaLabel = sort.title;
@@ -448,8 +449,9 @@ let floaters = [];
 
 function buildResources() {
   for (const item of game.items) {
-    const amount = el('b', { textContent: '0' }), name = el('small', { textContent: item.name }), rate = el('small', { className: 'rate' });
-    const box = el('div', { className: 'resource' }, icon(ICONS[item.key]), el('div', {}, amount, name, rate),
+    // Die Walzen sind einzelne Zeichen. Vorgelesen wird stattdessen die ganze Zahl mit ihrem Namen
+    const amount = el('b', { textContent: '0', ariaHidden: 'true' }), name = el('small', { textContent: item.name, ariaHidden: 'true' }), spoken = el('span', { className: 'sr' }), rate = el('small', { className: 'rate' });
+    const box = el('div', { className: 'resource' }, icon(ICONS[item.key]), el('div', {}, amount, name, spoken, rate),
       el('span', { className: 'in-code' }, tr(`${item.name} im Code: `, `${item.name} in code: `), el('code', { textContent: item.code })));
     box.style.setProperty('--c', item.color);
     box.onclick = () => {   // für Touch, mit der Maus reicht Zeigen
@@ -461,7 +463,7 @@ function buildResources() {
     const coin = el('span');
     coin.style.setProperty('--c', item.color);
     $('#wallet').append(coin);
-    resources[item.key] = { ...item, box, amount, rate, coin };
+    resources[item.key] = { ...item, box, amount, spoken, rate, coin };
     shown[item.key] = null;
   }
 }
@@ -1825,6 +1827,7 @@ function drawStart() {
   $('#start-new').hidden = !begun;
   $('#start-load').hidden = false;   // auch ohne eigenen Spielstand: Vielleicht hat man einen als Datei dabei
   $('#play').disabled = false;
+  window.boot.done();
 }
 
 function download(blob, kind = '', name = '') {
@@ -2066,13 +2069,13 @@ function showKeys() {
   const mac = /Mac/.test(navigator.platform), ctrl = mac ? '⌘' : tr('Strg', 'Ctrl'), shift = tr('Umschalt', 'Shift'), space = tr('Leertaste', 'Space');
   const groups = [
     [tr('Programm', 'Program'), [['F5', tr('Starten oder weiterlaufen lassen', 'Start or continue')], [`${shift}+F5`, tr('Stoppen', 'Stop')], ['F10', tr('Anhalten, dann Zeile für Zeile', 'Pause, then line by line')], ['F9', tr('Haltepunkt in dieser Zeile, geht auch mit einem Klick auf ihre Nummer', 'Breakpoint in this line, or click its number')], ['F1', tr('Hilfe zur Mission', 'Help with the mission')]]],
-    [tr('Beim Schreiben', 'While writing'), [[`${ctrl}+Z`, tr('Rückgängig', 'Undo')], [mac ? `${shift}+⌘+Z` : `${ctrl}+Y`, tr('Doch wieder so', 'Redo')], ['Tab', tr('Einrücken oder Vorschlag annehmen', 'Indent or accept a suggestion')], [`${shift}+Tab`, tr('Weniger einrücken', 'Indent less')],
+    [tr('Beim Schreiben', 'While writing'), [[`${ctrl}+Z`, tr('Rückgängig', 'Undo')], [mac ? `${shift}+⌘+Z` : `${ctrl}+Y`, tr('Doch wieder so', 'Redo')], ['Tab', tr('Einrücken oder Vorschlag annehmen', 'Indent or accept a suggestion')], [`${shift}+Tab`, tr('Weniger einrücken', 'Indent less')], [tr('Esc, dann Tab', 'Esc, then Tab'), tr('Ohne Maus aus dem Code heraus', 'Leave the code without a mouse')],
       [`${mac ? tr('Ctrl', 'Ctrl') : ctrl}+${space}`, tr('Vorschläge zeigen', 'Show suggestions')], [`${ctrl}+${tr('#', '/')}`, tr('Zeilen zur Notiz machen und zurück', 'Turn lines into notes and back')], [`${ctrl}+F`, tr('Suchen und ersetzen', 'Search and replace')], [`${ctrl}+S`, tr('Speichern, geschieht auch von selbst', 'Save, also happens by itself')]]],
     [tr('Fenster', 'Windows'), [['F11', tr('Vollbild', 'Full screen')], ['F2', tr('Fotomodus', 'Photo mode')], ['Esc', tr('Schließen, was gerade offen ist', 'Close whatever is open')]]],
     [tr('Maus und Finger', 'Mouse and fingers'), [[tr('Ziehen', 'Drag'), tr('Ansicht drehen', 'Turn the view')], [tr('Mausrad, zwei Finger', 'Wheel, two fingers'), tr('Näher heran oder weiter weg', 'Closer or further away')], [tr('Doppelklick', 'Double-click'), tr('Ansicht zurücksetzen', 'Reset the view')],
       [tr('Auf ein Feld zeigen', 'Point at a tile'), tr('Temperatur, Frequenz und Ertrag sehen', 'See temperature, frequency and yield')], [`${ctrl}+${tr('Mausrad', 'wheel')}`, tr('Upgrades größer oder kleiner', 'Upgrades larger or smaller')]]]];
   const box = $('#keys');
-  box.querySelector('.keys-list').replaceChildren(...groups.flatMap(([title, rows]) => [el('h3', { textContent: title }), el('dl', {}, ...rows.map(([keys, what]) => el('div', {}, el('dt', {}, ...(keys.includes('+') ? keys.split('+') : [keys]).map((key) => el('kbd', { textContent: key }))), el('dd', { textContent: what }))))]));
+  box.querySelector('.keys-list').replaceChildren(...groups.flatMap(([title, rows]) => [el('h3', { textContent: title }), el('dl', {}, ...rows.map(([keys, what]) => el('div', {}, el('dt', {}, ...(keys.includes('+') ? keys.split('+') : keys.split(/, (dann|then) /)).map((key) => (/^(dann|then)$/.test(key) ? el('small', { textContent: key }) : el('kbd', { textContent: key })))), el('dd', { textContent: what }))))]));
   box.querySelector('.close').onclick = () => box.close();
   $('#menu').hidden = true;
   sound.open();
@@ -2316,6 +2319,8 @@ async function start() {
         const rate = state.rates[key];
         r.box.classList.toggle('last', state.known.includes(key) && (++place % columns === 0 || place === state.known.length));   // ihr Schild klappt nach links auf
         r.rate.textContent = `${number(rate)}/min`;
+        const spoken = `${amountOf(key, Math.floor(state.items[key]))}, `;
+        if (r.spoken.textContent !== spoken) r.spoken.textContent = spoken;
         r.box.classList.toggle('empty', !state.items[key] && !state.rates[key]);
         r.box.hidden = r.coin.hidden = !state.known.includes(key);   // Kapitel 2 erst zeigen, wenn es so weit ist
       }
@@ -2486,11 +2491,18 @@ async function start() {
   // Nach einem Absturz des Grafiktreibers neu aufbauen, das Programm läuft dabei weiter
   $('#world').addEventListener('webglcontextlost', (e) => e.preventDefault());
   $('#world').addEventListener('webglcontextrestored', reload);
-  $('#grip').addEventListener('pointerdown', (e) => {
-    e.target.setPointerCapture(e.pointerId);
-    e.target.onpointermove = (m) => setPanel(innerWidth - m.clientX);
-    e.target.onpointerup = () => { e.target.onpointermove = null; };
+  const grip = $('#grip');
+  grip.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    grip.setPointerCapture(e.pointerId);
+    grip.onpointermove = (m) => setPanel(innerWidth - m.clientX);
+    grip.onpointerup = grip.onpointercancel = () => { grip.onpointermove = null; };
   });
+  grip.ondblclick = () => { document.documentElement.style.removeProperty('--panel'); store.set('panel', ''); };
+  grip.onkeydown = (e) => {
+    const by = { ArrowLeft: 24, ArrowRight: -24 }[e.key];
+    if (by) { e.preventDefault(); setPanel($('#panel').offsetWidth + by); }
+  };
   addEventListener('keydown', (e) => {
     const key = `${e.ctrlKey || e.metaKey ? 'Strg+' : ''}${e.shiftKey ? 'Shift+' : ''}${e.key}`;
     if (e.key === 'F11') { e.preventDefault(); if (!e.repeat) fullscreen(); return; }
@@ -2522,8 +2534,9 @@ async function start() {
 
 watchErrors();
 start().catch((e) => {
-  watchErrors.tell(e);
   const graphics = /WebGL/.test(e.message);
+  if (/fetch|NetworkError|Load failed|import/.test(e.message)) { window.boot.again(); return; }   // eine Datei fehlt noch
+  watchErrors.tell(e);
   document.body.append(el('div', { id: 'lost', textContent: graphics ? tr('Dein Rechner kann die 3D-Grafik gerade nicht anzeigen. Meist hilft es, das System und den Treiber der Grafikkarte zu aktualisieren und neu zu starten.', 'Your computer can’t show the 3D graphics right now. Updating your system and the graphics driver and restarting usually helps.') : tr(`While Submerged konnte nicht starten: ${e.message}`, `While Submerged could not start: ${e.message}`) }));
   console.error(e);
 });

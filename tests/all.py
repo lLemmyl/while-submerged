@@ -40,6 +40,7 @@ def tasks():
         yield f"crash_{lang}", ["node", os.path.join(clicks, "crash.mjs"), lang, size]
         yield f"voice_{lang}", ["node", os.path.join(clicks, "voice.mjs"), lang, size]
         yield f"sound_{lang}", ["node", os.path.join(clicks, "sound.mjs"), lang, size]
+        yield f"reader_{lang}", ["node", os.path.join(clicks, "reader.mjs"), lang, size]
         yield f"drone_{lang}", ["node", os.path.join(clicks, "drone.mjs"), lang, size]
         yield f"freeplay_{lang}", ["node", os.path.join(clicks, "freeplay.mjs"), lang, size]
         yield f"surroundings_{lang}", ["node", os.path.join(clicks, "surroundings.mjs"), lang, size]
