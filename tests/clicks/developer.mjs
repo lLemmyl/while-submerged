@@ -108,6 +108,10 @@ if (only !== 'jump') {
       await sleep(2500);
       await shot(`ende_${i}`);
       T(`${label}: Ende hört auf`, await over());
+    } else if (label === (german ? 'Anfang' : 'Opening')) {
+      T(`${label}: Film läuft`, await until(() => ev(`!document.querySelector('#prologue').hidden`), 5000));
+      await ev(`document.querySelector('#skip').click()`);
+      T(`${label}: Film hört auf`, await until(() => ev(`document.querySelector('#prologue').hidden && !document.body.classList.contains('ending')`), 20000));
     } else await shot(`knopf_${i}`);
     await quiet();
     await ev(`(() => { for (const id of ['#upgrades', '#handbook', '#menu']) document.querySelector(id).hidden = true; })()`);

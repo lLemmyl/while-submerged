@@ -14,7 +14,7 @@ const FITS = `(() => { const r = (s) => document.querySelector(s).getBoundingCli
   const p = r('#prologue p'), k = r('#skip'), y = r('#prologue .years'); if (document.querySelector('#prologue').hidden || inside(p) && inside(k) && inside(y) && (p.bottom <= k.top || p.right <= k.left || p.left >= k.right) && y.bottom < p.top) return '';
   return [p, k, y].map((b) => [b.left, b.top, b.right, b.bottom].map(Math.round).join(' ')).join(' | ') + ' ' + document.querySelector('#prologue p').textContent; })()`;
 
-if (calm) await command('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+await command('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: calm ? 'reduce' : 'no-preference' }] });   // Windows Server hat Bewegungen von sich aus abgeschaltet
 await reloaded(() => command('Page.reload'));
 await ev(`window.told = []; new MutationObserver(() => { const p = document.querySelector('#prologue p'); if (p.classList.contains('on') && told.at(-1) !== p.textContent) told.push(p.textContent); }).observe(document.querySelector('#prologue'), { subtree: true, childList: true, attributes: true, characterData: true })`);
 
@@ -33,8 +33,9 @@ for (let i = 0; i < 80 && !(await over()); i++) {
 T('Er endet von selbst im Spiel', await until(over, 30000));
 T('Der Film zeigt Bilder', brightest > 14, brightest);
 T('Text, Zählwerk und Knopf passen ins Fenster', !misfit, misfit);
-const told = await ev(`told`);
-T('Alle Sätze kamen der Reihe nach', told.length === (calm ? 6 : 8) && /60|sechzig|Sixty/.test(told[0]) && /Drohne|drone/.test(told.at(-1)), told);
+const told = await ev(`told`), stills = await ev(`document.querySelector('#prologue').classList.contains('stills')`);
+if (stills && !calm) say('   Dieser Rechner war zu langsam für den Film, er wurde zu Standbildern');
+T('Alle Sätze kamen der Reihe nach', (calm ? told.length === 6 : stills ? told.length >= 6 : told.length === 8) && /60|sechzig|Sixty/.test(told[0]) && /Drohne|drone/.test(told.at(-1)), told);
 T('Danach beginnt die Einführung', await until(() => ev(`Boolean(document.querySelector('#tour:not([hidden])')?.getClientRects().length)`), 8000));
 await shot('after');
 

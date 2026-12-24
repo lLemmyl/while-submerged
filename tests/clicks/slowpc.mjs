@@ -2,7 +2,7 @@
 // node tests/clicks/slowpc.mjs [CPU-BREMSE]   mit der echten Grafikkarte (Laptop): Kein Bild hängt, alles bleibt flüssig.
 // SOFT_GPU=1 node tests/clicks/slowpc.mjs      Grafik rechnet der Prozessor, viel langsamer als jede alte Grafikkarte
 //                                              (GitHub): Die Grafik geht schnell ganz herunter, Eingaben bleiben möglich.
-import { open, sleep } from './browser.mjs';
+import { open, sleep, until } from './browser.mjs';
 
 const SOFT = Boolean(process.env.SOFT_GPU), [, , throttle = '1'] = process.argv;
 // Zählt Bilder, das längste Bild (longest), wie lange JavaScript nicht auf Eingaben reagieren konnte (late)
@@ -33,6 +33,15 @@ if (SOFT) {
   // Einmal hängt es hier in jedem Lauf rund eine Sekunde, mal früher, mal später. Öfter oder länger darf es nicht vorkommen
   const [most, second] = seconds.slice(10).map((s) => s.late).sort((a, b) => b - a);
   T('Eingaben werden weiter angenommen', second < 600 && most < 2000, [most, second]);
+  // Der Film am Anfang darf so einen Rechner nicht festhalten: Was ruckeln würde, wird zu Standbildern, und Überspringen geht sofort
+  const film = (expression) => ev(`(() => { const box = document.querySelector('#prologue'); return ${expression}; })()`);
+  await ev(`document.querySelector('#play').click()`);
+  T('Der Film fängt an', await until(() => film(`!box.hidden && Number(box.querySelector('.veil').style.opacity) < 0.9`), 60000));
+  const began = Date.now();
+  while (Date.now() - began < 12000 && !(await film(`box.classList.contains('stills')`))) await sleep(500);
+  say('   nach 12 s:', await film(`box.classList.contains('stills')`) ? 'Standbilder' : 'läuft als Film');
+  await ev(`document.querySelector('#skip').click()`);
+  T('Der Film lässt sich sofort überspringen', await until(() => film(`box.hidden && !document.body.classList.contains('ending')`), 20000));
 } else {
   // Die anderen Grafikstufen werden in den ersten Sekunden im Hintergrund vorbereitet, das darf kurz zu merken sein
   T('Kein Bild hängt', after(2, 'longest') < 400, after(2, 'longest'));

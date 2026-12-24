@@ -1755,6 +1755,7 @@ const opening = guard(async (again = false) => {
   // Der erste Satz steht schon da, während der Film noch vorbereitet wird
   line.textContent = filmTexts()[0][2]; line.classList.add('on'); years.classList.remove('on'); count.replaceChildren(); years.querySelector('small').textContent = tr('Jahre zuvor', 'years earlier');
   veil.style.opacity = 1;
+  box.classList.toggle('stills', calm);
   box.hidden = false;
   show('ending');
   $('#skip').focus();
@@ -1766,7 +1767,7 @@ const opening = guard(async (again = false) => {
       prologue.begin(scene.reduced);
       await animate(1e9, () => {
         const { s } = prologue, part = prologue.shown % SHOWN;
-        if (prologue.calm && !calm) { calm = true; sound.film('stop'); }
+        if (prologue.calm && !calm) { calm = true; box.classList.add('stills'); sound.film('stop'); }
         // Schwarzblenden an den Schnitten. Bei „Weniger Bewegung“ zwischen allen Bildern
         veil.style.opacity = (calm ? Math.max(0, 1 - part / 0.7, 1 - (SHOWN - part) / 0.7) : Math.max(1 - s / 1.6, near(s, CUT.sink, 0.7) * 1.4, near(s, CUT.boat - 0.1, 0.55) * 1.3)).toFixed(3);
         const text = calm ? texts.findLast(([at]) => at <= s + 1.4) : texts.find(([at, to]) => s >= at && s < to);

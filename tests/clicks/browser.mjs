@@ -199,11 +199,12 @@ export async function open({ name, lang, mission, speed, size = '1400x850', minu
   const light = picture => ev(`(async () => { const map = await createImageBitmap(new Blob([Uint8Array.from(atob('${picture}'), (c) => c.charCodeAt(0))])), n = 24, c = new OffscreenCanvas(n, n).getContext('2d');
     c.drawImage(map, 0, 0, map.width * 0.15, map.height, 0, 0, n, n); return c.getImageData(0, 0, n, n).data.reduce((sum, v, i) => sum + (i % 4 < 3 ? v : 0), 0) / n / n / 3; })()`);
   const ready = () => until(() => ev(`document.querySelector('#play')?.disabled === false`), 60000);
-  const reloaded = async action => {
+  /** fresh: Danach beginnt ein ganz neues Spiel, also ohne Klick mit dem Film */
+  const reloaded = async (action, fresh = false) => {
     await ev('window.old = 1');
     await action();
     const back = await until(() => ev(`!window.old && document.querySelector('#play')?.disabled === false`), 60000);
-    await skipFilm(400);   // nach „Neues Spiel“ geht es ohne Klick los
+    await skipFilm(fresh ? 30000 : 400);
     return back;
   };
 
