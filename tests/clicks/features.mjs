@@ -263,6 +263,21 @@ if (PART === 2) {
   await click('#files .delete');
   await sleep(300);
   await shot('delete');
+  // Ein versehentliches Enter löscht nichts, und nach dem Löschen gibt es einen Weg zurück
+  T('Löschen: „Abbrechen“ ist ausgewählt', await ev(`document.activeElement.matches('#dialog [data-cancel]')`));
+  await key('Enter');
+  await sleep(500);
+  T('Enter löscht nicht', !await vis('#dialog') && /helfer/.test(await $t('#files')) && fs.existsSync(d + '/scripts/helfer.py'));
+  await click('#files .delete');
+  await sleep(300);
+  await click('#dialog .primary');
+  T('Datei gelöscht (1)', await until(async () => !/helfer/.test(await $t('#files')) && !fs.existsSync(d + '/scripts/helfer.py'), 10000));
+  await click('#console .restore');
+  T('Skript zurückgeholt', await until(async () => /helfer/.test(await $t('#files')) && fs.existsSync(d + '/scripts/helfer.py'), 10000), await con());
+  T('Inhalt ist wieder da', /Hallo Datei/.test(await $t('.cm-content')), await $t('.cm-content'));
+  await shot('restored');
+  await click('#files .delete');
+  await sleep(300);
   await click('#dialog .primary');
   T('Datei gelöscht', await until(async () => !/helfer/.test(await $t('#files')) && !fs.existsSync(d + '/scripts/helfer.py'), 10000));
 }
@@ -465,7 +480,7 @@ if (PART === 4) {
   await shot('missions');
   T('Liste Missionen', /22|Erste|First/.test(await $t('#missions')));
   const again = await byText('#missions li button', L('Noch einmal', 'Do it again'));
-  await sleep(900);
+  await until(async () => /Übung|Exercise/.test(await $t('#files')), 15000);
   T('Mission wiederholen', /Übung|Exercise/.test(await $t('#files')), await $t('#files'));
   await shot('again');
   const sol = await ev(
@@ -493,12 +508,15 @@ if (PART === 4) {
     await sleep(300);
     await c('Input.insertText', { text: 'Zweites <Spiel>' });
     await key('Enter');
-  });
+  }, true);
   await sleep(900);
   T('Neues Spiel leer', /Mission|Erste|First/.test(await $t('#mission')) && !/altes Spiel/.test(await $t('.cm-content')), await $t('.cm-content'));
-  await ev(`document.querySelector('#concept').close()`);
-  await sleep(800);
-  if (await vis('#tour')) await byText('#tour button', L('Überspringen', 'Skip'));
+  // Nach dem Film kommen Logbuch und Einführung, auf langsamen Rechnern mit Verzögerung. Weiter geht es, wenn eine Weile nichts mehr aufgeht
+  await until(() => ev(`document.querySelector('#concept').open || !document.querySelector('#tour').hidden`), 10000);
+  for (let quiet = 0, n = 0; quiet < 6 && n < 60; n++) {
+    quiet = (await ev(`(() => { const d = document.querySelector('#concept'), t = document.querySelector('#tour:not([hidden]) button'); if (d.open) d.close(); t?.click(); return !d.open && !t; })()`)) ? quiet + 1 : 0;
+    await sleep(250);
+  }
   await click('#open-menu');
   await sleep(250);
   await click('#to-start');
@@ -538,7 +556,11 @@ if (PART === 4) {
   await click('#new-game');
   await sleep(600);
   await byText('#runs li button', L('Zurücksetzen', 'Reset'));
+  T('Zurücksetzen: „Abbrechen“ ist ausgewählt', await ev(`document.activeElement.matches('#dialog [data-cancel]')`));
   await ev(`document.querySelector('#dialog .check input').click()`);
+  await ev(`document.querySelector('#dialog .check input').focus()`);
+  await key('Enter');
+  T('Enter auf dem Kästchen setzt nicht zurück', await vis('#dialog'));
   await shot('reset');
   await reloaded(() => click('#dialog .primary'));
   await sleep(500);

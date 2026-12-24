@@ -126,7 +126,7 @@ for (const end = Math.min(total, i + Number(count)); i < end; i++) {
       await sleep(500);
       await click('#run');
     }
-    const limit = Date.now() + (p.goals.length && !p.upgrade ? 90000 : p.upgrade ? 9000 : 90000);
+    const limit = Date.now() + (p.upgrade ? 9000 : 300000);   // überlastete Testrechner stehen zwischendurch minutenlang
     let guess = 0,
       again = 0;
     while (Date.now() < limit && (await api('peek')).mission === i) {

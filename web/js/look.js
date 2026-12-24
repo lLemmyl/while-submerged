@@ -33,16 +33,18 @@ export const STICKERS = {
     ...Array.from({ length: 8 }, (_, i) => { const at = (a, r) => [Math.cos(i * Math.PI / 4 + a) * r, Math.sin(i * Math.PI / 4 + a) * r]; return [at(-0.24, 0.62), at(0, 1), at(0.24, 0.62)]; })]],
 };
 export const DEFAULT = { paint: 'yellow', lamp: 'warm', sticker: 'none' };
-const GROUPS = [['paint', PAINTS, ['Farbe', 'Colour']], ['lamp', LAMPS, ['Licht', 'Light']], ['sticker', STICKERS, ['Aufkleber', 'Sticker']]];
+const GROUPS = [['paint', PAINTS, ['Farbe', 'Colour'], 'sie'], ['lamp', LAMPS, ['Licht', 'Light'], 'es'], ['sticker', STICKERS, ['Aufkleber', 'Sticker'], 'ihn']];
 
 /** Nur, was es gibt und schon offen ist. earned: Anzahl der Erfolge */
 export function allowed(look, earned) {
   return Object.fromEntries(GROUPS.map(([kind, all]) => [kind, all[look?.[kind]] && all[look[kind]][1] <= earned ? look[kind] : DEFAULT[kind]]));
 }
 
-/** Was mit genau diesem Erfolg dazukommt, als Text. */
+/** Was mit genau diesem Erfolg dazukommt, als ganzer Satz, sonst ''. */
 export function unlockedAt(count) {
-  for (const [, all, title] of GROUPS) for (const entry of Object.values(all)) if (entry[1] === count && count) return tr(`${title[0]} „${entry[2][0]}“`, `${title[1]} “${entry[2][1]}”`);
+  for (const [, all, title, it] of GROUPS) for (const entry of Object.values(all)) if (entry[1] === count && count) {
+    return tr(`Neu für deine Drohne: ${title[0]} „${entry[2][0]}“. Du findest ${it} im Spielmenü.`, `New for your drone: ${title[1]} “${entry[2][1]}”. You find it in the game menu.`);
+  }
   return '';
 }
 

@@ -23,6 +23,7 @@ for (let i = 0; i < 10 && !spot; i++) {
   await clear();
   await type('print("klick")' + ' '.repeat(i));
   spot = await ev(`(() => { localStorage.removeItem('explained'); if (document.querySelector('#concept').open) return null;
+    document.querySelector('#mission-news').classList.add('new');   // ging die Erklärung vorher schon einmal auf, leuchtet er nicht mehr
     const r = document.querySelector('#run').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
 }
 T('Erklärung steht noch aus', spot);
@@ -31,15 +32,13 @@ await sleep(4000);   // nach anderthalb Sekunden Ruhe dürfte sie aufgehen, wenn
 T('Kein Fenster mitten im Klick', !(await ev(`document.querySelector('#concept').open`)));
 await mouse('mouseReleased', spot);
 T('Der Klick kommt an', await until(async () => /klick/.test(await text('#console')), 15000), await text('#console'));
-T('Die Erklärung kommt danach', await until(() => ev(`document.querySelector('#concept').open`), 15000));
+T('Wer schon schreibt, wird nicht unterbrochen: Der Knopf leuchtet', await until(() => ev(`document.querySelector('#mission-news').classList.contains('new') && !document.querySelector('#concept').open`), 15000));
 await until(() => ev(`document.querySelector('#stop').disabled`), 15000);
 await clear();
 
 // --- Frühere Fassungen
 const run = async (code, result) => {
   await type(code);
-  // Die Erklärung der Mission kommt einmal von selbst, auf langsamen Rechnern spät
-  await until(() => ev(`document.querySelector('#concept').open || (localStorage.getItem('explained') ?? '').endsWith(':limit')`), 15000);
   await clear();
   await click('#run');
   // Erst weiter, wenn es wirklich fertig ist: Python liest die Datei beim Start, auf langsamen Rechnern erst nach einer Sekunde

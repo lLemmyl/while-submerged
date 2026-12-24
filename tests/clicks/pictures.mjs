@@ -52,6 +52,9 @@ if (only === 'learn') {
   await sleep(800);
   await click('#run');
   await sleep(40000);
+  // Keine Ziffer mitten im Drehen
+  await ev(`Element.prototype.animate = () => ({ finished: Promise.resolve() })`);
+  await sleep(500);
   if (only === 'farm') await save('farm');
 }
 if (only === 'social') {

@@ -78,8 +78,8 @@ PROJECTS = (
         GO + "\n\nfor x in range(get_size()):\n    for y in range(get_size()):\n        if y % 2 == 0:\n            go(x, y)\n            if not collect():\n                remove()\n            build(Thing.DRILL)", after="choose"),
     Project(
         "dive_log", ("Das Tauchbuch", "The dive log"),
-        ("Das Tauchbuch: Schreib die Tiefen von mindestens fünf Tauchgängen in eine Liste, denk sie dir ruhig aus. Dein Programm wertet sie aus: Wie tief war der tiefste, wie tief waren alle zusammen, und wie viele gingen tiefer als 20 Meter?",
-         "The dive log: write the depths of at least five dives into a list, feel free to make them up. Your program evaluates them: how deep was the deepest, how deep were all of them together, and how many went deeper than 20 metres?"),
+        ("Schreib die Tiefen von mindestens fünf Tauchgängen in eine Liste, denk sie dir ruhig aus. Dein Programm wertet sie aus: Wie tief war der tiefste, wie tief waren alle zusammen, und wie viele gingen tiefer als 20 Meter?",
+         "Write the depths of at least five dives into a list, feel free to make them up. Your program evaluates them: how deep was the deepest, how deep were all of them together, and how many went deeper than 20 metres?"),
         [("Zwei der drei Antworten geben dir fertige Befehle für Listen.", "Ready-made commands for lists give you two of the three answers."),
          ("Für die dritte gehst du die Liste durch und zählst mit, sobald eine Zahl größer als 20 ist.", "For the third one, go through the list and keep count whenever a number is greater than 20."),
          ("Der Zähler fängt vor der Schleife bei 0 an, und gezeigt wird er danach.", "The counter starts at 0 before the loop, and it is shown afterwards.")],
@@ -166,7 +166,7 @@ def reward(project):
 def overview():
     """Alle Projekte für die Oberfläche, mit denselben Angaben wie eine Mission."""
     return [{**p.to_dict(), "project": True, "after": needs(p) - 1, "reward": list(reward(p).items()), "section": [tr("Projekt", "Project"), i, len(PROJECTS)],
-             "names": [], "topics": [], "stars": False, "better": None, "story": "", "teaches": ""} for i, p in enumerate(PROJECTS, 1)]
+             "names": [], "topics": [], "stars": False, "better": None, "part": None, "story": "", "teaches": ""} for i, p in enumerate(PROJECTS, 1)]
 
 
 def finish(world, project):

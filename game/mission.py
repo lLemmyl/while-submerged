@@ -11,7 +11,7 @@ from typing import Callable
 
 from .checks import FORMS, show
 from .lang import pick, tr
-from .solutions import KNOWN
+from .solutions import KNOWN, spoken
 
 # Kapitel im Handbuch, in der Reihenfolge von docs.arrange()
 (START, TROUBLE, GLOSSARY,                                                          # docs.py, faq.py
@@ -140,13 +140,13 @@ class Mission:
         return {"title": pick(self.title), "text": pick(self.text), "key": self.key, "concepts": self.concepts(),
                 "starter": bool(self.starter), "bench": self.bench is not None, "book": self.book,
                 "upgrade": self.upgrade, "goal": bool(self.rate or self.record), "solution": "\n\n".join([*(f"# {name}\n{code}" for name, code in self.files),
-                                                                   *([tr("# Übungsdatei", "# Exercise file")] if self.files else []), self.solution]),
+                                                                   *([tr("# Übungsdatei", "# Exercise file")] if self.files else []), spoken(self.key, self.solution)]),
                 # Was „Lösung kopieren“ kopiert: je Datei ein eigener Knopf, sonst landet alles in einer
                 "copies": [*([name, code] for name, code in self.files),
-                           [tr("Übungsdatei", "exercise file") if self.files else "", self.solution]],
+                           [tr("Übungsdatei", "exercise file") if self.files else "", spoken(self.key, self.solution)]],
                 "challenge": self.challenge,
                 "per": tr("pro Minute", "per minute") if self.rate else tr("auf einmal", "at once") if self.record else "",
                 "hints": [pick(hint) for hint in self.hints],
                 # [Zeile, Erklärung, aus einer früheren Lösung bekannt?]
-                "notes": [[line, tr(*note), note[0].startswith(KNOWN[0])] for line, *note in self.notes]}
+                "notes": [[spoken(self.key, line), tr(*note), note[0].startswith(KNOWN[0])] for line, *note in self.notes]}
 

@@ -8,7 +8,7 @@ import { Ending } from './ending.js';
 import { locale, setLanguage, tr } from './lang.js';
 import { openHeadStart } from './headstart.js';
 import { badge } from './badges.js';
-import { drawing, turnPage } from './book.js';
+import { drawing, turnPage, Pages } from './book.js';
 import { bars, FreePlay } from './freeplay.js';
 import { showProjects } from './projects.js';
 import { showTakeaway } from './takeaway.js';
@@ -20,6 +20,8 @@ import { Scene } from './scene.js';
 import { Tour } from './tour.js';
 
 const $ = (selector) => document.querySelector(selector);
+/** Nur schreiben, was sich ändert: Sonst melden Vorlese-Programme jedes Mal etwas Neues, und der Browser rechnet umsonst neu */
+const put = (node, name, value) => { if (node[name] !== value) node[name] = value; };
 const el = (tag, props = {}, ...children) => {
   const node = Object.assign(document.createElement(tag), props);
   node.append(...children);
@@ -94,12 +96,14 @@ function dialog({ title, text, ok = 'OK', cancel = tr('Abbrechen', 'Cancel'), in
   no.hidden = cancel === null;
   field.hidden = input === null;
   field.value = input ?? '';
+  field.ariaLabel = title;
   const option = box.querySelector('.check'), tick = option.querySelector('input');
   option.hidden = check === null;
   option.querySelector('span').textContent = check ?? '';
   tick.checked = false;
   box.returnValue = '';
   no.onclick = () => box.close('cancel');
+  tick.onkeydown = (e) => { if (e.key === 'Enter') e.preventDefault(); };   // sonst schickt Enter auf dem Kästchen das ganze Fenster ab
   box.showModal();
   if (input !== null) field.focus(); else if (careful) no.focus(); else box.querySelector('.primary').focus();
   return new Promise((done) => {
@@ -281,11 +285,11 @@ function drawFiles() {
     tab.ariaSelected = String(name === current);
     tabs.push(tab);
     if (name === current && name !== 'main.py' && !isPractice(name)) {
-      tabs.push(el('button', { type: 'button', className: 'delete', textContent: '×', title: tr(`${name} löschen`, `Delete ${name}`),
+      tabs.push(el('button', { type: 'button', className: 'delete', textContent: '×', title: tr(`${name} löschen`, `Delete ${name}`), ariaLabel: tr(`${name} löschen`, `Delete ${name}`),
         onclick: guard(deleteScript) }));
     }
   }
-  tools.push(el('button', { type: 'button', id: 'new-script', textContent: '+', title: tr('Neues Skript', 'New script'), onclick: guard(createScript) }));
+  tools.push(el('button', { type: 'button', id: 'new-script', textContent: '+', title: tr('Neues Skript', 'New script'), ariaLabel: tr('Neues Skript', 'New script'), onclick: guard(createScript) }));
   if (names.filter((name) => !isPractice(name)).length > 1) {
     const sort = el('button', { type: 'button', id: 'open-files', title: tr('Skripte ordnen', 'Organise scripts'), onclick: showScripts }, icon('M3 5h9M3 10h9M3 15h9M15.500 4v12M13.500 14l2 2 2-2'));
     sort.ariaLabel = sort.title;
@@ -356,7 +360,8 @@ async function showVersions() {
 
 async function deleteScript() {
   const name = current;
-  if (!await dialog({ title: tr(`${name} löschen?`, `Delete ${name}?`), text: tr('Die Datei wird endgültig gelöscht.', 'The file will be deleted for good.'), ok: tr('Löschen', 'Delete') })) return;
+  if (!await dialog({ title: tr(`${name} löschen?`, `Delete ${name}?`), careful: true, ok: tr('Löschen', 'Delete'),
+    text: tr('Das Skript verschwindet aus deiner Leiste. Hast du dich vertan, holst du es gleich danach unten in der Ausgabe zurück.', 'The script disappears from your bar. If it was a mistake, you can bring it back right afterwards in the output below.') })) return;
   await api('delete_script', { name });
   delete scripts[name];
   delete disk[name];
@@ -365,6 +370,18 @@ async function deleteScript() {
   game.desk.away = game.desk.away.filter((n) => n !== name);
   current = null;
   openScript('main.py' in scripts ? 'main.py' : Object.keys(scripts)[0]);
+  log(tr(`${name} ist gelöscht.`, `${name} is deleted.`), 'info', farmOutput);
+  const back = el('button', { type: 'button', className: 'restore', textContent: tr(`${name} zurückholen`, `Bring back ${name}`), onclick: guard(async () => {
+    const { content } = await api('restore_script', { name });
+    back.remove();
+    scripts[name] = disk[name] = content;
+    openScript(name);
+    editor.focus();
+    log(tr(`${name} ist wieder da.`, `${name} is back.`), 'info', farmOutput);
+  }) });
+  farmOutput.append(back);
+  farmOutput.scrollTop = farmOutput.scrollHeight;
+  editor.focus();
 }
 
 /** Änderungen aus anderen Editoren (z. B. VS Code) übernehmen. */
@@ -434,9 +451,10 @@ let floaters = [];
 
 function buildResources() {
   for (const item of game.items) {
-    const amount = el('b', { textContent: '0' }), name = el('small', { textContent: item.name }), rate = el('small', { className: 'rate' });
-    const box = el('div', { className: 'resource' }, icon(ICONS[item.key]), el('div', {}, amount, name, rate),
-      el('span', { className: 'in-code' }, tr(`${item.name} im Code: `, `${item.name} in code: `), el('code', { textContent: item.code })));
+    // Die Walzen sind einzelne Zeichen. Vorgelesen wird stattdessen die ganze Zahl mit ihrem Namen
+    const amount = el('b', { textContent: '0', ariaHidden: 'true' }), name = el('small', { textContent: item.name, ariaHidden: 'true' }), spoken = el('span', { className: 'sr' }), rate = el('small', { className: 'rate' }), flow = el('span', { className: 'flow' });
+    const box = el('div', { className: 'resource' }, icon(ICONS[item.key]), el('div', {}, amount, name, spoken, rate),
+      el('span', { className: 'in-code' }, tr(`${item.name} im Code: `, `${item.name} in code: `), el('code', { textContent: item.code }), flow));
     box.style.setProperty('--c', item.color);
     box.onclick = () => {   // für Touch, mit der Maus reicht Zeigen
       box.classList.add('named');
@@ -447,7 +465,7 @@ function buildResources() {
     const coin = el('span');
     coin.style.setProperty('--c', item.color);
     $('#wallet').append(coin);
-    resources[item.key] = { ...item, box, amount, rate, coin };
+    resources[item.key] = { ...item, box, amount, spoken, rate, flow, coin };
     shown[item.key] = null;
   }
 }
@@ -465,9 +483,66 @@ function drums(box, text) {
   }
 }
 
+// Ändert sich, sobald eine Schrift fertig geladen ist: Was vorher gemessen wurde, stimmt dann nicht mehr
+let fontsLoaded = 0;
+document.fonts.addEventListener('loadingdone', () => fontsLoaded++);
+const fonts = () => document.fonts.status + fontsLoaded;
+
+/** So breit wird ein Zähler mit dem längsten Namen und der längsten Zahl. Gemessen, nicht geschätzt: Schriftart und Schriftgröße sind wählbar. */
+function counterWidth(names, compact, tight) {
+  const root = document.documentElement, key = [names.join(), compact, tight, root.style.getPropertyValue('--type'), root.dataset.font, innerWidth > 1000, innerHeight > 700, fonts()].join('|');
+  if (counterWidth[key]) return counterWidth[key];
+  const amount = el('b', { className: 'long' });
+  drums(amount, number(tight ? 888888 : 8888888));
+  const probe = el('div', { className: `probe${compact ? ' compact' : ''}${tight ? ' tight' : ''}`, ariaHidden: 'true' },
+    el('div', { className: 'resource' }, icon(ICONS.nodule), el('div', {}, amount, ...[...names, `${number(8888)}/min`].map((textContent) => el('small', { textContent })))));
+  document.body.append(probe);
+  const width = Math.ceil(probe.firstChild.getBoundingClientRect().width);
+  probe.remove();
+  return (counterWidth[key] = width);
+}
+
+/** Zähler anordnen: Name und Zahl müssen immer ganz zu lesen sein. Wird es eng, werden erst die Schilder kleiner, damit eine Reihe reicht. Dann gibt es weniger Spalten, dann kein Symbol, zuletzt kleinere Schrift. */
+function placeCounters() {
+  const box = $('#resources'), known = state.known, n = known.length, names = known.map((key) => resources[key].name), room = (columns) => (box.clientWidth - 8 * (columns - 1)) / columns;
+  // Spalten, kleine Schilder, ohne Symbol
+  const ways = n > 5 ? [[6, 1, 0], [4, 1, 0], [4, 1, 1], [3, 1, 0], [3, 1, 1]] : [[n, 0, 0], [n, 1, 0], [n, 1, 1], [4, 0, 0], [3, 0, 0], [3, 1, 0], [3, 1, 1]].filter(([columns]) => columns <= n);
+  const [columns, compact, tight] = (ways.find(([columns, ...how]) => room(columns) >= counterWidth(names, ...how)) ?? ways.at(-1)).map((v, i) => (i ? Boolean(v) : v));
+  box.classList.toggle('compact', compact);
+  box.classList.toggle('low', n / columns > 2 && innerHeight < 640);   // niedriges Fenster: Die Menge je Minute steht dann nur im Schild, das aufklappt
+  box.style.setProperty('--columns', columns);
+  box.style.setProperty('--fit', Math.max(0.72, Math.min(1, (room(columns) - 16) / (counterWidth(names, compact, tight) - 12))).toFixed(2));
+  if (tight !== Boolean(drawResources.tight)) {
+    drawResources.tight = tight;
+    box.classList.toggle('tight', tight);
+    for (const key in shown) shown[key] = null;
+  }
+  return columns;
+}
+
+// Die Belohnung kommt erst sichtbar dazu, wenn man die Meldung gelesen hat. Sonst zeigt der Zähler etwas anderes als das eigene Programm
+const held = {};   // Rohstoff -> was noch nicht mitgezählt ist
+function payLater(indices) {
+  const sum = {};
+  for (const i of indices) for (const [item, amount] of tasks()[i].reward) sum[item] = (sum[item] ?? 0) + amount;
+  for (const [item, amount] of Object.entries(sum)) {
+    const box = resources[item].box, reset = state.reset;
+    held[item] = (held[item] ?? 0) + amount;
+    setTimeout(() => {
+      held[item] -= amount;
+      if (state.reset !== reset || box.hidden) return;
+      box.querySelector('.bonus')?.remove();
+      const bonus = el('i', { className: 'bonus', ariaHidden: 'true', textContent: tr(`+${number(amount)} Belohnung`, `+${number(amount)} reward`) });
+      box.append(bonus);
+      setTimeout(() => bonus.remove(), 2600);
+      if (!document.hidden && view === 'play') sound.gain(item);
+    }, 1300);
+  }
+}
+
 function drawResources(dt) {
   for (const [key, r] of Object.entries(resources)) {
-    const goal = state.items[key], value = shown[key];
+    const goal = Math.max(0, state.items[key] - (held[key] ?? 0)), value = shown[key];
     if (value === goal) continue;
     if (value !== null && goal > value && !r.box.classList.contains('gain')) {
       r.box.classList.add('gain');
@@ -484,7 +559,7 @@ function drawResources(dt) {
 /** Was im Meer gerade los ist, steht unter den Rohstoffen. Ein Klick erklärt es. */
 function drawSea() {
   const box = $('#sea'), event = state.sea;
-  box.hidden = !event;
+  put(box, 'hidden', !event);
   if (!event) return;
   box.style.top = `${Math.round($('#resources').getBoundingClientRect().bottom) + 10}px`;
   const { kind, x, y, item } = event, key = [kind, x, y, item].join();
@@ -562,7 +637,7 @@ function drawFloaters(dt) {
 
 function drawTip() {
   const info = scene.describe(), tip = $('#tip');
-  tip.hidden = !info;
+  put(tip, 'hidden', !info);
   if (!info) return;
   const key = `${info.title}|${info.x}|${info.y}|${info.info}`;
   if (tip.dataset.key !== key) {
@@ -610,7 +685,7 @@ function drawMission() {
     const [section, place, size] = m?.section ?? [];
     bar.style.setProperty('--n', m && size <= 40 ? size : 1);
     bar.style.setProperty('--p', `${m ? (place - 1) / size * 100 : 100}%`);   // im freien Spiel siehe unten
-    box.querySelector('.mission-count').replaceChildren(m ? `${section}: ${tr(`${place} von ${size}`, `${place} of ${size}`)}` : state.free ? tr('Aufgabe des Tages', 'Task of the day') : tr('Alle Missionen erfüllt', 'All missions completed'), bar,
+    box.querySelector('.mission-count').replaceChildren(...m ? [el('span', { className: 'section-name', textContent: `${section}:` }), el('span', { textContent: tr(`${place} von ${size}`, `${place} of ${size}`) })] : [state.free ? tr('Aufgabe des Tages', 'Task of the day') : tr('Alle Missionen erfüllt', 'All missions completed')], bar,
       ...(again && !m.project ? [el('span', { className: 'badge', textContent: tr('Übung', 'Practice') })] : []),
       ...(m?.challenge ? [el('span', { className: 'badge', textContent: tr('Köpfchen', 'Think smart') })] : []));
     $('#mission-all').replaceChildren(tr('Alle Missionen', 'All missions'), ...(state.mission == null ? [] : [el('small', { textContent: `${state.mission + 1} / ${total}` })]));
@@ -622,7 +697,6 @@ function drawMission() {
     $('#mission-news').classList.toggle('new', Boolean(m) && !again && !explained(m));
     $('#mission-buy').hidden = !m?.upgrade;
     $('#mission-free').hidden = !free;
-    drawMission.tall = 0;
     drawFold();
     for (const n of Object.values(nodes)) n.node.classList.toggle('goal', n.key === m?.upgrade);
     drawMission.goals = null;
@@ -630,18 +704,19 @@ function drawMission() {
   const goals = free ? [...(free.done ? [] : free.goals), ...(free.own && !free.own.done ? free.own.goals : [])] : state.goals, key = JSON.stringify(goals);
   if (drawMission.goals !== key) {
     drawMission.goals = key;
+    drawMission.names = goals.map(([item, , need, label]) => `${item}${need}${label ?? ''}`).join();
     $('#mission .goals').replaceChildren(...bars(goals.map(([item, have, need, label]) => [item, have, need, label ?? `${resources[item].name} ${tasks()[index]?.per ?? ''}`]), resources, number));
     // Der Balken über der Aufgabe des Tages: wie weit alle ihre Ziele zusammen sind
     if (free) $('#mission .mission-count i').style.setProperty('--p', `${free.done ? 100 : free.goals.reduce((sum, [, have, need]) => sum + Math.min(1, have / need), 0) / Math.max(1, free.goals.length) * 100}%`);
     // Eingeklappt zählt nur, was am weitesten weg ist
     const [item, have, need] = [...goals].sort((a, b) => a[1] / a[2] - b[1] / b[2])[0] ?? [];
-    $('#mission-brief').textContent = item ? `${number(Math.min(have, need))} / ${number(need)} ${resources[item].name}` : '';
+    $('#mission-brief').textContent = item ? `${number(Math.min(have, need))} / ${amountOf(item, need)}` : '';
   }
   const almost = $('#mission-almost'), right = !state.missing.length && !again?.done && state.ready, go = right && !program().running;
   const hint = again?.done ? '' : state.missing.length ? state.long ?? ''
     : state.almost ?? (go ? tr('Sieht richtig aus! Klick auf Start und sieh zu, was dein Programm macht.', 'Looks right! Click Start and watch what your program does.')
       : right && program().paused === null ? tr('Läuft! Sieh in Ruhe zu. Weiter geht es, sobald du alles einmal gesehen hast.', 'Running! Take your time and watch. It goes on once you have seen everything once.') : '');
-  almost.hidden = !hint;
+  put(almost, 'hidden', !hint);
   almost.classList.toggle('ready', go && !state.almost);
   if (almost.textContent !== hint) almost.textContent = hint;
   drawAsk();
@@ -650,11 +725,40 @@ function drawMission() {
   drawProjects();
   const buy = goals.length > 0 && goals.every(([, have, need]) => have >= need);
   $('#mission-buy').classList.toggle('call', buy);
-  $('#mission-buy').textContent = buy ? tr('Jetzt kaufen', 'Buy now') : tr('Upgrades öffnen', 'Open upgrades');
+  const buying = buy ? tr('Jetzt kaufen', 'Buy now') : $('#mission').classList.contains('brief') ? 'Upgrades' : tr('Upgrades öffnen', 'Open upgrades');
+  if ($('#mission-buy').textContent !== buying) $('#mission-buy').textContent = buying;
   const task = tasks()[index], ready = task?.bench && !state.missing.length && !state.broken && state.practice === current;
   $('#run').classList.toggle('call', !program().running && !again?.done && (again ? ready || state.ready : mission === 0 || ready || state.ready || (goals.length > 0 && !buy)));
   drawHelpButton();
   offerNews();
+}
+
+/** Auf der Karte ist immer alles ganz zu sehen, auch in kleinen Fenstern mit großer Schrift: Erst rücken die Ziele zusammen, dann werden
+ *  Kapitel und Knöpfe kürzer. Reicht das nicht, rollen Text und Ziele gemeinsam, und Überschrift und Knöpfe bleiben stehen. */
+const NEAR = ['near', 'brief', 'roll'];
+function fitMission() {
+  const box = $('#mission'), text = $('#mission p'), root = document.documentElement;
+  const key = [box.clientWidth, innerWidth, innerHeight, root.style.getPropertyValue('--type'), root.dataset.font, fonts(), box.className.includes('folded'), drawMission.card,
+    ...$('#mission .goals').children.length ? [drawMission.names] : [], $('#mission-almost').textContent, ...['#mission-note', '#variables', '#slow'].map((id) => $(id).hidden), ...[...$('#mission .mission-actions').children].map((n) => n.hidden || n.textContent)].join('|');
+  if (fitMission.key === key || !text.clientWidth) return;
+  fitMission.key = key;
+  const top = text.scrollTop, range = document.createRange(), buy = $('#mission-buy'), long = tr('Upgrades öffnen', 'Open upgrades');
+  range.selectNodeContents(text);
+  box.classList.remove(...NEAR);
+  // Lieber drei Zeilen Text als zwei. Nur wenn auch das Kürzen dafür nicht reicht, bleiben zwei
+  for (const [lines, trims] of [[3, ['', 'near', 'brief']], [2, ['brief', 'roll']]]) {
+    let fits = false;
+    for (const trim of trims) {
+      if (trim) box.classList.add(trim);
+      if ([long, 'Upgrades'].includes(buy.textContent)) buy.textContent = box.classList.contains('brief') ? 'Upgrades' : long;
+      const line = parseFloat(getComputedStyle(text).lineHeight);
+      text.style.setProperty('--tall', `${Math.min(Math.ceil(range.getBoundingClientRect().height), Math.floor(lines * line))}px`);
+      if ((fits = box.scrollHeight <= box.clientHeight + 1)) break;
+    }
+    if (fits) break;
+  }
+  text.scrollTop = top;
+  fitMission.key = key.replace(long, 'Upgrades');
 }
 
 /** Eingeklappt bleibt die Karte nur für diese Mission. Bei der nächsten geht sie wieder auf, man kennt die Aufgabe ja noch nicht. */
@@ -672,7 +776,7 @@ function drawConsole() {
   const panel = $('#panel').classList, empty = !outputOf(current).childElementCount && !(Number(store.get('console', 0)) > 0);
   if (!empty) { drawConsole.since = null; panel.remove('quiet'); return; }
   drawConsole.since ??= performance.now();
-  if (performance.now() - drawConsole.since > 3000) panel.add('quiet');
+  if (performance.now() - drawConsole.since > 3000 && !panel.contains('quiet')) panel.add('quiet');
 }
 
 // input(): Das Programm wartet, bis hier eine Antwort steht
@@ -724,6 +828,7 @@ function drawPractice() {
   const project = tasks()[training?.index]?.project ? tasks()[training.index] : null;
   if (training?.done && drawPractice.done !== training.index) {
     sound.mission(tasks()[training.index]?.challenge ? 'smart' : '');
+    if (project ? !drawPractice.paid : drawPractice.missed === training.index) payLater([training.index]);
     if (project) notify(tr('Projekt geschafft', 'Project complete'), project.title, tr('Das kommt ins Logbuch: ganz allein gebaut.', 'One for the logbook: built all by yourself.'), drawPractice.paid ? '' : rewardText([training.index]));
     else notify(tr('Übung geschafft', 'Exercise complete'), game.missions[training.index].title, tr('Das sitzt. Abgehakt im Logbuch.', 'You’ve got it. Ticked off in the logbook.'), drawPractice.missed === training.index ? rewardText([training.index]) : '');
   }
@@ -811,8 +916,9 @@ function showMissions() {
     const done = list.filter((i) => i < now && !state.skipped.includes(i)).length, missed = list.filter((i) => i < now && state.skipped.includes(i)).length;
     return el('details', { open: list.includes(place), now: list.includes(place) }, el('summary', {}, name, el('small', {}, `${done} ${tr('von', 'of')} ${list.length}`,
       ...(missed ? [el('em', { textContent: tr(`${missed} übersprungen`, `${missed} skipped`) })] : []))),
-    ...(list[0] <= now ? [el('div', { className: 'story' }, drawing(game.pictures[list.map((i) => game.missions[i].book).find((book) => book != null)] ?? 'boat'), el('p', { textContent: game.missions[list[0]].story }),
+    ...(list[0] <= now ? [el('div', { className: 'story' }, drawing(game.missions[list[0]].picture), el('p', { textContent: game.missions[list[0]].story }),
       ...(done === list.length ? [el('b', { className: 'stamp', textContent: tr('Kapitel geschafft', 'Chapter done') })] : []))] : []),
+    ...(list[0] === 0 ? [el('button', { type: 'button', className: 'again', textContent: `${tr('Noch einmal ansehen', 'Watch again')}: ${tr('Wie alles begann', 'How it all began')}`, onclick: () => { box.close(); opening(true); } })] : []),
     ...['surface', 'station'].filter((key) => state[key === 'surface' ? 'won' : 'station'] !== null && list.some((i) => game.missions[i].key === key)).map((key) => el('button', { type: 'button', className: 'again',
       textContent: `${tr('Noch einmal ansehen', 'Watch again')}: ${game.endings[key][1]}`, onclick: () => { box.close(); finale(key, true); } })),
     el('ul', {}, ...list.map((i) => {
@@ -920,7 +1026,7 @@ const sectionStart = (index) => game.missions[index - game.missions[index].secti
 function openNews(index = taskNumber(), told = false) {
   const m = game.missions[index];
   if (!m) return;
-  const start = sectionStart(index), story = told && game.story && store.get('told') !== newsKey(start) ? { title: m.section[0], text: start.story } : null;
+  const start = sectionStart(index), story = told && game.story && store.get('told') !== newsKey(start) ? { title: m.section[0], text: start.story, picture: start.picture } : null;
   if (story) store.set('told', newsKey(start));
   if (index === mission) store.set('explained', newsKey(m));
   $('#mission-news').classList.remove('new');
@@ -939,6 +1045,7 @@ function offerNews() {
   const m = game.missions[mission], now = performance.now();
   if (!m || state.training || explained(m) || game.experienced || view !== 'play' || tour.active) return;
   if (m.key === 'first_run' && !store.get('tour')) return;   // gleich beginnt die Einführung
+  if (typed > missionSince + 800) return;   // Wer schon weiterschreibt, wird nicht unterbrochen. Der Knopf „Erklärung“ leuchtet
   if (now - missionSince < 2600 || now - typed < 1500 || hand.down || now - hand.at < 700 || document.querySelector('dialog[open]')) return;
   if (!$('#upgrades').hidden || !$('#handbook').hidden || !$('#menu').hidden) return;
   if (program().paused !== null) return;   // wer gerade Schritt für Schritt zusieht, wird nicht unterbrochen
@@ -969,7 +1076,7 @@ function drawHelpButton() {
   if (progress.key !== key || earning || view !== 'play' || helpOpen()) progress = { key, at: now };
   if (running) failed = false;
   $('#open-coach').classList.toggle('call', !tour.active && !game.experienced && (failed || (taskNumber() !== null && !state.training?.done && now - progress.at > 180000)));
-  $('#open-coach').ariaExpanded = String(helpOpen());
+  put($('#open-coach'), 'ariaExpanded', String(helpOpen()));
 }
 
 function showBook(chapter, heading) {
@@ -1010,9 +1117,14 @@ const setExplain = guard(async (on) => {
 });
 
 /** Der Knopf unter der Erklärung oder zu den grauen Notizen im Code. Er sagt auch, wo man sie wieder einschaltet. */
+const MUTES = 3;   // so oft wird angeboten, die grauen Notizen abzuschalten
 function offerMute(output) {
   output.querySelector('.mute')?.remove();
-  const text = output.querySelector('.why') ? tr('Nicht mehr zeigen', 'Don’t show again') : tr('Graue Notizen im Code nicht mehr zeigen', 'Don’t show grey notes in the code again');
+  const why = Boolean(output.querySelector('.why')), offered = Number(store.get('mute', 0));
+  if (!why && offered >= MUTES) return;   // wer sie dreimal behalten hat, will sie haben
+  if (!why) store.set('mute', offered + 1);
+  const text = why ? tr('Nicht mehr zeigen', 'Don’t show again') : tr('Graue Notizen im Code nicht mehr zeigen', 'Don’t show grey notes in the code again')
+    + (offered === MUTES - 1 ? tr(' (geht auch später in den Einstellungen)', ' (also possible later in the settings)') : '');
   output.append(el('button', { type: 'button', className: 'mute', textContent: text, onclick: async () => {
     await setExplain(false);
     if (!game.explain) log(tr('Gut, das Spiel erklärt das nicht mehr. Wieder einschalten: Einstellungen, „Erklären, warum nichts passiert ist“.', 'Okay, the game will no longer explain this. To switch it back on: Settings, “Explain why nothing happened”.'), 'info', output);
@@ -1156,6 +1268,7 @@ function missionDone(from, to) {
     output.append(el('button', { type: 'button', className: 'back', textContent: tr('Geschafft! Geht auch so …', 'Done! Another way …'), onclick: () => showBetter(done) }));
     output.scrollTop = output.scrollHeight;
   }
+  payLater(passed);
   notify(tr('Mission geschafft', 'Mission complete'), done.title,
     next ? `${tr('Als Nächstes', 'Up next')}: ${next.title}${entry}` : tr('Das war die letzte.', 'That was the last one.'), [newStars(state.stars[done.key]), rewardText(passed)].filter(Boolean).join('   '));
   if (next && to >= ASK_FROM) askSoon();
@@ -1191,7 +1304,7 @@ function drawOutdated() {
     button.textContent = stale ? tr('Neu starten', 'Restart') : tr(`${current} starten`, `Start ${current}`);
   }
   box.querySelector('kbd').hidden = paused !== null;   // dort heißt F5 „Weiter“
-  box.hidden = !visible;
+  put(box, 'hidden', !visible);
 }
 
 // Zeitlupe: Schritt für Schritt von selbst, nachdem man „Schritt“ gedrückt hat
@@ -1210,6 +1323,45 @@ function drawSlow(running, paused) {
   if (performance.now() - autoStep.since > SLOW_STEP) { autoStep.since = 0; guard(() => api('step', { name: current }))(); }
 }
 
+/** Die Tasten unten stehen immer in einer Reihe. Gemessen mit der längsten Anzeige, damit beim Starten nichts springt. */
+const TRIMS = ['no-keys', 'slim', 'no-icons', 'lamp', 'tiny'];   // was nacheinander wegfällt: Tastenkürzel, Luft, Symbole, das Wort neben der Lampe, zuletzt wird die Schrift kleiner
+function fitControls() {
+  const row = $('.controls'), root = document.documentElement, key = [row.clientWidth, innerWidth > 1000, innerHeight > 700, root.style.getPropertyValue('--type'), root.dataset.font, fonts(), $('#pace').hidden, $('#pace').textContent.length].join('|');
+  if (fitControls.key === key || !row.clientWidth) return;
+  fitControls.key = key;
+  row.classList.remove(...TRIMS);
+  const status = $('#status'), run = $('#run span'), step = $('#step span'), probe = el('span', { className: 'measure', ariaHidden: 'true' });
+  row.append(probe);
+  const widest = (node, texts) => { const s = getComputedStyle(node); probe.style.font = s.font; probe.style.letterSpacing = s.letterSpacing; probe.style.wordSpacing = s.wordSpacing; return Math.ceil(Math.max(...texts.map((text) => { probe.textContent = text; return probe.getBoundingClientRect().width; }))); };
+  run.style.setProperty('--word', `${widest(run, ['Start', tr('Weiter', 'Continue')])}px`);
+  step.style.setProperty('--word', `${widest(step, ['Pause', tr('Schritt', 'Step')])}px`);
+  const words = widest(status, [tr('pausiert', 'paused'), tr('läuft', 'running'), tr('bereit', 'ready')]);
+  probe.remove();
+  row.style.setProperty('--words', `${words}px`);
+  row.classList.remove(...TRIMS);
+  row.classList.add('measuring');
+  row.style.removeProperty('--squeeze');
+  for (const trim of ['', ...TRIMS]) {
+    if (trim) row.classList.add(trim);
+    const s = getComputedStyle(row), room = row.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight), all = [...row.children].filter((n) => n.offsetWidth);
+    const need = all.reduce((sum, n) => sum + n.getBoundingClientRect().width + parseFloat(getComputedStyle(n).marginRight), parseFloat(s.columnGap) * (all.length - 1));
+    if (need <= room + 0.5) break;
+    if (trim === 'tiny') row.style.setProperty('--squeeze', Math.max(0.7, (room - 104) / (need - 104)).toFixed(3));   // 104: Ränder und Lampe werden nicht kleiner
+  }
+  row.classList.remove('measuring');
+}
+
+/** Neue Fenstergröße, Schriftgröße oder Schrift: sofort alles neu anordnen und nicht erst beim nächsten Bild, das auf langsamen Rechnern lange dauern kann. */
+function refit() {
+  if (!state) return;
+  layout();
+  fitMission();
+  placeCounters();
+  fitControls();
+}
+addEventListener('resize', refit);
+document.fonts.addEventListener('loadingdone', refit);
+
 function drawControls() {
   const { running, paused: values, line } = program(), practising = isPractice(current), other = practising ? state : state.lab;
   // Was nebenher auf dem anderen Platz passiert, gehört auch in die Anzeige
@@ -1222,7 +1374,8 @@ function drawControls() {
     $('#run span').textContent = running ? tr('Weiter', 'Continue') : 'Start';
     $('#step span').textContent = running && !paused ? 'Pause' : tr('Schritt', 'Step');
     $('#stop').disabled = !running;
-    $('#status').textContent = paused ? tr('pausiert', 'paused') : running ? tr('läuft', 'running') : beside || tr('bereit', 'ready');
+    $('#status').replaceChildren(el('span', { textContent: paused ? tr('pausiert', 'paused') : running ? tr('läuft', 'running') : beside || tr('bereit', 'ready') }));
+    $('#status').title = $('#status').textContent;
     $('#status').className = paused ? 'pause' : running || beside ? 'run' : '';
   }
   // Im Einzelschritt dem Programm in importierte Skripte folgen
@@ -1294,7 +1447,7 @@ function drawTree(force) {
   }
   $('#badge').hidden = !ready;
   if ($('#upgrades').hidden) return;
-  for (const [key, r] of Object.entries(resources)) r.coin.textContent = `${short(state.items[key])} ${r.name}`;
+  for (const [key, r] of Object.entries(resources)) r.coin.textContent = `${short(state.items[key])} ${state.items[key] === 1 ? r.one : r.name}`;
 }
 
 /** Kapitel 2 zeigt sich erst nach dem Auftauchen. Vorher wäre der Baum fast doppelt so breit. */
@@ -1439,6 +1592,7 @@ const FILLERS = new Set('wie was wer wo ist sind der die das den dem ein eine ei
 function buildHandbook() {
   const nav = $('#handbook nav'), article = $('#handbook article'), field = $('#handbook-search'), found = $('#handbook-found'), tabs = $('#handbook .register'), buttons = [], starts = Object.keys(game.groups).map(Number), groupOf = (index) => starts.findLast((i) => i <= index);
   let open = -1;
+  const pages = new Pages(article, () => sound.page());
   /** Kopf eines Kapitels: wo man ist, der Titel und eine Zeichnung */
   const chapter = (index) => el('header', { className: 'chapter' }, el('div', {}, el('small', { textContent: game.groups[groupOf(index)] }), el('h2', { textContent: game.handbook[index][0] })), drawing(game.pictures[index]));
   /** Unten auf jeder Seite geht es weiter und zurück */
@@ -1448,7 +1602,9 @@ function buildHandbook() {
   const show = showChapter = (index, heading, turn = true) => {
     const fill = () => {
       article.replaceChildren(chapter(index), ...prose(game.handbook[index][1], paint), turnTo(index));
-      article.scrollTop = 0;
+      article.scrollTop = article.scrollLeft = 0;
+      pages.at = 0;
+      pages.draw();
     };
     if (index === open || !turn) fill();
     else { turnPage(article, fill, index > open); sound.page(); }
@@ -1460,13 +1616,14 @@ function buildHandbook() {
     const place = heading && [...article.querySelectorAll('h3, summary')].find((node) => node.textContent === heading);
     if (!place) return;
     if (place.tagName === 'SUMMARY') place.parentNode.open = true;
-    article.scrollTop = place.getBoundingClientRect().top - article.getBoundingClientRect().top - 14;
+    if (pages.on) pages.show(place);
+    else article.scrollTop = place.getBoundingClientRect().top - article.getBoundingClientRect().top - 14;
     place.classList.add('hit');
   };
   // Jeder Abschnitt und jede Frage ist ein eigener Treffer
-  const sections = game.handbook.flatMap(([title, text], chapter) => text.split(/^(?=[#?] )/m).filter((part) => !part.startsWith('~ ')).map((part) => {
+  const sections = game.handbook.flatMap(([title, text], chapter) => text.split(/^(?=[#?] )/m).filter((part) => !part.startsWith('~ ')).map((part, number) => {
     const [first, ...rest] = part.split('\n'), heading = /^[#?] /.test(first) ? first.slice(2) : '';
-    return { chapter, title, heading, question: first.startsWith('? '), head: `${title} ${heading}`.toLowerCase(), body: rest.join(' ').toLowerCase() };
+    return { chapter, title, heading, first: !number, question: first.startsWith('? '), head: `${title} ${heading}`.toLowerCase(), body: rest.join(' ').toLowerCase() };
   }));
   const search = () => {
     const words = field.value.toLowerCase().split(/[^\p{L}\p{N}_]+/u).filter(Boolean);
@@ -1474,13 +1631,18 @@ function buildHandbook() {
     nav.hidden = wanted.length > 0;
     found.hidden = !wanted.length;
     if (!wanted.length) return;
+    const plainTitle = (title) => title.toLowerCase().replace(/^\d+\. /, '');
+    // Genau dieses Wort als Überschrift geht vor, dann eine Überschrift, die damit beginnt, dann eine, in der es allein steht
+    const exact = (s) => { const own = (s.heading && !(s.first && plainTitle(s.title) === wanted[0]) ? s.heading : s.title).toLowerCase().replace(/^\d+\. /, '').replace(/\(.*?\)|[?!:]/g, ' ').trim(), all = own.split(/[^\p{L}\p{N}_]+/u);
+      return wanted.length !== 1 ? 0 : [own, own.replace(/(en|e|n|s)$/, '')].includes(wanted[0]) || own.replace(/(en|e|n|s)$/, '') === wanted[0].replace(/(en|e|n|s)$/, '') ? 9 : all[0].startsWith(wanted[0]) ? 6 : all.some((w) => w.startsWith(wanted[0])) ? 3 : 0; };
     // Ein seltenes Wort sagt mehr über die Frage als eins, das überall steht. Endungen zählen nicht.
     const stems = wanted.map((w) => (w.length > 5 ? w.slice(0, -2) : w.length > 4 ? w.slice(0, -1) : w))
       .map((w) => [w, 1 / Math.log(2 + sections.filter((s) => `${s.head} ${s.body}`.includes(w)).length)]);
+    const has = (text, w) => (w.length > 3 ? text.includes(w) : text.split(/[^\p{L}\p{N}_]+/u).includes(w));   // „if“ steckt sonst auch in „Schrift“
     const hits = sections.map((s) => ({ ...s, points: stems.reduce((sum, [w, weight]) => sum
-      + weight * ((s.head.includes(w) ? 3 : 0) + (s.body.includes(w) ? 1.5 : 0)), 0) * (s.question ? 1.3 : 1) }));
+      + weight * ((has(s.head, w) ? 3 : 0) + (has(s.body, w) ? 1.5 : 0)), 0) * (s.question ? 1.3 : 1), exact: exact(s) }));
     const best = Math.max(...hits.map((s) => s.points));
-    hits.splice(0, hits.length, ...hits.filter((s) => s.points > best * 0.35).sort((a, b) => b.points - a.points).slice(0, 12));
+    hits.splice(0, hits.length, ...hits.filter((s) => s.points > best * 0.35 || s.exact && s.points).sort((a, b) => b.exact - a.exact || b.points - a.points).slice(0, 12));
     found.replaceChildren(...(hits.length ? hits.map((s) => el('button', { type: 'button', onclick: () => show(s.chapter, s.heading) }, s.heading || s.title, el('small', { textContent: s.title })))
       : [el('p', { textContent: tr('Nichts gefunden. Versuch es mit einem einzelnen Wort, zum Beispiel „Bohrer“.', 'Nothing found. Try a single word, for example “drill”.') })]));
     found.scrollTop = 0;
@@ -1528,7 +1690,9 @@ const finale = guard(async (key, again = false) => {
   finale.waiting = false;
   const before = view;
   let skipped = false;
-  const skip = new Promise((done) => { $('#skip').onclick = () => { skipped = true; done(); }; });
+  $('#skip').onclick = () => { skipped = true; };
+  /** Wartet, bis die Szene so weit ist, wie played() sagt. Auf langsamen Rechnern läuft sie langsamer als die Uhr, dort gilt spätestens most */
+  const watch = async (least, most = least, played = () => true) => { const from = performance.now(), gone = () => performance.now() - from; while (!skipped && (gone() < least || (gone() < most && !played()))) await pause(60); };
   sheet('#upgrades', false);
   sheet('#coach', false);
   sheet('#handbook', false);
@@ -1537,39 +1701,112 @@ const finale = guard(async (key, again = false) => {
   try {
     if (key === 'surface') {
       const ready = scene.prepareAbove();
-      if (!scene.reduced && !again) {
+      if (!scene.reduced) {
         sound.rise();
-        await animate(5000, (t) => { scene.surface = t; flash(Math.max(0, t - 0.7) / 0.3 * 0.9); }, () => skipped);
+        await animate(10000, (t) => { scene.surface = 0.001 + t * 10; flash(Math.max(0, t - 0.93) / 0.07 * 0.95); }, () => skipped);
       }
       await Promise.race([ready, pause(8000)]);
       scene.surface = 0;
       scene.showAbove(true);
-      if (!scene.reduced && !again) await animate(1600, (t) => flash(0.9 * (1 - t) ** 2));
+      if (!scene.reduced && !skipped) {
+        sound.breach();
+        await animate(900, (t) => flash(0.95 * (1 - t) ** 2), () => skipped);
+      }
       flash(0);
-      await Promise.race([skip, pause(scene.reduced ? 1500 : again ? 2500 : 6500)]);
+      await (scene.reduced ? watch(1500) : watch(6000, 25000, () => scene.age > 10));
     } else {   // Kamerafahrt zur Station, während sie aus dem Boden wächst
       scene.mode = 'station';
-      if (!again) setTimeout(() => sound.mission('section'), 900);
-      await Promise.race([skip, pause(again ? 3000 : 5200)]);
+      scene.environment.parade = 'go';
+      setTimeout(() => sound.mission('section'), 900);
+      await (scene.reduced ? watch(2000) : watch(6000, 30000, () => scene.environment.lit === 1 && scene.visit > 0.999));
+      if (!scene.reduced) await watch(1200);
     }
     await ending.open({ ...chapterFacts(key), picture: await scene.photo() });
   } finally {
     flash(0);
     scene.surface = 0;
+    scene.environment.parade = null;
     scene.showAbove(false);
     show(before);
   }
   if (key === 'station' && !again) askSoon(true);
 });
 
+/** Der Film, mit dem ein neues Spiel beginnt, siehe prologue.js. Er endet genau dort, wo es losgeht. Was darin steht: von, bis, Text */
+const filmTexts = () => [
+  [0, 5.2, tr('Vor sechzig Jahren. Die „Meridian“ gerät in einen Sturm.', 'Sixty years ago. The “Meridian” is caught in a storm.')],
+  [6.6, 10.6, tr('Sie funkt noch einmal. Dann bleibt es still.', 'She sends one last call. Then there is silence.')],
+  [13.4, 19.6, tr('Tief unten kommt sie zur Ruhe.', 'Deep down, she comes to rest.')],
+  [22.2, 29.6, tr('Die Lichter gehen aus. Das Meer hat Zeit.', 'The lights go out. The sea has time.')],
+  [31.7, 35.0, tr('Jahrelang suchst du nach ihr. Heute bist du ganz nah.', 'For years you have been looking for her. Today you are close.')],
+  [35.6, 39.6, tr('Da fällt dir der Strom aus.', 'Then your power fails.')],
+  [40.2, 42.8, tr('Kein Licht. Kein Funk.', 'No light. No radio.')],
+  [43.4, 47.6, tr('Nur die Drohne antwortet noch.', 'Only the drone still answers.')]];
+const FILM_SOUNDS = [[0, 'storm'], [1.5, 'thunder', 0.8], [4.7, 'thunder', 0.4], [4.6, 'wave'], [6.1, 'thunder', 1], [9.4, 'thunder', 0.7], [11.2, 'under'], [13.2, 'thunder', 0.22], [16.4, 'thunder', 0.15], [17.1, 'ground'], [20.8, 'years'], [30.6, 'boat'], [34.5, 'fail'], [36.6, 'crash'], [39.0, 'dark'], [41.0, 'wake'], [42.8, 'home']];
+/** Ein neues Spiel, in dem noch nichts passiert ist. Wer die Geschichte abgeschaltet hat, fängt gleich an */
+const untouched = () => state.mission === 0 && !state.running && !state.training && !Object.values(state.items).some(Boolean) && game.story && !game.developer && store.get('opening') !== game.run_id;
+
+const opening = guard(async (again = false) => {
+  if (view === 'ending' || !scene.ready) return;
+  const before = view, box = $('#prologue'), line = box.querySelector('p'), veil = box.querySelector('.veil'), years = box.querySelector('.years'), count = years.querySelector('span');
+  let skipped = false, cue = 0, calm = scene.reduced;   // calm wird es auch, wenn der Rechner für den Film zu langsam ist
+  $('#skip').onclick = () => { skipped = true; };
+  store.set('opening', game.run_id);
+  for (const id of ['#upgrades', '#coach', '#handbook']) sheet(id, false);
+  tour.end(true);
+  // Der erste Satz steht schon da, während der Film noch vorbereitet wird
+  line.textContent = filmTexts()[0][2]; line.classList.add('on'); years.classList.remove('on'); count.replaceChildren(); years.querySelector('small').textContent = tr('Jahre zuvor', 'years earlier');
+  veil.style.opacity = 1;
+  box.classList.toggle('stills', calm);
+  box.hidden = false;
+  show('ending');
+  $('#skip').focus();
+  sound.quiet(true);
+  try {
+    await Promise.race([scene.preparePrologue(), (async () => { while (!skipped) await pause(60); })()]);
+    if (!skipped) {
+      const { prologue } = scene, { CUT, SHOWN } = await import('./prologue.js'), texts = filmTexts(), near = (s, at, half) => Math.max(0, 1 - Math.abs(s - at) / half);
+      prologue.begin(scene.reduced);
+      await animate(1e9, () => {
+        const { s } = prologue, part = prologue.shown % SHOWN;
+        if (prologue.calm && !calm) { calm = true; box.classList.add('stills'); sound.film('stop'); }
+        // Schwarzblenden an den Schnitten. Bei „Weniger Bewegung“ zwischen allen Bildern
+        veil.style.opacity = (calm ? Math.max(0, 1 - part / 0.7, 1 - (SHOWN - part) / 0.7) : Math.max(1 - s / 1.6, near(s, CUT.sink, 0.7) * 1.4, near(s, CUT.boat - 0.1, 0.55) * 1.3)).toFixed(3);
+        const text = calm ? texts.findLast(([at]) => at <= s + 1.4) : texts.find(([at, to]) => s >= at && s < to);
+        line.classList.toggle('on', Boolean(text) && (!calm || (part > 0.5 || prologue.shown < SHOWN) && part < SHOWN - 0.6));
+        if (text && line.textContent !== text[2]) line.textContent = text[2];
+        const rolling = s > CUT.years + 0.7 && s < CUT.boat - 0.45;
+        years.classList.toggle('on', rolling);
+        if (rolling) drums(count, String(calm ? 0 : prologue.years).padStart(2, '0'));
+        while (cue < FILM_SOUNDS.length && FILM_SOUNDS[cue][0] <= s) { const [at, name, level] = FILM_SOUNDS[cue++]; if (!calm && s - at < 1) sound.film(name, level); if (name === 'years') sound.quiet(false); }
+      }, () => skipped || prologue.over || prologue !== scene.prologue);
+    }
+  } finally {
+    // Übersprungen wird mit einer kurzen Blende, sonst springt das Bild. Am Ende steht die Kamera ohnehin schon richtig
+    sound.film('stop'); sound.quiet(false);
+    if (skipped) { veil.style.opacity = 1; await pause(60); }
+    scene.endPrologue();
+    line.classList.remove('on'); years.classList.remove('on');
+    show(again ? before : 'play');
+    if (skipped || calm) { veil.classList.add('soft'); veil.style.opacity = 0; await pause(450); veil.classList.remove('soft'); }
+    box.hidden = true;
+  }
+});
+
+/** Hinein ins Spiel. Ein ganz neues beginnt mit dem Film. Ist die Grafik noch nicht so weit, geht es damit los, sobald sie bereit ist */
+const dive = () => { dive.soon = untouched() && !scene.ready; if (dive.soon) show('menu'); else if (untouched()) opening(); else show('play'); };
+
 /** Was am Ende eines Kapitels zusammengezählt wird: alle Missionen bis dahin, ohne die übersprungenen. */
 function chapterFacts(key) {
   const last = game.missions.findIndex((m) => m.key === key), done = game.missions.filter((_, i) => i <= last && !state.skipped.includes(i));
   const [chapter, title, text] = game.endings[key], station = key === 'station';
   const code = Object.entries(scripts).flatMap(([name, source]) => (name === current ? editor.text : source).split('\n')).filter((line) => line.trim() && !line.trim().startsWith('#'));
-  const books = new Set(done.map((m) => m.book).filter((book) => book != null));
+  const books = new Map();   // Kapitel im Handbuch -> welche Teile davon schon dran waren
+  for (const m of done) if (m.book != null) books.set(m.book, (books.get(m.book) ?? new Set()).add(m.part));
   // Die Kapitel des Python-Kurses heißen „3. Schleifen“. Nummer 15 ist der Ausblick auf die Zeit nach dem Spiel
-  const topics = game.handbook.flatMap(([name], i) => { const [, n, topic] = name.match(/^(\d+)\. (.*)/) ?? []; return n && Number(n) < 15 && books.has(i) ? [[Number(n), topic]] : []; });
+  const topics = game.handbook.flatMap(([name], i) => { const [, n, topic] = name.match(/^(\d+)\. (.*)/) ?? []; if (!n || Number(n) >= 15 || !books.has(i)) return [];
+    const parts = topic.split(', '), taught = parts.filter((_, part) => books.get(i).has(part)).join(', ');   // „Fehler abfangen, Dateien, Klassen“ kommt in Teilen
+    return [[Number(n), books.get(i).has(null) ? topic : taught.charAt(0).toUpperCase() + taught.slice(1)]]; });
   return { chapter, title, text, station, seconds: state[station ? 'station' : 'won'], missions: done.length, lines: code.length,
     ideas: done.filter((m) => !m.challenge).flatMap((m) => m.concepts).filter((page) => page.form).length, topics: topics.sort((a, b) => a[0] - b[0]).map(([, topic]) => topic),
     more: station ? tr('Du hast das ganze Spiel geschafft. Weiter geht es im freien Spiel: jeden Tag eine Aufgabe, deine eigenen Ziele und ein noch größeres Feld.', 'You have completed the whole game. It goes on in free play: a task every day, your own goals and an even bigger field.')
@@ -1589,8 +1826,7 @@ function receive(next) {
     const old = receive.earned;
     for (const key of next.earned.filter((k) => !old.includes(k))) {
       const extra = unlockedAt(next.earned.indexOf(key) + 1);
-      cheer(tr('Erfolg', 'Achievement'), game.feats[key], extra ? tr(`Neu für deine Drohne: ${extra}. Du findest es im Spielmenü.`, `New for your drone: ${extra}. You find it in the game menu.`)
-        : tr('Alle stehen im Spielmenü unter „Statistik und Erfolge“.', 'See them all in the game menu under “Statistics and achievements”.'), '', key);
+      cheer(tr('Erfolg', 'Achievement'), game.feats[key], extra || tr('Alle stehen im Spielmenü unter „Statistik und Erfolge“.', 'See them all in the game menu under “Statistics and achievements”.'), '', key);
     }
     if (next.training) {   // sonst stehen die Sterne in der Meldung zur geschafften Mission
       const { key, title } = tasks()[next.training.index], stars = newStars(next.stars[key], receive.stars[key]);
@@ -1629,12 +1865,18 @@ function receive(next) {
   if (next.update && !known) notify('Update', tr(`Version ${next.update.version} ist da`, `Version ${next.update.version} is here`), next.update.auto
     ? tr('Sie wird beim Schließen des Spiels installiert.', 'It will be installed when you close the game.') : tr('Lade sie dort herunter, wo du das Spiel herhast.', 'Download it where you got the game.'));
   if (!fresh && next.won !== null && won === null) finale('surface');
-  if (!fresh && next.station !== null && station === null) finale('station');
+  if (!fresh && next.station !== null && station === null) { scene.environment.parade = 'wait'; finale('station'); }
 }
 
 function layout() {
   const g = 14, rim = view === 'play' ? $('#resources').offsetLeft - g : 0, bottom = innerHeight - g - rim;   // rim: so breit ist der Rahmen um die Welt
-  if (view !== 'play') { scene.free = { x: g, y: g, w: innerWidth - 2 * g, h: bottom - g }; return; }
+  if (view !== 'play') {
+    scene.free = { x: g, y: g, w: innerWidth - 2 * g, h: bottom - g };
+    let x = 0, y = 0; const nav = $('#start nav');
+    for (let node = nav; node; node = node.offsetParent) { x += node.offsetLeft; y += node.offsetTop; }   // ohne die Bewegung beim Einblenden
+    scene.signs = [x, y, x + nav.offsetWidth, y + nav.offsetHeight];
+    return;
+  }
   const left = $('#panel').offsetLeft - rim, top = $('#resources').getBoundingClientRect().bottom;
   let x = g + rim;
   if (helpOpen()) {   // Die Rohstoffe bleiben sichtbar, und die Welt rückt neben die Hilfe, wenn Platz ist
@@ -1642,14 +1884,6 @@ function layout() {
     sheetBox.style.top = `${Math.round(top) + 10}px`;
     const right = sheetBox.offsetLeft + sheetBox.offsetWidth + g;
     if (left - right > 240) x = right;
-  }
-  // So hoch ist der Text der Aufgabe: Nur ein langer darf bei Platzmangel gescrollt werden, und dann bleiben zwei Zeilen
-  const text = $('#mission p'), wide = text.clientWidth;
-  if (wide && drawMission.tall !== wide) {
-    const range = document.createRange();
-    range.selectNodeContents(text);
-    drawMission.tall = wide;
-    text.style.setProperty('--tall', `${Math.ceil(range.getBoundingClientRect().height)}px`);
   }
   scene.free = { x, y: top, w: Math.max(120, left - x - g), h: Math.max(120, bottom - top) };
 }
@@ -1672,10 +1906,11 @@ function show(next) {
   // Das Bild wird erst schmaler, wenn die Konsole es ganz verdeckt
   clearTimeout(wideTimer);
   if (play) wideTimer = setTimeout(() => body.remove('wide'), scene.reduced ? 0 : 800); else body.add('wide');
-  if (play && state.mission === 0 && !store.get('tour') && !game.developer && before === 'menu') setTimeout(() => { if (view === 'play' && !tour.active) startTour(); }, 900);
-  if (play) editor.focus();
+  if (play && state.mission === 0 && !store.get('tour') && !game.developer && (before === 'menu' || before === 'ending')) setTimeout(() => { if (view === 'play' && !tour.active) startTour(); }, 900);
+  if (play) { editor.focus(); scene.coolPrologue(); }
   else if (next === 'menu') { drawStart(); $('#play').focus(); }
-  if (before === 'photo') Object.assign(scene.orbit, { goalPitch: Math.max(0.6, scene.orbit.goalPitch), goalZoom: 1 });
+  if (next === 'photo') scene.framePhoto();
+  else if (before === 'photo') scene.lookHome();
   show.back = before === 'photo' ? 'play' : before;
   layout();
 }
@@ -1690,6 +1925,8 @@ function drawStart() {
   $('#start-new').hidden = !begun;
   $('#start-load').hidden = false;   // auch ohne eigenen Spielstand: Vielleicht hat man einen als Datei dabei
   $('#play').disabled = false;
+  window.boot.done();
+  if (untouched()) setTimeout(() => { if (view === 'menu') guard(() => scene.warmPrologue())(); }, 500);
 }
 
 function download(blob, kind = '', name = '') {
@@ -1792,7 +2029,7 @@ function buildDeveloper() {
       ...Object.fromEntries(['nodule', 'ore', 'crystal', 'data', 'relic', 'pearl'].map((item) => [`gain ${item}`, () => sound.gain(item)])),
       mission: () => sound.mission(), 'mission section': () => sound.mission('section'), 'mission smart': () => sound.mission('smart') },
     scenes: {
-      [tr('Auftauchen', 'Surfacing')]: () => finale('surface'), [tr('Station', 'Station')]: () => finale('station'),
+      [tr('Anfang', 'Opening')]: () => opening(true), [tr('Auftauchen', 'Surfacing')]: () => finale('surface'), [tr('Station', 'Station')]: () => finale('station'),
       [tr('Logbuch und Erklärung', 'Logbook and explanation')]: act(() => { store.set('told', ''); openNews(state.mission ?? 0, true); }),
       [tr('Einführung', 'Introduction')]: act(() => startTour(true)),
       [tr('Geht auch so', 'Another way')]: act(() => showBetter(mission().better ? mission() : game.missions.find((m) => m.better))),
@@ -1841,8 +2078,8 @@ async function showRuns(resetting) {
     }));
   };
   const resetRun = async (r) => {
-    const answer = await dialog({ title: tr(`„${r.name}“ zurücksetzen?`, `Reset “${r.name}”?`), ok: tr('Zurücksetzen', 'Reset'),
-      text: tr('Rohstoffe, Upgrades und Missionen fangen wieder bei null an.', 'Resources, upgrades and missions start from zero again.'),
+    const answer = await dialog({ title: tr(`„${r.name}“ zurücksetzen?`, `Reset “${r.name}”?`), ok: tr('Zurücksetzen', 'Reset'), careful: true,
+      text: tr('Rohstoffe, Upgrades und Missionen fangen wieder bei null an. Zurück geht das nicht.', 'Resources, upgrades and missions start from zero again. There is no way back.'),
       check: tr('Auch die Skripte leeren. Die alten landen im Ordner „scripts_backup“.', 'Clear the scripts, too. The old ones are moved to the “scripts_backup” folder.') });
     if (!answer) return;
     await (r.active ? changeRun : api)('reset_game', { run: r.id, scripts: answer.checked });
@@ -1931,13 +2168,13 @@ function showKeys() {
   const mac = /Mac/.test(navigator.platform), ctrl = mac ? '⌘' : tr('Strg', 'Ctrl'), shift = tr('Umschalt', 'Shift'), space = tr('Leertaste', 'Space');
   const groups = [
     [tr('Programm', 'Program'), [['F5', tr('Starten oder weiterlaufen lassen', 'Start or continue')], [`${shift}+F5`, tr('Stoppen', 'Stop')], ['F10', tr('Anhalten, dann Zeile für Zeile', 'Pause, then line by line')], ['F9', tr('Haltepunkt in dieser Zeile, geht auch mit einem Klick auf ihre Nummer', 'Breakpoint in this line, or click its number')], ['F1', tr('Hilfe zur Mission', 'Help with the mission')]]],
-    [tr('Beim Schreiben', 'While writing'), [[`${ctrl}+Z`, tr('Rückgängig', 'Undo')], [mac ? `${shift}+⌘+Z` : `${ctrl}+Y`, tr('Doch wieder so', 'Redo')], ['Tab', tr('Einrücken oder Vorschlag annehmen', 'Indent or accept a suggestion')], [`${shift}+Tab`, tr('Weniger einrücken', 'Indent less')],
+    [tr('Beim Schreiben', 'While writing'), [[`${ctrl}+Z`, tr('Rückgängig', 'Undo')], [mac ? `${shift}+⌘+Z` : `${ctrl}+Y`, tr('Doch wieder so', 'Redo')], ['Tab', tr('Einrücken oder Vorschlag annehmen', 'Indent or accept a suggestion')], [`${shift}+Tab`, tr('Weniger einrücken', 'Indent less')], [tr('Esc, dann Tab', 'Esc, then Tab'), tr('Ohne Maus aus dem Code heraus (mit einem Vorlese-Programm zweimal Esc)', 'Leave the code without a mouse (press Esc twice with a screen reader)')],
       [`${mac ? tr('Ctrl', 'Ctrl') : ctrl}+${space}`, tr('Vorschläge zeigen', 'Show suggestions')], [`${ctrl}+${tr('#', '/')}`, tr('Zeilen zur Notiz machen und zurück', 'Turn lines into notes and back')], [`${ctrl}+F`, tr('Suchen und ersetzen', 'Search and replace')], [`${ctrl}+S`, tr('Speichern, geschieht auch von selbst', 'Save, also happens by itself')]]],
     [tr('Fenster', 'Windows'), [['F11', tr('Vollbild', 'Full screen')], ['F2', tr('Fotomodus', 'Photo mode')], ['Esc', tr('Schließen, was gerade offen ist', 'Close whatever is open')]]],
     [tr('Maus und Finger', 'Mouse and fingers'), [[tr('Ziehen', 'Drag'), tr('Ansicht drehen', 'Turn the view')], [tr('Mausrad, zwei Finger', 'Wheel, two fingers'), tr('Näher heran oder weiter weg', 'Closer or further away')], [tr('Doppelklick', 'Double-click'), tr('Ansicht zurücksetzen', 'Reset the view')],
       [tr('Auf ein Feld zeigen', 'Point at a tile'), tr('Temperatur, Frequenz und Ertrag sehen', 'See temperature, frequency and yield')], [`${ctrl}+${tr('Mausrad', 'wheel')}`, tr('Upgrades größer oder kleiner', 'Upgrades larger or smaller')]]]];
   const box = $('#keys');
-  box.querySelector('.keys-list').replaceChildren(...groups.flatMap(([title, rows]) => [el('h3', { textContent: title }), el('dl', {}, ...rows.map(([keys, what]) => el('div', {}, el('dt', {}, ...(keys.includes('+') ? keys.split('+') : [keys]).map((key) => el('kbd', { textContent: key }))), el('dd', { textContent: what }))))]));
+  box.querySelector('.keys-list').replaceChildren(...groups.flatMap(([title, rows]) => [el('h3', { textContent: title }), el('dl', {}, ...rows.map(([keys, what]) => el('div', {}, el('dt', {}, ...(keys.includes('+') ? keys.split('+') : keys.split(/, (dann|then) /)).map((key) => (/^(dann|then)$/.test(key) ? el('small', { textContent: key }) : el('kbd', { textContent: key })))), el('dd', { textContent: what }))))]));
   box.querySelector('.close').onclick = () => box.close();
   $('#menu').hidden = true;
   sound.open();
@@ -2065,6 +2302,7 @@ async function start() {
     if (!state || view !== 'menu') return;
     drawStart();
     if (document.activeElement === document.body) $('#play').focus();
+    if (dive.soon) dive();
   });
   // Setzt Windows die Grafikkarte zurück, weil sie zu lange gebraucht hat: mit deutlich weniger Grafik neu laden
   $('#world').addEventListener('webglcontextlost', (e) => {
@@ -2147,7 +2385,7 @@ async function start() {
     // Nach einem Sprachwechsel oder bei laufendem Programm direkt weiter
     let resume = state.running;
     try { resume ||= sessionStorage.getItem('resume') === '1'; sessionStorage.removeItem('resume'); } catch { /* dann eben ins Menü */ }
-    if (resume) show('play'); else show('menu');
+    if (resume) dive(); else show('menu');
     sound.start();   // Wo der Browser noch einen Klick verlangt, geht der Ton danach an
   };
   events.onerror = () => {
@@ -2170,28 +2408,22 @@ async function start() {
       layout();
       drawSea();
       drawMission();
+      fitMission();
       drawConsole();
       drawTree();
       hidden = ['#upgrades', '#handbook'].find((id) => covers($(id)));
-      const compact = state.known.length > 5;
-      $('#resources').classList.toggle('compact', compact);
-      // Der längste Name und eine siebenstellige Zahl sollen neben das Symbol passen, auch bei großer Schrift: erst vier Spalten statt sechs, dann ohne Symbol, zuletzt drei
-      const type = Number(document.documentElement.style.getPropertyValue('--type')) || 1, room = $('#resources').offsetWidth, need = compact ? 44 + 66 * type : 110;
-      const columns = !compact ? state.known.length : room / 6 >= need ? 6 : room / 4 >= 5 + 66 * type ? 4 : 3, tight = room / columns < need;
-      $('#resources').style.setProperty('--columns', columns);
-      $('#resources').classList.toggle('three', compact && columns === 3);
-      if (tight !== Boolean(drawResources.tight)) {
-        drawResources.tight = tight;
-        $('#resources').classList.toggle('tight', tight);
-        for (const key in shown) shown[key] = null;
-      }
+      const columns = placeCounters();
+      fitControls();
       let place = 0;
       for (const [key, r] of Object.entries(resources)) {
         const rate = state.rates[key];
         r.box.classList.toggle('last', state.known.includes(key) && (++place % columns === 0 || place === state.known.length));   // ihr Schild klappt nach links auf
-        r.rate.textContent = `${number(rate)}/min`;
+        put(r.rate, 'textContent', `${number(rate)}/min`);
+        put(r.flow, 'textContent', `, ${r.rate.textContent}`);
+        const spoken = `${amountOf(key, Math.floor(state.items[key]))}, `;
+        put(r.spoken, 'textContent', spoken);
         r.box.classList.toggle('empty', !state.items[key] && !state.rates[key]);
-        r.box.hidden = r.coin.hidden = !state.known.includes(key);   // Kapitel 2 erst zeigen, wenn es so weit ist
+        for (const part of [r.box, r.coin]) put(part, 'hidden', !state.known.includes(key));   // Kapitel 2 erst zeigen, wenn es so weit ist
       }
     }
     scene.hide(view === 'ending' ? 0 : hidden && !$(hidden).hidden ? 2 : document.querySelector('dialog[open]') ? 1 : 0);
@@ -2249,7 +2481,7 @@ async function start() {
     fill();
     slider.oninput = () => { fill(); sound.setVolume(name, Number(slider.value)); store.set(name, slider.value); if (name === 'effects') sound.gain('nodule'); };
   }
-  $('#play').onclick = () => show('play');
+  $('#play').onclick = dive;
   $('#start-photo').onclick = $('#photo').onclick = () => show('photo');
   $('#to-start').onclick = () => show('menu');
   $('#photo-save').onclick = savePhoto;
@@ -2259,7 +2491,7 @@ async function start() {
   const light = $('#water-light');
   let drift = 0;
   setInterval(() => {
-    light.hidden = scene.level === 'low';
+    put(light, 'hidden', scene.level === 'low');
     if (light.hidden || scene.reduced || document.hidden || scene.mode !== 'play') return;
     drift = (drift + 0.7) % 260;
     light.style.setProperty('--drift', `${drift.toFixed(1)}px`);
@@ -2274,6 +2506,7 @@ async function start() {
       document.documentElement.style.setProperty(`--${name}`, choice.value);
       editor.view.requestMeasure();
       if (!$('#upgrades').hidden) drawLinks();
+      refit();
     };
     choice.value = store.get(name, '1');
     if (!choice.value) choice.value = '1';
@@ -2281,7 +2514,7 @@ async function start() {
     apply();
   }
   const font = $('#font');
-  const dress = () => { document.documentElement.dataset.font = font.value; if (!$('#upgrades').hidden) drawLinks(); };
+  const dress = () => { document.documentElement.dataset.font = font.value; if (!$('#upgrades').hidden) drawLinks(); refit(); };
   font.value = store.get('font', 'normal');
   if (!font.value) font.value = 'normal';
   font.onchange = () => { store.set('font', font.value); dress(); };
@@ -2360,11 +2593,18 @@ async function start() {
   // Nach einem Absturz des Grafiktreibers neu aufbauen, das Programm läuft dabei weiter
   $('#world').addEventListener('webglcontextlost', (e) => e.preventDefault());
   $('#world').addEventListener('webglcontextrestored', reload);
-  $('#grip').addEventListener('pointerdown', (e) => {
-    e.target.setPointerCapture(e.pointerId);
-    e.target.onpointermove = (m) => setPanel(innerWidth - m.clientX);
-    e.target.onpointerup = () => { e.target.onpointermove = null; };
+  const grip = $('#grip');
+  grip.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    grip.setPointerCapture(e.pointerId);
+    grip.onpointermove = (m) => setPanel(innerWidth - m.clientX);
+    grip.onpointerup = grip.onpointercancel = () => { grip.onpointermove = null; };
   });
+  grip.ondblclick = () => { document.documentElement.style.removeProperty('--panel'); store.set('panel', ''); };
+  grip.onkeydown = (e) => {
+    const by = { ArrowLeft: 24, ArrowRight: -24 }[e.key];
+    if (by) { e.preventDefault(); setPanel($('#panel').offsetWidth + by); }
+  };
   addEventListener('keydown', (e) => {
     const key = `${e.ctrlKey || e.metaKey ? 'Strg+' : ''}${e.shiftKey ? 'Shift+' : ''}${e.key}`;
     if (e.key === 'F11') { e.preventDefault(); if (!e.repeat) fullscreen(); return; }
@@ -2396,8 +2636,9 @@ async function start() {
 
 watchErrors();
 start().catch((e) => {
-  watchErrors.tell(e);
   const graphics = /WebGL/.test(e.message);
+  if (/fetch|NetworkError|Load failed|import/.test(e.message)) { window.boot.again(); return; }   // eine Datei fehlt noch
+  watchErrors.tell(e);
   document.body.append(el('div', { id: 'lost', textContent: graphics ? tr('Dein Rechner kann die 3D-Grafik gerade nicht anzeigen. Meist hilft es, das System und den Treiber der Grafikkarte zu aktualisieren und neu zu starten.', 'Your computer can’t show the 3D graphics right now. Updating your system and the graphics driver and restarting usually helps.') : tr(`While Submerged konnte nicht starten: ${e.message}`, `While Submerged could not start: ${e.message}`) }));
   console.error(e);
 });

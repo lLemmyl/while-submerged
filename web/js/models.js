@@ -1,7 +1,7 @@
 // Alle 3D-Modelle entstehen hier im Code, es gibt keine Modelldateien.
 import * as T from '../vendor/three.js';
 import { LAMPS, PAINTS, STICKERS } from './look.js';
-import { CONE_FRAGMENT, CONE_VERTEX, MARK_FRAGMENT, RAY_VERTEX, seaMaterial, uniforms } from './shaders.js';
+import { CONE_FRAGMENT, CONE_VERTEX, EYE_FRAGMENT, EYE_VERTEX, MARK_FRAGMENT, RAY_VERTEX, seaMaterial, uniforms } from './shaders.js';
 
 export function random(seed) {
   let a = seed * 2654435761 >>> 0;
@@ -19,7 +19,7 @@ export function part(geometry, color, { at = [0, 0, 0], turn = [0, 0, 0], scale 
   g.applyMatrix4(new T.Matrix4().compose(new T.Vector3(...at),
     new T.Quaternion().setFromEuler(new T.Euler(...turn)), new T.Vector3(...scale)));
   const c = new T.Color(color), n = g.attributes.position.count, data = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) c.toArray(data, i * 3);
+  for (let i = 0; i < n * 3; i += 3) { data[i] = c.r; data[i + 1] = c.g; data[i + 2] = c.b; }
   g.setAttribute('color', new T.BufferAttribute(data, 3));
   g.deleteAttribute('uv');
   return g;
@@ -29,12 +29,22 @@ export function part(geometry, color, { at = [0, 0, 0], turn = [0, 0, 0], scale 
 export function weld(g) {
   if (g.index || g.attributes.aState) return g;
   g.deleteAttribute('uv');
-  const names = Object.keys(g.attributes), arrays = names.map((n) => g.attributes[n].array), index = [], seen = new Map(), keep = [];
-  for (let i = 0; i < g.attributes.position.count; i++) {
-    const key = arrays.map((a) => `${Math.round(a[i * 3] * 2000)},${Math.round(a[i * 3 + 1] * 2000)},${Math.round(a[i * 3 + 2] * 2000)}`).join();
-    let k = seen.get(key);
-    if (k === undefined) { k = keep.length; seen.set(key, k); keep.push(i); }
-    index.push(k);
+  const names = Object.keys(g.attributes), arrays = names.map((n) => g.attributes[n].array), count = g.attributes.position.count, wide = names.length * 3, index = [], keep = [];
+  const size = 2 ** Math.ceil(Math.log2(count * 2 + 2)), table = new Int32Array(size).fill(-1), rounded = new Int32Array(count * wide);   // eigene Tabelle statt Map mit Texten: viel schneller, und das zählt beim Start
+  arrays.forEach((a, j) => { for (let i = 0; i < count; i++) for (let k = 0; k < 3; k++) rounded[i * wide + j * 3 + k] = Math.round(a[i * 3 + k] * 2000); });
+  for (let i = 0; i < count; i++) {
+    const from = i * wide;
+    let hash = 7;
+    for (let k = 0; k < wide; k++) hash = Math.imul(hash ^ rounded[from + k], 0x01000193) ^ (hash >>> 15);
+    let slot = (hash >>> 0) & (size - 1);
+    for (; table[slot] >= 0; slot = (slot + 1) & (size - 1)) {
+      const other = keep[table[slot]] * wide;
+      let k = 0;
+      while (k < wide && rounded[from + k] === rounded[other + k]) k++;
+      if (k === wide) break;
+    }
+    if (table[slot] < 0) { table[slot] = keep.length; keep.push(i); }
+    index.push(table[slot]);
   }
   const out = new T.BufferGeometry();
   names.forEach((n, j) => {
@@ -84,13 +94,22 @@ export function strut(a, b, r0, color, sides = 6, r1 = r0) {
 }
 const lathe = (rows, sides) => new T.LatheGeometry(rows.map(([r, y]) => new T.Vector2(r, y)), sides);
 
+/** Kleiner runder Brocken */
+function pebble(seed) {
+  const g = lump(seed + 21, 1, 0.42);
+  for (const name of Object.keys(g.attributes)) if (name !== 'position') g.deleteAttribute(name);
+  const w = weld(g.index ? g.toNonIndexed() : g);
+  w.computeVertexNormals();
+  return w;
+}
 /** Bohrer: vier Beine auf Füßen, Motor mit Haube, dazwischen der glühende Kern. Nicht höher als 0,62, darüber schwebt die Drohne. */
 export function drillBody() {
   const steel = '#a9bdc8', dark = '#43545f', orange = '#f39a34', flat = [Math.PI / 2, 0, 0], parts = [];
   for (let i = 0; i < 4; i++) {
     const a = Math.PI / 4 + i * Math.PI / 2, x = Math.cos(a), z = Math.sin(a), at = (r, y) => [x * r, y, z * r];
-    parts.push(part(lathe([[0.064, 0], [0.062, 0.018], [0.036, 0.038], [0, 0.04]], 9), dark, { at: at(0.315, 0) }), part(new T.SphereGeometry(0.026, 7, 5), steel, { at: at(0.315, 0.045) }),
-      strut(at(0.315, 0.045), at(0.235, 0.20), 0.024, orange, 7), strut(at(0.24, 0.19), at(0.135, 0.385), 0.0145, steel, 6), part(new T.TorusGeometry(0.0225, 0.007, 4, 8), dark, { at: at(0.235, 0.20), turn: flat }));
+    // Fuß: Gummiteller mit Rand, darin sitzt das Kugelgelenk. Das Bein steckt in einer Manschette, deshalb gibt es keine offene Kante
+    parts.push(part(lathe([[0.070, 0], [0.071, 0.012], [0.062, 0.020], [0.046, 0.024], [0.040, 0.040], [0, 0.044]], 16), dark, { at: at(0.315, 0) }), part(new T.SphereGeometry(0.030, 14, 9), steel, { at: at(0.315, 0.052) }),
+      strut(at(0.309, 0.062), at(0.297, 0.086), 0.030, dark, 12, 0.025), strut(at(0.302, 0.076), at(0.235, 0.20), 0.0215, orange, 12), strut(at(0.243, 0.186), at(0.229, 0.214), 0.0275, dark, 12), strut(at(0.236, 0.20), at(0.141, 0.373), 0.0140, steel, 9), strut(at(0.172, 0.317), at(0.156, 0.347), 0.021, dark, 9));
   }
   parts.push(part(new T.TorusGeometry(0.232, 0.010, 5, 22), steel, { at: [0, 0.205, 0], turn: flat }),
     part(lathe([[0.098, 0.338], [0.150, 0.340], [0.166, 0.352], [0.166, 0.378], [0.150, 0.392], [0.098, 0.392]], 20), orange),
@@ -108,26 +127,29 @@ export function drillBody() {
   parts.push(part(new T.CircleGeometry(0.135, 20), '#0c1013', { at: [0, 0.004, 0], turn: [-Math.PI / 2, 0, 0] }));
   for (let i = 0; i < 8; i++) {
     const a = i * 0.7854 + 0.2 * Math.sin(i * 7), r = 0.145 + 0.03 * Math.sin(i * 5), s = 0.020 + 0.012 * Math.abs(Math.sin(i * 3));
-    parts.push(part(new T.IcosahedronGeometry(s, 0), i % 3 ? '#6a5a48' : '#c9743a', { at: [Math.cos(a) * r, s * 0.45, Math.sin(a) * r], turn: [i, i * 2, 0], scale: [1.2, 0.8, 1] }));
+    parts.push(part(pebble(i % 3), i % 3 ? '#6a5a48' : '#c9743a', { at: [Math.cos(a) * r, s * 0.45, Math.sin(a) * r], turn: [i, i * 2, 0], scale: [s * 1.2, s * 0.85, s] }));
   }
   return T.mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)));
 }
 
 /** Bohrschnecke: ein Blech, das sich um die Welle windet */
 export function drillBit() {
-  const steel = '#8b9ea9', turns = 3.25, steps = 48, position = [], parts = [part(cylinder(0.026, 0.022, 0.40, 10), '#5f717c', { at: [0, 0.18, 0] }), part(lathe([[0, -0.075], [0.022, -0.035], [0.040, -0.004], [0.022, 0.012]], 10), '#aebcc4')];
+  const steel = '#8b9ea9', turns = 3.25, steps = 64, position = [[], [], []], parts = [part(cylinder(0.026, 0.022, 0.40, 10), '#5f717c', { at: [0, 0.18, 0] }), part(lathe([[0, -0.075], [0.022, -0.035], [0.040, -0.004], [0.022, 0.012]], 10), '#aebcc4')];
   const ring = (i) => {   // Querschnitt: innen oben, außen oben, außen unten, innen unten
     const t = i / steps, a = -t * turns * Math.PI * 2, y = 0.005 + t * 0.325, r = 0.052 + 0.046 * Math.min(1, t * 1.6), c = Math.cos(a), s = Math.sin(a);
     return [[0.018, 0.010], [r, 0.004], [r, -0.006], [0.018, -0.006]].map(([q, h]) => [c * q, y + h, s * q]);
   };
   for (let i = 0; i < steps; i++) {
     const a = ring(i), b = ring(i + 1);
-    for (let k = 0; k < 3; k++) position.push(...a[k], ...b[k], ...a[k + 1], ...b[k], ...b[k + 1], ...a[k + 1]);
+    for (let k = 0; k < 3; k++) position[k].push(...a[k], ...b[k], ...a[k + 1], ...b[k], ...b[k + 1], ...a[k + 1]);
   }
-  const g = new T.BufferGeometry();
-  g.setAttribute('position', new T.Float32BufferAttribute(position, 3));
-  g.computeVertexNormals();
-  parts.push(part(g, steel));
+  for (const side of position) {   // jede Fläche für sich geglättet: Die Schnecke ist rund, ihre Kante bleibt scharf
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute(side, 3));
+    const round = weld(g);
+    round.computeVertexNormals();
+    parts.push(part(round, steel));
+  }
   return T.mergeGeometries(parts);
 }
 
@@ -164,40 +186,53 @@ export function cornerPost() {
 }
 
 export function beaconBody() {
-  const white = '#d8e4ea', red = '#e0523f', dark = '#1d2d39', steel = '#6f8898', parts = [
-    part(cylinder(0.2, 0.25, 0.07, 28), dark, { at: [0, 0.035, 0] }),
-    part(cylinder(0.17, 0.2, 0.09, 28), red, { at: [0, 0.115, 0] }),
-    part(cylinder(0.155, 0.17, 0.06, 28), white, { at: [0, 0.19, 0] }),
-    part(cylinder(0.014, 0.02, 0.4, 8), steel, { at: [0, 0.42, 0] }),
-    part(new T.TorusGeometry(0.1, 0.01, 6, 24), steel, { at: [0, 0.36, 0], turn: [Math.PI / 2, 0, 0] })];
-  for (let i = 0; i < 3; i++) {
-    const a = i * Math.PI * 2 / 3;
-    parts.push(part(cylinder(0.009, 0.012, 0.36, 6), steel,
-      { at: [Math.cos(a) * 0.07, 0.38, Math.sin(a) * 0.07], turn: [Math.sin(a) * -0.3, 0, Math.cos(a) * 0.3] }));
+  const white = '#a9b4b6', red = '#c8432f', dark = '#1d2d39', steel = '#6f8898', brass = '#b98a3a', flat = [Math.PI / 2, 0, 0], parts = [
+    // Gummiring mit Rillen, darüber der Schwimmkörper mit Kante, Nähten und Deckel
+    part(lathe([[0.205, 0], [0.250, 0.004], [0.258, 0.022], [0.246, 0.032], [0.258, 0.042], [0.250, 0.062], [0.212, 0.070]], 32), dark),
+    part(lathe([[0.206, 0.068], [0.203, 0.084], [0.183, 0.156], [0.174, 0.160]], 32), red), part(new T.TorusGeometry(0.1815, 0.006, 5, 32), dark, { at: [0, 0.160, 0], turn: flat }),
+    part(lathe([[0.177, 0.163], [0.166, 0.214], [0.158, 0.224], [0.120, 0.228], [0.112, 0.222], [0.060, 0.222], [0.052, 0.236], [0, 0.238]], 32), white), part(new T.TorusGeometry(0.114, 0.006, 5, 28), dark, { at: [0, 0.226, 0], turn: flat }),
+    part(cylinder(0.014, 0.020, 0.40, 12), steel, { at: [0, 0.42, 0] }), part(new T.TorusGeometry(0.083, 0.0085, 7, 28), steel, { at: [0, 0.36, 0], turn: flat }), part(new T.TorusGeometry(0.052, 0.0065, 6, 22), steel, { at: [0, 0.49, 0], turn: flat }),
+    part(new T.RoundedBoxGeometry(0.075, 0.052, 0.050, 1, 0.008), dark, { at: [0.040, 0.262, 0.040], turn: [0, -0.8, 0] })];
+  for (let i = 0; i < 3; i++) {   // Mastbeine mit Schellen
+    const a = i * Math.PI * 2 / 3, c = Math.cos(a), z = Math.sin(a);
+    parts.push(strut([c * 0.128, 0.222, z * 0.128], [c * 0.012, 0.590, z * 0.012], 0.0105, steel, 9), part(cylinder(0.021, 0.024, 0.016, 12), dark, { at: [c * 0.127, 0.232, z * 0.127] }));
   }
-  return T.mergeGeometries(parts);
+  for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6; parts.push(part(cylinder(0.0065, 0.0065, 0.008, 6), brass, { at: [Math.cos(a) * 0.138, 0.230, Math.sin(a) * 0.138] })); }   // Schrauben im Deckel
+  for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + 0.5; parts.push(part(new T.TorusGeometry(0.030, 0.0065, 5, 12, Math.PI), steel, { at: [Math.cos(a) * 0.193, 0.108, Math.sin(a) * 0.193], turn: [0, Math.PI / 2 - a, 0], scale: [1, 0.8, 1.1] })); }   // Griffe
+  // Kabel vom Kasten zur Lampe hinauf, ein gelbes Schild auf der roten Wand
+  parts.push(part(new T.TubeGeometry(new T.CatmullRomCurve3([[0.05, 0.28, 0.05], [0.034, 0.34, 0.036], [0.022, 0.42, 0.014], [0.016, 0.59, 0.004]].map((q) => new T.Vector3(...q))), 10, 0.0055, 5), dark), part(new T.CylinderGeometry(0.1935, 0.2055, 0.046, 8, 1, true, -0.24, 0.48), '#c79a2c', { at: [0, 0.113, 0] }));
+  for (const k of [-1, 0, 1]) parts.push(part(new T.CylinderGeometry(0.1950, 0.2060, 0.032, 2, 1, true, k * 0.13 - 0.025, 0.05), dark, { at: [0, 0.113, 0] }));
+  return T.mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)));
 }
 
 /** Geöffnete Muschel: zwei gerippte Schalen mit dem Scharnier hinten. Die Farbe kommt je Muschel dazu. */
 export function musselShell() {
-  const half = (inner) => {
-    const g = new T.SphereGeometry(inner ? 0.285 : 0.31, 40, 10, 0, Math.PI * 2, 0, Math.PI / 2);
-    const p = g.attributes.position;
-    for (let i = 0; i < p.count; i++) {
-      const x = p.getX(i), y = p.getY(i), z = p.getZ(i) + 0.3, rib = 1 + 0.05 * Math.cos(Math.atan2(x, z) * 22);
-      p.setXYZ(i, x * rib, y * 0.42, z * rib);   // Rippen laufen fächerförmig vom Scharnier aus
+  const n = 80, rings = 5, folds = 8, wide = 1.32;   // Falten laufen fächerförmig vom Scharnier zum Rand, der Rand schwingt in Wellen
+  const half = (thick) => {   // thick: 0 = Außenseite, sonst die Innenseite um so viel tiefer. Am Rand treffen sich beide
+    const position = [], colors = [], index = [];
+    for (let j = 0; j <= rings; j++) for (let i = 0; i <= n; i++) {
+      const t = (j / rings) ** 0.85, u = i / n * 2 - 1, a = u * wide, fold = Math.cos(u * folds * Math.PI), out = 0.60 * t * (1 - 0.13 * Math.abs(u) ** 3) * (1 + 0.022 * fold * t);
+      const dome = 0.135 * Math.sin(Math.PI * Math.min(1, 0.10 + t * 0.90)) ** 0.8 * (1 - 0.55 * u * u), lift = 0.0125 * fold * t ** 1.5 + 0.0025 * Math.sin(t * 34) * (thick ? 0 : 1), deep = thick * (1 - t ** 5);
+      position.push(Math.sin(a) * out, Math.max(0.0, dome - deep) + lift, 0.012 + Math.cos(a) * out);
+      const tone = thick ? 1 : 0.70 + 0.30 * t + 0.10 * fold + 0.06 * Math.sin(t * 34); colors.push(tone, tone, tone);
+      if (j < rings && i < n) { const q = j * (n + 1) + i, face = [q, q + n + 1, q + 1, q + 1, q + n + 1, q + n + 2]; index.push(...(thick ? face.reverse() : face)); }
     }
-    g.computeVertexNormals();
-    if (inner) { g.index.array.reverse(); g.computeVertexNormals(); }
-    return g;
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute(position, 3)); g.setIndex(index); g.computeVertexNormals(); g.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
+    return g.toNonIndexed();
   };
-  const parts = [part(new T.CapsuleGeometry(0.035, 0.13, 4, 10), '#8a7468', { at: [0, 0.105, -0.292], turn: [0, 0, Math.PI / 2] }),   // Scharnier
-    part(new T.SphereGeometry(1, 24, 10), '#f2c4b6', { at: [0, 0.085, -0.03], scale: [0.225, 0.035, 0.2] })];   // Fleisch, darauf liegt die Perle
-  for (const [inner, tint] of [[false, '#ffffff'], [true, '#fff1f6']]) {
-    parts.push(part(half(inner), tint, { at: [0, 0.112, -0.3], turn: [-0.55, 0, 0] }));
-    parts.push(part(half(inner), tint, { at: [0, 0.1, -0.3], scale: [1, -1, 1] }));
-  }
-  return T.mergeGeometries(parts);
+  const flip = (g) => { g.scale(1, -1, 1); for (const name of ['position', 'normal', 'color']) { const q = g.attributes[name].array; for (let i = 0; i < q.length; i += 9) for (let k = 3; k < 6; k++) [q[i + k], q[i + k + 3]] = [q[i + k + 3], q[i + k]]; } return g; };
+  const parts = [part(new T.CapsuleGeometry(0.030, 0.12, 5, 14), '#8a7468', { at: [0, 0.108, -0.300], turn: [0, 0, Math.PI / 2] })];   // Scharnier
+  for (const s of [-1, 0, 1]) parts.push(part(new T.TorusGeometry(0.031, 0.006, 5, 14), '#6a564c', { at: [s * 0.05, 0.108, -0.300], turn: [0, Math.PI / 2, 0] }));
+  for (const thick of [0, 0.030]) parts.push(half(thick).rotateX(-0.62).translate(0, 0.118, -0.3), flip(half(thick)).translate(0, 0.106, -0.3));
+  // Das weiche Innere: in der Mitte eine Mulde für die Perle, der Saum ist gekräuselt
+  const soft = new T.SphereGeometry(1, 42, 8), p = soft.attributes.position;
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), q = Math.hypot(x, z), a = Math.atan2(x, z), curl = q ** 5 * Math.sin(a * 6); p.setXYZ(i, x * 0.232 * (1 + 0.04 * curl), 0.078 + y * 0.030 + (q * q - 0.35) * 0.018 + 0.010 * curl, -0.02 + z * 0.205 * (1 + 0.04 * curl)); }
+  soft.computeVertexNormals();
+  const flesh = part(soft, '#ffffff'), at = flesh.attributes.position, tint = flesh.attributes.color, low = new T.Color('#e09a8c'), high = new T.Color('#f6d2c4'), mix = new T.Color();
+  for (let i = 0; i < at.count; i++) mix.copy(high).lerp(low, T.MathUtils.smoothstep(Math.hypot(at.getX(i) / 0.232, (at.getZ(i) + 0.02) / 0.205), 0.55, 1.0)).toArray(tint.array, i * 3);
+  parts.push(flesh);
+  return T.mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)));
 }
 
 // ---------------------------------------------------------------- Drohne
@@ -352,6 +387,9 @@ function droneParts() {
       part(cylinder(0.04, 0.03, 0.05, 16), steel, { at: [s * 0.125, 0.1, 0.205], turn: [Math.PI / 2, 0, 0] }),
       part(new T.BoxGeometry(0.03, 0.014, 0.12), white, { at: [s * 0.045, -0.17, 0.2], turn: [0.35, s * -0.2, 0] }));
   }
+  // Das Auge: Halterung mit drei Streben, Ring und Linsenfassung. Die Linse selbst zeichnet ein Shader
+  details.push(part(new T.TorusGeometry(0.071, 0.0085, 8, 32), steel, { at: [0, 0, 0.236] }), part(new T.TorusGeometry(0.060, 0.006, 6, 30), dark, { at: [0, 0, 0.268] }), part(cylinder(0.050, 0.066, 0.05, 24), dark, { at: [0, 0, 0.165], turn: [Math.PI / 2, 0, 0] }));
+  for (let i = 0; i < 3; i++) { const a = i * 2.094 + Math.PI / 2, c = Math.cos(a), n = Math.sin(a); details.push(strut([c * 0.074, n * 0.074, 0.236], [c * 0.134, n * 0.134, 0.216], 0.007, steel, 8), part(new T.SphereGeometry(0.011, 10, 7), '#b98a3a', { at: [c * 0.076, n * 0.076, 0.238] })); }
   const blades = [];
   for (let i = 0; i < 4; i++) {
     blades.push(part(new T.BoxGeometry(0.035, 0.1, 0.008), steel, { at: [0, 0.05, 0], turn: [0, 0.6, 0] })
@@ -362,11 +400,11 @@ function droneParts() {
   shared = {
     hull: weld(T.mergeGeometries(hull)), bare: weld(T.mergeGeometries(details)), blades: weld(T.mergeGeometries(blades)),
     dome: new T.SphereGeometry(0.133, 32, 20, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI / 2),
-    mark: new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), inside: new T.SphereGeometry(0.07, 16, 12), lamp: new T.SphereGeometry(0.032, 14, 10), cone,
+    mark: new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), inside: new T.SphereGeometry(0.07, 36, 24), lamp: new T.SphereGeometry(0.032, 14, 10), cone,
     detailMaterial: seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, metalness: 0.65, roughness: 0.36 }), { caustics: '0.4' }),
     domeMaterial: new T.MeshPhysicalMaterial({ color: '#0d4a63', metalness: 0.1, roughness: 0.04, clearcoat: 1,
       transparent: true, opacity: 0.62, envMapIntensity: 3 }),
-    insideMaterial: new T.MeshBasicMaterial({ color: new T.Color(0.35, 1.5, 1.5) }),
+    insideMaterial: new T.ShaderMaterial({ uniforms: { uTime: uniforms.uTime, uWake: uniforms.uWake }, vertexShader: EYE_VERTEX, fragmentShader: EYE_FRAGMENT }),
     portMaterial: new T.MeshBasicMaterial({ color: new T.Color(3.5, 0.25, 0.15) }),
     starMaterial: new T.MeshBasicMaterial({ color: new T.Color(0.2, 3.2, 0.7) }),
     beaconMaterial: new T.MeshBasicMaterial({ color: new T.Color(5, 1.2, 0.5) }),

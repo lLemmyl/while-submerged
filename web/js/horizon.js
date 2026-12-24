@@ -1,7 +1,8 @@
-// Die Szene über Wasser am Ende von Kapitel 1: Himmel, Morgensonne, Wellen, die Kapsel und die Drohne daneben.
+// Die Szene über Wasser am Ende von Kapitel 1: Die Meridian bricht mit dem Bug voran durch die Wellen, kracht zurück und
+// schaukelt sich aus, daneben taucht die Drohne auf. Davor Himmel, Morgensonne und Möwen.
 // Eine eigene kleine Welt, die die Scene statt des Meeresgrunds zeichnet (siehe Scene.above).
 import * as T from '../vendor/three.js';
-import { createDrone, cylinder, part, weld } from './models.js';
+import { createDrone, random } from './models.js';
 import { uniforms } from './shaders.js';
 
 const SUN = new T.Vector3(-0.30, 0.17, -1).normalize();   // tief über dem Horizont, der Kamera gegenüber
@@ -38,18 +39,28 @@ const GLSL_WAVES = WAVES.map(([a, b, length, size]) => {
     w.x += sin(q) * ${f(size)}; w.yz += cos(q) * ${f(size * k)} * vec2(${f(a)}, ${f(b)}); }`;
 }).join('\n');
 
+/** Was das Boot mit dem Wasser macht: Beule vor dem Durchbruch, dann Ringe, die nach außen laufen. x Höhe, y Abstand vom Rumpf */
+const WAKE = /* glsl */`
+  uniform vec4 uBoat, uWake;   // Mitte und Richtung; Beule, Weg der Ringe, Stärke der Ringe, Schaum
+  vec3 wake(vec2 p) {
+    vec2 q = p - uBoat.xy; q = vec2(dot(q, uBoat.zw), dot(q, vec2(-uBoat.w, uBoat.z)));
+    float d = length(vec2(max(abs(q.x + 0.1) - 2.5, 0.0), q.y)) - 0.66, ring = d - uWake.y;
+    float bump = uWake.x * exp(-dot(q - vec2(-0.6, 0.0), q - vec2(-0.6, 0.0)) * 0.30);
+    return vec3(bump + uWake.z * 0.20 * cos(ring * 2.5) * exp(-ring * ring * 0.30), d, q.x);
+  }`;
+
 const SEA_VERTEX = /* glsl */`
-  uniform float uSwell; varying vec3 vPoint;
+  uniform float uSwell; varying vec3 vPoint; ${WAKE}
   vec3 waves(vec2 p, float t) { vec3 w = vec3(0.0); ${GLSL_WAVES} return w; }
   void main() {
     vec3 p = position;
-    p.y += waves(p.xz, uSwell).x * (1.0 - smoothstep(60.0, 260.0, length(p.xz)));
+    p.y += waves(p.xz, uSwell).x * (1.0 - smoothstep(60.0, 260.0, length(p.xz))) + wake(p.xz).x;
     vPoint = p;
     gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
   }`;
 
 const SEA_FRAGMENT = /* glsl */`
-  uniform float uSwell; varying vec3 vPoint;
+  uniform float uSwell; varying vec3 vPoint; ${WAKE}
   ${HEAVEN}
   vec3 waves(vec2 p, float t) { vec3 w = vec3(0.0); ${GLSL_WAVES} return w; }
   /** Kleine Wellen mit spitzen Kämmen, jede etwas gegen die vorige gedreht und von ihr verschoben */
@@ -69,6 +80,7 @@ const SEA_FRAGMENT = /* glsl */`
     float away = length(eye), calm = 1.0 / (1.0 + away * 0.030);
     vec2 slope = waves(vPoint.xz, uSwell).yz * mix(0.35, 1.0, calm);
     slope += ripples(vPoint.xz, uSwell) * calm;
+    vec3 w0 = wake(vPoint.xz); slope += vec2(wake(vPoint.xz + vec2(0.05, 0.0)).x - w0.x, wake(vPoint.xz + vec2(0.0, 0.05)).x - w0.x) * 20.0;
     vec3 n = normalize(vec3(-slope.x, 1.0, -slope.y));
     vec3 mirror = reflect(-view, n);
     mirror.y = abs(mirror.y);
@@ -78,41 +90,115 @@ const SEA_FRAGMENT = /* glsl */`
     vec3 c = mix(deep, heaven(normalize(mirror), 0.0), min(fresnel, 0.85));
     float glint = pow(max(dot(reflect(-view, n), sun), 0.0), mix(90.0, 380.0, calm));
     c += vec3(1.0, 0.70, 0.38) * glint * 5.0;
+    // Schaum: ein Saum am Rumpf, Fetzen, die nach dem Aufschlag auseinandertreiben, und die Ringe selbst
+    vec2 drift = vPoint.xz + slope * 0.35; float t1 = texture2D(tSand, drift * 0.21 + uSwell * 0.006).a, t2 = texture2D(tSand, drift * 0.83 - uSwell * 0.011).a, t3 = texture2D(tSand, drift * 2.7).a, lace = t1 * 0.45 + t2 * 0.35 + t3 * 0.20;
+    w0.y += (t1 - 0.5) * 1.3 + (t2 - 0.5) * 0.5;   // ausgefranst, nicht wie mit dem Zirkel gezogen
+    float hem = smoothstep(0.30, 0.0, w0.y) * step(0.001, uWake.w) * 0.72, sheet = uWake.w * smoothstep(uWake.y + 0.8, uWake.y * 0.35, w0.y) * exp(-max(w0.y, 0.0) * 0.22), crown = uWake.z * exp(-pow(w0.y - uWake.y, 2.0) * 1.4) * 0.6;
+    float cover = clamp(max(hem, max(sheet, crown)), 0.0, 1.0), least = mix(0.80, 0.24, cover), foam = smoothstep(least, least + 0.24, lace) * smoothstep(0.0, 0.08, cover);
+    vec3 froth = (vec3(0.30, 0.40, 0.46) + vec3(0.85, 0.55, 0.32) * pow(max(dot(-view, sun), 0.0), 3.0) * 0.6 + 0.25 * max(0.0, dot(n, sun))) * (0.42 + 0.75 * t3 + 0.25 * t2);
+    c = mix(c, froth, foam * 0.85);
+    c = mix(c, vec3(0.03, 0.26, 0.26), 0.55 * sheet * (1.0 - foam));   // aufgewühltes Wasser ist heller und grüner
     vec3 far = heaven(normalize(vec3(-view.x, 0.004, -view.z)), 0.0);
     c = mix(c, far, smoothstep(70.0, 420.0, away) * 0.92);
     gl_FragColor = vec4(c, 1.0);
   }`;
 
-/** Die Kapsel: Kugel mit Fenstern, oranger Schwimmkragen, offene Luke, Antenne. */
-function capsule() {
-  const orange = '#ff7a1c', white = '#eef3f3', dark = '#1a2732', steel = '#90a4b0', parts = [
-    part(new T.SphereGeometry(0.62, 48, 32), white, { scale: [1, 1.02, 1] }),
-    part(new T.TorusGeometry(0.66, 0.15, 18, 56), orange, { at: [0, -0.1, 0], turn: [Math.PI / 2, 0, 0], scale: [1, 1, 1.15] }),
-    part(cylinder(0.27, 0.31, 0.14, 36), steel, { at: [0, 0.62, 0] }),
-    part(new T.TorusGeometry(0.27, 0.03, 10, 36), dark, { at: [0, 0.69, 0], turn: [Math.PI / 2, 0, 0] }),
-    part(cylinder(0.27, 0.27, 0.05, 36), orange, { at: [0, 0.90, -0.27], turn: [1.25, 0, 0] }),   // die Luke steht offen
-    part(new T.TorusGeometry(0.27, 0.025, 10, 36), dark, { at: [0, 0.90, -0.27], turn: [1.25 + Math.PI / 2, 0, 0] }),
-    part(cylinder(0.012, 0.012, 0.75, 8), steel, { at: [0.36, 0.86, -0.1] }),
-    part(new T.SphereGeometry(0.03, 12, 8), orange, { at: [0.36, 1.24, -0.1] })];
-  for (let i = 0; i < 8; i++) {
-    const a = i * Math.PI / 4 + 0.2;
-    parts.push(part(new T.BoxGeometry(0.05, 0.33, 0.05), dark, { at: [Math.sin(a) * 0.80, -0.1, Math.cos(a) * 0.80], turn: [0, a, 0] }));
+/** Bewegung der Meridian: Sekunde, Höhe über dem Wasser, Neigung des Bugs nach oben, Strecke bis zu ihrem Platz */
+const WAY = [[0, -6.4, 0.74, -4.4], [0.7, -2.5, 0.72, -2.9], [1.5, 0.75, 0.56, -1.4], [2.05, 0.95, 0.33, -0.7], [2.75, -0.42, -0.10, -0.15], [3.7, 0.47, 0.055, 0.05], [4.8, 0.13, -0.022, 0.02], [6, 0.24, 0, 0]];
+const HEADING = -0.42, POP = 3.6, SLAM = 2.62;   // Richtung des Bugs, wann die Drohne auftaucht, wann der Rumpf aufschlägt
+const along = [Math.cos(HEADING), -Math.sin(HEADING)], smooth = T.MathUtils.smoothstep;   // zum Bug hin, als x und z
+/** Weich durch alle Stützstellen */
+function pose(t) {
+  const last = WAY.length - 1, i = Math.min(last - 1, Math.max(0, WAY.findLastIndex(([at]) => at <= t))), a = WAY[i], b = WAY[i + 1], u = Math.min(1, Math.max(0, (t - a[0]) / (b[0] - a[0]))), h = b[0] - a[0];
+  const slope = (k, j) => (k <= 0 || k >= last ? 0 : (WAY[k + 1][j] - WAY[k - 1][j]) / (WAY[k + 1][0] - WAY[k - 1][0]));
+  return [1, 2, 3].map((j) => (1 + 2 * u) * (1 - u) ** 2 * a[j] + u * (1 - u) ** 2 * h * slope(i, j) + u * u * (3 - 2 * u) * b[j] + u * u * (u - 1) * h * slope(i + 1, j));
+}
+/** Ein Punkt am Rumpf (x zum Bug, y nach oben, z zur Kamera) zur Zeit t in der Szene */
+function onHull(t, x, y, z) {
+  const [height, pitch, way] = pose(t), c = Math.cos(pitch), s = Math.sin(pitch), l = x * c - y * s + way;
+  return [along[0] * l - along[1] * z, height + x * s + y * c, along[1] * l + along[0] * z];
+}
+
+/** Gischt: Jeder Tropfen kennt Geburt, Ort und Schwung, den Rest rechnet die Grafikkarte. zuletzt in aBorn: 0 Tropfen, 0.5 Fetzen aus weißem Wasser, 1 Dunst */
+function spray() {
+  const next = random(77), either = () => next() * 2 - 1, from = [], speed = [], born = [];
+  const add = (at, v, time, life, size, mist = 0) => { from.push(...at); speed.push(...v); born.push(time, life, size, mist); };
+  const out = (side, forward) => [along[0] * forward - along[1] * side, along[1] * forward + along[0] * side];
+  for (let i = 0; i < 5200; i++) {   // Der Bug stößt durch das Wasser und reißt eine Krone mit hoch
+    const t = 0.52 + next() ** 1.4 * 1.15, [height, pitch] = pose(t), x = Math.min(3.1, -height / Math.sin(Math.max(0.2, pitch))), a = next() * Math.PI * 2, r = 0.35 + 0.55 * next(), at = onHull(t, x, 0, 0), push = 0.8 + next() * 2.6, [dx, dz] = out(Math.sin(a) * push, Math.cos(a) * push + 0.7), mist = i % 30 === 0, clump = i % 5 < 2;
+    add([at[0] + Math.cos(a) * r, 0, at[2] + Math.sin(a) * r], [dx, mist ? 1 + next() * 1.8 : 1.6 + next() ** 1.7 * (clump ? 4.8 : 6.4), dz], t, mist ? 1.6 + next() : 2.4, mist ? 0.5 + next() * 0.8 : clump ? 0.05 + next() ** 2 * 0.16 : 0.008 + next() ** 5 * 0.042, mist ? 1 : clump ? 0.5 : 0);
   }
-  for (const a of [-0.75, 0.05, 0.85]) parts.push(
-    part(new T.TorusGeometry(0.135, 0.028, 10, 32), dark, { at: [Math.sin(a) * 0.575, 0.21, Math.cos(a) * 0.575], turn: [-0.34, a, 0] }));
-  return weld(T.mergeGeometries(parts));
+  for (let i = 0; i < 8200; i++) {   // Dann schlägt der Rumpf auf und wirft links und rechts eine Wand hoch
+    const t = SLAM - 0.22 + next() ** 1.5 * 0.75, side = i % 2 ? 1 : -1, x = -2.6 + next() * 5.6, at = onHull(SLAM, x, 0, side * (0.72 + 0.25 * next())), push = 1.0 + next() * 3.2, [dx, dz] = out(side * push, either() * 0.9 + (x > 2 ? 1.4 : 0)), mist = i % 40 === 0, clump = i % 5 < 2;
+    add([at[0], 0.02, at[2]], [dx, mist ? 0.8 + next() * 1.5 : 0.9 + next() ** 1.7 * (clump ? 4.2 : 5.2), dz], t, mist ? 1.8 + next() : 2.2, mist ? 0.6 + next() * 0.9 : clump ? 0.05 + next() ** 2 * 0.17 : 0.008 + next() ** 5 * 0.042, mist ? 1 : clump ? 0.5 : 0);
+  }
+  for (let i = 0; i < 6500; i++) {   // Das Wasser läuft in Strömen von ihr herunter, erst viel, dann tropft es nur noch
+    const t = 0.95 + next() ** 2.2 * 6.5, tower = next() < 0.22, a = either() * 1.9, x = tower ? 0.45 + either() * 0.6 : -2.3 + next() * 5, at = onHull(t, x, tower ? 1.5 * next() + 0.3 : Math.cos(a) * 0.82, tower ? either() * 0.36 : Math.sin(a) * 0.84), [dx, dz] = out(Math.sign(a) * (0.2 + next() * 0.5), either() * 0.2);
+    if (at[1] > 0.1) add(at, [dx, -0.2, dz], t, 1.4, 0.007 + next() ** 4 * 0.020);
+  }
+  for (let i = 0; i < 700; i++) {   // ein kleiner Platsch für die Drohne
+    const a = next() * Math.PI * 2, push = 0.4 + next() * 1.1;
+    add([DRONE[0] + Math.cos(a) * 0.3, 0, DRONE[1] + Math.sin(a) * 0.3], [Math.cos(a) * push, 0.8 + next() * 2.4, Math.sin(a) * push], POP + 0.05 + next() * 0.22, 1.2, 0.008 + next() ** 3 * 0.026);
+  }
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.Float32BufferAttribute(from, 3)).setAttribute('aSpeed', new T.Float32BufferAttribute(speed, 3)).setAttribute('aBorn', new T.Float32BufferAttribute(born, 4));
+  return g;
 }
-function windows() {
-  const list = [-0.75, 0.05, 0.85].map((a) => part(new T.SphereGeometry(0.13, 20, 12), '#ffffff',
-    { at: [Math.sin(a) * 0.555, 0.2, Math.cos(a) * 0.555], turn: [0, a, 0], scale: [1, 1, 0.45] }));
-  return weld(T.mergeGeometries(list));
+const DRONE = [3.35, 2.55];   // ihr Platz neben dem Bug
+const SPRAY_VERTEX = /* glsl */`
+  attribute vec3 aSpeed; attribute vec4 aBorn; uniform float uAge, uScale; varying vec4 vLook; varying vec3 vWay;
+  void main() {
+    float t = uAge - aBorn.x, mist = step(0.75, aBorn.w), clump = step(0.25, aBorn.w) - mist, part = t / aBorn.y, slow = mix(0.45, 1.5, mist);
+    vec3 p = position + aSpeed * (1.0 - exp(-slow * t)) / slow - vec3(0.0, mix(4.4, 0.30, mist) * t * t, 0.0) + vec3(0.35, 0.0, 0.10) * mist * t;
+    bool gone = t < 0.0 || part > 1.0 || (mist < 0.5 && p.y < -0.22);
+    vec4 mv = modelViewMatrix * vec4(p, 1.0);
+    vLook = vec4(mist + clump * 0.5, mix(mix(0.80, 0.55 * smoothstep(0.0, 0.06, part) * smoothstep(0.75, 0.1, part), clump), 0.15 * smoothstep(0.0, 0.18, part) * (1.0 - part) * (1.0 - part), mist), smoothstep(-1.0, 2.5, p.y), fract(aBorn.x * 91.7));
+    // Im Flug verwischt: So lang, wie ein Tropfen in einem Wimpernschlag weit kommt
+    vec3 run = mat3(viewMatrix) * (aSpeed * exp(-slow * t) - vec3(0.0, 8.8 * t, 0.0)); float pace = length(run.xy); vWay = vec3(run.xy / max(pace, 0.01), mix(1.0 + min(pace * mix(0.75, 0.40, clump), 4.0), 1.0, mist));
+    gl_PointSize = gone ? 0.0 : max(mix(1.4, 0.0, mist), aBorn.z * mix(1.0, vWay.z, 0.72) * (1.0 + mist * t * 0.9 + clump * t * 0.7) * uScale / -mv.z);
+    gl_Position = gone ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * mv;
+  }`;
+const SPRAY_FRAGMENT = /* glsl */`
+  varying vec4 vLook; varying vec3 vWay; uniform sampler2D tSand;
+  void main() {
+    vec2 p = gl_PointCoord * 2.0 - 1.0, way = vec2(vWay.x, -vWay.y); p = vec2(dot(p, way), dot(p, vec2(-way.y, way.x)) * vWay.z); float d = length(p);
+    if (d > 1.0) discard;
+    vec3 c = mix(mix(vec3(0.42, 0.55, 0.62), vec3(1.05, 0.80, 0.56), 0.35 + 0.5 * vLook.w), vec3(0.95, 0.76, 0.60), vLook.x);   // die Sonne steht dahinter, deshalb leuchtet sie
+    if (vLook.x > 0.25 && vLook.x < 0.75) {   // Fetzen: von Rauschen zerfressen, damit man keine Kreise sieht
+      float n = texture2D(tSand, p * 0.17 + vLook.w * 7.0).a * 0.6 + texture2D(tSand, p * 0.55 + vLook.w * 3.0).a * 0.4;
+      gl_FragColor = vec4(c * (0.55 + 0.75 * n), vLook.y * smoothstep(0.30, 0.62, n * 1.25 - d * 0.62 + 0.12)); return;
+    }
+    gl_FragColor = vec4(c * (vLook.x > 0.5 ? 1.0 : 0.65 + 0.9 * smoothstep(0.5, 0.0, length(p + vec2(0.3, 0.3)))), vLook.y * (vLook.x > 0.5 ? pow(1.0 - d, 1.4) : smoothstep(1.0, 0.55, d)));
+  }`;
+
+/** Ein paar Möwen, weit weg. Flügelschlag und Kreise rechnet der Shader */
+function gulls() {
+  const position = [], bird = [], next = random(5);
+  for (let i = 0; i < 7; i++) {
+    const seed = [next(), next(), next()];
+    for (const s of [-1, 1]) for (const [u, w] of [[0, 0.16], [0, -0.12], [0.55, -0.02], [0, 0.16], [0.55, -0.02], [0.55, 0.13], [0.55, 0.13], [0.55, -0.02], [1.15, -0.10]]) { position.push(u * s, 0, w); bird.push(...seed); }
+    for (const [x, y, z] of [[0.05, 0, -0.30], [-0.05, 0, -0.30], [0, 0, 0.34], [0, 0.05, -0.32], [0, -0.05, -0.3], [0, 0, 0.34]]) { position.push(x, y, z); bird.push(...seed); }
+  }
+  const g = new T.BufferGeometry();
+  return g.setAttribute('position', new T.Float32BufferAttribute(position, 3)).setAttribute('aBird', new T.Float32BufferAttribute(bird, 3));
 }
+const GULL_VERTEX = /* glsl */`
+  attribute vec3 aBird; uniform float uSwell;
+  void main() {
+    float t = uSwell * (0.16 + aBird.x * 0.07) + aBird.y * 6.28, r = 7.0 + aBird.z * 9.0, beat = sin(uSwell * (5.0 + aBird.x * 2.0) + aBird.z * 20.0) * smoothstep(-0.3, 0.5, sin(uSwell * 0.5 + aBird.y * 9.0));
+    vec3 p = position; float wing = abs(p.x); p.y += wing * (0.22 + beat * 0.55) - wing * wing * 0.20 * (1.0 + beat); p.x *= 1.0 - 0.12 * abs(beat);
+    float bank = 0.35; p.xy = mat2(cos(bank), sin(bank), -sin(bank), cos(bank)) * p.xy;
+    float a = t; p.xz = mat2(cos(a), sin(a), -sin(a), cos(a)) * p.xz;
+    p = p * 0.9 + vec3(-13.0 + aBird.y * 9.0 - cos(t) * r, 7.5 + aBird.x * 6.0 + sin(t * 1.7) * 0.8, -38.0 - aBird.z * 14.0 - sin(t) * r * 0.6);
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+  }`;
 
 export class Horizon {
   constructor(renderer) {
     this.scene = new T.Scene();
     this.camera = new T.PerspectiveCamera(34, 1, 0.3, 1200);
-    const shared = { tSand: uniforms.tSand, uSwell: this.swell = { value: 0 } };
+    const shared = { tSand: uniforms.tSand, uSwell: this.swell = { value: 0 }, uAge: this.age = { value: 0 }, uScale: this.scale = { value: 800 },
+      uBoat: { value: new T.Vector4(0, 0, along[0], along[1]) }, uWake: this.wake = { value: new T.Vector4() } };
     const dome = new T.ShaderMaterial({ side: T.BackSide, depthWrite: false, uniforms: shared,
       vertexShader: 'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: `varying vec3 vDir; ${HEAVEN}
@@ -131,7 +217,7 @@ export class Horizon {
     pmrem.dispose();
     const sun = new T.DirectionalLight('#ffc98f', 2.6);
     sun.position.copy(SUN).multiplyScalar(20);
-    const front = new T.DirectionalLight('#9cc4e6', 0.9);   // Himmelslicht von vorn, sonst wäre alles nur ein Schattenriss
+    const front = new T.DirectionalLight('#a9cbe6', 1.5);   // Himmelslicht von vorn, sonst wäre alles nur ein Schattenriss
     front.position.set(4, 6, 9);
     this.scene.add(this.sky, sun, front, new T.HemisphereLight('#9cc7e8', '#12414d', 0.9));
 
@@ -142,31 +228,51 @@ export class Horizon {
     const sea = new T.Mesh(g, new T.ShaderMaterial({ uniforms: shared, vertexShader: SEA_VERTEX, fragmentShader: SEA_FRAGMENT }));
     sea.frustumCulled = false;
 
-    const paint = new T.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.34, metalness: 0.1, clearcoat: 0.6, clearcoatRoughness: 0.2 });
-    this.pod = new T.Group();
-    this.pod.add(new T.Mesh(capsule(), paint), new T.Mesh(windows(), new T.MeshBasicMaterial({ color: new T.Color(2.0, 1.25, 0.55) })));
+    this.boat = new T.Group();
+    this.boat.rotation.order = 'YXZ';
+    const drops = new T.Points(spray(), new T.ShaderMaterial({ uniforms: shared, vertexShader: SPRAY_VERTEX, fragmentShader: SPRAY_FRAGMENT, transparent: true, depthWrite: false }));
+    const birds = new T.Mesh(gulls(), new T.ShaderMaterial({ uniforms: shared, side: T.DoubleSide, vertexShader: GULL_VERTEX, fragmentShader: 'void main() { gl_FragColor = vec4(0.10, 0.095, 0.11, 1.0); }' }));
+    drops.frustumCulled = birds.frustumCulled = false;
+    drops.renderOrder = 5;
     this.drone = createDrone(0);
     this.drone.body.traverse((o) => { if (o.material?.isShaderMaterial) o.visible = false; });   // Lichtkegel sieht man nur unter Wasser
-    this.scene.add(sea, this.pod, this.drone.group);
+    this.scene.add(sea, this.boat, this.drone.group, drops, birds);
+  }
+
+  /** Holt die Meridian so, wie sie gerade am Grund liegt, siehe twin() in meridian.js */
+  moor(meridian) {
+    this.boat.clear();
+    this.hull = meridian.twin();
+    this.boat.add(this.hull);
+    this.propeller = this.hull.getObjectByName('propeller'); this.dish = this.hull.getObjectByName('dish');
   }
 
   /** time steht bei „reduzierte Bewegung“ still: Dann ist es ein Bild statt eines Films. */
   update(time, age, aspect) {
     this.swell.value = time;
-    const float = (group, x, z, depth, yaw, reach) => {
-      const y = swell(x, z, time), dx = swell(x + reach, z, time) - swell(x - reach, z, time), dz = swell(x, z + reach, time) - swell(x, z - reach, time);
-      group.position.set(x, y + depth, z);
-      group.rotation.set(Math.atan(dz / reach / 2) * 0.8, yaw, -Math.atan(dx / reach / 2) * 0.8, 'YXZ');
-    };
-    float(this.pod, -0.75, 0, 0.12, 0.35, 0.9);
-    float(this.drone.group, 1.0, 0.75, 0.05, -0.75, 0.5);
+    this.age.value = age;
+    const tip = (x, z, reach) => [Math.atan((swell(x, z + reach, time) - swell(x, z - reach, time)) / reach / 2) * 0.8, -Math.atan((swell(x + reach, z, time) - swell(x - reach, z, time)) / reach / 2) * 0.8];
+    // Das Boot: erst sein eigener Schwung, dann trägt es die Dünung
+    const [height, pitch, way] = pose(age), carried = smooth(age, 2.2, 4.6), [rx, rz] = tip(0, 0, 2.2), [bx, bz] = [along[0] * way, along[1] * way];
+    this.boat.position.set(bx, height + swell(0, 0, time) * carried, bz);
+    this.boat.rotation.set((rx * 0.9 + Math.sin(time * 0.9) * 0.025 + 0.10 * Math.exp(-Math.max(0, age - SLAM) * 0.8) * Math.sin((age - SLAM) * 3.1) * Number(age > SLAM)) * carried, HEADING, pitch + rz * 0.6 * carried);
+    if (this.propeller) this.propeller.rotation.x = time * 1.6 + Math.min(age, 3) * 9;
+    if (this.dish) this.dish.rotation.y = time * 0.7;
+    const slam = Math.max(0, age - SLAM + 0.15);
+    this.wake.value.set(0.75 * smooth(age, 0.05, 0.6) * (1 - smooth(age, 0.7, 1.5)) - 0.35 * smooth(age, 1.4, 2.2) * (1 - smooth(age, 2.4, 3.2)), slam * 2.4 + 0.4 + Math.max(0, age - 0.6) * 0.35, Math.min(1, slam * 3) * Math.exp(-slam * 0.42), smooth(age, 0.3, 1.0) * (0.62 + 0.38 * smooth(slam, 0, 0.4)) * Math.exp(-slam * 0.17));
+    // Die Drohne schießt daneben hoch und schaukelt dann
+    const [x, z] = DRONE, u = Math.max(0, age - POP), up = Math.min(1, u / 0.5), g = this.drone.group, [dx, dz] = tip(x, z, 0.5);
+    g.position.set(x, swell(x, z, time) + 0.07 - 1.6 * (1 - up) ** 2 + 0.55 * Math.exp(-u * 1.5) * Math.sin(u * 5.2) * Number(u > 0), z);
+    g.rotation.set(dx - 0.5 * Math.exp(-u * 1.6), -0.55 + Math.sin(time * 0.4) * 0.12, dz, 'YXZ');
+    g.scale.setScalar(0.86);
+    g.visible = age > POP - 0.3;
     this.drone.beacon.visible = Math.sin(time * 4) > 0.4;
     this.drone.propeller.rotation.z = time * 2;
-    // Erst dicht über dem Wasser, dann hebt und entfernt sich der Blick langsam. Hochkant braucht es mehr Abstand
-    const t = Math.min(1, age / 9), far = Math.max(1, 1.25 / aspect), c = this.camera, ease = t * t * (3 - 2 * t);
+    // Der Blick wartet dicht über dem Wasser, zuckt beim Aufschlag und hebt sich dann langsam. Hochkant braucht es mehr Abstand
+    const t = Math.min(1, age / 10), far = Math.max(1, 1.5 / aspect), c = this.camera, ease = t * t * (3 - 2 * t), jolt = Math.exp(-slam * 2.6) * Number(slam > 0) * 0.07;
     c.aspect = aspect;
-    c.position.set(1.7 - ease * 1.1, 0.75 + ease * 0.75 + swell(1, 7, time) * 0.35, (6.2 + ease * 2.6) * far);
-    c.lookAt(-0.15 - ease * 0.35, 0.72 + ease * 0.35, 0);
+    c.position.set(3.4 - ease * 2.4 + Math.sin(age * 41) * jolt, 1.05 + ease * 1.75 + swell(2, 11, time) * 0.5 + Math.sin(age * 47 + 1) * jolt, (11.6 + ease * 1.2) * far);
+    c.lookAt(0.25 - ease * 0.3, 0.95 - ease * 0.05 + 0.5 * (1 - smooth(age, 1.8, 3.4)), 0);
     c.updateProjectionMatrix();
     this.sky.position.copy(c.position);
   }

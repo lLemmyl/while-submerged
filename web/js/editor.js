@@ -153,9 +153,9 @@ export class Editor {
         { key: 'Mod-#', run: CM.toggleComment }, { key: 'Tab', run: acceptOrIndent },
         ...CM.closeBracketsKeymap, ...CM.defaultKeymap, ...CM.searchKeymap, ...CM.historyKeymap,
         ...CM.completionKeymap, CM.indentWithTab]),
-      CM.EditorState.phrases.of(tr({ Find: 'Suchen', Replace: 'Ersetzen', next: 'weiter', previous: 'zurück', all: 'alle',
-        'match case': 'Groß/klein', replace: 'ersetzen',
-        'replace all': 'alle', close: 'schließen' }, {})),
+      CM.EditorState.phrases.of(tr({ Find: 'Suchen', Replace: 'Ersetzen durch', next: 'Weiter', previous: 'Zurück',
+        'match case': 'Groß/klein', replace: 'Ersetzen', 'replace all': 'Alle ersetzen', close: 'Schließen' },
+      { Replace: 'Replace with', next: 'Next', previous: 'Back', 'match case': 'Match case', replace: 'Replace', 'replace all': 'Replace all', close: 'Close' })),
     ];
     this.view = new CM.EditorView({ parent });
     this.keepCursor();

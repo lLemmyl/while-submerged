@@ -61,6 +61,21 @@ jobs:
           NO_GPU: ""
           SOFT_GPU: "1"
 
+  oldest:
+    name: Oldest Python
+    needs: plan
+    if: needs.plan.outputs.rules != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.10"
+      # The README promises Python 3.10. Newer syntax would stop the game from starting there.
+      - run: python -W error -m compileall -q -f game main.py
+      - run: python -c "import game.server"
+
   missions:
     name: ${{ matrix.name }}
     needs: plan
@@ -125,6 +140,10 @@ jobs:
         if: "!cancelled() && matrix.part == 'safety'"
       - run: node tests/clicks/windows.mjs ${{ matrix.lang }} 700x560
         if: "!cancelled() && matrix.part == 'safety'"
+      - run: node tests/clicks/layout.mjs ${{ matrix.lang }} 1
+        if: "!cancelled() && matrix.part == 'safety'"
+      - run: node tests/clicks/layout.mjs ${{ matrix.lang }} 2
+        if: "!cancelled() && matrix.part == 'safety'"
       - run: node tests/clicks/comfort.mjs ${{ matrix.lang }} 1400x850
         if: "!cancelled() && matrix.part == 'safety'"
       - run: node tests/clicks/comfort.mjs ${{ matrix.lang }} 700x560
@@ -150,6 +169,8 @@ jobs:
       - run: node tests/clicks/voice.mjs ${{ matrix.lang }} 700x560
         if: "!cancelled() && matrix.part == 'extras'"
       - run: node tests/clicks/sound.mjs ${{ matrix.lang }} 700x560
+        if: "!cancelled() && matrix.part == 'extras'"
+      - run: node tests/clicks/reader.mjs ${{ matrix.lang }} 700x560
         if: "!cancelled() && matrix.part == 'extras'"
       - run: node tests/clicks/drone.mjs ${{ matrix.lang }} 700x560
         if: "!cancelled() && matrix.part == 'extras'"
@@ -182,6 +203,10 @@ jobs:
       - run: node tests/clicks/story.mjs ${{ matrix.lang }} 2 960x600
         if: "!cancelled() && matrix.part == 'story'"
       - run: node tests/clicks/story.mjs ${{ matrix.lang }} 1 700x560 calm
+        if: "!cancelled() && matrix.part == 'story'"
+      - run: node tests/clicks/opening.mjs ${{ matrix.lang }} 1366x768
+        if: "!cancelled() && matrix.part == 'story'"
+      - run: node tests/clicks/opening.mjs ${{ matrix.lang }} 700x560 calm
         if: "!cancelled() && matrix.part == 'story'"
       - uses: actions/upload-artifact@v7
         if: always()
@@ -248,7 +273,7 @@ jobs:
   # Übersprungen heißt: war schon grün, und seitdem hat sich nichts geändert, was den Teil betrifft.
   tests:
     if: always()
-    needs: [plan, rules, missions, features, app, systems]
+    needs: [plan, rules, oldest, missions, features, app, systems]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}

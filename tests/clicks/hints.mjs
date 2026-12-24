@@ -151,6 +151,18 @@ if (part === '1') {
   T('Beim Laufen keine Notizen', (await notes()).length === 0, await notes());
   await click('#stop');
   T('Nach dem Stopp schon', await until(async () => L(/\(zuletzt\)/, /\(last time\)/).test((await notes())[0]?.[1]), 5000), await notes());
+  // Angeboten wird das Abschalten der grauen Notizen nur dreimal, beim letzten Mal steht dabei, wo es später geht
+  const offers = [];
+  await ev(`localStorage.removeItem('mute')`);
+  for (let i = 0; i < 4; i++) {
+    await start('if can_collect():\n    wait(' + (i + 1) + ')\nelse:\n    wait(' + (i + 1) + ')\ncollect()\nmove(' + (i % 2 ? 'West' : 'East') + ')');
+    await until(async () => (await notes()).length > 0, 15000);
+    await sleep(400);
+    offers.push(await ev(`document.querySelector('.console .mute')?.textContent ?? ''`));
+  }
+  T('Abschalten wird dreimal angeboten', offers.slice(0, 3).every((text) => L(/Graue Notizen/, /grey notes/).test(text)) && offers[3] === '', offers);
+  T('Beim letzten Mal steht, wo es später geht', L(/Einstellungen/, /settings/).test(offers[2]) && !L(/Einstellungen/, /settings/).test(offers[1]), offers);
+  await ev(`localStorage.removeItem('mute')`);
   // Abschalten direkt an der Erklärung, wieder einschalten in den Einstellungen
   await start(both);
   await until(() => ev(`document.querySelector('.console .mute') !== null`), 15000);

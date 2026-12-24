@@ -166,6 +166,10 @@ class World:
         if key in self.skipped or self.mission < len(missions.MISSIONS) and missions.MISSIONS[self.mission].key == key:
             for item, amount in missions.REWARDS.get(key, {}).items():
                 self.items[item] += amount   # nicht über _gain: „pro Minute“ und „auf einmal“ zählen nur Geerntetes
+            if key == "first_run":   # Die Zeit steht, solange nichts läuft: Sonst träfe collect() in Mission 2 auf ein leeres Feld
+                cell = self._cell(self.drones[0])
+                if cell.kind == "nodule":
+                    cell.t0 = min(cell.t0, self.time - self.nodule_time)
         day = datetime.date.today().toordinal()
         last, times = self.practised.get(key, (day, -1))
         self.practised[key] = (day, times + (day > last or times < 0))

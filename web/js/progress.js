@@ -59,7 +59,8 @@ export class Progress {
     for (let at = first; at < minute; at++) values.push(got.get(at) ?? 0);
     const svg = this.part('svg'), note = this.part('.reading');
     svg.replaceChildren();
-    const normal = best[item.key] ? tr(`Beste Minute: ${number(best[item.key])} ${item.name}`, `Best minute: ${number(best[item.key])} ${item.name}`) : tr(`Noch nichts geerntet: ${item.name}`, `Nothing harvested yet: ${item.name}`);
+    const named = (n) => `${number(n)} ${Math.round(n) === 1 ? item.one : item.name}`;   // 1 Knolle, 2 Knollen
+    const normal = best[item.key] ? tr(`Beste Minute: ${named(best[item.key])}`, `Best minute: ${named(best[item.key])}`) : tr(`Noch nichts geerntet: ${item.name}`, `Nothing harvested yet: ${item.name}`);
     note.textContent = normal;
     svg.style.display = values.length > 1 ? '' : 'none';
     this.part('.wait').hidden = values.length > 1;
@@ -78,7 +79,7 @@ export class Progress {
       at = index === null ? null : Math.max(0, Math.min(values.length - 1, index));
       cross.style.display = at === null ? 'none' : '';
       dot.hidden = at === null;
-      note.textContent = at === null ? normal : `${tr(`Vor ${values.length - at} min`, `${values.length - at} min ago`)}: ${number(values[at])} ${item.name}`;
+      note.textContent = at === null ? normal : `${tr(`Vor ${values.length - at} min`, `${values.length - at} min ago`)}: ${named(values[at])}`;
       if (at === null) return;
       cross.setAttribute('x1', x(at)); cross.setAttribute('x2', x(at));
       dot.style.left = `${x(at) / W * 100}%`; dot.style.top = `${y(values[at]) / H * 100}%`;

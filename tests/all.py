@@ -32,6 +32,7 @@ def tasks():
         for part in "1234":
             yield f"hints_{lang}_{part}", ["node", os.path.join(clicks, "hints.mjs"), lang, part]
         for part in "12":
+            yield f"layout_{lang}_{part}", ["node", os.path.join(clicks, "layout.mjs"), lang, part]
             yield f"learn_{lang}_{part}", ["node", os.path.join(clicks, "learn.mjs"), lang, part, size]
         yield f"progress_{lang}", ["node", os.path.join(clicks, "progress.mjs"), lang, size]
         yield f"riddles_{lang}", ["node", os.path.join(clicks, "riddles.mjs"), lang, size]
@@ -39,6 +40,7 @@ def tasks():
         yield f"crash_{lang}", ["node", os.path.join(clicks, "crash.mjs"), lang, size]
         yield f"voice_{lang}", ["node", os.path.join(clicks, "voice.mjs"), lang, size]
         yield f"sound_{lang}", ["node", os.path.join(clicks, "sound.mjs"), lang, size]
+        yield f"reader_{lang}", ["node", os.path.join(clicks, "reader.mjs"), lang, size]
         yield f"drone_{lang}", ["node", os.path.join(clicks, "drone.mjs"), lang, size]
         yield f"freeplay_{lang}", ["node", os.path.join(clicks, "freeplay.mjs"), lang, size]
         yield f"surroundings_{lang}", ["node", os.path.join(clicks, "surroundings.mjs"), lang, size]
@@ -53,6 +55,8 @@ def tasks():
         yield f"comfort_{lang}", ["node", os.path.join(clicks, "comfort.mjs"), lang, size]
         yield f"windows_{lang}", ["node", os.path.join(clicks, "windows.mjs"), lang, size]
         yield f"safety_{lang}", ["node", os.path.join(clicks, "safety.mjs"), lang, size]
+        for calm in ([], ["calm"]):
+            yield f"opening_{lang}{'_calm' if calm else ''}", ["node", os.path.join(clicks, "opening.mjs"), lang, "700x560" if calm else size, *calm]
         for part, *rest in (("1", size), ("2", "960x600"), ("1", "700x560", "calm")):
             yield f"story_{lang}_{part}{'_calm' if len(rest) > 1 else ''}", ["node", os.path.join(clicks, "story.mjs"), lang, part, *rest]
     import app

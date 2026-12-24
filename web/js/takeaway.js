@@ -12,7 +12,7 @@ export function showTakeaway(box, { programs, fix, save }) {
       note.textContent = tr(`In ${p.broken[0]}, Zeile ${p.broken[1]}, versteht Python etwas nicht. Ist das behoben, kannst du es mitnehmen.`, `Python does not understand something in ${p.broken[0]}, line ${p.broken[1]}. Once that is fixed, you can take it with you.`);
       line.append(el('button', { type: 'button', onclick: () => { box.close(); fix(...p.broken); } }, tr('Zur Zeile', 'Go to the line')));
     } else if (p.commands.length) {
-      const some = p.commands.slice(0, 3).join(', '), more = p.commands.length > 3;
+      const some = p.commands.slice(0, 3).map((name) => (/^[a-z]/.test(name) ? `${name}()` : name)).join(', '), more = p.commands.length > 3;
       note.textContent = tr(`Bleibt im Spiel, denn es benutzt ${some}${more ? ' und mehr' : ''}. Das gibt es nur hier.`, `Stays in the game, because it uses ${some}${more ? ' and more' : ''}. That only exists here.`);
     } else {
       const others = p.files.slice(1);

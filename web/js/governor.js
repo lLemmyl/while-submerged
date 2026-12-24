@@ -14,12 +14,15 @@ const WARMUP = 2;                 // Sekunden nach einem Wechsel, die nicht zäh
 const BUSY = 12;                  // Millisekunden: Braucht die Grafikkarte weniger, liegt Langsamkeit am Prozessor, nicht an ihr
 const STUCK = 0.25;               // Sekunden: So lange Bilder hintereinander heißen, der Rechner kommt gar nicht mehr mit
 
+/** Rechnet hier der Prozessor die Grafik, weil es keine Grafikkarte oder keinen Treiber gibt? */
+export const software = (gpu = '') => /swiftshader|llvmpipe|softpipe|basic render|software/i.test(gpu);
+
 /**
  * Womit das Spiel beim allerersten Start anfängt, solange noch keine Stufe gemerkt ist. gpu: Name der Grafikkarte.
  * Schwache und eingebaute Grafik beginnt unten und arbeitet sich hoch. Andersherum hinge der Rechner, bis die Stufe passt.
  */
 export function guess(gpu = '') {
-  if (/swiftshader|llvmpipe|softpipe|basic render|software/i.test(gpu)) return 'low:0.6';
+  if (software(gpu)) return 'low:0.6';
   const dedicated = /nvidia|geforce|quadro|radeon\s*(\(tm\)\s*)?(rx|pro|r9)|arc\s*(\(tm\)\s*)?a\d/i.test(gpu);
   if (!dedicated && /intel|radeon|vega|mali|adreno|powervr/i.test(gpu)) return 'low:1';
   return START;

@@ -21,9 +21,9 @@ AFFECTS = {
     "missions": rf"(?!{TEXTS})game/|web/|{CLICKS}|tests/clicks/missions\.mjs",
     "features": rf"game/|web/|{CLICKS}|tests/clicks/features\.mjs",
     "hints": rf"game/|web/|{CLICKS}|tests/clicks/hints\.mjs",
-    "safety": rf"game/|web/|{CLICKS}|tests/clicks/(safety|comfort|windows|learn|desk|progress)\.mjs",
-    "extras": rf"game/|web/|{CLICKS}|tests/clicks/(riddles|projects|crash|headstart|takeaway|voice|sound|drone|freeplay|surroundings|events|developer|moments)\.mjs",
-    "story": rf"(?!{TEXTS})game/|web/|{CLICKS}|tests/clicks/story\.mjs",
+    "safety": rf"game/|web/|{CLICKS}|tests/clicks/(safety|comfort|windows|layout|learn|desk|progress)\.mjs",
+    "extras": rf"game/|web/|{CLICKS}|tests/clicks/(riddles|projects|crash|headstart|takeaway|voice|sound|reader|drone|freeplay|surroundings|events|developer|moments)\.mjs",
+    "story": rf"(?!{TEXTS})game/|web/|{CLICKS}|tests/clicks/(story|opening)\.mjs",
     "app": rf"{APP}|game/news\.py|tests/clicks/app\.py",
     "systems": rf"{APP}|tests/test_game\.py|tests/clicks/window\.py",
 }

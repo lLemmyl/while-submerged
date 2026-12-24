@@ -395,9 +395,9 @@ MISSIONS = [
     Mission(
         "pairs",
         ("Immer zwei zusammen", "Always two together"),
-        ("Für die Kapsel brauchst du einen Plan. Schreib einen Einkaufszettel: eine Liste mit zwei Einträgen, jeder aus einem Upgrade und einer "
+        ("Für den Aufstieg brauchst du einen Plan. Schreib einen Einkaufszettel: eine Liste mit zwei Einträgen, jeder aus einem Upgrade und einer "
          "Stufe. Lass eine Schleife ihn vorlesen.",
-         "The capsule calls for a plan. Write a shopping list: a list with two entries, each made of an upgrade and a level. Let a loop read it "
+         "Surfacing calls for a plan. Write a shopping list: a list with two entries, each made of an upgrade and a level. Let a loop read it "
          "out."),
         [("Jeder Eintrag steht in runden Klammern: erst das Upgrade, dann ein Komma, dann die Stufe.", "Every entry goes in round brackets: first the upgrade, then a comma, then the level."),
          ("In der for-Zeile stehen zwei Namen mit Komma, wie beim Auspacken eines Signals. Darunter zeigst du beide mit einem einzigen print() an, auch mit Komma.",
@@ -874,8 +874,8 @@ MISSIONS = [
     Mission(
         "surface",
         ("Tauche auf", "Surface"),
-        ("Das Schiff wartet genau über dir. Sammle alles für die Rettungskapsel und kaufe „Auftauchen“.", "The ship is waiting right above you. Gather everything for the escape pod "
-                                                                        "and buy “Surface”."),
+        ("Das Schiff wartet genau über dir. Sammle alles, was die Meridian noch braucht, und kaufe „Auftauchen“.",
+         "The ship is waiting right above you. Gather everything the Meridian still needs and buy “Surface”."),
         [("Dein großes Programm kann jetzt alles besorgen, auch Relikte. Es fehlt nur noch der Einkaufszettel.",
           "Your big program can now get everything, even relics. Only the shopping list is missing."),
          ("Schreib vor das Ziel ein paar Upgrades auf den Zettel, die sich lohnen: „Tempo“, „Scheinwerfer“, „Bohrer“, „Resonanz“ und das „Sonar“ auf Stufe 2.",

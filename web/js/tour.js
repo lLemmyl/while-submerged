@@ -16,8 +16,8 @@ const first = () => [
     text: tr('Klick auf „Start“. Die Drohne liest dann dein Programm von oben nach unten und führt jeden Befehl aus. Sobald es gelaufen ist, geht es hier von selbst weiter.',
       'Click “Start”. The drone then reads your program from top to bottom and carries out every command. As soon as it has run, this continues by itself.') },
   { at: '#mission', last: true, title: tr('Deine erste Knolle!', 'Your first nodule!'), without: ran(),
-    text: tr('Links oben zählt das Spiel mit, was du gesammelt hast. In diesem Kasten steht immer deine nächste Aufgabe, und das Spiel merkt von selbst, wenn du sie geschafft hast. Hängst du fest, klick unten auf „Hilfe“. Jetzt bist du dran. Trau dich, kaputt gehen kann nichts!',
-      'At the top left the game counts what you have collected. This box always shows your next task, and the game notices by itself when you have done it. If you get stuck, click “Help” at the bottom. Now it’s your turn. Go ahead, you can’t break anything!') },
+    text: tr('Links oben zählt das Spiel mit, was du gesammelt hast. Für jede geschaffte Aufgabe legt es noch eine Belohnung dazu. In diesem Kasten steht immer deine nächste Aufgabe, und das Spiel merkt von selbst, wenn du sie geschafft hast. Hängst du fest, klick unten auf „Hilfe“. Jetzt bist du dran. Trau dich, kaputt gehen kann nichts!',
+      'At the top left the game counts what you have collected. For every task you complete, it adds a reward. This box always shows your next task, and the game notices by itself when you have done it. If you get stuck, click “Help” at the bottom. Now it’s your turn. Go ahead, you can’t break anything!') },
 ];
 
 /** Einzelne Hinweise, die erst kommen, wenn man sie braucht. */
@@ -51,8 +51,8 @@ const steps = () => [
     text: tr('Klick auf „Start“. Die Drohne liest dann dein Programm von oben nach unten und führt jeden Befehl aus. Sobald es gelaufen ist, geht es hier von selbst weiter.',
       'Click “Start”. The drone then reads your program from top to bottom and carries out every command. As soon as it has run, this continues by itself.') },
   { at: '#resources', title: tr('Deine erste Knolle!', 'Your first nodule!'), without: ran(),
-    text: tr('Dein Lager: Hier oben siehst du alles, was du gesammelt hast. Damit kaufst du später Verbesserungen für deine Drohne.',
-      'Your store: up here you can see everything you have collected. Later you will use it to buy upgrades for your drone.') },
+    text: tr('Dein Lager: Hier oben siehst du alles, was du gesammelt hast. Für jede geschaffte Aufgabe kommt noch eine Belohnung dazu. Damit kaufst du später Verbesserungen für deine Drohne.',
+      'Your store: up here you can see everything you have collected. For every task you complete, a reward is added. Later you will use it to buy upgrades for your drone.') },
   { at: '#mission', short: true, title: tr('Das ist deine Aufgabe', 'This is your task'),
     text: tr('Die meisten Missionen bringen dir eine kleine neue Sache bei. Die erklärt dir vorher ein eigenes Fenster. Bei „Köpfchen“ kommt nichts Neues dazu, da überlegst du, wie es schlauer geht. Das Spiel merkt von selbst, wenn du es geschafft hast.',
       'Most missions teach you one small new thing. A separate window explains it first. “Think smart” missions bring nothing new, there you work out a cleverer way. The game notices by itself when you have done it.') },
