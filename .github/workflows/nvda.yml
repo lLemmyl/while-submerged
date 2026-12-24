@@ -1,0 +1,50 @@
+name: Screen reader
+on:
+  push:
+    branches: [nvda-check]
+permissions:
+  contents: read
+jobs:
+  nvda:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: NVDA, portable and silent
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          New-Item -ItemType Directory -Force C:\r | Out-Null
+          gh release download -R nvaccess/nvda --pattern 'nvda_2*.exe' --dir C:\r
+          $setup = (Get-ChildItem C:\r\nvda_2*.exe | Select-Object -First 1).FullName
+          echo $setup
+          & $setup --create-portable-silent --portable-path=C:\nvda --minimal
+          for ($i = 0; $i -lt 60 -and -not (Test-Path C:\nvda\nvda.exe); $i++) { Start-Sleep 1 }
+          Start-Sleep 5
+          New-Item -ItemType Directory -Force C:\nvda\userConfig | Out-Null
+          Set-Content -Encoding utf8 C:\nvda\userConfig\nvda.ini "[general]`n`tshowWelcomeDialogAtStartup = False`n[update]`n`taskedAllowUsageStats = True`n`tautoCheck = False`n[speech]`n`tsynth = silence`n"
+          Get-Process nvda* -ErrorAction SilentlyContinue | Stop-Process -Force
+          Start-Process C:\nvda\nvda.exe -ArgumentList '--minimal','--log-file=C:\r\nvda.log','--log-level=12','-c','C:\nvda\userConfig'
+          Start-Sleep 8
+          Get-Content C:\r\nvda.log -TotalCount 20
+      - run: node tests/clicks/nvda.mjs de
+        env:
+          HEADED: 1
+      - run: node tests/clicks/nvda.mjs en
+        if: always()
+        env:
+          HEADED: 1
+      - name: Everything NVDA said
+        if: always()
+        shell: pwsh
+        run: Copy-Item C:\r\nvda.log tests\results\nvda.txt -ErrorAction SilentlyContinue
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: nvda
+          path: tests/results
+          retention-days: 7

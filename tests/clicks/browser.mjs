@@ -56,7 +56,7 @@ export async function open({ name, lang, mission, speed, size = '1400x850', minu
   const browser = spawn(
     EDGE,
     [
-      '--headless=new',
+      ...(process.env.HEADED ? ['--force-renderer-accessibility'] : ['--headless=new']),
       ...(process.env.NO_GPU || process.env.SOFT_GPU ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--use-angle=d3d11', '--enable-gpu']),
       '--remote-debugging-port=0',
       `--user-data-dir=${path.join(data, 'edge')}`,
