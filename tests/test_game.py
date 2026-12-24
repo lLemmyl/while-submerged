@@ -1107,8 +1107,9 @@ class CoachTests(CodeCase):
         self.assertEqual(set(chapters) - changes, set())   # jedes Kapitel verändert etwas
 
     def test_every_drawing_exists(self):
+        self.assertEqual(list(story.PICTURES), list(story.STORY))   # jeder Eintrag im Logbuch hat eine, die zu ihm passt
         folder = os.path.join(ROOT, "web", "drawings")
-        self.assertEqual({f"{name}.webp" for name in (*course.PICTURES, "boat")}, set(os.listdir(folder)))
+        self.assertEqual({f"{name}.webp" for name in (*course.PICTURES, *story.PICTURES.values())}, set(os.listdir(folder)))
 
     def test_tables_are_complete(self):
         """Tabellen stehen Zeile für Zeile als „| Wort | Bedeutung“ im Text, nie als Leerzeichen-Spalten."""

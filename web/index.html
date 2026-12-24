@@ -40,16 +40,18 @@
       <button id="mission-fold" type="button"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 13l6-6 6 6"/></svg></button>
       <h2></h2>
       <span id="mission-brief"></span>
-      <p></p>
-      <div class="goals"></div>
-      <small id="mission-almost" role="status" hidden></small>
-      <small id="mission-note" hidden></small>
+      <div class="mission-body">
+        <p></p>
+        <div class="goals"></div>
+        <small id="mission-almost" role="status" hidden></small>
+        <small id="mission-note" hidden></small>
+      </div>
       <div class="mission-actions">
         <button id="mission-buy" type="button">Upgrades öffnen</button>
         <button id="mission-file" type="button" hidden></button>
         <button id="mission-end" type="button" hidden></button>
         <button id="mission-news" type="button" data-en="Explanation">Erklärung</button>
-        <button type="button" data-read="#mission h2, #mission > p, #mission-almost, #mission-note" hidden></button>
+        <button type="button" data-read="#mission h2, #mission p, #mission-almost, #mission-note" hidden></button>
         <button id="mission-riddle" type="button" data-en="Puzzle" hidden>Rätsel</button>
         <button id="mission-project" type="button" data-en="Project" hidden>Projekt</button>
         <button id="mission-free" type="button" data-en="Goals" hidden>Ziele</button>
@@ -61,7 +63,7 @@
     <div id="split" role="separator" tabindex="0" aria-orientation="horizontal" aria-label="Größe der Ausgabe ändern" data-en-label="Change output size"></div>
     <div id="console" class="console" role="log" aria-label="Ausgabe" data-en-label="Output"></div>
     <div id="console-lab" class="console" role="log" aria-label="Ausgabe der Übung" data-en-label="Exercise output" hidden></div>
-    <div id="slow" hidden><button type="button"></button></div>
+    <div id="slow" hidden><button type="button"></button><span data-en="Runs line by line, all by itself">Läuft Zeile für Zeile von selbst</span></div>
     <form id="ask" hidden><label for="ask-field"></label><input id="ask-field" type="text" autocomplete="off" spellcheck="false"><button type="submit" data-en="Answer">Antworten</button></form>
     <div id="outdated" role="status" hidden><span></span><button type="button"><span></span><kbd>F5</kbd></button><button class="close" type="button" aria-label="Hinweis schließen" data-en-label="Close note">×</button></div>
     <div class="controls">
@@ -160,7 +162,7 @@
   </form></dialog>
 
   <dialog id="news"><small></small><h2></h2><div class="news-list"></div>
-    <div class="dialog-buttons"><button type="button" class="primary" data-en="Got it">Verstanden</button></div>
+    <div class="dialog-buttons"><button type="button" autofocus class="primary" data-en="Got it">Verstanden</button></div>
   </dialog>
 
   <dialog id="scripts" aria-labelledby="scripts-title">

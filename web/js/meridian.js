@@ -179,6 +179,9 @@ function site() {   // der freigeräumte Platz für die Station
   return { steel: p, light };
 }
 
+/** Was auch als Tuschezeichnung im Logbuch steht, siehe packaging/drawings.mjs. Nach einer Änderung hier die Zeichnung neu machen. */
+export const YARD = { lantern, plans, posts, yard: yardFrame, buoy: radioBuoy, capsule: () => capsule(1), hull: () => capsule(0.55), shelf, cargo, bench: () => workbench(true), oldbench: () => workbench(false), board: drawingBoard };
+
 // ------------------------------------------------------------------------------------------------ Was am Boot hängt
 const deck = {
   weeds: () => { const p = []; const rnd = random(5); for (let i = 0; i < 15; i++) { const x = -2.4 + i * 0.35, a = (rnd() - 0.45) * 1.5; p.push(grown(i % 3 ? grass(i % 2 + 3) : branching(i + 2, { depth: 3 }), i % 3 ? '#4f8a35' : '#7a7a46', ...skin(x, a, -0.03), 0.55 + rnd() * 0.5, [a * 0.9, rnd() * 6, 0])); } return { stone: p }; },

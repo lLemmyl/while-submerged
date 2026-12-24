@@ -105,7 +105,7 @@ def overview():
     for mission in MISSIONS:
         if mission.key in SECTIONS:
             section = []
-        data = {**mission.to_dict(), "names": fresh[mission.key], "reward": list(REWARDS.get(mission.key, {}).items()), "story": story.entry(mission.key),
+        data = {**mission.to_dict(), "names": fresh[mission.key], "reward": list(REWARDS.get(mission.key, {}).items()), "story": story.entry(mission.key), "picture": story.PICTURES.get(mission.key),
                 "better": better.entry(mission.key), "stars": feats.starred(mission),
                 "part": _part(mission),
                 "topics": [pick(page[1]) for page in mission.pages if page[0]],

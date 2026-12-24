@@ -414,7 +414,30 @@ export class Scene {
       e.preventDefault();
       this.orbit.goalZoom = clamp(this.orbit.goalZoom * Math.exp(e.deltaY * 0.0012), this.mode === 'photo' ? 0.2 : 0.45, 1.8);
     }, { passive: false });
-    canvas.addEventListener('dblclick', () => Object.assign(this.orbit, { goalYaw: 0, goalPitch: 0.6, goalZoom: 1 }));
+    canvas.addEventListener('dblclick', () => (this.mode === 'photo' ? this.framePhoto() : Object.assign(this.orbit, { goalYaw: 0, goalPitch: 0.6, goalZoom: 1 })));
+  }
+
+  /** Erster Blick im Fotomodus: Farm, Drohne und Meridian ganz im Bild, bei jeder Feldgröße und Fensterform. Danach dreht man sich um dieselbe Mitte. */
+  framePhoto() {
+    const boat = this.environment.meridian.boat, half = this.state.size / 2 + 0.3, points = [];
+    boat.updateWorldMatrix(true, true);
+    const b = new T.Box3().setFromObject(boat), low = -1 + 2 * 78 / this.height;   // unten liegt die Leiste mit den Knöpfen
+    if (this.environment.station.visible) b.union(new T.Box3().setFromObject(this.environment.station));
+    for (const x of [b.min.x, b.max.x]) for (const y of [b.min.y, b.max.y]) for (const z of [b.min.z, b.max.z]) points.push([x, T.MathUtils.clamp(y, 0, 4.2), z]);
+    for (const x of [-half, half]) for (const z of [-half, half]) points.push([x, 0, z], [x, 1.2, z]);
+    const c = new T.PerspectiveCamera(this.camera.fov, this.width / this.height, 0.5, 500), yaw = 0.16, pitch = 0.36, box = new T.Box3().setFromPoints(points.map((p) => new T.Vector3(...p)));
+    const middle = this.look = box.getCenter(new T.Vector3());
+    middle.y = -0.2;
+    const v = new T.Vector3();
+    let d = half;
+    for (let i = 0; i < 80; i++, d *= 1.05) {
+      c.position.set(middle.x + Math.sin(yaw) * Math.cos(pitch) * d, middle.y + Math.sin(pitch) * d, middle.z + Math.cos(yaw) * Math.cos(pitch) * d);
+      c.lookAt(middle);
+      c.updateMatrixWorld();
+      if (points.every((p) => { v.set(...p).project(c); return Math.abs(v.x) < 0.93 && v.y < 0.9 && v.y > low && v.z < 1; })) break;
+    }
+    this.far = d;
+    Object.assign(this.orbit, { goalYaw: yaw, goalPitch: pitch, goalZoom: 1 });
   }
 
   moveCamera(dt, time) {
@@ -424,7 +447,8 @@ export class Scene {
     o.pitch = damp(o.pitch, o.goalPitch, 9, dt);
     o.zoom = damp(o.zoom, o.goalZoom, 9, dt);
     const s = this.span, k = 2 * Math.tan(this.camera.fov * Math.PI / 360);
-    const goal = Math.max((s * 0.74 + 1.2) * h / f.h / k, (s * 1.14 + 0.7) * h / f.w / k) + s * 0.25;
+    this.framed = damp(this.framed ?? 0, Number(this.mode === 'photo'), 3, dt);   // im Fotomodus um eine andere Mitte, siehe framePhoto
+    const goal = this.mode === 'photo' && this.far ? this.far : Math.max((s * 0.74 + 1.2) * h / f.h / k, (s * 1.14 + 0.7) * h / f.w / k) + s * 0.25;
     this.distance = damp(this.distance, goal, 4, dt);
     this.intro = damp(this.intro, 0, 1.5, dt);
     const sway = this.reduced ? 0 : 1;
@@ -441,6 +465,7 @@ export class Scene {
     }
     const lead = this.drones.get(0)?.group.position, follow = T.MathUtils.smoothstep(this.surface, 0.05, 0.5);
     vector.set((lead?.x ?? 0) * follow, lift + this.surface * 1.5, (lead?.z ?? 0) * follow);
+    if (this.look && this.framed > 0.001) { size3.copy(this.look).multiplyScalar(this.framed); vector.add(size3); this.camera.position.add(size3); }
     // Im Hauptmenü gleitet die Kamera dicht über dem Grund am Wrack entlang
     this.cinema = this.reduced ? Number(this.mode === 'menu') : damp(this.cinema, this.mode === 'menu' ? 1 : 0, 2.4, dt);
     this.visit = damp(this.visit ?? 0, this.mode === 'station' ? 1 : 0, 1.6, dt);
@@ -558,7 +583,10 @@ export class Scene {
     vector.set(at.x, at.y + 0.02, at.z);
     c.lookAt(vector);
     this.post.focus(0, 1e3, 1);
+    const marks = [...this.drones.values()].map((one) => one.mark).filter((mark) => mark.visible);
+    for (const mark of marks) mark.visible = false;   // der Ring hilft beim Finden, hier läge er quer durchs Bild
     this.draw();
+    for (const mark of marks) mark.visible = true;
     target.getContext('2d').drawImage(this.canvas, (w - take) / 2, (h - take / share) / 2, take, take / share, 0, 0, target.width, target.height);
     this.moveCamera(0, uniforms.uTime.value);   // gleich wieder das gewohnte Bild, sonst blitzt es kurz auf
     this.draw();
@@ -771,7 +799,7 @@ export class Scene {
       d.body.rotation.x = d.tilt * 0.17 + dive * 0.8;
       d.beacon.visible = Math.sin(time * 4 + id) > 0.55;
       // Ist die Drohne klein im Bild, hilft ein Ring in ihrer Farbe beim Finden
-      const pixels = unit / this.camera.position.distanceTo(d.group.position), alpha = (1 - T.MathUtils.smoothstep(pixels, 70, 105)) * (1 - this.cinema) * (1 - this.visit) * Number(!this.surface);
+      const pixels = unit / this.camera.position.distanceTo(d.group.position), alpha = (1 - T.MathUtils.smoothstep(pixels, 70, 105)) * (1 - this.cinema) * (1 - this.visit) * (1 - (this.framed ?? 0)) * Number(!this.surface);   // auf Fotos stört er
       d.mark.visible = alpha > 0.01;
       d.mark.material.uniforms.uAlpha.value = alpha;
       d.mark.scale.setScalar(Math.max(1.5, 74 / pixels));

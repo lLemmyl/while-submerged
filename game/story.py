@@ -6,6 +6,13 @@ Nichts verraten, was erst später kommt, und die Spielerin oder den Spieler nie 
 """
 from .lang import pick
 
+# Die Tuschezeichnung zu jedem Eintrag, Bilder in web/drawings. Sie zeigt, wovon er erzählt
+PICTURES = {
+    "first_run": "drone", "first_move": "boat", "ask": "porthole", "first_drill": "plans", "edge": "posts", "first_crystal": "crystal", "counting": "lantern", "part_nodules": "yard",
+    "first_signal": "buoy", "ping": "sonar", "directions": "capsule", "second_drone": "fleet", "radio_2": "antenna", "cut": "window", "radio_3": "book", "places": "hull",
+    "mussel_bed": "mussel", "own_file": "shelf", "trade": "cargo", "ask_name": "drone", "part_pearls": "oldbench", "first_part": "bench", "blueprint": "board", "part_make": "station",
+}
+
 # Erste Mission des Abschnitts -> (Deutsch, Englisch)
 STORY = {
     "first_run": (

@@ -8,7 +8,7 @@ import { Ending } from './ending.js';
 import { locale, setLanguage, tr } from './lang.js';
 import { openHeadStart } from './headstart.js';
 import { badge } from './badges.js';
-import { drawing, turnPage } from './book.js';
+import { drawing, turnPage, Pages } from './book.js';
 import { bars, FreePlay } from './freeplay.js';
 import { showProjects } from './projects.js';
 import { showTakeaway } from './takeaway.js';
@@ -479,6 +479,37 @@ function drums(box, text) {
   }
 }
 
+/** So breit wird ein Zähler mit dem längsten Namen und der längsten Zahl. Gemessen, nicht geschätzt: Schriftart und Schriftgröße sind wählbar. */
+function counterWidth(names, compact, tight) {
+  const root = document.documentElement, key = [names.join(), compact, tight, root.style.getPropertyValue('--type'), root.dataset.font, innerWidth > 1000, innerHeight > 700, document.fonts.status].join('|');
+  if (counterWidth[key]) return counterWidth[key];
+  const amount = el('b', { className: 'long' });
+  drums(amount, number(tight ? 888888 : 8888888));
+  const probe = el('div', { className: `probe${compact ? ' compact' : ''}${tight ? ' tight' : ''}`, ariaHidden: 'true' },
+    el('div', { className: 'resource' }, icon(ICONS.nodule), el('div', {}, amount, ...[...names, `${number(8888)}/min`].map((textContent) => el('small', { textContent })))));
+  document.body.append(probe);
+  const width = Math.ceil(probe.firstChild.getBoundingClientRect().width);
+  probe.remove();
+  return (counterWidth[key] = width);
+}
+
+/** Zähler anordnen: Name und Zahl müssen immer ganz zu lesen sein. Wird es eng, werden erst die Schilder kleiner, damit eine Reihe reicht. Dann gibt es weniger Spalten, dann kein Symbol, zuletzt kleinere Schrift. */
+function placeCounters() {
+  const box = $('#resources'), known = state.known, n = known.length, names = known.map((key) => resources[key].name), room = (columns) => (box.clientWidth - 8 * (columns - 1)) / columns;
+  // Spalten, kleine Schilder, ohne Symbol
+  const ways = n > 5 ? [[6, 1, 0], [4, 1, 0], [4, 1, 1], [3, 1, 0], [3, 1, 1]] : [[n, 0, 0], [n, 1, 0], [n, 1, 1], [4, 0, 0], [3, 0, 0], [3, 1, 0], [3, 1, 1]].filter(([columns]) => columns <= n);
+  const [columns, compact, tight] = (ways.find(([columns, ...how]) => room(columns) >= counterWidth(names, ...how)) ?? ways.at(-1)).map((v, i) => (i ? Boolean(v) : v));
+  box.classList.toggle('compact', compact);
+  box.style.setProperty('--columns', columns);
+  box.style.setProperty('--fit', Math.max(0.72, Math.min(1, (room(columns) - 16) / (counterWidth(names, compact, tight) - 12))).toFixed(2));
+  if (tight !== Boolean(drawResources.tight)) {
+    drawResources.tight = tight;
+    box.classList.toggle('tight', tight);
+    for (const key in shown) shown[key] = null;
+  }
+  return columns;
+}
+
 // Die Belohnung kommt erst sichtbar dazu, wenn man die Meldung gelesen hat. Sonst zeigt der Zähler etwas anderes als das eigene Programm
 const held = {};   // Rohstoff -> was noch nicht mitgezählt ist
 function payLater(indices) {
@@ -644,7 +675,7 @@ function drawMission() {
     const [section, place, size] = m?.section ?? [];
     bar.style.setProperty('--n', m && size <= 40 ? size : 1);
     bar.style.setProperty('--p', `${m ? (place - 1) / size * 100 : 100}%`);   // im freien Spiel siehe unten
-    box.querySelector('.mission-count').replaceChildren(m ? `${section}: ${tr(`${place} von ${size}`, `${place} of ${size}`)}` : state.free ? tr('Aufgabe des Tages', 'Task of the day') : tr('Alle Missionen erfüllt', 'All missions completed'), bar,
+    box.querySelector('.mission-count').replaceChildren(...m ? [el('span', { className: 'section-name', textContent: `${section}:` }), el('span', { textContent: tr(`${place} von ${size}`, `${place} of ${size}`) })] : [state.free ? tr('Aufgabe des Tages', 'Task of the day') : tr('Alle Missionen erfüllt', 'All missions completed')], bar,
       ...(again && !m.project ? [el('span', { className: 'badge', textContent: tr('Übung', 'Practice') })] : []),
       ...(m?.challenge ? [el('span', { className: 'badge', textContent: tr('Köpfchen', 'Think smart') })] : []));
     $('#mission-all').replaceChildren(tr('Alle Missionen', 'All missions'), ...(state.mission == null ? [] : [el('small', { textContent: `${state.mission + 1} / ${total}` })]));
@@ -656,7 +687,6 @@ function drawMission() {
     $('#mission-news').classList.toggle('new', Boolean(m) && !again && !explained(m));
     $('#mission-buy').hidden = !m?.upgrade;
     $('#mission-free').hidden = !free;
-    drawMission.tall = 0;
     drawFold();
     for (const n of Object.values(nodes)) n.node.classList.toggle('goal', n.key === m?.upgrade);
     drawMission.goals = null;
@@ -664,12 +694,13 @@ function drawMission() {
   const goals = free ? [...(free.done ? [] : free.goals), ...(free.own && !free.own.done ? free.own.goals : [])] : state.goals, key = JSON.stringify(goals);
   if (drawMission.goals !== key) {
     drawMission.goals = key;
+    drawMission.names = goals.map(([item, , need, label]) => `${item}${need}${label ?? ''}`).join();
     $('#mission .goals').replaceChildren(...bars(goals.map(([item, have, need, label]) => [item, have, need, label ?? `${resources[item].name} ${tasks()[index]?.per ?? ''}`]), resources, number));
     // Der Balken über der Aufgabe des Tages: wie weit alle ihre Ziele zusammen sind
     if (free) $('#mission .mission-count i').style.setProperty('--p', `${free.done ? 100 : free.goals.reduce((sum, [, have, need]) => sum + Math.min(1, have / need), 0) / Math.max(1, free.goals.length) * 100}%`);
     // Eingeklappt zählt nur, was am weitesten weg ist
     const [item, have, need] = [...goals].sort((a, b) => a[1] / a[2] - b[1] / b[2])[0] ?? [];
-    $('#mission-brief').textContent = item ? `${number(Math.min(have, need))} / ${number(need)} ${resources[item].name}` : '';
+    $('#mission-brief').textContent = item ? `${number(Math.min(have, need))} / ${amountOf(item, need)}` : '';
   }
   const almost = $('#mission-almost'), right = !state.missing.length && !again?.done && state.ready, go = right && !program().running;
   const hint = again?.done ? '' : state.missing.length ? state.long ?? ''
@@ -684,11 +715,40 @@ function drawMission() {
   drawProjects();
   const buy = goals.length > 0 && goals.every(([, have, need]) => have >= need);
   $('#mission-buy').classList.toggle('call', buy);
-  $('#mission-buy').textContent = buy ? tr('Jetzt kaufen', 'Buy now') : tr('Upgrades öffnen', 'Open upgrades');
+  const buying = buy ? tr('Jetzt kaufen', 'Buy now') : $('#mission').classList.contains('brief') ? 'Upgrades' : tr('Upgrades öffnen', 'Open upgrades');
+  if ($('#mission-buy').textContent !== buying) $('#mission-buy').textContent = buying;
   const task = tasks()[index], ready = task?.bench && !state.missing.length && !state.broken && state.practice === current;
   $('#run').classList.toggle('call', !program().running && !again?.done && (again ? ready || state.ready : mission === 0 || ready || state.ready || (goals.length > 0 && !buy)));
   drawHelpButton();
   offerNews();
+}
+
+/** Auf der Karte ist immer alles ganz zu sehen, auch in kleinen Fenstern mit großer Schrift: Erst rücken die Ziele zusammen, dann werden
+ *  Kapitel und Knöpfe kürzer. Reicht das nicht, rollen Text und Ziele gemeinsam, und Überschrift und Knöpfe bleiben stehen. */
+const NEAR = ['near', 'brief', 'roll'];
+function fitMission() {
+  const box = $('#mission'), text = $('#mission p'), root = document.documentElement;
+  const key = [box.clientWidth, innerWidth, innerHeight, root.style.getPropertyValue('--type'), root.dataset.font, document.fonts.status, box.className.includes('folded'), drawMission.card,
+    ...$('#mission .goals').children.length ? [drawMission.names] : [], $('#mission-almost').textContent, ...['#mission-note', '#variables', '#slow'].map((id) => $(id).hidden), ...[...$('#mission .mission-actions').children].map((n) => n.hidden || n.textContent)].join('|');
+  if (fitMission.key === key || !text.clientWidth) return;
+  fitMission.key = key;
+  const top = text.scrollTop, range = document.createRange(), buy = $('#mission-buy'), long = tr('Upgrades öffnen', 'Open upgrades');
+  range.selectNodeContents(text);
+  box.classList.remove(...NEAR);
+  // Lieber drei Zeilen Text als zwei. Nur wenn auch das Kürzen dafür nicht reicht, bleiben zwei
+  for (const [lines, trims] of [[3, ['', 'near', 'brief']], [2, ['brief', 'roll']]]) {
+    let fits = false;
+    for (const trim of trims) {
+      if (trim) box.classList.add(trim);
+      if ([long, 'Upgrades'].includes(buy.textContent)) buy.textContent = box.classList.contains('brief') ? 'Upgrades' : long;
+      const line = parseFloat(getComputedStyle(text).lineHeight);
+      text.style.setProperty('--tall', `${Math.min(Math.ceil(range.getBoundingClientRect().height), Math.floor(lines * line))}px`);
+      if ((fits = box.scrollHeight <= box.clientHeight + 1)) break;
+    }
+    if (fits) break;
+  }
+  text.scrollTop = top;
+  fitMission.key = key.replace(long, 'Upgrades');
 }
 
 /** Eingeklappt bleibt die Karte nur für diese Mission. Bei der nächsten geht sie wieder auf, man kennt die Aufgabe ja noch nicht. */
@@ -846,7 +906,7 @@ function showMissions() {
     const done = list.filter((i) => i < now && !state.skipped.includes(i)).length, missed = list.filter((i) => i < now && state.skipped.includes(i)).length;
     return el('details', { open: list.includes(place), now: list.includes(place) }, el('summary', {}, name, el('small', {}, `${done} ${tr('von', 'of')} ${list.length}`,
       ...(missed ? [el('em', { textContent: tr(`${missed} übersprungen`, `${missed} skipped`) })] : []))),
-    ...(list[0] <= now ? [el('div', { className: 'story' }, drawing(game.pictures[list.map((i) => game.missions[i].book).find((book) => book != null)] ?? 'boat'), el('p', { textContent: game.missions[list[0]].story }),
+    ...(list[0] <= now ? [el('div', { className: 'story' }, drawing(game.missions[list[0]].picture), el('p', { textContent: game.missions[list[0]].story }),
       ...(done === list.length ? [el('b', { className: 'stamp', textContent: tr('Kapitel geschafft', 'Chapter done') })] : []))] : []),
     ...['surface', 'station'].filter((key) => state[key === 'surface' ? 'won' : 'station'] !== null && list.some((i) => game.missions[i].key === key)).map((key) => el('button', { type: 'button', className: 'again',
       textContent: `${tr('Noch einmal ansehen', 'Watch again')}: ${game.endings[key][1]}`, onclick: () => { box.close(); finale(key, true); } })),
@@ -955,7 +1015,7 @@ const sectionStart = (index) => game.missions[index - game.missions[index].secti
 function openNews(index = taskNumber(), told = false) {
   const m = game.missions[index];
   if (!m) return;
-  const start = sectionStart(index), story = told && game.story && store.get('told') !== newsKey(start) ? { title: m.section[0], text: start.story } : null;
+  const start = sectionStart(index), story = told && game.story && store.get('told') !== newsKey(start) ? { title: m.section[0], text: start.story, picture: start.picture } : null;
   if (story) store.set('told', newsKey(start));
   if (index === mission) store.set('explained', newsKey(m));
   $('#mission-news').classList.remove('new');
@@ -1252,6 +1312,34 @@ function drawSlow(running, paused) {
   if (performance.now() - autoStep.since > SLOW_STEP) { autoStep.since = 0; guard(() => api('step', { name: current }))(); }
 }
 
+/** Die Tasten unten stehen immer in einer Reihe. Gemessen mit der längsten Anzeige, damit beim Starten nichts springt. */
+const TRIMS = ['no-keys', 'slim', 'no-icons', 'lamp', 'tiny'];   // was nacheinander wegfällt: Tastenkürzel, Luft, Symbole, das Wort neben der Lampe, zuletzt wird die Schrift kleiner
+function fitControls() {
+  const row = $('.controls'), root = document.documentElement, key = [row.clientWidth, innerWidth > 1000, innerHeight > 700, root.style.getPropertyValue('--type'), root.dataset.font, document.fonts.status, $('#pace').hidden, $('#pace').textContent.length].join('|');
+  if (fitControls.key === key || !row.clientWidth) return;
+  fitControls.key = key;
+  row.classList.remove(...TRIMS);
+  const status = $('#status'), run = $('#run span'), step = $('#step span'), probe = el('span', { className: 'measure', ariaHidden: 'true' });
+  row.append(probe);
+  const widest = (node, texts) => { const s = getComputedStyle(node); probe.style.font = s.font; probe.style.letterSpacing = s.letterSpacing; probe.style.wordSpacing = s.wordSpacing; return Math.ceil(Math.max(...texts.map((text) => { probe.textContent = text; return probe.getBoundingClientRect().width; }))); };
+  run.style.setProperty('--word', `${widest(run, ['Start', tr('Weiter', 'Continue')])}px`);
+  step.style.setProperty('--word', `${widest(step, ['Pause', tr('Schritt', 'Step')])}px`);
+  const words = widest(status, [tr('pausiert', 'paused'), tr('läuft', 'running'), tr('bereit', 'ready')]);
+  probe.remove();
+  row.style.setProperty('--words', `${words}px`);
+  row.classList.remove(...TRIMS);
+  row.classList.add('measuring');
+  row.style.removeProperty('--squeeze');
+  for (const trim of ['', ...TRIMS]) {
+    if (trim) row.classList.add(trim);
+    const s = getComputedStyle(row), room = row.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight), all = [...row.children].filter((n) => n.offsetWidth);
+    const need = all.reduce((sum, n) => sum + n.getBoundingClientRect().width + parseFloat(getComputedStyle(n).marginRight), parseFloat(s.columnGap) * (all.length - 1));
+    if (need <= room + 0.5) break;
+    if (trim === 'tiny') row.style.setProperty('--squeeze', Math.max(0.7, (room - 104) / (need - 104)).toFixed(3));   // 104: Ränder und Lampe werden nicht kleiner
+  }
+  row.classList.remove('measuring');
+}
+
 function drawControls() {
   const { running, paused: values, line } = program(), practising = isPractice(current), other = practising ? state : state.lab;
   // Was nebenher auf dem anderen Platz passiert, gehört auch in die Anzeige
@@ -1264,7 +1352,8 @@ function drawControls() {
     $('#run span').textContent = running ? tr('Weiter', 'Continue') : 'Start';
     $('#step span').textContent = running && !paused ? 'Pause' : tr('Schritt', 'Step');
     $('#stop').disabled = !running;
-    $('#status').textContent = paused ? tr('pausiert', 'paused') : running ? tr('läuft', 'running') : beside || tr('bereit', 'ready');
+    $('#status').replaceChildren(el('span', { textContent: paused ? tr('pausiert', 'paused') : running ? tr('läuft', 'running') : beside || tr('bereit', 'ready') }));
+    $('#status').title = $('#status').textContent;
     $('#status').className = paused ? 'pause' : running || beside ? 'run' : '';
   }
   // Im Einzelschritt dem Programm in importierte Skripte folgen
@@ -1336,7 +1425,7 @@ function drawTree(force) {
   }
   $('#badge').hidden = !ready;
   if ($('#upgrades').hidden) return;
-  for (const [key, r] of Object.entries(resources)) r.coin.textContent = `${short(state.items[key])} ${r.name}`;
+  for (const [key, r] of Object.entries(resources)) r.coin.textContent = `${short(state.items[key])} ${state.items[key] === 1 ? r.one : r.name}`;
 }
 
 /** Kapitel 2 zeigt sich erst nach dem Auftauchen. Vorher wäre der Baum fast doppelt so breit. */
@@ -1481,6 +1570,7 @@ const FILLERS = new Set('wie was wer wo ist sind der die das den dem ein eine ei
 function buildHandbook() {
   const nav = $('#handbook nav'), article = $('#handbook article'), field = $('#handbook-search'), found = $('#handbook-found'), tabs = $('#handbook .register'), buttons = [], starts = Object.keys(game.groups).map(Number), groupOf = (index) => starts.findLast((i) => i <= index);
   let open = -1;
+  const pages = new Pages(article, () => sound.page());
   /** Kopf eines Kapitels: wo man ist, der Titel und eine Zeichnung */
   const chapter = (index) => el('header', { className: 'chapter' }, el('div', {}, el('small', { textContent: game.groups[groupOf(index)] }), el('h2', { textContent: game.handbook[index][0] })), drawing(game.pictures[index]));
   /** Unten auf jeder Seite geht es weiter und zurück */
@@ -1490,7 +1580,9 @@ function buildHandbook() {
   const show = showChapter = (index, heading, turn = true) => {
     const fill = () => {
       article.replaceChildren(chapter(index), ...prose(game.handbook[index][1], paint), turnTo(index));
-      article.scrollTop = 0;
+      article.scrollTop = article.scrollLeft = 0;
+      pages.at = 0;
+      pages.draw();
     };
     if (index === open || !turn) fill();
     else { turnPage(article, fill, index > open); sound.page(); }
@@ -1502,7 +1594,8 @@ function buildHandbook() {
     const place = heading && [...article.querySelectorAll('h3, summary')].find((node) => node.textContent === heading);
     if (!place) return;
     if (place.tagName === 'SUMMARY') place.parentNode.open = true;
-    article.scrollTop = place.getBoundingClientRect().top - article.getBoundingClientRect().top - 14;
+    if (pages.on) pages.show(place);
+    else article.scrollTop = place.getBoundingClientRect().top - article.getBoundingClientRect().top - 14;
     place.classList.add('hit');
   };
   // Jeder Abschnitt und jede Frage ist ein eigener Treffer
@@ -1692,14 +1785,6 @@ function layout() {
     const right = sheetBox.offsetLeft + sheetBox.offsetWidth + g;
     if (left - right > 240) x = right;
   }
-  // So hoch ist der Text der Aufgabe: Nur ein langer darf bei Platzmangel gescrollt werden, und dann bleiben zwei Zeilen
-  const text = $('#mission p'), wide = text.clientWidth;
-  if (wide && drawMission.tall !== wide) {
-    const range = document.createRange();
-    range.selectNodeContents(text);
-    drawMission.tall = wide;
-    text.style.setProperty('--tall', `${Math.ceil(range.getBoundingClientRect().height)}px`);
-  }
   scene.free = { x, y: top, w: Math.max(120, left - x - g), h: Math.max(120, bottom - top) };
 }
 
@@ -1724,7 +1809,8 @@ function show(next) {
   if (play && state.mission === 0 && !store.get('tour') && !game.developer && before === 'menu') setTimeout(() => { if (view === 'play' && !tour.active) startTour(); }, 900);
   if (play) editor.focus();
   else if (next === 'menu') { drawStart(); $('#play').focus(); }
-  if (before === 'photo') Object.assign(scene.orbit, { goalPitch: Math.max(0.6, scene.orbit.goalPitch), goalZoom: 1 });
+  if (next === 'photo') scene.framePhoto();
+  else if (before === 'photo') Object.assign(scene.orbit, { goalYaw: 0, goalPitch: 0.6, goalZoom: 1 });
   show.back = before === 'photo' ? 'play' : before;
   layout();
 }
@@ -2219,21 +2305,12 @@ async function start() {
       layout();
       drawSea();
       drawMission();
+      fitMission();
       drawConsole();
       drawTree();
       hidden = ['#upgrades', '#handbook'].find((id) => covers($(id)));
-      const compact = state.known.length > 5;
-      $('#resources').classList.toggle('compact', compact);
-      // Der längste Name und eine siebenstellige Zahl sollen neben das Symbol passen, auch bei großer Schrift: erst vier Spalten statt sechs, dann ohne Symbol, zuletzt drei
-      const type = Number(document.documentElement.style.getPropertyValue('--type')) || 1, room = $('#resources').offsetWidth, need = compact ? 44 + 66 * type : 110;
-      const columns = !compact ? state.known.length : room / 6 >= need ? 6 : room / 4 >= 5 + 66 * type ? 4 : 3, tight = room / columns < need;
-      $('#resources').style.setProperty('--columns', columns);
-      $('#resources').classList.toggle('three', compact && columns === 3);
-      if (tight !== Boolean(drawResources.tight)) {
-        drawResources.tight = tight;
-        $('#resources').classList.toggle('tight', tight);
-        for (const key in shown) shown[key] = null;
-      }
+      const columns = placeCounters();
+      fitControls();
       let place = 0;
       for (const [key, r] of Object.entries(resources)) {
         const rate = state.rates[key];

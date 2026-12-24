@@ -23,9 +23,10 @@ export class ConceptWindow {
 
   /** book öffnet das passende Kapitel im Handbuch, falls es eins gibt. challenge: Es geht ums Vorgehen, nicht um neue Befehle. */
   /** names: [[Erz, Item.ORE], ...], was die Mission zum ersten Mal braucht. */
-  /** story: { title, text }, kommt als eigene erste Seite. picture: Tuschezeichnung zum Thema */
+  /** story: { title, text, picture }, kommt als eigene erste Seite. picture: Tuschezeichnung zum Thema */
   open(pages, book, challenge, names = [], story = null, picture = '') {
     this.picture = picture;
+    this.sketch = story?.picture;
     this.pages = story ? [{ story: true, title: story.title, what: story.text, form: '', how: '', words: '' }, ...pages] : pages;
     this.told = Number(Boolean(story));
     this.box.querySelector('.names p').replaceChildren(...names.flatMap(([title, code], i) => [
@@ -58,7 +59,7 @@ export class ConceptWindow {
     box.classList.toggle('story', Boolean(page.story));
     part('.concept-head small').textContent = page.story ? tr('Logbuch', 'Logbook') : this.kind + (count > 1 ? ` · ${tr(`${place} von ${count}`, `${place} of ${count}`)}` : '');
     part('h2').textContent = page.title;
-    const picture = page.story ? 'boat' : this.picture;
+    const picture = page.story ? this.sketch : this.picture;
     part('.picture').replaceChildren(...(picture ? [drawing(picture)] : []));
     part('.what').replaceChildren(...withSlots(page.what));
     part('section').hidden = !page.form;
