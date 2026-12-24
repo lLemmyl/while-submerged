@@ -16,6 +16,7 @@ const ANEMONES = [[2.0, -5.5, 1.35], [-5.75, -3.5, 1.2], [6.35, -0.9, 1.45]];   
 const HOMES = [...ANEMONES.map(([x, z]) => [x, z, 0.75]), [5.35, -5.7, 1.25], [3.75, -6.5, 1.4], [4.0, -5.05, 0.9], [5.55, -3.1, 0.75], [-5.75, -1.9, 0.65], [5.0, 3.2, 0.7], [-5.35, 1.0, 0.7]];
 const PLOT = [[STATION[0] - 2.3, STATION[1] + 0.9, 1.5], [...STATION, 2.6], [STATION[0] + 2.4, STATION[1] + 0.9, 1.7], [STATION[0] + 0.2, STATION[1] + 1.9, 1.5]];   // auf dem Bauplatz der Station wächst auch nichts
 const VIEW = [[-5.6, -5.3, 1.9], [-3.1, -5.1, 1.9], [-1.0, -6.1, 1.3], [0.4, -7.6, 1.0]];   // vor der Meridian wächst nichts Hohes, sonst verdeckt es sie
+const LANE = [[6.7, 8.9, 2.0]];   // hier gleitet die Kamera im Hauptmenü entlang, ein Blatt vor der Linse wäre ein riesiger Zacken im Bild
 const KEEP = [[...WRECK, 3.4], [WRECK[0] - 0.9, WRECK[1] + 2.4, 2.1], [WRECK[0] + 2.0, WRECK[1] + 2.9, 1.9], [WRECK[0] + 4.4, WRECK[1] + 1.8, 1.4], [5.0, -10.6, 3.9], [0, 13, 4.5], [-9.5, -10, 1.6], [-12, -8.4, 1.2], [10.5, -13, 1.8]];
 const dummy = new T.Object3D();
 const smooth = T.MathUtils.smoothstep, clamp = T.MathUtils.clamp;
@@ -145,7 +146,7 @@ export class Environment {
     this.reef(rnd);
     for (const mesh of this.group.children.filter((m) => m.isInstancedMesh)) {
       const since = mesh.userData.since ??= new Float32Array(mesh.count), m = mesh.instanceMatrix.array;
-      for (let i = mesh.userData.keep ?? 0; i < mesh.count; i++) if ([...HOMES, ...PLOT, ...(mesh.userData.tall ? VIEW : [])].some(([x, z, r]) => Math.hypot(m[i * 16 + 12] - x, m[i * 16 + 14] - z) < r)) since[i] = 9;
+      for (let i = mesh.userData.keep ?? 0; i < mesh.count; i++) if ([...HOMES, ...PLOT, ...(mesh.userData.tall ? VIEW : []), ...(mesh.userData.kelp ? LANE : [])].some(([x, z, r]) => Math.hypot(m[i * 16 + 12] - x, m[i * 16 + 14] - z) < r)) since[i] = 9;
     }
     this.crowds = this.group.children.filter((m) => m.isInstancedMesh).map((m) => new Crowd(m));
     this.garden = this.goal = null;
@@ -274,7 +275,7 @@ export class Environment {
         o.position.y -= 0.05;
         forest.setColorAt(i, tint.setHSL(0.16 + rnd() * 0.07, 0.62, 0.24 + rnd() * 0.08));
       }, { clump: 6, spread: 1.4 });
-      forest.userData.alive = true;
+      forest.userData.alive = forest.userData.kelp = true;
       this.group.add(forest);
     }
   }
