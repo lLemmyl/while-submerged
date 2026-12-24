@@ -166,10 +166,22 @@ def check(*keys, **options):
     return register
 
 
-def broken_off(run):
-    line = run.error["line"]
-    return tr(f"Dein Programm bricht {f'in Zeile {line} ' if line else ''}mit einem Fehler ab. Starte es, dann siehst du, mit welchem.",
-              f"Your program stops with an error{f' in line {line}' if line else ''}. Run it to see which one.")
+def _are(number):
+    return "ist" if number == 1 else "sind"
+
+
+class Broken(str):
+    """Der Satz für die Missionskarte. error: der Fehler dazu, damit die Hilfe ihn genau erklären kann."""
+    error = None
+
+
+def broken_off(run, sources):
+    from . import coach   # coach.py braucht seinerseits die Missionen
+    line, reason = run.error["line"], coach.reason(run.error, sources, run.world)
+    told = Broken(tr(f"Dein Programm bricht {f'in Zeile {line} ' if line else ''}mit einem Fehler ab: {reason}",
+                     f"Your program stops with an error{f' in line {line}' if line else ''}: {reason}"))
+    told.error = run.error
+    return told
 
 
 def follow(session, cancelled):
@@ -224,7 +236,7 @@ def attempt(mission, sources, name, cancelled=lambda: False, runs=None):
                               "Your program gets stuck in a loop in which the drone does nothing.")
                 run = Run(session, world, folder)
                 if run.error and not plan.either:
-                    return broken_off(run)
+                    return broken_off(run, sources)
                 runs.append(run)
         finally:
             shutil.rmtree(folder, ignore_errors=True)
@@ -232,7 +244,7 @@ def attempt(mission, sources, name, cancelled=lambda: False, runs=None):
         plan.judge(runs, Source(sources))
     except Unmet as e:
         failed = next((r for r in runs if r.error), None)
-        return broken_off(failed) if failed and all(r.error for r in runs) else str(e)
+        return broken_off(failed, sources) if failed and all(r.error for r in runs) else str(e)
     return None
 
 
@@ -389,7 +401,7 @@ def shown(run, value, german, english):
 
 def waited(number, right):
     german, english = f"{right} Sekunden" if right != 1 else "1 Sekunde", f"{right} seconds" if right != 1 else "1 second"
-    want(number == right, f"Die Drohne soll {german} warten. Bei dir sind es {number}.", f"The drone should wait for {english}. In your program it is {number}.")
+    want(number == right, f"Die Drohne soll {german} warten. Bei dir {_are(number)} es {number}.", f"The drone should wait for {english}. In your program it is {number}.")
 
 
 def counted(run):
@@ -463,7 +475,7 @@ def loop(runs, _):
 def ahoy(run, right):
     prints(run)
     times = run.text.count("Ahoy!")
-    want(times == right, f"„Ahoy!“ soll {right}-mal erscheinen. Bei dir sind es {times}.", f"“Ahoy!” should appear {right} times. In your program it is {times}.")
+    want(times == right, f"„Ahoy!“ soll {right}-mal erscheinen. Bei dir {_are(times)} es {times}.", f"“Ahoy!” should appear {right} times. In your program it is {times}.")
 
 
 @check("fix_loop")
@@ -799,7 +811,7 @@ def count_from(runs, _):
 def tally_up(runs, _):
     run = runs[0]
     rounds = len(run.all("can_collect"))
-    want(rounds == 10, f"Die Drohne soll 10-mal nachsehen. Bei dir sind es {rounds}-mal.", f"The drone should check 10 times. Yours checks {rounds}×.")
+    want(rounds == 10, f"Die Drohne soll 10-mal nachsehen. Bei dir {_are(rounds)} es {rounds}-mal.", f"The drone should check 10 times. Yours checks {rounds}×.")
     want(run.all("collect") and all(run.values("collect")), "Sammle nur dann, wenn etwas reif ist.", "Only collect when something is ripe.")
     shown(run, len(run.all("collect")), "Die angezeigte Zahl stimmt noch nicht. Sie soll sagen, wie oft das Einsammeln geklappt hat.",
           "The number shown is not right yet. It should say how often collecting worked.")
@@ -1132,7 +1144,7 @@ def countdown(runs, _):
 @check("outside")
 def outside(runs, _):
     number = len(runs[0].all("collect"))
-    want(number == 3, f"Dein Befehl soll 3-mal sammeln. Bei dir sind es {number}-mal.", f"Your command should collect 3 times. Yours does it {number}×.")
+    want(number == 3, f"Dein Befehl soll 3-mal sammeln. Bei dir {_are(number)} es {number}-mal.", f"Your command should collect 3 times. Yours does it {number}×.")
     shown(runs[0], 3, "Zeig am Ende den Zähler an. Er sollte bei 3 stehen.", "Show the counter at the end. It should be at 3.")
 
 
@@ -1169,7 +1181,7 @@ def briefing(runs, _):
 def readings(run, number):
     """Was das Sonar gemessen hat, wenn die Drohne dafür weit genug gefahren ist."""
     places = {(e["x"], e["y"]) for e in run.all("sonar")}
-    want(len(places) >= number, f"Miss auf {number} verschiedenen Feldern. Bei dir sind es {len(places)}.", f"Measure on {number} different tiles. Yours are {len(places)}.")
+    want(len(places) >= number, f"Miss auf {number} verschiedenen Feldern. Bei dir {_are(len(places))} es {len(places)}.", f"Measure on {number} different tiles. Yours are {len(places)}.")
     return run.values("sonar")
 
 
@@ -1333,7 +1345,7 @@ def price(runs, _):
     run = runs[0]
     asked = run.all("get_price")
     want(asked and all(e["args"][0] == "ore" for e in asked), "Gefragt ist der Preis von Erz.", "The price of ore is wanted.")
-    want(len(asked) == 10, f"Der Preis soll 10-mal erscheinen. Bei dir sind es {len(asked)}-mal.", f"The price should appear 10 times. Yours appears {len(asked)}×.")
+    want(len(asked) == 10, f"Der Preis soll 10-mal erscheinen. Bei dir {_are(len(asked))} es {len(asked)}-mal.", f"The price should appear 10 times. Yours appears {len(asked)}×.")
     want(all(run.shows(e["value"]) for e in asked), "Zeig jeden Preis an.", "Show every price.")
     for a, b in zip(asked, asked[1:]):
         waited(run.waits(a["time"], b["time"]), 5)
@@ -1376,7 +1388,7 @@ def ask_name(runs, _):
 def ask_number(runs, _):
     for run, right in zip(runs, (3, 5)):
         number = len([e for e in run.all("move") if e["args"][0] == "East"])
-        want(number == right, f"Auf die Antwort {right} soll die Drohne {right}-mal nach rechts fahren. Bei dir sind es {number}-mal.",
+        want(number == right, f"Auf die Antwort {right} soll die Drohne {right}-mal nach rechts fahren. Bei dir {_are(number)} es {number}-mal.",
              f"For the answer {right} the drone should move right {right}×. Yours does it {number}×.")
 
 
@@ -1400,7 +1412,7 @@ def cargo(runs, _):
     run = runs[0]
     number = sum(1 for e in run.all("collect") if e["value"])
     ends(run)
-    want(number == 5, f"Nach 5 gelungenen Ernten ist der Tank voll. Bei dir sind es {number}.", f"After 5 successful harvests the tank is full. Yours has {number}.")
+    want(number == 5, f"Nach 5 gelungenen Ernten ist der Tank voll. Bei dir {_are(number)} es {number}.", f"After 5 successful harvests the tank is full. Yours has {number}.")
     want(run.all("move"), "Die Drohne soll dabei auch fahren.", "The drone should travel, too.")
     shown(run, 5, "Zeig am Ende den Füllstand an.", "Show the level at the end.")
 
@@ -1579,7 +1591,7 @@ def project_bars(runs, _):
         prints(run)
         long = [max((len(m[0]) for m in re.finditer(r"([^\s\w])\1+|([^\W\d])\2\2+", line)), default=0) for line in run.lines]
         long = [n for n in long if n]
-        want(len(long) == 3, f"Es sollen drei Zeilen mit einem Balken sein. Bei dir sind es {len(long)}.", f"There should be three lines with a bar. Yours has {len(long)}.")
+        want(len(long) == 3, f"Es sollen drei Zeilen mit einem Balken sein. Bei dir {_are(len(long))} es {len(long)}.", f"There should be three lines with a bar. Yours has {len(long)}.")
         want(long == sorted(long, reverse=True), "Der längste Balken soll oben stehen.", "The longest bar should be at the top.")
         stock = sorted((run.world.items[i] for i in ("nodule", "ore", "crystal")), reverse=True)
         want(runs[0].text != runs[1].text, "Deine Balken sind immer gleich, egal was im Lager ist.", "Your bars are always the same, no matter what is in the store.")

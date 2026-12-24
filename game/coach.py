@@ -7,15 +7,16 @@ das Erste, was im Weg steht. Wer noch nie programmiert hat, soll nicht fünf Din
 import ast
 import builtins
 import difflib
+import inspect
 import keyword
 import math
 import re
 import warnings
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from . import balance as B
-from . import docs, docs_en, missions, names
+from . import docs, docs_en, missions, names, slips
 from .lang import pick, tr
 from .runner import API
 
@@ -32,7 +33,16 @@ GERMAN_WORDS = {"wenn": "if", "falls": "if", "solange": "while", "sonst": "else"
                 "wiederhole": "for", "funktion": "def", "wahr": "True", "falsch": "False",
                 "sammle": "collect", "sammeln": "collect", "warte": "wait", "warten": "wait",
                 "fahre": "move", "fahren": "move", "baue": "build", "bauen": "build",
-                "norden": "North", "osten": "East", "süden": "South", "westen": "West"}
+                "norden": "North", "osten": "East", "süden": "South", "westen": "West",
+                "bewege": "move", "bewegen": "move", "bewegung": "move", "gehe": "move", "geh": "move", "gehen": "move", "fahr": "move", "laufe": "move", "lauf": "move",
+                "schwimme": "move", "walk": "move", "drive": "move", "zeige": "print", "zeig": "print", "zeigen": "print", "drucke": "print", "drucken": "print",
+                "schreibe": "print", "schreib": "print", "ausgabe": "print", "ausgeben": "print", "echo": "print", "printf": "print", "println": "print", "puts": "print",
+                "sammel": "collect", "ernte": "collect", "ernten": "collect", "harvest": "collect", "gather": "collect", "sleep": "wait", "schlafe": "wait", "warteauf": "wait",
+                "zähle": "count", "zählen": "count", "anzahl": "count", "verkaufe": "sell", "verkaufen": "sell", "messe": "measure", "miss": "measure", "messen": "measure",
+                "entferne": "remove", "entfernen": "remove", "stelleher": "craft", "herstellen": "craft", "bereich": "range", "länge": "len", "eingabe": "input"}
+# Wie viele Werte ein Befehl höchstens annimmt. None: beliebig viele
+MOST = {name: None if any(p.kind == p.VAR_POSITIONAL for p in inspect.signature(API[name]).parameters.values())
+        else len(inspect.signature(API[name]).parameters) for name in FUNCTIONS}
 # Woher ein Rohstoff kommt: (Befehle dafür, Kapitel im Handbuch)
 SOURCES = {"nodule": ("collect()", missions.MOVING), "ore": ("build(Thing.DRILL)", missions.DRILLS),
            "crystal": ("build(Thing.CRYSTAL)", missions.CRYSTALS),
@@ -101,9 +111,9 @@ def explain_syntax(name, source, error):
 
     bare = re.split(r"\s+#", text)[0].rstrip()
 
-    def works(fixed):
-        """Ist die Zeile damit in Ordnung? Was weiter unten noch falsch ist, zählt nicht."""
-        new = "\n".join([*lines[:number - 1], *(indent + part for part in fixed.split("\n")), *lines[number:]])
+    def works(fixed, more=0):
+        """Ist die Zeile damit in Ordnung? Was weiter unten noch falsch ist, zählt nicht. more: so viele Zeilen danach fallen weg"""
+        new = "\n".join([*lines[:number - 1], *(indent + part for part in fixed.split("\n")), *lines[number + more:]])
         left = syntax_error(name, new)
         return left is None or (left.lineno or 0) > number
 
@@ -123,6 +133,15 @@ def explain_syntax(name, source, error):
                          "Python only knows straight quotation marks. Curly ones often sneak in when you copy from other "
                          "programs."), re.sub("[“”„‟«»‘’‚]", '"', text), book=missions.VALUES)
     lower = first.lower()
+    slip = "indent" not in message and slips.broken(text, message, lines, number, works)
+    if slip:
+        return result(slip[0], slip[1], slip[2], book=slip[3])
+    if "expected 'except' or 'finally' block" in message:
+        start = next((i for i in range(number - 1, 0, -1) if lines[i - 1].strip().startswith("try") and len(lines[i - 1]) - len(lines[i - 1].lstrip()) <= len(indent)), number)
+        found = result(tr("Zu try gehört ein except", "try needs an except"),
+                       tr("Unter try steht, was schiefgehen darf. Was dann passieren soll, steht eingerückt unter except. Beide sind gleich weit eingerückt.",
+                          "Below try goes what is allowed to fail. What should happen then is indented below except. Both are indented equally far."), None, start, missions.MODULES)
+        return {**found, "form": "try:\n    …\nexcept GameError:\n    …"}
     if first != lower and lower in ("if", "while", "for", "def", "else", "elif", "import", "from", "return", "break"):
         return result(tr(f"„{first}“ muss klein geschrieben sein", f"“{first}” has to be lower case"),
                       tr("Python unterscheidet Groß und Klein. Die Schlüsselwörter der Sprache schreibt man klein.",
@@ -219,7 +238,7 @@ def explain_syntax(name, source, error):
                               tr(f"Der Text beginnt mit {marks[0][1]} und muss auch mit {marks[0][1]} aufhören. Welches der beiden Zeichen du nimmst, ist egal.",
                                  f"The text starts with {marks[0][1]} and has to end with {marks[0][1]} as well. It does not matter which of the two you use."),
                               right, book=missions.VALUES)
-        quote = "'" if text.count("'") % 2 else '"'
+        quote = next((c for c in text if c in "\"'" and text.count(c) % 2), '"')
         tail = len(text) - len(text.rstrip(")]}:,"))
         ends = (text[:len(text) - i] + quote + text[len(text) - i:] for i in range(tail, -1, -1))
         starts = (text[:m.end()] + quote + text[m.end():] for m in re.finditer(r"[(\[,=] ?", text))
@@ -390,6 +409,32 @@ def _wanted_kinds(node, parent):
     return ["Item"] if command in ("count", "sell", "craft", "get_price", "get_recipe") else ["Item", "Thing"]
 
 
+def _function(node, parents):
+    """Die Funktion, in deren Körper der Name steht, sonst None."""
+    inner = node
+    while (node := parents.get(node)) is not None:
+        if isinstance(node, ast.FunctionDef):
+            return node if inner in node.body else None
+        if isinstance(node, (ast.Lambda, ast.ClassDef)):
+            return None
+        inner = node
+    return None
+
+
+def _shown(node, parents):
+    """Steht der Name direkt in print() oder input()? Dann soll er wohl ein Text sein."""
+    parent = parents.get(node)
+    return isinstance(parent, ast.Call) and getattr(parent.func, "id", None) in ("print", "input", "send")
+
+
+def _member(kind, word):
+    """Item und nodule -> NODULE, sonst None"""
+    if kind == "Direction":
+        return names.direction(word)
+    options = [m.name for m in ENUMS[kind]]
+    return next((o for o in options if o.lower() == word.lower()), None) or (names.meant(word, [kind]) or [None, None])[1] or _similar(word, options)
+
+
 def _similar(name, options):
     options = list(options)
     for option in options:
@@ -440,9 +485,14 @@ def mistakes(name, source):
     def swap(node, old, new):
         return re.sub(rf"(?<![\w.]){re.escape(old)}(?!\w)", new.replace("\\", r"\\"), lines[node.lineno - 1].strip(), count=1)
 
+    slip = slips.Slips(tree, source, defined, own, parents, MOST, NEEDED, _wanted_kinds)
     known = None if defined is None else defined | set(dir(builtins)) | set(API) | {
         "__name__", "__file__", "__doc__", "__builtins__", "__spec__", "__package__", "__loader__"}
     for node in ast.walk(tree):
+        slipped = defined is not None and slip.check(node)
+        if slipped:
+            add(node, *slipped)
+            continue
         # „count = 0“ als eigener Zähler stört niemanden, solange count() nicht auch gebraucht wird
         if (isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store) and node.id in FUNCTIONS
                 and (node.id in calls or node.id not in read)):
@@ -453,10 +503,27 @@ def mistakes(name, source):
                    "another name."), swap(node, node.id, "my_" + node.id), missions.VALUES)
         elif isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load):
             parent = parents.get(node)
+            function = _function(node, parents)
+            if node.id == "self" and function and isinstance(parents[function], ast.ClassDef) and "self" not in {
+                    getattr(n, "arg", getattr(n, "id", None)) for n in ast.walk(function) if isinstance(n, ast.arg) or isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)}:
+                line = lines[function.lineno - 1].strip()
+                add(function, tr(f"In die Klammern von {function.name} gehört zuerst self", f"The brackets of {function.name} have to start with self"),
+                    tr("self ist das Ding selbst, zu dem der Befehl gehört. Python reicht es beim Aufruf mit hinein, deshalb braucht es in den Klammern einen Platz.",
+                       "self is the thing the command belongs to. Python passes it in with every call, so it needs a place in the brackets."),
+                    re.sub(r"\(\s*", "(self, " if function.args.args else "(self", line, count=1), missions.MODULES)
+                continue
             if known is not None and node.id not in known:
                 called = isinstance(parent, ast.Call) and parent.func is node
                 kinds = _wanted_kinds(node, parent)
-                # „nodule“ ist eher die vertippte eigene Variable „nodules“ als das Ding im Spiel
+                steering = isinstance(parent, ast.Call) and node in parent.args and getattr(parent.func, "id", None) in ("move", "swap")
+                way = names.direction(node.id) if steering or len(node.id) > 1 else None
+                if way and not (len(kinds) > 1 and not steering and _similar(node.id, defined)):
+                    empty = called and not parent.args and not parent.keywords
+                    add(node, tr(f"Meinst du {f'move({way})' if called else way}?", f"Do you mean {f'move({way})' if called else way}?"),
+                        tr("Die Richtungen heißen im Code immer North (oben), East (rechts), South (unten) und West (links).",
+                           "In code, the directions are always called North (up), East (right), South (down) and West (left)."),
+                        slip.swap(parent, f"move({way})") if empty else None if called else slip.swap(node, way), missions.MOVING)
+                    continue                # „nodule“ ist eher die vertippte eigene Variable „nodules“ als das Ding im Spiel
                 item = None if called or node.id in GERMAN_WORDS or len(kinds) > 1 and _similar(node.id, defined) else names.meant(node.id, kinds, rough=False)
                 if item:
                     full = ".".join(item)
@@ -467,9 +534,18 @@ def mistakes(name, source):
                            "The glossary in the handbook lists all of them."), swap(node, node.id, full), missions.GLOSSARY)
                     continue
                 word = GERMAN_WORDS.get(node.id.lower())
-                guess = (word if word in API or word in ("True", "False") else None) or _similar(
+                guess = (word if word in API or word in ("True", "False") or hasattr(builtins, word or "") else None) or _similar(
                     node.id, {*defined, *API, "True", "False", "None", "print", "range", "len", "sum", "max", "min",
                               "sorted", "abs"})
+                if guess in ENUMS and isinstance(parent, ast.Attribute):   # count(item.nodule): gleich beide Teile richtig schreiben
+                    member = _member(guess, parent.attr)
+                    full = f"{guess}.{member or parent.attr}"
+                    add(node, tr(f"Meinst du {full}?", f"Do you mean {full}?"),
+                        tr(f"{guess} beginnt groß, und dahinter ist alles in Großbuchstaben. Beim Tippen schlägt dir der Editor die richtigen Namen vor.",
+                           f"{guess} starts with a capital letter, and everything after it is in capitals. While you type, the editor suggests the right names.") if guess != "Direction" else
+                        tr("Die Richtungen kannst du auch kurz schreiben: North, East, South und West.", "You can also write the directions in short: North, East, South and West."),
+                        slip.swap(parent, full) if member else None, missions.CHEATSHEET)
+                    continue
                 if guess:
                     case = guess.lower() == node.id.lower()
                     add(node, tr(f"„{node.id}“ gibt es nicht. Meinst du {guess}?", f"“{node.id}” does not exist. Do you mean {guess}?"),
@@ -479,6 +555,12 @@ def mistakes(name, source):
                            "richtigen Namen vor, Enter übernimmt sie.",
                            "This looks like a typo. While you type, the editor suggests the right names, Enter accepts them."),
                         swap(node, node.id, guess), missions.FIRST)
+                elif not called and function and not function.args.args and not _shown(node, parents):
+                    line = lines[function.lineno - 1].strip()
+                    add(function, tr(f"{function.name}() kennt „{node.id}“ nicht", f"{function.name}() does not know “{node.id}”"),
+                        tr(f"Soll man {function.name}() beim Aufruf einen Wert mitgeben? Dann gehört {node.id} in die Klammern hinter dem Namen. Dort kommt der Wert an.",
+                           f"Should {function.name}() be given a value when it is called? Then {node.id} belongs in the brackets behind the name. That is where the value arrives."),
+                        re.sub(r"\(\s*\)", f"({node.id})", line, count=1), missions.DEFINING)
                 elif called:
                     add(node, tr(f"Den Befehl {node.id}() gibt es nicht", f"There is no command {node.id}()"),
                         tr("Das Spiel kennt ihn nicht, und du hast ihn auch nicht selbst mit def erfunden. Alle Befehle stehen "
@@ -508,6 +590,7 @@ def mistakes(name, source):
             full, options = f"{node.value.id}.{node.attr}", [m.name for m in kind]
             guess = next((o for o in options if o.lower() == node.attr.lower()), None)
             others = [k for k in ("Item", "Thing", "Upgrade") if k != node.value.id]
+            guess = guess or node.value.id == "Direction" and names.direction(node.attr) or None
             word = None if guess or node.value.id == "Direction" else (
                 names.meant(node.attr, [node.value.id], rough=False) or not _similar(node.attr, options) and (
                     names.meant(node.attr, [node.value.id]) or names.meant(node.attr, others)))
@@ -521,7 +604,9 @@ def mistakes(name, source):
                 continue
             guess = guess or _similar(node.attr, options)
             add(node, tr(f"{full} gibt es nicht", f"{full} does not exist"),
-                (tr(f"Meinst du {node.value.id}.{guess}? Diese Namen schreibt man ganz in Großbuchstaben.",
+                (tr(f"Meinst du {guess}? Die Richtungen kannst du auch kurz schreiben, ohne Direction davor.",
+                    f"Do you mean {guess}? You can also write the directions in short, without Direction in front.") if guess and node.value.id == "Direction" else
+                 tr(f"Meinst du {node.value.id}.{guess}? Diese Namen schreibt man ganz in Großbuchstaben.",
                     f"Do you mean {node.value.id}.{guess}? These names are all capital letters.") if guess else
                  tr("Es gibt zum Beispiel: ", "There are, for example: ") + ", ".join(str(m) for m in list(kind)[:4])),
                 lines[node.lineno - 1].strip().replace(full, f"{node.value.id}.{guess}", 1) if guess else None, missions.CHEATSHEET)
@@ -546,7 +631,7 @@ def mistakes(name, source):
                        "This command always works where the drone is. It needs no information."),
                     re.sub(rf"\b{command}\([^()]*\)", f"{command}()", lines[node.lineno - 1].strip(), count=1), missions.CHEATSHEET)
             elif command in ("move", "swap") and args and isinstance(args[0], ast.Constant) and isinstance(args[0].value, str):
-                guess = _similar(GERMAN_WORDS.get(args[0].value.lower(), args[0].value), ["North", "East", "South", "West"]) or "North"
+                guess = names.direction(args[0].value) or _similar(args[0].value, ["North", "East", "South", "West"]) or "North"
                 add(node, tr("Richtungen ohne Anführungszeichen", "No quotation marks for directions"),
                     tr("North, East, South und West sind feste Namen im Spiel, kein Text.",
                        "North, East, South and West are fixed names in the game, not text."),
@@ -810,6 +895,35 @@ def explain_error(s):
         return result(tr(*title), f"{tr(*explanation)} {tr('Python sagt dazu', 'Python says')}: {text}", book=book)
     return result(tr("Das Programm ist abgebrochen", "The program stopped"), f"{kind}: {text}"
                   + (f" {e['hint']}" if e.get("hint") else ""), book=missions.TROUBLE)
+
+
+def _known(error, scripts):
+    """Der sichere Denkfehler in genau der Zeile, in der das Programm abgebrochen ist, sonst None."""
+    source = scripts.get(error["file"]) if error["line"] else None
+    if source is None or syntax_error("", source):
+        return None
+    found = next((f for f in mistakes(error["file"], source) if f["line"] == error["line"]), None)
+    return found and _finished(found, source)
+
+
+def reason(error, scripts, world):
+    """In einem Satz, warum das Programm abbricht."""
+    text = error["msg"]
+    found = _known(error, scripts)
+    if not found and not re.match(r"\w+\(\) (erwartet|expects)", text) and error["type"] != "GameError":
+        found = explain_error(Situation(world, None, scripts, error["file"] or "main.py", ran=scripts, error=error))
+    text = found["title"] if found else text
+    return text if text[-1:] in ".?!" else text + "."
+
+
+def hint(error, scripts):
+    """Der Tipp unter einer Fehlermeldung in der Ausgabe: derselbe wie in der Hilfe, wenn die Ursache sicher ist."""
+    found = _known(error, scripts)
+    if not found:
+        return error["hint"]
+    title, right = found["title"], found["right"]
+    title = title if title[-1:] in ".?!" else title + "."
+    return title + (tr(f" So stimmt die Zeile: {right}", f" This is the correct line: {right}") if right and "\n" not in right else "")
 
 
 # ------------------------------------------------------ Was der Mission fehlt
@@ -1292,19 +1406,36 @@ def explain_progress(s):
 
 
 # ------------------------------------------------------------------ Ergebnis
+def _finished(found, source):
+    """Steckt in der vorgeschlagenen Zeile noch ein zweiter Fehler, wird er gleich mit behoben: bewege(rechts) -> move(East)."""
+    lines, number = source.split("\n"), found["line"]
+    for _ in range(3):
+        right = found["right"]
+        if found["kind"] != "problem" or not right or not number or "\n" in right or number > len(lines):
+            break
+        old = lines[number - 1]
+        new = "\n".join([*lines[:number - 1], old[:len(old) - len(old.lstrip())] + right.lstrip(), *lines[number:]])
+        broken = syntax_error("", new)
+        more = explain_syntax("", new, broken) if broken else next(iter(mistakes("", new)), None)
+        if not more or more["line"] != number or not more["right"] or more["right"] == right:
+            break
+        found = {**found, "right": more["right"]}
+    return found
+
+
 def diagnose(s):
     files = [s.current, *(f for f in s.scripts if f != s.current)]
     files = [f for f in files if f in s.scripts]
     for file in files[:1]:
         broken = syntax_error(file, s.scripts[file])
         if broken:
-            return explain_syntax(file, s.scripts[file], broken)
+            return _finished(explain_syntax(file, s.scripts[file], broken), s.scripts[file])
         found = mistakes(file, s.scripts[file])
         if found:
             # Eine frische Fehlermeldung aus einer früheren Zeile geht vor
             line = s.error and s.error["file"] == file and s.error["line"]
             if not (line and line < found[0]["line"] and explain_error(s)):
-                return found[0]
+                return _finished(found[0], s.scripts[file])
     if s.error:
         explained = explain_error(s)
         if explained:
@@ -1318,6 +1449,9 @@ def diagnose(s):
         missing = explain_missing(s)
         if missing:
             return missing
+    broken = getattr(s.almost, "error", None)   # Der Probelauf ist abgebrochen: gleich sagen, warum
+    if broken and (explained := explain_error(replace(s, error=broken, ran=s.scripts))):
+        return _known(broken, s.scripts) or explained
     if s.almost and s.mission and s.mission.trial:
         return finding(tr("Fast fertig: Dein Programm tut noch nicht ganz, was verlangt ist", "Almost done: your program does not quite do what is asked yet"),
                        s.almost, "todo", book=s.mission.book)

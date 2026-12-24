@@ -175,7 +175,7 @@ MISSIONS = [
     Mission(
         "first_sale",
         ("Dein erster Verkauf", "Your first sale"),
-        ("Das erste Schiff nimmt Ladung auf. Verkaufe 1.000 Erz und lass dir anzeigen, wie viele Münzen du dafür bekommen hast.", "The first ship is taking on cargo. Sell 1,000 ore "
+        ("Das erste Schiff nimmt Ladung auf. Verkaufe 1000 Erz und lass dir anzeigen, wie viele Münzen du dafür bekommen hast.", "The first ship is taking on cargo. Sell 1000 ore "
                                                                                                "and show how many coins you got for it."),
         [("Das Verkaufen kommt in die Klammern von print(), denn es antwortet mit den Münzen.", "The selling goes inside the brackets of print(), because it answers with the coins."), ("Der Befehl braucht zwei Angaben: was und wie viel. Die 1000 schreibst du ohne Punkt.", "The command needs two values: what and how much. Write 1000 without a comma.")],
         "print(sell(Item.ORE, 1000))",
@@ -190,9 +190,9 @@ MISSIONS = [
     Mission(
         "sell",
         ("Verkaufe zum guten Preis", "Sell at a good price"),
-        ("Nicht jedes Schiff zahlt gut. Lass dein Programm ohne Ende auf den Preis schauen und nur dann 1.000 Erz verkaufen, wenn er über dem "
-         "Durchschnitt von 0,01 liegt.",
-         "Not every ship pays well. Let your program watch the price forever and only sell 1,000 ore when it is above the average of 0.01."),
+        ("Nicht jedes Schiff zahlt gut. Lass dein Programm ohne Ende auf den Preis schauen und nur dann 1000 Erz verkaufen, wenn er über dem "
+         "Durchschnitt von 0.01 liegt. Kommazahlen schreibt Python mit Punkt.",
+         "Not every ship pays well. Let your program watch the price forever and only sell 1000 ore when it is above the average of 0.01."),
         [("Eine Endlosschleife, darin ein if mit einem Vergleich und danach eine kurze Pause.", "An endless loop, inside it an if with a comparison, followed by a short break."), ("Den Durchschnitt schreibst du mit Punkt: 0.01. Die Pause steht nicht im if, sondern darunter, sonst rennt dein Programm im Kreis.",
           "The average is 0.01. The break does not go inside the if but below it, otherwise your program runs in circles.")],
         "while True:\n    if get_price(Item.ORE) > 0.01:\n        sell(Item.ORE, 1000)\n    wait(1)",

@@ -100,6 +100,7 @@ function dialog({ title, text, ok = 'OK', cancel = tr('Abbrechen', 'Cancel'), in
   tick.checked = false;
   box.returnValue = '';
   no.onclick = () => box.close('cancel');
+  tick.onkeydown = (e) => { if (e.key === 'Enter') e.preventDefault(); };   // sonst schickt Enter auf dem Kästchen das ganze Fenster ab
   box.showModal();
   if (input !== null) field.focus(); else if (careful) no.focus(); else box.querySelector('.primary').focus();
   return new Promise((done) => {
@@ -356,7 +357,8 @@ async function showVersions() {
 
 async function deleteScript() {
   const name = current;
-  if (!await dialog({ title: tr(`${name} löschen?`, `Delete ${name}?`), text: tr('Die Datei wird endgültig gelöscht.', 'The file will be deleted for good.'), ok: tr('Löschen', 'Delete') })) return;
+  if (!await dialog({ title: tr(`${name} löschen?`, `Delete ${name}?`), careful: true, ok: tr('Löschen', 'Delete'),
+    text: tr('Das Skript verschwindet aus deiner Leiste. Hast du dich vertan, holst du es gleich danach unten in der Ausgabe zurück.', 'The script disappears from your bar. If it was a mistake, you can bring it back right afterwards in the output below.') })) return;
   await api('delete_script', { name });
   delete scripts[name];
   delete disk[name];
@@ -365,6 +367,18 @@ async function deleteScript() {
   game.desk.away = game.desk.away.filter((n) => n !== name);
   current = null;
   openScript('main.py' in scripts ? 'main.py' : Object.keys(scripts)[0]);
+  log(tr(`${name} ist gelöscht.`, `${name} is deleted.`), 'info', farmOutput);
+  const back = el('button', { type: 'button', className: 'restore', textContent: tr(`${name} zurückholen`, `Bring back ${name}`), onclick: guard(async () => {
+    const { content } = await api('restore_script', { name });
+    back.remove();
+    scripts[name] = disk[name] = content;
+    openScript(name);
+    editor.focus();
+    log(tr(`${name} ist wieder da.`, `${name} is back.`), 'info', farmOutput);
+  }) });
+  farmOutput.append(back);
+  farmOutput.scrollTop = farmOutput.scrollHeight;
+  editor.focus();
 }
 
 /** Änderungen aus anderen Editoren (z. B. VS Code) übernehmen. */
@@ -1841,8 +1855,8 @@ async function showRuns(resetting) {
     }));
   };
   const resetRun = async (r) => {
-    const answer = await dialog({ title: tr(`„${r.name}“ zurücksetzen?`, `Reset “${r.name}”?`), ok: tr('Zurücksetzen', 'Reset'),
-      text: tr('Rohstoffe, Upgrades und Missionen fangen wieder bei null an.', 'Resources, upgrades and missions start from zero again.'),
+    const answer = await dialog({ title: tr(`„${r.name}“ zurücksetzen?`, `Reset “${r.name}”?`), ok: tr('Zurücksetzen', 'Reset'), careful: true,
+      text: tr('Rohstoffe, Upgrades und Missionen fangen wieder bei null an. Zurück geht das nicht.', 'Resources, upgrades and missions start from zero again. There is no way back.'),
       check: tr('Auch die Skripte leeren. Die alten landen im Ordner „scripts_backup“.', 'Clear the scripts, too. The old ones are moved to the “scripts_backup” folder.') });
     if (!answer) return;
     await (r.active ? changeRun : api)('reset_game', { run: r.id, scripts: answer.checked });

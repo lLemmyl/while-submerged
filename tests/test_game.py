@@ -811,6 +811,66 @@ class CoachTests(CodeCase):
                 found = coach.diagnose(self.look("loop", source))
                 self.assertEqual((found["kind"], found["line"], found["right"]), ("problem", line, right), found["title"])
 
+    # Programm -> die richtige Zeile. None: Es gibt keinen Vorschlag, aber eine passende Erklärung
+    SLIPS = {
+        # Richtungen
+        "move(Nord)": "move(North)", "move(Ost)": "move(East)", "move(Süd)": "move(South)", "move(Sued)": "move(South)", "move(oben)": "move(North)",
+        "move(hoch)": "move(North)", "move(rechts)": "move(East)", "move(links)": "move(West)", "move(up)": "move(North)", "move(right)": "move(East)", "move(N)": "move(North)",
+        "move(\"oben\")": "move(North)", "nord()": "move(North)", "for r in [Nord, Ost]:\n    move(r)": "for r in [North, East]:", "move(Direction.oben)": "move(Direction.North)",
+        "bewege()": "move(North)", "gehe()": "move(North)", "bewege(rechts)": "move(East)",
+        "move(2)": "for i in range(2):\n    move(North)", "move(North, 2)": "for i in range(2):\n    move(North)", "move.North()": "move(North)", "move.rechts(2)": "for i in range(2):\n    move(East)",
+        # Zahlen
+        "sell(Item.ORE, 1.000)": "sell(Item.ORE, 1000)", "sell(Item.ORE, 1,000)": "sell(Item.ORE, 1000)", "sell(Item.ORE, 1 000)": "sell(Item.ORE, 1000)",
+        "if get_price(Item.ORE) > 0,01:\n    wait()": "if get_price(Item.ORE) > 0.01:", "if count(Item.ORE) > 1,000:\n    wait()": "if count(Item.ORE) > 1000:",
+        "if count(Item.ORE) > 1.000:\n    wait()": "if count(Item.ORE) > 1000:", "wait(4,0)": "wait(4.0)", "wait(0,5)": "wait(0.5)", "preis = 0,5\nprint(preis)": "preis = 0.5",
+        "for i in range(1,000):\n    wait()": "for i in range(1000):", "sell(Item.ORE, \"100\")": "sell(Item.ORE, 100)", "sell(100)": "sell(Item.ORE, 100)",
+        # Namen aus dem Spiel
+        "build('DRILL')": "build(Thing.DRILL)", "count(\"ore\")": "count(Item.ORE)", "unlock('SPEED')": "unlock(Upgrade.SPEED)", "build(\"bohrer\")": "build(Thing.DRILL)",
+        "build(3)": "build(Thing.DRILL)", "count(Thing.CRYSTAL)": "count(Item.CRYSTAL)", "build(Item.ORE)": None, "count(item.nodule)": "count(Item.NODULE)", "build(thing.drill)": "build(Thing.DRILL)",
+        "build.Thing.DRILL()": "build(Thing.DRILL)", "zähle(Item.ORE)": "count(Item.ORE)",
+        # Schreibweisen aus anderen Sprachen
+        "while True;\n    collect()": "while True:", "while (True) {\n    collect()\n}": "while (True):", "function greet():\n    wait()": "def greet():", "function greet() {\n    wait()\n}": "def greet():",
+        "if 3 => 2:\n    wait()": "if 3 >= 2:", "if 3 =< 4\n    wait()": "if 3 <= 4:", "if 1 <> 2:\n    wait()": "if 1 != 2:", "if can_collect() && True:\n    collect()": "if can_collect() and True:",
+        "if !can_collect():\n    wait()": "if not can_collect():", "let x = 5;": "x = 5", "console.log(\"Hi\")": "print(\"Hi\")", "wait(4) // warten": "wait(4)  # warten", "// Notiz": "# Notiz",
+        "end": None, "}": None, "sleep(3)": "wait(3)", "zeige(\"Hi\")": "print(\"Hi\")",
+        # Texte
+        "print('Ich hab's')": "print(\"Ich hab's\")", "print(\"Sag \"Hallo\" laut\")": "print('Sag \"Hallo\" laut')", "print(\"Hallo\nWelt\")": "print(\"Hallo Welt\")",
+        "print(\"Ich habe \" + 5)": "print(\"Ich habe\", 5)", "print(5 + \"a\")": "print(5, \"a\")", "x = \"a\" + 5\nprint(x)": "x = \"a\" + str(5)", "print[\"Hallo\"]": "print(\"Hallo\")",
+        "print = 'Hallo'": "print('Hallo')",
+        # Aufbau
+        "def f(a b):\n    return a": "def f(a, b):", "def greet:\n    wait()": "def greet():", "def meine funktion():\n    wait()": "def meine_funktion():", "try:\n    sonar()\nprint(1)": None,
+        "1x = 5": "x1 = 5", "meine zahl = 5\nprint(1)": "meine_zahl = 5", "mein-name = 5": "mein_name = 5", "x = ['ore': 2]": "x = {'ore': 2}", "print([for x in [1]: x*2])": "print([x*2 for x in [1]])",
+        "print([x if x > 1 for x in [1]])": "print([x for x in [1] if x > 1])", "collect()collect()": "collect()\ncollect()", "def double(): return 2 * x": "def double(x): return 2 * x",
+        "class Tank:\n    def __init__(self):\n        self.room = 1\n    def fill():\n        self.room = 2": "def fill(self):", "range = 5\nfor i in range(3):\n    wait()": "my_range = 5"}
+
+    def test_typical_slips(self):
+        """Jeder Vorschlag muss selbst stimmen: Danach meldet die Hilfe in dieser Zeile keinen Fehler mehr."""
+        for language in ("de", "en"):
+            with unittest.mock.patch.object(lang, "current", language):
+                for source, right in self.SLIPS.items():
+                    with self.subTest(source, language=language):
+                        found = coach.diagnose(self.look("loop", source))
+                        self.assertEqual((found["kind"], found["right"]), ("problem", right), found["title"])
+                        self.assertNotIn(found["title"], ("Diese Zeile versteht Python nicht", "Python does not understand this line"))
+                        if right:
+                            lines, line = source.split("\n"), found["line"]
+                            before = lines[line - 1][:len(lines[line - 1]) - len(lines[line - 1].lstrip())]
+                            gone = 1 if "\nWelt" in source else 0
+                            fixed = "\n".join([*lines[:line - 1], *(before + part for part in right.split("\n")), *lines[line + gone:]])
+                            again = coach.diagnose(self.look("loop", fixed))
+                            self.assertFalse(again["kind"] == "problem" and again["line"] == line, (fixed, again["title"]))
+
+    def test_the_reason_is_named_everywhere(self):
+        """Missionskarte und Ausgabe sagen dasselbe wie die Hilfe, statt nur „bricht mit einem Fehler ab“."""
+        for source, reason in (("move(Nord)", "Meinst du North?"), ("move(2)", "move() fährt immer genau ein Feld."), ("print([1][3])", "So lang ist die Liste nicht."),
+                               ("wait('x')", "wait() erwartet eine Zahl."), ("a = 'x'\nprint(a + 5)", "Text und Zahl lassen sich nicht zusammenrechnen.")):
+            with self.subTest(source):
+                error, scripts = self.run_code(source, World(seed=1))[0].error, {"main.py": source}
+                self.assertEqual(coach.reason(error, scripts, World(seed=1)), reason)
+        error = self.run_code("move(Nord)", World(seed=1))[0].error
+        self.assertEqual(coach.hint(error, {"main.py": "move(Nord)"}), "Meinst du North? So stimmt die Zeile: move(North)")
+        self.assertEqual(coach.hint(error, {}), error["hint"])
+
     def test_guessed_names(self):
         for source, right in (("count(Item.ERZ)", "count(Item.ORE)"), ("count(Item.Erz)", "count(Item.ORE)"), ("count(Item.KNOLLE)", "count(Item.NODULE)"),
                               ("count(Item.NODULES)", "count(Item.NODULE)"), ("build(Thing.BOHRER)", "build(Thing.DRILL)"),
@@ -859,7 +919,7 @@ class CoachTests(CodeCase):
                 ("print(1 + 'a')", 1, "Text und Zahl lassen sich nicht zusammenrechnen"),
                 ("def f(a, b):\n    return a\nf(1)", 3, "f() braucht noch Angaben"),
                 ("def f(a):\n    return a\nf(1, 2)", 3, "Zu viele Angaben für f()"),
-                ("sum = 3\nsum([1])", 2, "Hier steht ein Wert, kein Befehl"),
+                ("tank = 3\ntank([1])", 2, "Hier steht ein Wert, kein Befehl"),
                 ("n = 3\nfor i in n:\n    pass", 2, "Das lässt sich nicht der Reihe nach durchgehen"),
                 ("x = 5\nprint(x[0])", 2, "Eckige Klammern gehen hier nicht"), ("print('a' < 3)", 1, "Diese beiden lassen sich nicht vergleichen"),
                 ("print({[1]: 2})", 1, "Damit kann man hier nicht nachschlagen"), ("a, b = [1, 2, 3]", 1, "Die Anzahl passt nicht"),
@@ -2445,6 +2505,24 @@ class ServerTests(unittest.TestCase):
             self.call("delete_game", run=run)
         self.call("delete_script", name="helfer.py")
         self.call("desk", stops={}, order=[])
+
+    def test_deleted_scripts_come_back(self):
+        """Ein gelöschtes Skript kommt mit seinen früheren Fassungen zurück, auch wenn es mehrmals gelöscht wurde."""
+        self.game.write_script("weg.py", "print(1)\n")
+        self.game.versions.keep("weg.py", "print(0)\n")
+        for text in ("print(1)\n", "print(2)\n"):
+            self.game.write_script("weg.py", text)
+            self.assertEqual(self.call("delete_script", name="weg.py"), (200, None))
+            self.assertNotIn("weg.py", self.call("scripts")[1]["scripts"])
+            self.assertEqual(self.call("restore_script", name="weg.py"), (200, {"content": text}))
+            self.assertEqual([v["text"] for v in self.call("versions", name="weg.py")[1]["versions"]], ["print(0)\n"])
+        self.assertEqual(self.call("restore_script", name="weg.py")[0], 400)   # nichts mehr im Papierkorb
+        self.call("delete_script", name="weg.py")
+        self.game.write_script("weg.py", "neu = 1\n")
+        self.assertEqual(self.call("restore_script", name="weg.py")[0], 400)   # überschreibt nichts Neues
+        self.assertEqual(self.call("scripts")[1]["scripts"]["weg.py"], "neu = 1\n")
+        self.call("delete_script", name="weg.py")
+        self.assertEqual(self.call("restore_script", name="../save.py")[0], 400)
 
     def test_versions_in_the_same_moment(self):
         """Zwei Fassungen in derselben Millisekunde überschreiben sich nicht."""

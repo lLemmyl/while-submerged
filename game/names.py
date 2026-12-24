@@ -18,6 +18,18 @@ NAMES = {
 }
 
 
+# Wie Anfänger die Richtungen nennen. Einzelne Buchstaben zählen nur in den Klammern von move() und swap()
+DIRECTIONS = {word: code for code, words in {
+    "North": "north nord norden noerdlich oben hoch rauf hinauf aufwaerts up upwards top n", "East": "east ost osten oestlich rechts right e o",
+    "South": "south sued sueden suedlich suden unten runter hinunter abwaerts down downwards bottom s", "West": "west westen westlich links left w"}.items()
+              for word in words.split()}
+
+
+def direction(word):
+    """North, East, South oder West zu Wörtern wie Nord, oben oder right, sonst None."""
+    return DIRECTIONS.get(_plain(word))
+
+
 def title(kind, name):
     """Der Anzeigename zu Item.ORE und so weiter."""
     return pick(NAMES[kind][name])

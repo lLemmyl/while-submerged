@@ -34,6 +34,7 @@ NAME = desktop.NAME
 WEB = os.path.join(desktop.ROOT, "web")
 DATA = desktop.data_dir()
 TIME = "%Y-%m-%d_%H-%M-%S"
+DELETED = 10   # so viele gelöschte Skripte lassen sich zurückholen
 BACKUP_NAME = re.compile(r"\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d")
 # Der erste Spielstand liegt direkt in DATA, jeder weitere in DATA/runs/ZEITPUNKT
 FIRST_RUN = "main"
@@ -184,6 +185,7 @@ class Slot:
                  # Für den Hinweis, dass noch die alte Fassung läuft
                  "used": self.used if running else [], "edited": self.edited if running else []}
         if session and not running and session.error and not state["log"]:
+            session.error["hint"] = coach.hint(session.error, self.ran or {})
             state["error"] = self.failed = session.error
             session.error, session.explained = None, True   # der Fehler sagt schon alles, „nichts passiert“ wäre daneben falsch
         return state
@@ -727,9 +729,39 @@ class Game:
     def cmd_delete_script(self, name):
         if name == "main.py":
             raise UserError(tr("main.py kann nicht gelöscht werden.", "main.py can't be deleted."))
-        os.remove(self._path(name))
-        shutil.rmtree(os.path.join(self.versions.folder, name), ignore_errors=True)
+        path, bin = self._path(name), os.path.join(run_folder(self.run), "deleted")
+        for old in sorted(os.listdir(bin))[:-DELETED + 1] if os.path.isdir(bin) else ():   # nur die letzten bleiben
+            shutil.rmtree(os.path.join(bin, old), ignore_errors=True)
+        place = free_path(os.path.join(bin, time.strftime(TIME)))
+        os.makedirs(place)
+        try:
+            os.replace(path, os.path.join(place, name))
+        except OSError:   # gerade in einem anderen Programm offen, oder schon weg
+            os.rmdir(place)
+            raise UserError(tr(f"{name} lässt sich gerade nicht löschen. Ist die Datei noch in einem anderen Programm offen?",
+                               f"{name} can't be deleted right now. Is the file still open in another program?")) from None
+        try:
+            os.rename(os.path.join(self.versions.folder, name), os.path.join(place, "versions"))
+        except OSError:
+            pass   # keine früheren Fassungen, oder ein anderes Programm hat eine davon offen
         self.cmd_desk()   # vergisst, was zu diesem Skript gehörte
+
+    def cmd_restore_script(self, name):
+        """Holt ein gelöschtes Skript samt seinen früheren Fassungen zurück, das zuletzt gelöschte zuerst."""
+        path, bin = self._path(name), os.path.join(run_folder(self.run), "deleted")
+        place = next((os.path.join(bin, p) for p in sorted(os.listdir(bin) if os.path.isdir(bin) else (), reverse=True)
+                      if os.path.isfile(os.path.join(bin, p, name))), None)
+        if place is None:
+            raise UserError(tr(f"{name} ist nicht mehr da.", f"{name} is no longer there."))
+        if name.lower() in (n.lower() for n in self.scripts()):
+            raise UserError(tr("Diese Datei gibt es schon.", "This file already exists."))
+        os.replace(os.path.join(place, name), path)
+        try:
+            os.rename(os.path.join(place, "versions"), os.path.join(self.versions.folder, name))
+        except OSError:
+            pass
+        shutil.rmtree(place, ignore_errors=True)
+        return {"content": read_file(path, "utf-8-sig", "replace")}
 
     def cmd_run(self, name, step=False, restart=False):
         if restart:
@@ -1177,7 +1209,7 @@ class Game:
             self.cmd_stop()
         folder, runs = run_folder(run), os.path.join(DATA, "runs")
         paths = [folder] if run != FIRST_RUN else [
-            p for p in (os.path.join(folder, n) for n in ("save.json", "scripts", "versions", "desk.json", "save.json.backup")) if os.path.exists(p)]
+            p for p in (os.path.join(folder, n) for n in ("save.json", "scripts", "versions", "deleted", "desk.json", "save.json.backup")) if os.path.exists(p)]
         # Erst beiseitelegen: Hat ein anderes Programm etwas davon offen, bleibt so alles ganz
         trash, moved = os.path.join(runs, f".trash-{secrets.token_hex(4)}"), []
         with self.saving, self.lock:
