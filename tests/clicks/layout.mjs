@@ -104,5 +104,5 @@ await click('#handbook-found button');
 await still(pages);
 T('Treffer steht auf der aufgeschlagenen Seite', await ev(`(() => { const r = document.querySelector('#handbook article').getBoundingClientRect(), q = document.querySelector('#handbook .hit')?.getBoundingClientRect(); return Boolean(q) && q.left >= r.left && q.right <= r.right && q.top >= r.top && q.bottom <= r.bottom; })()`));
 await size(1400, 850);
-T('Schmaler: wieder eine Seite', !(await still(pages)).on, await pages());
+T('Schmaler: wieder eine Seite', await until(async () => !(await pages()).on, 20000), await pages());
 await close();
