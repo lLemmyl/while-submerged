@@ -10,7 +10,7 @@
 - Deleting a script can be undone, and pressing Enter by accident no longer deletes anything.
 - The first missions are calmer: rewards come after the output, and explanations wait until you have finished typing.
 - Windows, large text and very small or very wide screens have been checked everywhere, and nothing is cut off any more.
-- Better for screen readers and for playing with the keyboard only.
+- Tested with a real screen reader: it now reads out every button and stays quiet when nothing happens. Playing with the keyboard only is easier too.
 - The game no longer freezes for two seconds shortly after starting. On computers without a graphics card, especially with Linux, it no longer hangs.
 - If a program falls asleep while it is being checked, the check starts again on its own, so a finished mission is always ticked off.
 - Saves keep working.
@@ -25,7 +25,7 @@
 - Ein gelöschtes Skript lässt sich zurückholen, und ein versehentliches Enter löscht nichts mehr.
 - Die ersten Missionen sind ruhiger: Belohnungen kommen nach der Ausgabe, und Erklärungen warten, bis du fertig getippt hast.
 - Fenster, große Schrift und sehr kleine oder sehr breite Bildschirme sind überall geprüft, nichts ist mehr abgeschnitten.
-- Besser für Vorlese-Programme und für alle, die nur mit der Tastatur spielen.
+- Mit einem echten Vorlese-Programm getestet: Es liest jetzt jeden Knopf vor und bleibt still, wenn nichts passiert. Auch nur mit der Tastatur spielt es sich leichter.
 - Kurz nach dem Start bleibt das Bild nicht mehr zwei Sekunden stehen. Auf Rechnern ohne Grafikkarte, vor allem mit Linux, hängt das Spiel nicht mehr.
 - Schläft ein Programm beim Prüfen ein, beginnt die Prüfung von selbst neu. So wird eine geschaffte Mission immer abgehakt.
 - Spielstände laufen weiter.
