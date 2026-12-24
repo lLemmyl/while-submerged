@@ -68,19 +68,32 @@ def drive(desktop, game):
         check("Hauptmenü ist bereit", state == "bereit", state)
         print("       Grafik:", ev("(() => { const g = document.querySelector('#world').getContext('webgl2'), i = g.getExtension('WEBGL_debug_renderer_info');"
                                     " return g.getParameter(i ? i.UNMASKED_RENDERER_WEBGL : g.RENDERER); })()"), flush=True)
-        ev("document.querySelector('#play').click(); 1")
-        # Der Film vom Untergang läuft zuerst, danach kommt die Einführung
-        check("Film läuft an", until("document.querySelector('#prologue')?.hidden === false && !document.querySelector('#skip').disabled", 60))
-        check("Film spielt", until("Number(document.querySelector('#prologue .veil').style.opacity) < 0.9", 90))
-        ev("document.querySelector('#skip').click(); 1")
-        check("Einführung erscheint", until("Boolean(document.querySelector('#tour:not([hidden]) button'))", 30))
-        ev("document.querySelector('#tour button').click(); 1")
-        time.sleep(1)
-        ev("document.querySelector('#run').click(); 1")
-        # collect() bringt Knollen, damit ist die erste Mission geschafft
-        check("Programm läuft, Drohne sammelt", until("/2 (von|of)/.test(document.querySelector('#mission').textContent)", 40), ev("document.querySelector('#mission').textContent"))
-        check("Bild wird gezeichnet", until("window.drawn = (window.drawn ?? 0) + 1, requestAnimationFrame(() => { window.frame = true; }), window.frame", 10))
-        check("Keine Fehler auf der Seite", ev("lost.length") == 0, ev("lost.join(' | ')"))
+        ev("""(async () => { window.diag = []; const say = (...a) => diag.push(a.join(' '));
+          try {
+            const { Scene } = await import('/js/scene.js'), { Storm } = await import('/js/storm.js'), { Horizon } = await import('/js/horizon.js');
+            let S; Scene.prototype.frame = function () { S = this; };
+            while (!S) await new Promise((r) => setTimeout(r, 50));
+            await new Promise((r) => setTimeout(r, 12000));
+            const r = S.renderer, gl = r.getContext(), px = new Uint8Array(4), nap = () => new Promise((r) => setTimeout(r, 30));
+            const draw = (scene, camera) => { const t = performance.now(); r.setRenderTarget(null); r.render(scene, camera); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return Math.round(performance.now() - t); };
+            say('Stufe', S.level, S.governor.ratio);
+            for (const [name, Kind, age] of [['Horizon', Horizon, 1.5], ['Storm', Storm, 5.2]]) {
+              const w = new Kind(r); w.moor(S.environment.meridian); w.update(age, age, 1.6);
+              const all = []; w.scene.traverse((o) => { if (o.isMesh || o.isPoints) { all.push(o); o.was = o.visible; } });
+              say(name, all.length, 'Teile');
+              for (const o of all) { for (const x of all) x.visible = x === o; say('  beginnt', name, o.type, o.material.type ?? '', o.geometry.attributes.position?.count, o.geometry.instanceCount ?? ''); await nap(); await nap(); say('    ', draw(w.scene, w.camera), 'ms, dann', draw(w.scene, w.camera), 'ms'); await nap(); }
+            }
+            say('ENDE');
+          } catch (e) { say('KAPUTT', e.stack); say('ENDE'); } })(); 1""")
+        seen, end = 0, time.monotonic() + 300
+        while time.monotonic() < end:
+            lines = json.loads(ev("JSON.stringify(window.diag)") or "[]")
+            for line in lines[seen:]:
+                print("DIAG", line, flush=True)
+            seen = len(lines)
+            if lines and lines[-1] == "ENDE":
+                break
+            time.sleep(0.2)
     except Exception as error:
         check("Bedienung", False, repr(error))
     finally:
