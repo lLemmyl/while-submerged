@@ -70,7 +70,7 @@ def drive(desktop, game):
                                     " return g.getParameter(i ? i.UNMASKED_RENDERER_WEBGL : g.RENDERER); })()"), flush=True)
         ev("""(async () => { window.diag = []; const say = (...a) => diag.push(a.join(' '));
           try {
-            const { Scene } = await import('/js/scene.js'), { Storm } = await import('/js/storm.js'), { Horizon } = await import('/js/horizon.js');
+            const { Scene } = await import(location.origin + '/js/scene.js'), { Storm } = await import(location.origin + '/js/storm.js'), { Horizon } = await import(location.origin + '/js/horizon.js');
             let S; Scene.prototype.frame = function () { S = this; };
             while (!S) await new Promise((r) => setTimeout(r, 50));
             await new Promise((r) => setTimeout(r, 12000));
