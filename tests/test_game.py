@@ -2641,10 +2641,10 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(self.call("delete_script", name="helfer.py")[0], 200)
 
     def test_copied_solutions_run(self):
-        """„Lösung kopieren“ liefert je Datei genau ihren Inhalt, nie mehrere in einem."""
+        """„Lösung kopieren“ liefert je Datei genau ihren Inhalt, nie mehrere in einem. Im deutschen Spiel mit deutschen Texten."""
         for mission in missions.MISSIONS:
             copies = mission.to_dict()["copies"]
-            self.assertEqual([code for _, code in copies], [*(code for _, code in mission.files), mission.solution])
+            self.assertEqual([code for _, code in copies], [*(code for _, code in mission.files), solutions.spoken(mission.key, mission.solution)])
             self.assertEqual(all(name for name, _ in copies), len(copies) > 1, mission.key)
 
     def test_locked_files_are_not_lost(self):
@@ -3186,8 +3186,12 @@ class ServerTests(unittest.TestCase):
 
         def edited(name, content):
             self.call("save_script", name=name, content=content)
-            time.sleep(0.3)
+            for _ in range(25):   # auf langsamen Rechnern dauert es etwas, bis der neue Stand verglichen ist
+                time.sleep(0.3)
+                if self.game.snapshot()["edited"] == wanted.get((name, content), []):
+                    break
             return self.game.snapshot()["edited"]
+        wanted = {("main.py", loop + "    collect("): ["main.py"], ("helfer.py", "x = 1"): ["helfer.py"], ("anderes.py", "x = 1"): ["anderes.py", "helfer.py"], ("leer.py", "# leer"): ["anderes.py", "helfer.py"]}
         try:
             self.call("run", name="main.py")
             self.assertEqual(self.game.snapshot()["used"], ["main.py", "helfer.py"])
