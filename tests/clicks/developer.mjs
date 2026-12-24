@@ -58,11 +58,15 @@ const missions = await ev(`[...document.querySelectorAll('#dev optgroup option')
 T('Alle Missionen stehen zur Wahl', missions.length > 170, missions.length);
 if (only !== 'buttons') {
   let wrong = [];
+  const power = [];
   for (const [key, title] of missions) {
     await ev(`(() => { const s = document.querySelector('#dev select'); s.value = ${JSON.stringify(key)}; s.dispatchEvent(new Event('change')); })()`);
     if (!(await until(async () => (await text('#mission')).includes(title), 6000, 40))) wrong.push([key, (await text('#mission')).slice(0, 80)]);
+    power.push([key, parseInt(await ev(`document.querySelector('#power .value').textContent`))]);
   }
   T('Jeder Sprung zeigt seine Mission', !wrong.length, wrong);
+  const full = power.findIndex(([, percent]) => percent === 100);
+  T('Der Strom ist voll, sobald man auftauchen kann', power[0][1] === 0 && power[full]?.[0] === 'surface' && power.slice(full).every(([, percent]) => percent === 100), power[full]);
   await until(() => ev(`document.querySelector('#concept').open`), 6000);
   await quiet();
 }

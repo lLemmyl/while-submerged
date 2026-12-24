@@ -300,6 +300,9 @@ if (PART === 3) {
   await sleep(1000);
   await ev(`document.querySelectorAll('#handbook nav button')[5].click()`);
   await sleep(1000);
+  // Auf GitHub sind die Animationen von Windows aus, dann blättert das Spiel absichtlich nicht
+  const calm = on => ev(`(s => { const old = s.checked; s.checked = ${on}; s.onchange(); return old; })(document.querySelector('#still'))`);
+  const before = await calm(false);
   T('Die Seite hebt sich vor den Titel', await ev(`(() => {
     document.querySelectorAll('#handbook nav button')[${n - 1}].click();   // im selben Zug, sonst ist die Seite auf langsamen Rechnern schon umgeblättert
     for (const a of document.getAnimations()) if (a.animationName === 'leaf') { a.pause(); a.currentTime = 200; }
@@ -311,6 +314,7 @@ if (PART === 3) {
   })()`));
   await sleep(1000);
   T('Umgeblättertes bleibt nicht liegen', (await ev(`document.querySelectorAll('.leaf').length`)) === 0);
+  await calm(before);
   await click('#handbook .leafing .before');
   await sleep(1000);
   T('Zurückblättern', (await ev(`[...document.querySelectorAll('#handbook nav button')].findIndex((b) => b.ariaCurrent === 'true')`)) === n - 2);

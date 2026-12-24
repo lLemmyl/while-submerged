@@ -65,7 +65,7 @@ for (const name of ['whale', 'swarm', 'eruption', 'plankton']) {
   T(`Großer Moment: ${name}`, seen.mid[0] === name && seen.mid[4] && seen.mid[1] === (name === 'whale') && seen.mid[2] === (name === 'swarm') && seen.mid[3] === (name === 'plankton') && seen.end === null, seen);
 }
 T('Weniger Bewegung lässt sie weg', await ev(`(() => { const W = window.S.wonders; W.play('whale'); W.update(0.1, 1, 1, true, true); W.wait = 0; W.update(0.1, 1, 1, true, true); return W.name === null && !W.whale.visible; })()`));
-T('Sonst kommt ab und zu einer', await ev(`(() => { const W = window.S.wonders; W.wait = 0; W.update(0.1, 1, 1, true, false); const name = W.name; W.name = null; return Boolean(name) && W.wait > 300; })()`));
+T('Sonst kommt ab und zu einer', await ev(`(() => { const W = window.S.wonders; W.name = null; W.wait = 0; W.update(0.1, 1, 1, true, false); const name = W.name; W.name = null; return Boolean(name) && W.wait > 300; })()`));
 
 // --- Verdecktes Meer kostet nichts, und nach dem Schließen ist es sofort wieder da
 for (const id of ['#upgrades', '#handbook']) {

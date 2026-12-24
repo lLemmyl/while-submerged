@@ -497,16 +497,17 @@ function drawSea() {
   box.style.setProperty('--left', event.left / 45);
 }
 
-/** Bordstrom: Das Spiel beginnt mit einem Stromausfall, jede geschaffte Mission bringt etwas zurück. */
+/** Bordstrom: Das Spiel beginnt mit einem Stromausfall, jede geschaffte Mission bringt etwas zurück. Voll ist die Anzeige genau dann,
+    wenn man auftauchen kann. Das verrät nur die kleine Sonne am Ende der Skala. */
 function drawPower(running) {
-  const total = game.missions.length, done = state.mission ?? total, box = $('#power'), percent = Math.floor(done / total * 100);
+  const total = game.missions.findIndex((m) => m.upgrade === 'surface'), done = state.won !== null ? total : Math.min(state.mission ?? total, total), box = $('#power'), percent = Math.floor(done / total * 100);
   box.hidden = false;
   box.classList.toggle('on', running);
   if (drawPower.key === `${done} ${total}`) return;
   drawPower.key = `${done} ${total}`;
   box.style.setProperty('--v', done / total);
   box.querySelector('.value').textContent = `${percent} %`;
-  box.title = box.ariaLabel = tr(`Bordstrom: ${percent} %. ${done} von ${total} Missionen geschafft`, `Power on board: ${percent} %. ${done} of ${total} missions completed`);
+  box.title = box.ariaLabel = tr(`Bordstrom: ${percent} %. ${percent < 100 ? 'Am Ende der Skala ist eine kleine Sonne eingeritzt.' : 'Genug, um aufzutauchen.'}`, `Power on board: ${percent} %. ${percent < 100 ? 'A small sun is scratched in at the end of the scale.' : 'Enough to surface.'}`);
 }
 
 function buildPower() {
@@ -520,6 +521,7 @@ function buildPower() {
     <linearGradient id="pw-glass" x1="0" y1="0" x2=".7" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".5"/><stop offset=".42" stop-color="#fff" stop-opacity=".06"/><stop offset=".44" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>
     <circle cx="50" cy="50" r="49" fill="url(#pw-ring)" stroke="#1a1206" stroke-width="1"/><circle cx="50" cy="50" r="41" fill="#20160a"/><circle cx="50" cy="50" r="39.5" fill="url(#pw-face)"/><circle class="lit" cx="50" cy="50" r="39.5" fill="url(#pw-lit)"/>
     <path d="M${at(-120, 34)}A34 34 0 0 1 ${at(-72, 34)}" fill="none" stroke="#a83a26" stroke-width="3.4"/><path d="M${at(72, 34)}A34 34 0 0 1 ${at(120, 34)}" fill="none" stroke="#3b7a4a" stroke-width="3.4"/>${marks}${screws}
+    <g transform="translate(0 -13)" fill="none" stroke="#2a2015" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" opacity=".8"><path d="M27 59.500v8M24 63.600c.3 2.700 1.500 4 3 4s2.700-1.300 3-4M25.400 61.700h3.200"/><circle cx="27" cy="58.300" r="1.200"/><path d="M69.600 65.600a3.500 3.500 0 0 1 6.800 0M73 59.200v-1.500M68.900 61.400l-1-1.100M77.100 61.400l1-1.100M67.600 68.200c.9-.9 1.800-.9 2.700 0s1.800.9 2.700 0 1.800-.9 2.700 0 1.800.9 2.700 0"/></g>
     <text x="50" y="83">${tr('STROM', 'POWER')}</text><text class="value" x="50" y="71"></text>
     <g class="needle"><path d="M49.4 60L50.4 20h1.4L53 60z" fill="#0004"/><path d="M48.2 60L49.3 18h1.4L51.8 60z" fill="#8a2413"/></g><circle cx="50" cy="50" r="5" fill="url(#pw-ring)" stroke="#1a1206" stroke-width=".8"/><circle cx="50" cy="50" r="39.5" fill="url(#pw-glass)" opacity=".7"/></svg>`;
   $('#power').onclick = showMissions;

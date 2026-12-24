@@ -106,40 +106,57 @@ function seahorses() {
   return bend(weld(T.mergeGeometries(parts)), (x, y) => { const h = Math.max(0, y) ** 1.5; return [0.085 * h, 0, 0.05 * h, y * 0.8]; });
 }
 
-/** Krake auf einem alten Tonkrug */
-function octopus() {
+/** Krake auf einem Felsen. Fels, Haut und Arme rechnen mit derselben Oberfläche, deshalb liegt alles wirklich auf. sand(x, z) = Höhe des Bodens um ihn herum. */
+function octopus(sand) {
   const parts = [], spot = (x, y, z, base = '#c9572f') => mix(mix(base, '#f0a15a', smooth(fbm(x * 9, y * 9, z * 9), 0.0, 0.3)), '#6a1f1c', smooth(fbm(x * 21 + 4, y * 21, z * 21), 0.05, 0.3) * 0.8);
-  const jar = [[0.0, 0.0], [0.13, 0.0], [0.20, 0.06], [0.30, 0.22], [0.325, 0.36], [0.27, 0.50], [0.15, 0.60], [0.125, 0.66], [0.13, 0.76], [0.17, 0.79], [0.165, 0.81], [0.11, 0.79], [0.095, 0.66]].map(([r, y]) => new T.Vector2(r, y));
-  const pot = part(new T.LatheGeometry(new T.SplineCurve(jar).getPoints(34), 30), '#fff');
-  paint(pot, (x, y, z) => { const band = Math.abs(y - 0.40) < 0.035 || Math.abs(y - 0.30) < 0.012; return mix(band ? '#5c2b1c' : '#b4714a', '#5f6b48', smooth(fbm(x * 5, y * 5, z * 5) - y * 0.2, 0.0, 0.25)); });
-  pot.rotateZ(1.32).translate(0.34, 0.24, 0.0);
-  for (const s of [-1, 1]) parts.push(snake([V(-0.29, 0.30, s * 0.11), V(-0.27, 0.34, s * 0.23), V(-0.10, 0.36, s * 0.27), V(-0.04, 0.33, s * 0.23)], () => 0.022, () => new T.Color('#a8653f'), 8, 14));
-  parts.push(pot);
-  // Kopf und Mantel über dem Krug
-  const head = part(new T.SphereGeometry(1, 32, 22), '#fff'), p = head.attributes.position, sit = V(0.03, 0.60, 0.03);
+  /** Punkt auf dem Fels: down = Winkel ab der Spitze, a = Richtung, off = Abstand zur Oberfläche */
+  const rock = (down, a, off = 0) => {
+    const x = Math.sin(down) * Math.cos(a), y = Math.cos(down), z = Math.sin(down) * Math.sin(a), r = 1 + 0.16 * fbm(x * 1.7 + 3, y * 1.7, z * 1.7) + 0.05 * fbm(x * 5, y * 5 + 7, z * 5);
+    return V(x * (0.44 * r + off), y * (0.40 * r + off), z * (0.38 * r + off));
+  };
+  const stone = part(new T.SphereGeometry(1, 48, 34), '#fff'), q = stone.attributes.position;
+  for (let i = 0; i < q.count; i++) q.setXYZ(i, ...rock(Math.acos(clamp(q.getY(i), -1, 1)), Math.atan2(q.getZ(i), q.getX(i))).toArray());
+  stone.computeVertexNormals();
+  parts.push(paint(stone, (x, y, z) => mix(mix('#5a5f63', '#8b8a80', smooth(fbm(x * 6, y * 6, z * 6), -0.2, 0.3)), '#5d7a3e', smooth(fbm(x * 4 + 9, y * 4, z * 4) + y * 0.35, 0.12, 0.42) * 0.85)));
+  for (let i = 0; i < 16; i++) { const at = rock(0.95 + 0.7 * ((i * 0.37) % 1), i * 2.39996, 0.004); parts.push(ball(1, i % 3 ? '#a89f8a' : '#8d8371', at.toArray(), [0.009 + 0.004 * (i % 3), 0.008, 0.009 + 0.004 * (i % 3)], 7)); }   // Seepocken
+  // Mantel: ein weicher Sack, der nach hinten hängt
+  const top = rock(0, 0).y, head = part(new T.SphereGeometry(1, 40, 28), '#fff'), p = head.attributes.position;
   for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), wide = 0.15 + 0.055 * smooth(y, -0.3, 0.7);
-    p.setXYZ(i, x * wide, y * 0.22 + 0.10 + 0.008 * fbm(x * 6, y * 6, z * 6), z * wide * 1.05 - 0.13 * smooth(y, -0.2, 1.0));
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), up = smooth(y, -0.9, 0.7), wide = 0.105 + 0.075 * up;
+    p.setXYZ(i, x * wide + 0.004 * fbm(x * 8, y * 8, z * 8), top + 0.115 + y * 0.155 - 0.05 * smooth(-z, 0.2, 1) * up, z * wide * 1.12 - 0.15 * up);
   }
   head.computeVertexNormals();
-  parts.push(paint(head, (x, y, z) => spot(x, y, z)).translate(sit.x, sit.y, sit.z));
-  for (const s of [-1, 1]) parts.push(ball(0.056, '#b0502c', [sit.x + s * 0.098, sit.y + 0.045, sit.z + 0.105]), ball(0.034, '#d9a838', [sit.x + s * 0.112, sit.y + 0.060, sit.z + 0.134]), ball(1, '#050505', [sit.x + s * 0.117, sit.y + 0.069, sit.z + 0.156], [0.021, 0.010, 0.013]));
-  // Acht Arme hängen über den Krug und rollen sich am Ende auf
-  for (let i = 0; i < 8; i++) {
-    const a = i / 8 * TAU + 0.2, long = 0.95 + 0.42 * Math.sin(i * 2.4), turn = (i % 2 ? 1 : -1) * (0.9 + 0.5 * Math.cos(i * 1.7)), lift = 0.12 + 0.16 * Math.max(0, Math.sin(i * 3.1)), way = [];
-    for (let k = 0; k <= 9; k++) {
-      const t = k / 9, r = 0.05 + 0.44 * long * Math.sin(Math.min(1, t * 1.25) * 1.35), b = a + turn * t * t * 1.15 + 0.16 * Math.sin(t * 9 + i);
-      way.push(V(sit.x + Math.cos(b) * r, sit.y - 0.09 + 0.05 * Math.sin(t * 5) - 0.48 * smooth(t, 0.12, 0.8) + lift * smooth(t, 0.68, 1), sit.z + Math.sin(b) * r));
+  parts.push(paint(head, (x, y, z) => spot(x, y, z)));
+  const eye = top + 0.115;
+  for (const s of [-1, 1]) parts.push(ball(0.047, '#b0502c', [s * 0.083, eye, 0.055]), ball(0.031, '#d9a838', [s * 0.096, eye + 0.010, 0.078]), ball(1, '#050505', [s * 0.102, eye + 0.014, 0.103], [0.018, 0.0075, 0.009]),
+    snake([V(s * 0.05, eye + 0.030, 0.082), V(s * 0.088, eye + 0.047, 0.092), V(s * 0.125, eye + 0.030, 0.070)], () => 0.014, () => new T.Color('#b0502c'), 7, 8));   // schweres Lid
+  parts.push(snake([V(0.09, top + 0.06, -0.02), V(0.145, top + 0.07, 0.02), V(0.165, top + 0.085, 0.05)], (t) => 0.026 - 0.008 * t, () => new T.Color('#a8472a'), 9, 8));   // Atemrohr
+  // Acht Arme: liegen am Fels an, laufen auf den Sand aus und rollen sich dort ein
+  const arms = Array.from({ length: 8 }, (_, i) => ({ a: (i + 0.5) / 8 * TAU + 0.10 * Math.sin(i * 2.7), turn: (i % 2 ? 1 : -1) * (0.30 + 0.22 * Math.cos(i * 1.7)), far: 0.10 + 0.13 * (0.5 + 0.5 * Math.sin(i * 2.4)) }));
+  const thick = (t) => 0.050 * (1 - t) ** 0.75 + 0.008, floor = (at, up = 0) => at.setY(Math.max(at.y, sand(at.x, at.z) + 0.022 + up));
+  arms.forEach(({ a, turn, far }, i) => {
+    const way = [];
+    for (let k = 0; k <= 8; k++) {
+      const t = k / 8, down = 0.16 + 1.30 * t, b = a + turn * t * t + 0.13 * Math.sin(t * 8 + i), at = rock(down, b, thick(t * 0.62) * 0.72);
+      way.push(floor(at, thick(0.6)));
     }
-    const tip = way[9], out = V(Math.cos(a), 0, Math.sin(a));
-    way.push(tip.clone().addScaledVector(out, -0.045).add(V(0, 0.075, 0)), tip.clone().addScaledVector(out, -0.115).add(V(0, 0.055, 0)), tip.clone().addScaledVector(out, -0.095).add(V(0, 0.0, 0)));
-    parts.push(snake(way, (t) => 0.056 * (1 - t) ** 0.8 + 0.009, (t, up) => mix('#f3c9a6', spot(Math.cos(a) + t, up, i), smooth(up, -0.5, 0.0)), 9, 34));
+    const foot = way[8], out = V(Math.cos(a + turn), 0, Math.sin(a + turn)), side = V(-out.z, 0, out.x).multiplyScalar(Math.sign(turn)), on = (u, v, y) => way.push(foot.clone().addScaledVector(out, u).addScaledVector(side, v).setY(-9)) && floor(way.at(-1), y);
+    on(far * 0.6, 0.02, 0.012); on(far, 0.07, 0.008); on(far + 0.02, 0.135, 0.010); on(far - 0.035, 0.165, 0.024); on(far - 0.065, 0.125, 0.040); on(far - 0.035, 0.095, 0.050);
+    parts.push(snake(way, thick, (t, up) => mix('#f3c9a6', spot(Math.cos(a) + t, up, i), smooth(up, -0.55, -0.05)), 10, 54));
+  });
+  // Haut zwischen den Armen, am weitesten dort, wo ein Arm liegt
+  const web = new T.PlaneGeometry(1, 1, 96, 12), w = web.attributes.position;
+  for (let i = 0; i < w.count; i++) {
+    const a = (w.getX(i) + 0.5) * TAU, t = 0.5 - w.getY(i), near = Math.max(...arms.map((arm) => Math.cos(clamp((((a - arm.a + Math.PI) % TAU + TAU) % TAU - Math.PI) * 4, -Math.PI, Math.PI)))), at = rock(0.05 + t * (0.60 + 0.24 * near), a, 0.075 * (1 - t) ** 1.4 + 0.006 + 0.016 * Math.max(0, near) * (1 - t));
+    w.setXYZ(i, at.x, at.y, at.z);
   }
+  web.computeVertexNormals();
+  parts.push(paint(part(web, '#fff'), (x, y, z) => spot(x, y, z, '#bf4f2b')));
   return bend(weld(T.mergeGeometries(parts)), (x, y, z) => {
-    const dx = x - sit.x, dz = z - sit.z, r = Math.hypot(dx, dz), a = Math.atan2(dz, dx);
-    if (y > sit.y + 0.16) return [dx * 0.10, 0.012, dz * 0.10, 0];   // atmen
-    const inside = smooth(y, 0.05, 0.2) * smooth(r, 0.24, 0.42);   // was am Krug liegt, bleibt liegen
-    return x > 0.28 && Math.abs(z) < 0.33 ? [0, 0, 0, 0] : [-Math.sin(a) * 0.05 * inside, 0.045 * inside, Math.cos(a) * 0.05 * inside, a * 3 - r * 7];
+    const r = Math.hypot(x, z), a = Math.atan2(z, x);
+    if (y > top + 0.13) return [x * 0.10, 0.010, (z + 0.12) * 0.10, 0];   // atmen
+    const tip = smooth(r, 0.54, 0.66);   // was am Fels liegt, bleibt liegen, nur die Spitzen spielen
+    return [-Math.sin(a) * 0.030 * tip, 0.012 * tip, Math.cos(a) * 0.030 * tip, a * 3 - r * 7];
   });
 }
 
@@ -213,11 +230,12 @@ export class Residents {
       return size * 1.25;
     });
 
-    this.add('ping', octopus(), 1, (i, time, life) => {
-      dummy.position.set(5.35, ground(5.35, -5.7) - 0.03, -5.7);
-      dummy.rotation.set(0, -0.3, 0);
+    const seat = [5.35, -5.7, -0.3, 1.12], low = ground(seat[0], seat[1]) - 0.03;
+    this.add('ping', octopus((x, z) => (ground(seat[0] + (x * Math.cos(seat[2]) + z * Math.sin(seat[2])) * seat[3], seat[1] + (z * Math.cos(seat[2]) - x * Math.sin(seat[2])) * seat[3]) - low) / seat[3]), 1, (i, time, life) => {
+      dummy.position.set(seat[0], low, seat[1]);
+      dummy.rotation.set(0, seat[2], 0);
       life[0] = time * 1.15; life[1] = 1;
-      return 1.12;
+      return seat[3];
     });
     this.octopus = this.kinds.at(-1);
 
