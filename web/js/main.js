@@ -479,9 +479,29 @@ function drums(box, text) {
   }
 }
 
+// Die Belohnung kommt erst sichtbar dazu, wenn man die Meldung gelesen hat. Sonst zeigt der Zähler etwas anderes als das eigene Programm
+const held = {};   // Rohstoff -> was noch nicht mitgezählt ist
+function payLater(indices) {
+  const sum = {};
+  for (const i of indices) for (const [item, amount] of tasks()[i].reward) sum[item] = (sum[item] ?? 0) + amount;
+  for (const [item, amount] of Object.entries(sum)) {
+    const box = resources[item].box, reset = state.reset;
+    held[item] = (held[item] ?? 0) + amount;
+    setTimeout(() => {
+      held[item] -= amount;
+      if (state.reset !== reset || box.hidden) return;
+      box.querySelector('.bonus')?.remove();
+      const bonus = el('i', { className: 'bonus', ariaHidden: 'true', textContent: tr(`+${number(amount)} Belohnung`, `+${number(amount)} reward`) });
+      box.append(bonus);
+      setTimeout(() => bonus.remove(), 2600);
+      if (!document.hidden && view === 'play') sound.gain(item);
+    }, 1300);
+  }
+}
+
 function drawResources(dt) {
   for (const [key, r] of Object.entries(resources)) {
-    const goal = state.items[key], value = shown[key];
+    const goal = Math.max(0, state.items[key] - (held[key] ?? 0)), value = shown[key];
     if (value === goal) continue;
     if (value !== null && goal > value && !r.box.classList.contains('gain')) {
       r.box.classList.add('gain');
@@ -738,6 +758,7 @@ function drawPractice() {
   const project = tasks()[training?.index]?.project ? tasks()[training.index] : null;
   if (training?.done && drawPractice.done !== training.index) {
     sound.mission(tasks()[training.index]?.challenge ? 'smart' : '');
+    if (project ? !drawPractice.paid : drawPractice.missed === training.index) payLater([training.index]);
     if (project) notify(tr('Projekt geschafft', 'Project complete'), project.title, tr('Das kommt ins Logbuch: ganz allein gebaut.', 'One for the logbook: built all by yourself.'), drawPractice.paid ? '' : rewardText([training.index]));
     else notify(tr('Übung geschafft', 'Exercise complete'), game.missions[training.index].title, tr('Das sitzt. Abgehakt im Logbuch.', 'You’ve got it. Ticked off in the logbook.'), drawPractice.missed === training.index ? rewardText([training.index]) : '');
   }
@@ -953,6 +974,7 @@ function offerNews() {
   const m = game.missions[mission], now = performance.now();
   if (!m || state.training || explained(m) || game.experienced || view !== 'play' || tour.active) return;
   if (m.key === 'first_run' && !store.get('tour')) return;   // gleich beginnt die Einführung
+  if (typed > missionSince + 800) return;   // Wer schon weiterschreibt, wird nicht unterbrochen. Der Knopf „Erklärung“ leuchtet
   if (now - missionSince < 2600 || now - typed < 1500 || hand.down || now - hand.at < 700 || document.querySelector('dialog[open]')) return;
   if (!$('#upgrades').hidden || !$('#handbook').hidden || !$('#menu').hidden) return;
   if (program().paused !== null) return;   // wer gerade Schritt für Schritt zusieht, wird nicht unterbrochen
@@ -1024,9 +1046,14 @@ const setExplain = guard(async (on) => {
 });
 
 /** Der Knopf unter der Erklärung oder zu den grauen Notizen im Code. Er sagt auch, wo man sie wieder einschaltet. */
+const MUTES = 3;   // so oft wird angeboten, die grauen Notizen abzuschalten
 function offerMute(output) {
   output.querySelector('.mute')?.remove();
-  const text = output.querySelector('.why') ? tr('Nicht mehr zeigen', 'Don’t show again') : tr('Graue Notizen im Code nicht mehr zeigen', 'Don’t show grey notes in the code again');
+  const why = Boolean(output.querySelector('.why')), offered = Number(store.get('mute', 0));
+  if (!why && offered >= MUTES) return;   // wer sie dreimal behalten hat, will sie haben
+  if (!why) store.set('mute', offered + 1);
+  const text = why ? tr('Nicht mehr zeigen', 'Don’t show again') : tr('Graue Notizen im Code nicht mehr zeigen', 'Don’t show grey notes in the code again')
+    + (offered === MUTES - 1 ? tr(' (geht auch später in den Einstellungen)', ' (also possible later in the settings)') : '');
   output.append(el('button', { type: 'button', className: 'mute', textContent: text, onclick: async () => {
     await setExplain(false);
     if (!game.explain) log(tr('Gut, das Spiel erklärt das nicht mehr. Wieder einschalten: Einstellungen, „Erklären, warum nichts passiert ist“.', 'Okay, the game will no longer explain this. To switch it back on: Settings, “Explain why nothing happened”.'), 'info', output);
@@ -1170,6 +1197,7 @@ function missionDone(from, to) {
     output.append(el('button', { type: 'button', className: 'back', textContent: tr('Geschafft! Geht auch so …', 'Done! Another way …'), onclick: () => showBetter(done) }));
     output.scrollTop = output.scrollHeight;
   }
+  payLater(passed);
   notify(tr('Mission geschafft', 'Mission complete'), done.title,
     next ? `${tr('Als Nächstes', 'Up next')}: ${next.title}${entry}` : tr('Das war die letzte.', 'That was the last one.'), [newStars(state.stars[done.key]), rewardText(passed)].filter(Boolean).join('   '));
   if (next && to >= ASK_FROM) askSoon();
@@ -1478,9 +1506,9 @@ function buildHandbook() {
     place.classList.add('hit');
   };
   // Jeder Abschnitt und jede Frage ist ein eigener Treffer
-  const sections = game.handbook.flatMap(([title, text], chapter) => text.split(/^(?=[#?] )/m).filter((part) => !part.startsWith('~ ')).map((part) => {
+  const sections = game.handbook.flatMap(([title, text], chapter) => text.split(/^(?=[#?] )/m).filter((part) => !part.startsWith('~ ')).map((part, number) => {
     const [first, ...rest] = part.split('\n'), heading = /^[#?] /.test(first) ? first.slice(2) : '';
-    return { chapter, title, heading, question: first.startsWith('? '), head: `${title} ${heading}`.toLowerCase(), body: rest.join(' ').toLowerCase() };
+    return { chapter, title, heading, first: !number, question: first.startsWith('? '), head: `${title} ${heading}`.toLowerCase(), body: rest.join(' ').toLowerCase() };
   }));
   const search = () => {
     const words = field.value.toLowerCase().split(/[^\p{L}\p{N}_]+/u).filter(Boolean);
@@ -1488,13 +1516,18 @@ function buildHandbook() {
     nav.hidden = wanted.length > 0;
     found.hidden = !wanted.length;
     if (!wanted.length) return;
+    const plainTitle = (title) => title.toLowerCase().replace(/^\d+\. /, '');
+    // Genau dieses Wort als Überschrift geht vor, dann eine Überschrift, die damit beginnt, dann eine, in der es allein steht
+    const exact = (s) => { const own = (s.heading && !(s.first && plainTitle(s.title) === wanted[0]) ? s.heading : s.title).toLowerCase().replace(/^\d+\. /, '').replace(/\(.*?\)|[?!:]/g, ' ').trim(), all = own.split(/[^\p{L}\p{N}_]+/u);
+      return wanted.length !== 1 ? 0 : [own, own.replace(/(en|e|n|s)$/, '')].includes(wanted[0]) || own.replace(/(en|e|n|s)$/, '') === wanted[0].replace(/(en|e|n|s)$/, '') ? 9 : all[0].startsWith(wanted[0]) ? 6 : all.some((w) => w.startsWith(wanted[0])) ? 3 : 0; };
     // Ein seltenes Wort sagt mehr über die Frage als eins, das überall steht. Endungen zählen nicht.
     const stems = wanted.map((w) => (w.length > 5 ? w.slice(0, -2) : w.length > 4 ? w.slice(0, -1) : w))
       .map((w) => [w, 1 / Math.log(2 + sections.filter((s) => `${s.head} ${s.body}`.includes(w)).length)]);
+    const has = (text, w) => (w.length > 3 ? text.includes(w) : text.split(/[^\p{L}\p{N}_]+/u).includes(w));   // „if“ steckt sonst auch in „Schrift“
     const hits = sections.map((s) => ({ ...s, points: stems.reduce((sum, [w, weight]) => sum
-      + weight * ((s.head.includes(w) ? 3 : 0) + (s.body.includes(w) ? 1.5 : 0)), 0) * (s.question ? 1.3 : 1) }));
+      + weight * ((has(s.head, w) ? 3 : 0) + (has(s.body, w) ? 1.5 : 0)), 0) * (s.question ? 1.3 : 1), exact: exact(s) }));
     const best = Math.max(...hits.map((s) => s.points));
-    hits.splice(0, hits.length, ...hits.filter((s) => s.points > best * 0.35).sort((a, b) => b.points - a.points).slice(0, 12));
+    hits.splice(0, hits.length, ...hits.filter((s) => s.points > best * 0.35 || s.exact && s.points).sort((a, b) => b.exact - a.exact || b.points - a.points).slice(0, 12));
     found.replaceChildren(...(hits.length ? hits.map((s) => el('button', { type: 'button', onclick: () => show(s.chapter, s.heading) }, s.heading || s.title, el('small', { textContent: s.title })))
       : [el('p', { textContent: tr('Nichts gefunden. Versuch es mit einem einzelnen Wort, zum Beispiel „Bohrer“.', 'Nothing found. Try a single word, for example “drill”.') })]));
     found.scrollTop = 0;
@@ -1581,9 +1614,12 @@ function chapterFacts(key) {
   const last = game.missions.findIndex((m) => m.key === key), done = game.missions.filter((_, i) => i <= last && !state.skipped.includes(i));
   const [chapter, title, text] = game.endings[key], station = key === 'station';
   const code = Object.entries(scripts).flatMap(([name, source]) => (name === current ? editor.text : source).split('\n')).filter((line) => line.trim() && !line.trim().startsWith('#'));
-  const books = new Set(done.map((m) => m.book).filter((book) => book != null));
+  const books = new Map();   // Kapitel im Handbuch -> welche Teile davon schon dran waren
+  for (const m of done) if (m.book != null) books.set(m.book, (books.get(m.book) ?? new Set()).add(m.part));
   // Die Kapitel des Python-Kurses heißen „3. Schleifen“. Nummer 15 ist der Ausblick auf die Zeit nach dem Spiel
-  const topics = game.handbook.flatMap(([name], i) => { const [, n, topic] = name.match(/^(\d+)\. (.*)/) ?? []; return n && Number(n) < 15 && books.has(i) ? [[Number(n), topic]] : []; });
+  const topics = game.handbook.flatMap(([name], i) => { const [, n, topic] = name.match(/^(\d+)\. (.*)/) ?? []; if (!n || Number(n) >= 15 || !books.has(i)) return [];
+    const parts = topic.split(', '), taught = parts.filter((_, part) => books.get(i).has(part)).join(', ');   // „Fehler abfangen, Dateien, Klassen“ kommt in Teilen
+    return [[Number(n), books.get(i).has(null) ? topic : taught.charAt(0).toUpperCase() + taught.slice(1)]]; });
   return { chapter, title, text, station, seconds: state[station ? 'station' : 'won'], missions: done.length, lines: code.length,
     ideas: done.filter((m) => !m.challenge).flatMap((m) => m.concepts).filter((page) => page.form).length, topics: topics.sort((a, b) => a[0] - b[0]).map(([, topic]) => topic),
     more: station ? tr('Du hast das ganze Spiel geschafft. Weiter geht es im freien Spiel: jeden Tag eine Aufgabe, deine eigenen Ziele und ein noch größeres Feld.', 'You have completed the whole game. It goes on in free play: a task every day, your own goals and an even bigger field.')
@@ -1603,8 +1639,7 @@ function receive(next) {
     const old = receive.earned;
     for (const key of next.earned.filter((k) => !old.includes(k))) {
       const extra = unlockedAt(next.earned.indexOf(key) + 1);
-      cheer(tr('Erfolg', 'Achievement'), game.feats[key], extra ? tr(`Neu für deine Drohne: ${extra}. Du findest es im Spielmenü.`, `New for your drone: ${extra}. You find it in the game menu.`)
-        : tr('Alle stehen im Spielmenü unter „Statistik und Erfolge“.', 'See them all in the game menu under “Statistics and achievements”.'), '', key);
+      cheer(tr('Erfolg', 'Achievement'), game.feats[key], extra || tr('Alle stehen im Spielmenü unter „Statistik und Erfolge“.', 'See them all in the game menu under “Statistics and achievements”.'), '', key);
     }
     if (next.training) {   // sonst stehen die Sterne in der Meldung zur geschafften Mission
       const { key, title } = tasks()[next.training.index], stars = newStars(next.stars[key], receive.stars[key]);

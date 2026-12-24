@@ -92,6 +92,13 @@ def new_names():
     return result
 
 
+def _part(mission):
+    """Das Kapitel „Fehler abfangen, Dateien, Klassen“ hat drei Teile. Welchen davon diese Mission beibringt, sonst None."""
+    if mission.book != MODULES:
+        return None
+    return 0 if "try" in mission.forms else 1 if {"import_own", "import"} & set(mission.forms) else 2
+
+
 def overview():
     """Alle Missionen für die Oberfläche. section: [Überschrift, die wievielte darin, wie viele]"""
     result, section, fresh = [], [], new_names()
@@ -100,6 +107,7 @@ def overview():
             section = []
         data = {**mission.to_dict(), "names": fresh[mission.key], "reward": list(REWARDS.get(mission.key, {}).items()), "story": story.entry(mission.key),
                 "better": better.entry(mission.key), "stars": feats.starred(mission),
+                "part": _part(mission),
                 "topics": [pick(page[1]) for page in mission.pages if page[0]],
                 "teaches": " ".join([*(name for page in mission.pages for name in page[0]), *mission.names, *mission.looped])}
         title = pick(SECTIONS[mission.key]) if mission.key in SECTIONS else section[0]["section"][0]

@@ -3,6 +3,7 @@
 Schlüssel der Mission -> (Programm, Erklärung). Der Test probiert jedes Programm aus. Neues wird hier erklärt und nirgends vorausgesetzt.
 """
 from .lang import pick
+from .solutions import spoken
 
 BETTER = {
     "sentence": ("print(\"I have\", count(Item.NODULE), \"nodules\")", (
@@ -40,4 +41,4 @@ BETTER = {
 
 def entry(key):
     """[Programm, Erklärung] oder None"""
-    return [BETTER[key][0], pick(BETTER[key][1])] if key in BETTER else None
+    return [spoken(key, BETTER[key][0]), pick(BETTER[key][1])] if key in BETTER else None

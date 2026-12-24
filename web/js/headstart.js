@@ -35,7 +35,7 @@ export function openHeadStart(box, { stations, check, paint, stock, begin }) {
       for (const b of body.querySelectorAll('button')) b.disabled = true;
       if (text !== null && await check(s.question, text)) ask(i + 1); else result(i);
     };
-    count.textContent = tr(`Frage ${i + 1} von höchstens ${stations.length}`, `Question ${i + 1} of up to ${stations.length}`);
+    count.textContent = stations.length < 2 ? '' : tr(`Frage ${i + 1} von höchstens ${stations.length}`, `Question ${i + 1} of up to ${stations.length}`);
     body.replaceChildren(el('p', { textContent: tr('Was gibt dieses Programm aus?', 'What does this program print?') }), el('pre', {}, ...paint(s.code)),
       el('div', { className: 'cards print' }, ...s.cards.map((text) => el('button', { type: 'button', textContent: text, onclick: () => answer(text) }))),
       el('button', { type: 'button', className: 'unsure', textContent: tr('Weiß ich nicht', 'I don’t know'), onclick: () => answer(null) }));

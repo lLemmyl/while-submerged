@@ -4,6 +4,9 @@ Nur mit dem, was die Missionen bis dahin erklärt haben (prüft StepTests). Schn
 stehen in walkthroughs.py. Jeder Baustein: (Name, Code, (kurz deutsch, englisch), [(Zeile, deutsch, englisch), ...]).
 Beim ersten Mal erklärt die Hilfe ihn Zeile für Zeile, danach nur noch in einem Satz (siehe _build).
 """
+import re
+
+from . import lang
 
 GO = ("go", """def go(x, y):
     while get_x() < x:
@@ -423,3 +426,31 @@ def _build():
 
 
 SOLUTIONS, NOTES = _build()
+
+
+# Texte in Lösungen und Beispielen, die im deutschen Spiel auf Deutsch dastehen. Wörter, die eine Aufgabe genau so verlangt, gehören nicht hierher
+SPOKEN = {
+    "Nope": "Nein", "Done": "Fertig", "Yes": "Ja", "Drill!": "Bohrer!", "Nodules": "Knollen", "Ore": "Erz", "Crystals": "Kristalle", "Signal!": "Funkspruch!",
+    "I have {amount} nodules": "Ich habe {amount} Knollen", "I have": "Ich habe", "nodules": "Knollen", "ore": "Erz", "crystals": "Kristalle",
+    "Supplies are low!": "Der Vorrat wird knapp!", "Warmer!": "Wärmer!", "Colder": "Kälter", "What is your name? ": "Wie heißt du? ", "Hello {name}!": "Hallo {name}!",
+    "How many tiles? ": "Wie viele Felder? ", "Your guess: ": "Dein Tipp: ", "Too small": "Zu klein", "Too big": "Zu groß", "You got it!": "Getroffen!",
+    "Day 1: {look()} below me.": "Tag 1: {look()} unter mir.", "Start number {starts}": "Start Nummer {starts}", "Hello, this is your drone.": "Hallo, hier ist deine Drohne.",
+    "I brought {count(Item.NODULE) - before} new nodules.": "Ich habe {count(Item.NODULE) - before} neue Knollen mitgebracht.", "Ore in the store: {count(Item.ORE)}": "Erz im Lager: {count(Item.ORE)}",
+    "Deepest dive: {max(dives)}": "Tiefster Tauchgang: {max(dives)}", "All together: {sum(dives)}": "Alle zusammen: {sum(dives)}", "Deeper than 20: {deep}": "Tiefer als 20: {deep}",
+    "Treasure in column {get_x()}, row {get_y()}": "Schatz in Spalte {get_x()}, Zeile {get_y()}", "Right!": "Richtig!", "No, it is {right}": "Nein, es ist {right}",
+    "What is 6 * 7? ": "Was ist 6 * 7? ", "What is 2 ** 3? ": "Was ist 2 ** 3? ", "How many letters does sonar have? ": "Wie viele Buchstaben hat sonar? ",
+    "{points} right, best score {best}": "{points} richtig, Bestwert {best}", "{self.name} is still hungry.": "{self.name} hat noch Hunger.", "{self.name} is happy.": "{self.name} ist zufrieden."}
+# Nur in diesen Aufgaben: Anderswo sind kleine Wörter wie "ore" Namen in einer Tabelle, nach denen das Programm sucht
+SMALL = {"sentence", "bars"}
+
+
+def spoken(key, code):
+    """Der Programmtext so, wie der Spieler ihn sieht: im deutschen Spiel mit deutschen Texten."""
+    if lang.current != "de":
+        return code
+
+    def german(m):
+        text = m.group(2)
+        return m.group(1) + (SPOKEN.get(text, text) if key in SMALL or text not in ("ore", "nodules", "crystals") else text) + m.group(1)
+
+    return re.sub(r"""(["'])([^"'\n]*)\1""", german, code)

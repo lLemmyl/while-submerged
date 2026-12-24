@@ -2044,6 +2044,40 @@ class NewsTests(unittest.TestCase):
                 self.assertEqual(news.since("8.1.0", "9.0.0"), [["9.0.0", ["New"]]])
             self.assertEqual(news.since("9.0.0", "9.0.1"), [])      # nur Fehlerbehebungen: kein Fenster
 
+    def test_topics_only_name_what_was_taught(self):
+        """Auf der Urkunde stehen Dateien und Klassen erst, wenn sie dran waren. Fehler abfangen kommt schon vor dem Auftauchen."""
+        parts = {m.key: missions._part(m) for m in missions.MISSIONS}
+        with open(advanced.__file__, encoding="utf-8") as f:   # Sie wird geteilt, also müssen es in beiden Sprachen drei bleiben
+            titles = re.findall(r"\(\"14\. ([^\"]+)\"", f.read())
+        self.assertEqual([len(title.split(", ")) for title in titles], [3, 3])
+        order = [m.key for m in missions.MISSIONS]
+        self.assertEqual({parts[key] for key in order[:order.index("surface") + 1]}, {None, 0})
+        self.assertEqual({parts[key] for key in order}, {None, 0, 1, 2})
+
+    def test_examples_speak_the_language_of_the_game(self):
+        """Im deutschen Spiel sind die Texte in Lösungen deutsch, und die Fassung besteht ihre Probe genauso."""
+        from game import better, projects
+        with unittest.mock.patch.object(lang, "current", "en"):
+            self.assertIn("I have", better.entry("sentence")[0])
+        with unittest.mock.patch.object(lang, "current", "de"):
+            self.assertIn("Ich habe", better.entry("sentence")[0])
+            for m in (*missions.MISSIONS, *projects.PROJECTS):
+                code = solutions.spoken(m.key, m.solution)
+                for text in re.findall(r"\"([^\"\n]{4,})\"", code):
+                    self.assertNotRegex(text, r"\b(I|the|your|you|have|What|How|Too|Right|still|below)\b", m.key)
+                for line, *_ in m.to_dict()["notes"]:
+                    self.assertIn(line, "\n".join([code, *(text for _, text in m.files)]), m.key)
+                if code != m.solution and m.key in ("sentence", "either", "guess", "quiz", "aquarium"):
+                    self.assertIsNone(trials.attempt(m, {"main.py": code}, "main.py"), m.key)
+
+    def test_the_first_nodule_is_back_for_mission_two(self):
+        world = World(seed=1)
+        drone = world.drones[0]
+        self.assertTrue(world.do_collect(drone))
+        self.assertFalse(world.do_can_collect(drone))
+        world.learned("first_run")
+        self.assertTrue(world.do_can_collect(drone))
+
     def test_entries_are_written_for_players(self):
         from game import news
         versions = list(news.NEWS)
@@ -2512,7 +2546,7 @@ class ServerTests(unittest.TestCase):
         self.game.versions.keep("weg.py", "print(0)\n")
         for text in ("print(1)\n", "print(2)\n"):
             self.game.write_script("weg.py", text)
-            self.assertEqual(self.call("delete_script", name="weg.py"), (200, None))
+            self.assertEqual(self.call("delete_script", name="weg.py"), (200, {}))
             self.assertNotIn("weg.py", self.call("scripts")[1]["scripts"])
             self.assertEqual(self.call("restore_script", name="weg.py"), (200, {"content": text}))
             self.assertEqual([v["text"] for v in self.call("versions", name="weg.py")[1]["versions"]], ["print(0)\n"])
