@@ -106,6 +106,8 @@ if (PART === 1) {
     if (i === 2) {
       await key('F1');
       T('F1 in Einführung gesperrt', !(await vis('#coach')));
+      await sleep(1500);
+      T('Ohne „Start“ geht es nicht weiter', !(await ev(`[...document.querySelectorAll('#tour button')].some((b) => b.checkVisibility() && /Weiter|Next/.test(b.textContent))`)) && (await $t('#tour small')).startsWith('3'), await $t('#tour'));
       await click('#run');
       await until(async () => (await $t('#tour small')).startsWith('4'), 15000);
       await sleep(300);
@@ -295,6 +297,31 @@ if (PART === 3) {
       )),
     );
   T('Handbuch ohne Überlauf', !wide.length, wide);
+  await sleep(1000);
+  await ev(`document.querySelectorAll('#handbook nav button')[5].click()`);
+  await sleep(1000);
+  // Auf GitHub sind die Animationen von Windows aus, dann blättert das Spiel absichtlich nicht
+  const calm = on => ev(`(s => { const old = s.checked; s.checked = ${on}; s.onchange(); return old; })(document.querySelector('#still'))`);
+  const before = await calm(false);
+  T('Die Seite hebt sich vor den Titel', await ev(`(() => {
+    document.querySelectorAll('#handbook nav button')[${n - 1}].click();   // im selben Zug, sonst ist die Seite auf langsamen Rechnern schon umgeblättert
+    for (const a of document.getAnimations()) if (a.animationName === 'leaf') { a.pause(); a.currentTime = 200; }
+    const leaf = document.querySelector('.leaf'), r = leaf.getBoundingClientRect(), h = document.querySelector('#handbook .sheet-head').getBoundingClientRect();
+    leaf.style.pointerEvents = 'auto'; leaf.inert = false;
+    const top = document.elementFromPoint(r.right - 12, h.bottom - 8);
+    for (const a of document.getAnimations()) if (a.animationName === 'leaf') a.play();
+    return leaf.contains(top);
+  })()`));
+  await sleep(1000);
+  T('Umgeblättertes bleibt nicht liegen', (await ev(`document.querySelectorAll('.leaf').length`)) === 0);
+  await calm(before);
+  await click('#handbook .leafing .before');
+  await sleep(1000);
+  T('Zurückblättern', (await ev(`[...document.querySelectorAll('#handbook nav button')].findIndex((b) => b.ariaCurrent === 'true')`)) === n - 2);
+  await ev(`document.querySelectorAll('#handbook .register button')[1].click()`);
+  await sleep(1000);
+  T('Register springt ins Kapitel', (await ev(`document.querySelector('#handbook .chapter h2').textContent === document.querySelectorAll('#handbook nav button')[3].textContent`)));
+  T('Zeichnung geladen', await until(() => ev(`document.querySelector('#handbook .drawing').naturalWidth > 100`), 5000));
   await shot('book');
   for (const [q, w] of en
     ? [

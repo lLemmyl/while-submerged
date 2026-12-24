@@ -130,7 +130,7 @@ const UP = /* glsl */`
   }`;
 
 const FINAL = /* glsl */`
-  varying vec2 vUv; uniform sampler2D tBloom, tLens; uniform float uTime, uFlash, uBloom, uSharpen; uniform vec2 uTexel, uLightTexel;
+  varying vec2 vUv; uniform sampler2D tBloom, tLens; uniform float uTime, uFlash, uBloom, uSharpen; uniform vec2 uTexel, uLightTexel; uniform vec3 uTint;
   ${DEPTH} ${COMPOSE}
   float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
   vec3 fit(vec3 v) { return (v * (v + 0.0245786) - 0.000090537) / (v * (0.983729 * v + 0.4329510) + 0.238081); }
@@ -163,6 +163,7 @@ const FINAL = /* glsl */`
     c = apply(c, light / total);
     vec4 lens = texture2D(tLens, vUv);
     c = mix(c, lens.rgb, smoothstep(0.08, 0.5, max(lens.a, blurAt(depth))) * step(1e-5, uFocus.y));
+    c *= mix(uTint, vec3(1.0), smoothstep(0.30, 1.3, max(c.r, max(c.g, c.b))));   // Licht der Tageszeit. Was selbst leuchtet, bleibt hell
     c += texture2D(tBloom, vUv).rgb * uBloom;
     c *= 1.0 - smoothstep(0.12, 0.66, r2) * 0.68;
     c = aces(c * 1.7);
@@ -190,7 +191,7 @@ export class Post {
     this.quad.frustumCulled = false;
     this.shared = { tDepth: { value: null }, uUnproject: { value: new T.Matrix4() }, uWorld: { value: new T.Matrix4() },
       uClip: { value: new T.Vector2(0.5, 220) }, tScene: { value: null }, tLight: { value: null },
-      uFocus: { value: new T.Vector4(1e3, 0, 0, 0) }, uShafts: { value: 1 }, uBeam: { value: new T.Vector3(0.030, 0.165, 0.190) }, uTime: uniforms.uTime, uSunDir: uniforms.uSunDir,
+      uFocus: { value: new T.Vector4(1e3, 0, 0, 0) }, uShafts: { value: 1 }, uBeam: { value: new T.Vector3(0.030, 0.165, 0.190) }, uTint: { value: new T.Vector3(1, 1, 1) }, uTime: uniforms.uTime, uSunDir: uniforms.uSunDir,
       tCaustic: uniforms.tCaustic };
     const material = (fragmentShader, values = {}, extra = {}) => new T.ShaderMaterial({ vertexShader: VERTEX, fragmentShader,
       uniforms: { ...this.shared, ...Object.fromEntries(Object.entries(values).map(([k, value]) => [k, { value }])) },

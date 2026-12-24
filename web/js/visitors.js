@@ -89,6 +89,12 @@ function turtle() {
 const flipper = (s) => weld(skin(wing(48, 18, (t) => [s * 0.47 * t, 0.055 + 0.075 * Math.sin(t * 2.6) - 0.235 * t ** 1.7, -0.062 - 0.030 * Math.sin(t * 3.1) - 0.150 * t ** 1.5, 0.017 * (1 - 0.8 * t), 0.012 * (1 - 0.8 * t)])));
 const paddle = (s) => weld(skin(wing(24, 16, (t) => [s * 0.17 * t, 0.045 - 0.10 * t ** 1.6, -0.050 - 0.080 * Math.sin(t * 2.0) - 0.005 * t, 0.013 * (1 - 0.7 * t), 0.010 * (1 - 0.7 * t)])));
 
+/** Flügelschlag: beim Abschlag dreht sich die Vorderkante nach unten, die Paddel hinten steuern nur */
+export function paddling(flippers, paddles, time) {
+  flippers.forEach((m, i) => { m.rotation.set(Math.cos(time * 2.0) * 0.28, 0, (i ? 1 : -1) * (0.10 + Math.sin(time * 2.0) * 0.42)); });
+  paddles.forEach((m, i) => { m.rotation.set(0, (i ? 1 : -1) * (0.25 + Math.sin(time * 1.0) * 0.18), (i ? -1 : 1) * 0.10); });
+}
+
 export class Visitors {
   /** Die Formen liegen von Anfang an unsichtbar bereit, dann sind ihre Shader schon übersetzt. */
   constructor(scene) {
@@ -128,9 +134,7 @@ export class Visitors {
     this.chest.rotation.y = 0.35;
     this.turtle.position.y = 0.72 + Math.sin(time * 1.3) * 0.05;
     this.turtle.rotation.y += ((this.goal ?? HALF) - this.turtle.rotation.y) * (1 - Math.exp(-dt * 3));
-    // Flügelschlag: beim Abschlag dreht sich die Vorderkante nach unten, die Paddel hinten steuern nur
-    this.flippers.forEach((m, i) => { m.rotation.set(Math.cos(time * 2.0) * 0.28, 0, (i ? 1 : -1) * (0.10 + Math.sin(time * 2.0) * 0.42)); });
-    this.paddles.forEach((m, i) => { m.rotation.set(0, (i ? 1 : -1) * (0.25 + Math.sin(time * 1.0) * 0.18), (i ? -1 : 1) * 0.10); });
+    paddling(this.flippers, this.paddles, time);
     this.turtle.rotation.x = Math.cos(time * 2.0) * -0.035;
     if (!event) return;
     this.beat -= dt;

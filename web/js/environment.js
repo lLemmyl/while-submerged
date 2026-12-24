@@ -1,16 +1,20 @@
 // Die Umgebung rund um das Spielfeld: Landschaft, Riff, Tiere, das gesunkene U-Boot und später die Station.
 import * as T from '../vendor/three.js';
+import { Meridian } from './meridian.js';
 import { random, weld } from './models.js';
-import { anemone, brain, branching, fish, grass, kelp, manta, portholes, rock, sponge, starfish, station, submarine, table, whale }
+import { anemone, brain, branching, fish, grass, kelp, manta, rock, sponge, starfish, station, table, whale }
   from './nature.js';
 import { SKY_FRAGMENT, SNOW_FRAGMENT, SNOW_VERTEX, seaMaterial, uniforms } from './shaders.js';
 
 const CLEAR = 5.6;   // Radius, der für das Spielfeld frei bleibt (bei Skalierung 1)
-const WRECK = [-4.4, -11.2], STATION = [5.0, -10.6];
-// Hier wächst nichts: U-Boot, Station, Sicht der Kamera von vorn (x, z, Radius)
-const KEEP = [[...WRECK, 3.4], [...STATION, 3.9], [0, 13, 4.5], [-9.5, -10, 1.6], [-12, -8.4, 1.2], [10.5, -13, 1.8]];
+const WRECK = [-3.7, -9.4], STATION = [5.0, -10.6];
+// Hier wächst nichts: U-Boot mit seinem Hof, Station, Sicht der Kamera von vorn (x, z, Radius)
+// Hier wohnen Tiere (siehe residents.js), dort räumen Korallen, Gras und Steine den Platz (x, z, Radius)
+const ANEMONES = [[2.0, -5.5, 1.35], [-5.75, -3.5, 1.2], [6.35, -0.9, 1.45]];   // mit Clownfischen (x, z, Größe)
+const HOMES = [...ANEMONES.map(([x, z]) => [x, z, 0.75]), [5.35, -5.7, 1.25], [3.75, -6.5, 1.4], [5.25, -7.5, 0.9], [5.55, -3.1, 0.75], [-5.75, -1.9, 0.65], [5.0, 3.2, 0.7], [-5.35, 1.0, 0.7]];
+const KEEP = [[...WRECK, 3.4], [WRECK[0] - 0.9, WRECK[1] + 2.4, 2.1], [WRECK[0] + 2.0, WRECK[1] + 2.9, 1.9], [WRECK[0] + 4.4, WRECK[1] + 1.8, 1.4], [...STATION, 3.9], [0, 13, 4.5], [-9.5, -10, 1.6], [-12, -8.4, 1.2], [10.5, -13, 1.8]];
 const dummy = new T.Object3D();
-const smooth = T.MathUtils.smoothstep;
+const smooth = T.MathUtils.smoothstep, clamp = T.MathUtils.clamp;
 const standard = (o) => new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, ...o });
 
 function height(x, z) {
@@ -23,13 +27,13 @@ function height(x, z) {
 }
 
 /** Verteilt Instanzen im Ring um das Spielfeld. `clump` bildet Grüppchen. */
-function scatter(mesh, count, near, far, rnd, place, { clump = 0, spread = 1, free = 1 } = {}) {
+function scatter(mesh, count, near, far, rnd, place, { clump = 0, spread = 1, free = 1, start = 0, arc = [0, Math.PI * 2] } = {}) {
   let cx = 0, cz = 0;
-  for (let i = 0; i < count; i++) {
+  for (let i = start; i < count; i++) {
     let x, z, tries = 0;
     do {
       if (!clump || i % clump === 0 || tries > 8) {
-        const a = rnd() * Math.PI * 2, r = near + (far - near) * Math.pow(rnd(), 1.3);
+        const a = arc[0] + rnd() * (arc[1] - arc[0]), r = near + (far - near) * Math.pow(rnd(), 1.3);
         cx = x = Math.cos(a) * r; cz = z = Math.sin(a) * r;
       } else {
         const a = rnd() * 6.28, r = Math.sqrt(rnd()) * spread;
@@ -47,7 +51,7 @@ function scatter(mesh, count, near, far, rnd, place, { clump = 0, spread = 1, fr
   return mesh;
 }
 
-/** Zeichnet nur die Instanzen, die im Bild sind. */
+/** Zeichnet nur die Instanzen, die im Bild sind. `since` je Instanz: ab welchem Bewuchs (0 bis 1, siehe grow) sie da ist. Was neu ist, wächst heran. */
 class Crowd {
   constructor(mesh) {
     this.mesh = mesh;
@@ -56,6 +60,8 @@ class Crowd {
     this.colors = mesh.instanceColor?.array.slice();
     this.last = new Uint16Array(this.count);
     this.shown = -1;
+    this.since = mesh.userData.since;
+    this.size = new Float32Array(this.count).fill(1);
     mesh.geometry.computeBoundingSphere();
     const { center, radius } = mesh.geometry.boundingSphere, m = new T.Matrix4();
     this.spheres = Array.from({ length: this.count }, (_, i) => {
@@ -64,10 +70,18 @@ class Crowd {
     });
   }
 
+  /** level: wie dicht das Riff bewachsen ist, 0 bis 1 */
+  grow(level) {
+    if (!this.since || level === this.level) return;
+    this.level = level;
+    for (let i = 0; i < this.count; i++) this.size[i] = this.since[i] > 0 ? smooth(level, this.since[i] - 0.05, this.since[i]) : 1;
+    this.shown = -1;
+  }
+
   update(frustum) {
     let n = 0, same = true;
     for (let i = 0; i < this.count; i++) {
-      if (!frustum.intersectsSphere(this.spheres[i])) continue;
+      if (!this.size[i] || !frustum.intersectsSphere(this.spheres[i])) continue;
       if (this.last[n] !== i) { this.last[n] = i; same = false; }
       n++;
     }
@@ -77,7 +91,7 @@ class Crowd {
     const { instanceMatrix, instanceColor } = this.mesh;
     for (let k = 0; k < n; k++) {
       const i = this.last[k];
-      for (let j = 0; j < 16; j++) instanceMatrix.array[k * 16 + j] = this.matrices[i * 16 + j];
+      for (let j = 0; j < 16; j++) instanceMatrix.array[k * 16 + j] = this.matrices[i * 16 + j] * (j < 12 ? this.size[i] : 1);
       if (instanceColor) for (let j = 0; j < 3; j++) instanceColor.array[k * 3 + j] = this.colors[i * 3 + j];
     }
     instanceMatrix.needsUpdate = true;
@@ -121,7 +135,13 @@ export class Environment {
     this.rocks(rnd);
     this.plants(rnd);
     this.reef(rnd);
+    for (const mesh of this.group.children.filter((m) => m.isInstancedMesh)) {
+      const since = mesh.userData.since ??= new Float32Array(mesh.count), m = mesh.instanceMatrix.array;
+      for (let i = mesh.userData.keep ?? 0; i < mesh.count; i++) if (HOMES.some(([x, z, r]) => Math.hypot(m[i * 16 + 12] - x, m[i * 16 + 14] - z) < r)) since[i] = 9;
+    }
     this.crowds = this.group.children.filter((m) => m.isInstancedMesh).map((m) => new Crowd(m));
+    this.garden = this.goal = null;
+    this.lush = 1;               // auf schwachen Rechnern wächst das Riff nicht ganz so dicht, das setzt scene.js
     this.vents();
     this.wreck();
     this.fish(rnd);
@@ -142,7 +162,7 @@ export class Environment {
   }
 
   ground() {
-    const n = 220, g = new T.PlaneGeometry(2, 2, n, n).rotateX(-Math.PI / 2), p = g.attributes.position;
+    const n = 176, g = new T.PlaneGeometry(2, 2, n, n).rotateX(-Math.PI / 2), p = g.attributes.position;
     const spread = (v) => Math.sign(v) * (Math.abs(v) * 22 + Math.abs(v) ** 3 * 63);   // innen feiner als außen
     for (let i = 0; i < p.count; i++) {
       const x = spread(p.getX(i)), z = spread(p.getZ(i));
@@ -250,17 +270,23 @@ export class Environment {
   }
 
   reef(rnd) {
-    const porous = /* glsl */`
-      { vec2 r = rockRelief(vWorld * 1.7, nw, 0.7); diffuseColor.rgb *= 0.65 + 0.7 * r.x; }`;
-    const tint = new T.Color();
-    const add = (geometry, count, colors, near, far, scale, { extra = {}, material = {}, group = {}, sink = 0, cast = true } = {}) => {
+    // Am Anfang ist das Riff blass und lückig. uReef holt die Farbe zurück, `since` lässt es Gruppe für Gruppe dichter werden
+    const pale = 'diffuseColor.rgb = mix(dot(diffuseColor.rgb, vec3(0.34, 0.50, 0.16)) * vec3(1.18, 1.08, 0.92), diffuseColor.rgb, uReef);';
+    const porous = `{ vec2 r = rockRelief(vWorld * 1.7, nw, 0.7); diffuseColor.rgb *= 0.65 + 0.7 * r.x; ${pale} }`;
+    const tint = new T.Color(), young = random(29);
+    const add = (geometry, first, colors, near, far, scale, { extra = {}, material = {}, group = {}, sink = 0, cast = true } = {}) => {
+      const count = first + Math.ceil(first * 0.6 / 4) * 4, since = new Float32Array(count);
       const mesh = new T.InstancedMesh(weld(geometry), seaMaterial(standard({ roughness: 0.72, ...material }), { relief: true, fragment: porous, ...extra }), count);
-      scatter(mesh, count, near, far, rnd, (o, i) => {
+      const place = (rnd) => (o, i) => {
         const s = scale[0] + (scale[1] - scale[0]) * rnd() ** 1.6;
         o.scale.set(s, s * (0.85 + rnd() * 0.35), s);
         o.position.y -= sink * s;
         mesh.setColorAt(i, tint.set(colors[Math.floor(rnd() * colors.length)]).multiplyScalar(0.75 + rnd() * 0.5));
-      }, { clump: 4, spread: 1.5, ...group });
+      };
+      scatter(mesh, first, near, far, rnd, place(rnd), { clump: 4, spread: 1.5, ...group });
+      scatter(mesh, count, near, 11.5, young, place(young), { clump: 4, spread: 1.5, ...group, start: first, arc: [Math.PI * 0.93, Math.PI * 2.07] });   // hinten und an den Seiten, wo man es sieht
+      for (let i = 0; i < count; i++) since[i] = i < first ? (i % 4 && (i >> 2) % 5 < 2 ? 0 : 0.06 + 0.5 * young()) : 0.2 + 0.78 * young();
+      mesh.userData.since = since;
       mesh.castShadow = cast;
       mesh.receiveShadow = true;
       this.group.add(mesh);
@@ -274,20 +300,29 @@ export class Environment {
     add(branching(5, { depth: 5, flat: 0.1, ways: 3, spread: 0.62, thick: 0.035, length: 0.27 }), 30, ['#b8304e', '#d9772f', '#8a3fa8'], near, 20, [0.9, 1.9]);
     add(brain(), 30, ['#8f8a4c', '#a0643c', '#5f8a6a'], near, 18, [0.45, 1.5], { sink: 0.06 });
     add(table(2), 22, ['#56688a', '#8a6a3c', '#7c4a80', '#3f7a70'], near + 0.6, 20, [0.6, 1.25], { extra: { ...TIP, vertex: 'vTip = length(position.xz);', relief: true,
-      fragment: /* glsl */`{ vec2 r = rockRelief(vWorld * 1.5, nw, 1.1);   // Wuchsringe und Poren
+      fragment: /* glsl */`{ ${pale} vec2 r = rockRelief(vWorld * 1.5, nw, 1.1);   // Wuchsringe und Poren
         float rings = 0.5 + 0.5 * sin(vTip * 95.0 + r.y * 9.0); diffuseColor.rgb *= (0.30 + 0.75 * r.x) * (0.6 + 0.5 * rings);
         nw = normalize(nw + vec3(0.0, 0.0, cos(vTip * 95.0 + r.y * 9.0) * 0.12)); }`, thin: '0.05' } });
     add(sponge(4), 26, ['#d0a52e', '#b04a7c', '#4a78c8', '#c8582c'], near, 18, [0.7, 1.5]);
     add(starfish(), 34, ['#d8552c', '#c83a52', '#d89a3c', '#5a6fc0'], CLEAR - 0.4, 14, [0.6, 1.3], { sink: -0.02, cast: false });
     const tentacles = (k) => ({ ...TIP, vertex: sway('0.35', 'vTip = color.r;'),
-      fragment: `totalEmissiveRadiance += diffuseColor.rgb * pow(vTip, 5.0) * uGlow * ${k};` });
-    add(anemone(), 34, ['#39c6b4', '#e26aa4', '#8f7bff', '#e8b24a'], near, 15, [0.7, 1.6], { extra: tentacles('2.2') });
+      fragment: `${pale} totalEmissiveRadiance += diffuseColor.rgb * pow(vTip, 5.0) * uGlow * ${k};` });
+    const homes = add(anemone(), 34, ['#39c6b4', '#e26aa4', '#8f7bff', '#e8b24a'], near, 15, [0.7, 1.6], { extra: tentacles('2.2') });
+    ANEMONES.forEach(([x, z, size], i) => {
+      dummy.position.set(x, height(x, z), z); dummy.rotation.set(0, i * 2, 0); dummy.scale.setScalar(size); dummy.updateMatrix();
+      homes.setMatrixAt(i, dummy.matrix);
+      homes.setColorAt(i, tint.set(['#e26aa4', '#39c6b4', '#8f7bff'][i]));
+      homes.userData.since[i] = 0;
+    });
+    homes.userData.keep = ANEMONES.length;
+    this.anemones = ANEMONES.map(([x, z, size]) => [x, height(x, z), z, size]);
   }
 
   /** Schwarze Raucher: glühende Schlote, der Rauch kommt aus dem Partikelsystem. */
   vents() {
     this.ventPositions = [];
-    for (const [x, z, s] of [[-9.5, -10, 1.3], [-12, -8.4, 0.85], [10.5, -13, 1.5]]) {
+    this.springs = [];   // die kleine heiße Quelle neben dem Feld, sie bricht manchmal aus (siehe wonders.js)
+    for (const [x, z, s] of [[-9.5, -10, 1.3], [-12, -8.4, 0.85], [10.5, -13, 1.5], [5.25, -7.55, 0.40], [5.75, -7.3, 0.26], [4.85, -7.8, 0.22]]) {
       const g = new T.CylinderGeometry(0.26, 0.95, 2.6, 40, 40), p = g.attributes.position;
       for (let i = 0; i < p.count; i++) {
         const a = Math.atan2(p.getZ(i), p.getX(i)), y = p.getY(i);
@@ -304,25 +339,19 @@ export class Environment {
       mesh.position.set(x, height(x, z) + 1.1 * s, z);
       mesh.scale.setScalar(s);
       this.group.add(mesh);
-      this.ventPositions.push(new T.Vector3(x, height(x, z) + 2.45 * s, z));
+      (s > 0.5 ? this.ventPositions : this.springs).push(new T.Vector3(x, height(x, z) + 2.45 * s, z));
     }
   }
 
   wreck() {
-    const g = new T.Group(), [x, z] = WRECK;
-    const rust = this.rust = seaMaterial(standard({ roughness: 0.75, metalness: 0.35 }), { relief: true, fragment: /* glsl */`
+    const [x, z] = WRECK;
+    this.rust = seaMaterial(standard({ roughness: 0.75, metalness: 0.35 }), { relief: true, fragment: /* glsl */`
       { float up = nw.y; vec2 r = rockRelief(vWorld * 0.55, nw, 0.65);
         float worn = smoothstep(0.35, 0.65, r.y + (r.x - 0.5) * 0.5);
         diffuseColor.rgb = mix(diffuseColor.rgb * vec3(0.55, 0.62, 0.66), vec3(0.20, 0.075, 0.028) * (0.4 + r.x * 1.3), worn * 0.75);
         float moss = smoothstep(0.35, 0.9, up + (r.x - 0.5) * 0.7);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.085, 0.125, 0.070) * (0.5 + r.x), moss * 0.72);
         metalnessFactor *= 1.0 - max(worn, moss); roughnessFactor = mix(0.5, 0.95, max(worn, moss)); }` });
-    const boat = new T.Mesh(weld(submarine()), rust), glass = this.portholes = new T.Mesh(portholes(), new T.MeshBasicMaterial({ vertexColors: true }));
-    boat.receiveShadow = true;
-    g.add(boat, glass);
-    g.position.set(x, height(x, z) + 0.62, z);
-    g.rotation.set(-0.16, -0.32, 0.09);
-    this.group.add(g);
     const deck = height(x, z) + 0.62, turn = -0.32;
     this.solids.push({ at: [x, deck, z], r: [3.7, 1.15, 1.25], turn }, { at: [x + 0.4, deck + 1.35, z + 0.1], r: [0.95, 1.15, 0.65], turn });
 
@@ -330,6 +359,8 @@ export class Environment {
     this.steel = seaMaterial(standard({ roughness: 0.4, metalness: 0.45 }), { relief: true,
       fragment: '{ vec2 r = rockRelief(vWorld * 0.8, nw, 0.12); diffuseColor.rgb *= 0.55 + 0.7 * r.x; }' });
     this.light = new T.MeshBasicMaterial({ vertexColors: true, color: new T.Color(1.25, 1.15, 1.0) });
+    this.coral = seaMaterial(standard({ roughness: 0.75, side: T.DoubleSide }), { relief: true, fragment: '{ vec2 r = rockRelief(vWorld * 1.7, nw, 0.7); diffuseColor.rgb *= 0.65 + 0.7 * r.x; }' });
+    this.meridian = new Meridian(this, WRECK, STATION, turn);
     home.add(new T.Mesh(weld(parts.steel), this.steel), new T.Mesh(parts.light, this.light),
     new T.Mesh(parts.glass, new T.MeshPhysicalMaterial({ color: '#9fe8ee', roughness: 0.03, metalness: 0.1, transparent: true, opacity: 0.16,
       envMapIntensity: 5, emissive: '#ffb45a', emissiveIntensity: 0.10, depthWrite: false })));
@@ -468,7 +499,18 @@ export class Environment {
     p.set(at[0], Math.max(at[1], height(at[0], at[2]) + 0.45), at[2]).multiplyScalar(k);
   }
 
+  /** Wie dicht das Riff bewachsen ist, 0 bis 1. Beim ersten Mal sofort, danach wächst es langsam nach. */
+  flourish(level) {
+    this.goal = level;
+    this.garden ??= level;
+  }
+
   update(time, scale, dt, hasStation, camera) {
+    if (this.garden !== null) {
+      this.garden = Math.abs(this.goal - this.garden) < 0.002 ? this.goal : this.garden + (this.goal - this.garden) * (1 - Math.exp(-dt * 0.6));
+      uniforms.uReef.value = 0.45 + 0.55 * Math.min(1, this.garden * 1.5);
+      for (const c of this.crowds) c.grow(Math.min(this.garden, this.lush));
+    }
     this.group.scale.setScalar(scale);
     this.group.updateMatrixWorld();
     camera.updateMatrixWorld();
@@ -508,9 +550,6 @@ export class Environment {
       j.g.position.x = j.x + Math.sin(time * 0.13 + j.seed) * 1.4;
       j.g.rotation.z = Math.sin(time * 0.3 + j.seed) * 0.16;
     }
-    // Im Wrack flackert noch Notstrom
-    const flicker = Math.sin(time * 1.7) + Math.sin(time * 4.1) > 1.55 ? 0.25 : 1;
-    this.portholes.material.color.setScalar(1.5 * flicker * (0.94 + 0.06 * Math.sin(time * 37)));
     this.built = hasStation ? Math.min(1, this.built + dt / 2.5) : 0;
     this.station.visible = this.built > 0;
     const ease = 1 - (1 - this.built) ** 3;

@@ -155,9 +155,9 @@ if (part === '1') {
   await start(both);
   await until(() => ev(`document.querySelector('.console .mute') !== null`), 15000);
   T('Knopf zum Abschalten', await click('.console .mute'));
-  await sleep(500);
-  T('Abgeschaltet', (await notes()).length === 0 && !(await ev(`document.querySelector('.console .why') !== null`)), await notes());
-  T('Sagt, wo man es wieder einschaltet', L(/Einstellungen/, /Settings/).test(await text('.console')), await text('.console'));
+  await until(() => ev(`!document.querySelector('.console .mute')`), 8000);   // ein langsamer Rechner braucht einen Moment
+  T('Abgeschaltet', await until(async () => (await notes()).length === 0 && !(await ev(`document.querySelector('.console .why') !== null`)), 8000), await notes());
+  T('Sagt, wo man es wieder einschaltet', await until(async () => L(/Einstellungen/, /Settings/).test(await text('.console')), 5000), await text('.console'));
   T('Gespeichert', JSON.parse(fs.readFileSync(data + '/settings.json')).explain === false);
   await start(both);
   T('Bleibt abgeschaltet', (await notes()).length === 0 && !(await ev(`document.querySelector('.console .why, .console .mute') !== null`)), await text('.console'));
@@ -220,7 +220,10 @@ if (part === '1') {
     await command('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
     await ev(`document.documentElement.style.setProperty('--type', ${type})`);
     await sleep(400);
-    const over = await ev(`(n => n.scrollWidth - n.clientWidth)(document.querySelector('.controls'))`);
+    // Gemessen werden die Knöpfe und ihre Schrift selbst: Der Lichtschein der Lampe darf über den Rand hinaus
+    const over = await ev(`(() => { const bar = document.querySelector('.controls').getBoundingClientRect(), all = [...document.querySelectorAll('.controls button, .controls #status')].filter((b) => b.checkVisibility()), box = all.map((b) => b.getBoundingClientRect());
+      const cross = box.some((p, i) => box.some((q, k) => k > i && p.left < q.right - 1 && q.left < p.right - 1 && p.top < q.bottom - 1 && q.top < p.bottom - 1));
+      return Math.round(Math.max(...box.map((r) => r.right - bar.right), ...box.map((r) => bar.left - r.left), ...all.map((b) => (b.matches('button') ? b.scrollWidth - b.clientWidth : 0)), cross ? 99 : 0)); })()`);
     T(`Alle Knöpfe passen in die Leiste (${width}, ${type})`, over <= 0, over);
     await shot(`bar_${width}_${type}`);
   }

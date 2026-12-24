@@ -1,3 +1,27 @@
+# 1.1.11
+
+**English:**
+- The sea tells the story: the wreck of the Meridian lies next to your farm and gets repaired chapter by chapter, exactly as the logbook tells it. When something changes, the camera takes a short look. Any key or click brings it back at once.
+- A different sea in every chapter: water, light and ground change, the reef grows, new landmarks appear, and seven kinds of animals move in one after the other.
+- Morning, noon, evening and night, and now and then a rare big moment. They are only there to look at, you never miss a reward.
+- The logbook is a real book: ink drawings, tabs, a ribbon, pages that turn and stamps for finished chapters.
+- Controls like in a real submarine: brass instead of bright yellow, counters that roll, a power gauge, light from the water on the steel, and windows that open like a hatch.
+- Introduction: “Try it out” only continues once you have pressed Start.
+- The parts of the drone’s gripper arms are all attached now.
+- “Less movement” in the settings also switches off the new movements.
+- Saves keep working.
+
+**Deutsch:**
+- Das Meer erzählt die Geschichte: Das Wrack der Meridian liegt neben deiner Farm und wird Kapitel für Kapitel repariert, genau wie im Logbuch. Ändert sich etwas, schaut die Kamera kurz hin. Jede Taste und jeder Klick holt sie sofort zurück.
+- In jedem Kapitel ein anderes Meer: Wasser, Licht und Boden ändern sich, das Riff wächst, neue Wahrzeichen tauchen auf, und nach und nach ziehen sieben Tierarten ein.
+- Morgen, Mittag, Abend und Nacht, und ab und zu ein seltener großer Moment. Sie sind nur zum Anschauen da, du verpasst nie eine Belohnung.
+- Das Logbuch ist ein richtiges Buch: Tuschezeichnungen, Reiter, ein Lesebändchen, Seiten zum Umblättern und Stempel für geschaffte Kapitel.
+- Bedienung wie in einem echten U-Boot: Messing statt grellem Gelb, Zählwerke, die sich drehen, eine Stromanzeige, Licht vom Wasser auf dem Stahl und Fenster, die wie eine Luke aufgehen.
+- Einführung: Bei „Probier es aus“ geht es erst weiter, wenn du auf Start gedrückt hast.
+- An den Greifarmen der Drohne schwebt kein Teil mehr lose im Wasser.
+- „Weniger Bewegung“ in den Einstellungen schaltet auch die neuen Bewegungen ab.
+- Spielstände laufen weiter.
+
 # 1.1.10
 
 **English:**

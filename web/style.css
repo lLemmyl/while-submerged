@@ -189,7 +189,7 @@ svg.solid { fill: currentColor; stroke: none; }
 .controls button:active:enabled { transform: translateY(1px); }
 .controls button:disabled { opacity: .4; }
 .controls #pace { gap: 5px; font-variant-numeric: tabular-nums; } .controls #pace.on { background: color-mix(in srgb, var(--glow) 24%, transparent); color: var(--glow); box-shadow: inset 0 0 0 1px var(--glow); }
-.controls .primary, .dialog-buttons .primary { background: var(--go); color: var(--go-ink); box-shadow: 0 4px 22px rgba(255, 176, 20, .28); }
+.controls .primary, .dialog-buttons .primary { background: var(--go); color: var(--go-ink); box-shadow: 0 4px 22px rgba(214, 160, 70, .28); }
 .controls .primary:hover:enabled, .dialog-buttons .primary:hover { background: var(--go); }
 .controls .primary:disabled { box-shadow: none; }
 kbd { font: 500 calc(12px * var(--type)) var(--ui); opacity: .65; }
@@ -410,8 +410,8 @@ body.wide #world { width: 100vw; }
 .menu #start nav { pointer-events: auto; }
 #start button { padding: 9px 22px; margin-left: -22px; text-align: left; font: 500 21px/1.3 var(--display); color: #c9e2e8; border-radius: 10px; text-shadow: 0 1px 10px #001a24; transition: color .15s, background .15s, transform .2s; }
 #start button:hover:enabled, #start button:focus-visible { color: #fff; background: linear-gradient(90deg, color-mix(in srgb, var(--glow) 22%, transparent), transparent); transform: translateX(8px); outline: none; }
-#start #play { margin: 0 0 12px; min-width: 300px; padding: 13px 24px 14px; background: var(--go); color: var(--go-ink); text-shadow: none; box-shadow: 0 8px 40px rgba(255, 176, 20, .35); }
-#start #play:is(:hover, :focus-visible):enabled { background: var(--go); color: var(--go-ink); box-shadow: 0 8px 54px rgba(255, 176, 20, .6); }
+#start #play { margin: 0 0 12px; min-width: 300px; padding: 13px 24px 14px; background: var(--go); color: var(--go-ink); text-shadow: none; box-shadow: 0 8px 40px rgba(214, 160, 70, .35); }
+#start #play:is(:hover, :focus-visible):enabled { background: var(--go); color: var(--go-ink); box-shadow: 0 8px 54px rgba(214, 160, 70, .6); }
 #play b { display: block; font-weight: 600; font-size: 26px; line-height: 1.2; } #play small { font: 500 14px/1.4 var(--ui); }
 #play:disabled { opacity: .6; }
 /* Im Spiel klappt #menu klein unter dem Knopf auf, im Hauptmenü ist es eine Seitenleiste am rechten Rand */
@@ -438,7 +438,7 @@ body:not(.menu) #menu header { display: none; } #menu-progress { display: grid; 
 @container controls (max-width: 35em) { .controls button:not(#run, #open-coach) svg { display: none; } .controls button { padding: 8px 10px; } }
 @media (max-width: 1000px) { .cm-editor .cm-panel.cm-search { grid-template-columns: minmax(0, 1fr) auto auto; padding-right: 38px; } .cm-editor .cm-search .cm-button { padding-inline: 7px; } .cm-editor .cm-search label:has([name=case]) { display: none; } .cm-editor .cm-search [name=replaceAll] { grid-area: 2 / 3; } .contents { flex-basis: calc(150px * var(--type)); } .book article { padding-inline: 14px; overflow-wrap: anywhere; } .pairs div { grid-template-columns: minmax(80px, 2fr) 3fr; gap: 10px; } .controls kbd { display: none; } :root { --panel: 52vw; } .resource { flex-basis: 0; gap: 6px; padding: 8px 7px 7px; } }
 @media (max-height: 800px) { #mission { margin-top: 9px; padding: 8px 14px 10px; } #mission h2 { font-size: calc(18px * var(--type)); margin-top: 1px; } #mission-fold { top: 2px; } .mission-actions button { margin-top: 8px; padding-block: 5px; } .goals div { margin-top: 6px; } }
-:root.still *, :root.still *::before, :root.still *::after { animation-duration: .01s !important; transition: none !important; }
+:root.still *, :root.still *::before, :root.still *::after { animation-duration: .01s !important; animation-iteration-count: 1 !important; transition: none !important; }
 /* ------------------------------------------------------------- Rätsel */
 #riddles { width: min(620px, 94vw); max-height: 92vh; padding: 18px 0 18px; } #riddles[open] { display: flex; flex-direction: column; } #riddles .missions-head small { margin-left: 14px; margin-right: auto; color: var(--muted); }
 .riddle-body { overflow-y: auto; padding: 4px 24px 6px; outline: none; } .riddle-body .question { margin: 0 0 10px; } .riddle-body [hidden] { display: none; }

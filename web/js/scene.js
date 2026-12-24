@@ -9,9 +9,12 @@ import { beaconBody, cornerPost, createDrone, crystalGeometry, dress, drillBit, 
 import { Post } from './post.js';
 import { BASE, PARTICLE_FRAGMENT, PARTICLE_VERTEX, RAY_VERTEX, RING_FRAGMENT, SUN, TILE, WATER, seaMaterial, uniforms }
   from './shaders.js';
+import { CHAPTERS } from './meridian.js';
+import { Residents } from './residents.js';
 import { Surroundings } from './surroundings.js';
 import { bakeTextures } from './textures.js';
 import { Visitors } from './visitors.js';
+import { Wonders } from './wonders.js';
 
 export const FREQ_COLORS = ['#ffffff', '#ff5fa2', '#4f9dff', '#4fe38a', '#ffc53d'];
 const MAX = 16, CELLS = MAX * MAX, TOP = 0.08;
@@ -167,6 +170,9 @@ export class Scene {
     this.reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;   // Schalter „Weniger Bewegung“
     this.limit = this.due = 0;   // höchstens so viele Bilder pro Sekunde, 0 = ohne Grenze
     this.cover = 0;              // siehe hide()
+    this.glance = this.peek = 0; // kurzer Blick zur Meridian, siehe showChapter()
+    this.touched = -1e9;
+    for (const kind of ['pointerdown', 'keydown', 'wheel']) window.addEventListener(kind, () => { this.touched = performance.now(); this.glance = 0; }, { capture: true, passive: true });
 
     let r;
     try { r = this.renderer = new T.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); } catch (e) {
@@ -182,6 +188,8 @@ export class Scene {
     this.post = new Post(r);
     this.timer = new Stopwatch(r.getContext());
     r.shadowMap.type = T.PCFShadowMap;
+    r.shadowMap.autoUpdate = false;   // siehe draw()
+    this.turn = 0;
     this.scene = new T.Scene();
     const baked = bakeTextures(r);
     uniforms.tSand.value = baked.sand;
@@ -195,6 +203,8 @@ export class Scene {
     this.board();
     this.particles = new Particles(this.scene);
     this.visitors = new Visitors(this);
+    this.residents = new Residents(this.environment, this.visitors.turtle);
+    this.wonders = new Wonders(this.environment, this.particles);
     this.setQuality('auto');
     this.controls(canvas);
     // Gleich neu zeichnen, sonst blitzt ein leeres Bild auf
@@ -339,7 +349,9 @@ export class Scene {
     const { level, ratio } = this.governor, q = QUALITY[level];
     if (this.level !== level) {
       this.level = level;
+      this.environment.lush = { low: 0.42, medium: 0.7 }[level] ?? 1;
       this.renderer.shadowMap.enabled = this.sun.castShadow = q.shadow > 0;
+      this.turn = 0;
       if (q.shadow) {
         this.sun.shadow.map?.dispose();
         this.sun.shadow.map = null;
@@ -440,6 +452,12 @@ export class Scene {
       this.camera.position.lerp(size3.set(0.4 * z, 2.7 * z, -2.6 * z), v);
       vector.lerp(size3.set(4.9 * z, 1.0 * z, -10.6 * z), v);
     }
+    this.peek = damp(this.peek, Number(this.glance > 0), this.glance > 0 ? 2.1 : 3.4, dt);
+    const g = this.peek * this.peek * (3 - 2 * this.peek);
+    if (g > 0.001) {
+      this.camera.position.lerp(size3.set((this.environment.meridian.focus[0] * 0.8 + 1.3) * z, 4.8 * z, (this.environment.meridian.focus[2] + 9.6) * z), g);
+      vector.lerp(size3.fromArray(this.environment.meridian.focus).multiplyScalar(z), g);
+    }
     if (!this.surface) {   // um Felsen herum, aber weich, damit es beim Drehen nie ruckt
       const p = this.camera.position, raw = p.toArray();
       this.environment.keepClear(p);
@@ -452,7 +470,7 @@ export class Scene {
     this.middle ??= [mx, my];
     this.middle = [damp(this.middle[0], mx, 5, dt), damp(this.middle[1], my, 5, dt)];
     // Im Hauptmenü rückt das Bild nach rechts, damit die Drohne nicht hinter Titel und Knöpfen schwebt. In schmalen Fenstern mehr
-    this.camera.setViewOffset(w, h, w / 2 - this.middle[0] - e * w * clamp(0.13 + (1366 - w) * 0.00022, 0.13, 0.24), h / 2 - this.middle[1], w, h);
+    this.camera.setViewOffset(w, h, w / 2 - this.middle[0] - e * w * clamp(0.13 + (1366 - w) * 0.00022, 0.13, 0.24), h / 2 - this.middle[1] - (1 - e) * h * 0.022, w, h);
     this.scene.fog.density = (0.4 / (d + 5)) * (1 - e) + e * 0.030 / z;
     const mix = (a, b) => a + (b - a) * e;
     if (this.surface) this.post.focus(0, 1e3, 1); else this.post.focus(mix(d - s * 0.85 - 0.8, 1) * (1 - v), mix(d + s * 0.8 + 0.5, 21 * z) + v * 12 * z, mix(d * 1.1 + 3, 26 * z));
@@ -621,8 +639,11 @@ export class Scene {
       this.draw();
       return;
     }
+    this.showChapter(step);
     this.moveCamera(step, time);
-    this.surroundings.update(step, this.reduced);
+    const envScale = Math.max(0.6, (this.span + 1.2) / 7.9);
+    this.wonders.update(step, time, envScale, this.mode === 'play' && !this.cover && !this.visit, this.reduced);
+    this.surroundings.update(step, this.reduced, this.wonders.light);
     if (this.state) {
       this.tick(dt);
       this.drawDrones(step, now, time);
@@ -638,9 +659,11 @@ export class Scene {
       ring.mesh.material.uniforms.uAlpha.value = (1 - t) ** 1.6;
       ring.active = t < 1;
     }
-    const envScale = Math.max(0.6, (this.span + 1.2) / 7.9);
     this.smoke(step, envScale);
+    this.environment.meridian.update(time, step, this.reduced);
+    this.environment.meridian.spray(this.particles, step, envScale, time);
     this.particles.update(step);
+    this.residents.update(step, [...this.drones.values()].filter((d) => d.group.visible).map((d) => [d.group.position.x, d.group.position.z]), envScale, this.reduced);
     this.environment.update(time, envScale, step, this.state?.stands != null, this.camera);
     if (!hidden) this.draw();
   }
@@ -661,8 +684,10 @@ export class Scene {
       top.update(this.reduced ? 3 : uniforms.uTime.value, this.reduced ? 9 : this.age, this.width / this.height);
       this.post.focus(0, 1e3, 1);
       this.post.shared.uShafts.value = 0;
+      this.post.shared.uTint.value.setScalar(1);
     }
     uniforms.uCaustics.value = top ? 0 : 1;
+    this.renderer.shadowMap.needsUpdate = this.turn++ % 2 === 0;   // Schatten in jedem zweiten Bild: sieht gleich aus und spart viel Arbeit
     this.timer.measure(() => this.post.render(top?.scene ?? this.scene, top?.camera ?? this.camera));
   }
 
@@ -673,7 +698,24 @@ export class Scene {
   }
 
   /** Stimmung des Meers, part: wie weit man im Spiel ist, 0 bis 1 */
-  setSea(part) { this.surroundings.set(part); }
+  setSea(part) {
+    this.surroundings.set(part);
+    this.chapter = Math.min(CHAPTERS.length - 1, Math.round(part * CHAPTERS.length));
+    if (this.environment.meridian.chapter === null) this.environment.meridian.set(this.chapter);
+    this.residents.set(this.chapter);
+  }
+
+  /** Ein neuer Abschnitt verändert die Meridian. Damit das niemand verpasst, wartet es, bis kein Fenster mehr davor liegt, dann schaut die
+      Kamera kurz hin. Jede Taste und jeder Klick holt sie sofort zurück. */
+  showChapter(dt) {
+    const { meridian } = this.environment, clear = !this.cover && !this.surface && this.mode !== 'station';
+    this.calm = clear ? (this.calm ?? 0) + dt : 0;
+    if (this.chapter !== undefined && this.chapter !== meridian.chapter && this.calm > (this.mode === 'play' ? 1.2 : 0)) {
+      const news = meridian.set(this.chapter);
+      if (news && this.mode === 'play' && !this.reduced && performance.now() - this.touched > 2500) this.glance = 4.6;
+    }
+    this.glance = this.mode === 'play' && !this.cover ? Math.max(0, this.glance - dt) : 0;
+  }
 
   /** Wechselt über Wasser und wieder zurück auf den Meeresgrund. */
   showAbove(on) {
@@ -744,6 +786,11 @@ export class Scene {
         this.particles.spawn(wx - Math.sin(d.yaw) * 0.46, d.group.position.y, wz - Math.cos(d.yaw) * 0.46,
           (Math.random() - 0.5) * 0.3, 0.1, (Math.random() - 0.5) * 0.3, 0.8 + Math.random() * 0.9,
           0.03 + Math.random() * 0.05, color.setRGB(0.5, 0.95, 1), 0.55, 1.6);
+      }
+      const night = this.wonders.light.night[0];
+      if (night > 0.3 && d.tilt > 0.3 && Math.random() < dt * 26 * night) {   // Nachts leuchtet das Plankton auf, das die Drohne aufwirbelt
+        this.particles.spawn(wx - Math.sin(d.yaw) * 0.3 + (Math.random() - 0.5) * 0.7, 0.3 + Math.random() * 0.8, wz - Math.cos(d.yaw) * 0.3 + (Math.random() - 0.5) * 0.7,
+          (Math.random() - 0.5) * 0.5, 0.1, (Math.random() - 0.5) * 0.5, 1.6 + Math.random() * 1.6, 0.06 + Math.random() * 0.07, color.setRGB(0.25, 1.5, 2.1), 0.9 * night, 0.1);
       }
       if (id === 0) {
         // Vor dem Greifer, sonst trifft ihn das Licht aus nächster Nähe und er wird reinweiß
@@ -870,6 +917,7 @@ export class Scene {
 
   /** Aktuelles Bild als PNG */
   photo() {
+    this.turn = 0;
     this.draw();
     return new Promise((done) => { this.canvas.toBlob(done, 'image/png'); });
   }

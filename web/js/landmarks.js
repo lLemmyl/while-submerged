@@ -1,7 +1,7 @@
-// Wahrzeichen am Rand des Spielfelds, eins je Stimmung (siehe surroundings.js). Boden bei y = 0, die Kamera schaut von +z.
+// Wahrzeichen am Rand des Spielfelds, eins nach dem anderen (siehe surroundings.js). Boden bei y = 0, die Kamera schaut von +z.
 import * as T from '../vendor/three.js';
 import { cylinder, part, strut, weld } from './models.js';
-import { branching, fbm, sponge, table, tube } from './nature.js';
+import { anemone, branching, fbm, sponge, table, tube } from './nature.js';
 
 const V = (x, y, z) => new T.Vector3(x, y, z);
 
@@ -102,11 +102,105 @@ function buoys() {
   return { steel, light };
 }
 
-/** Alle Wahrzeichen: Form, Platz, Drehung, Größe, solid = daran schwimmen Fische vorbei, und wie tief es versinkt, wenn es gerade nicht zu sehen ist. */
+/** Der große Anker eines Segelschiffs, viel älter als die Meridian, mit einem Stück Kette */
+function anchor() {
+  const rust = [], stone = [], iron = '#8a4a34', dark = '#4a3730', wood = '#6a5038', up = (p, m) => p.map((g) => g.applyMatrix4(m));
+  const body = [tube([V(0, 0, 0), V(0, 2.2, 0), V(0, 4.1, 0)], 0.19, 0.13, dark, iron, 14, 12), part(new T.TorusGeometry(0.34, 0.06, 10, 34), iron, { at: [0, 4.42, 0], turn: [0, 0.5, 0] }), part(cylinder(0.17, 0.17, 0.26, 14), dark, { at: [0, 4.1, 0], turn: [0, 0, Math.PI / 2] }),
+    tube([V(-1.75, 0.95, 0), V(-1.35, 0.32, 0), V(-0.65, -0.06, 0), V(0, -0.16, 0)], 0.10, 0.23, iron, dark, 14, 20, 1), tube([V(1.75, 0.95, 0), V(1.35, 0.32, 0), V(0.65, -0.06, 0), V(0, -0.16, 0)], 0.10, 0.23, iron, dark, 14, 20, 1)];
+  for (const s of [-1, 1]) {   // Flunken: spitze Schaufeln an beiden Armen
+    const shape = new T.Shape([[0, 0.62], [0.36, 0.05], [0.26, -0.34], [0, -0.42], [-0.26, -0.34], [-0.36, 0.05]].map(([x, y]) => new T.Vector2(x, y)));
+    body.push(part(new T.ExtrudeGeometry(shape, { depth: 0.07, bevelEnabled: true, bevelSize: 0.03, bevelThickness: 0.03, bevelSegments: 2 }), iron, { at: [s * 1.62, 0.92, 0], turn: [0, s * Math.PI / 2, 0] }).applyMatrix4(new T.Matrix4().makeTranslation(-s * 1.62, -0.92, 0)).rotateZ(s * -0.55).translate(s * 1.62, 0.92, 0));
+  }
+  body.push(tube([V(0, 3.62, -1.6), V(0, 3.62, 0), V(0, 3.62, 1.6)], 0.13, 0.13, wood, wood, 12, 14, 1));   // der Stock aus Holz, quer dazu
+  for (const z of [-1.1, -0.35, 0.35, 1.1]) body.push(part(new T.TorusGeometry(0.135, 0.028, 8, 22), dark, { at: [0, 3.62, z] }));
+  rust.push(...up(body, new T.Matrix4().compose(V(-0.2, 0.55, 0), new T.Quaternion().setFromEuler(new T.Euler(-0.34, 0.25, 0.42)), V(1, 1, 1))));
+  const path = new T.CatmullRomCurve3([V(-2.25, 4.45, -1.35), V(-2.5, 2.3, -0.9), V(-2.7, 0.35, -0.1), V(-1.9, 0.12, 0.9), V(-0.3, 0.14, 1.35), V(1.2, 0.10, 1.05), V(2.3, 0.12, 1.5), V(3.3, 0.06, 1.2)]);
+  for (let i = 0; i < 40; i++) {   // Glieder stehen abwechselnd hochkant und flach
+    const t = (i + 0.5) / 40, q = path.getPointAt(t), d = path.getTangentAt(t), g = part(new T.TorusGeometry(0.125, 0.036, 8, 18), i % 3 ? iron : dark, { scale: [1.45, 0.9, 1] });
+    g.rotateX(i % 2 ? 1.45 : 0.1).applyQuaternion(new T.Quaternion().setFromUnitVectors(V(1, 0, 0), d)).translate(q.x, q.y, q.z);
+    rust.push(g);
+  }
+  stone.push(grown(sponge(7), '#d9a03a', 0.35, 0.35, 0.55, 0.85, -0.2), grown(branching(9), '#d85a78', -1.35, 0.35, 0.65, 0.95, 0.2), grown(branching(12), '#7a62d0', 1.55, 0.2, -0.5, 0.8), grown(anemone(), '#4fc0a8', 0.95, 0.08, 1.0, 1.1), grown(table(8), '#c8824a', -0.55, 2.35, -0.35, 0.5, 0.5, 0.2));
+  return { rust, stone };
+}
+
+/** Ein kleines Wasserflugzeug, im Sand gelandet und längst bewohnt */
+function plane() {
+  const rust = [], stone = [], light = [], red = '#b0301c', cream = '#b9a67c', dark = '#2c3338', steel = '#76858a';
+  const rows = [[-3.1, 0.05, 0.12], [-2.6, 0.13, 0.24], [-1.6, 0.30, 0.40], [-0.6, 0.47, 0.55], [0.4, 0.55, 0.62], [1.2, 0.55, 0.58], [1.75, 0.52, 0.52], [1.95, 0.40, 0.40], [2.0, 0.06, 0.06]];
+  const hull = new T.CylinderGeometry(1, 1, 1, 34, 44, true), p = hull.attributes.position, curve = new T.CatmullRomCurve3(rows.map(([x, w, h]) => V(x, w, h)));
+  for (let i = 0; i < p.count; i++) { const q = curve.getPoint(Math.floor(i / 35) / 44), a = p.getX(i), b = p.getZ(i); p.setXYZ(i, q.x, Math.sign(a) * Math.abs(a) ** 0.82 * q.z, Math.sign(b) * Math.abs(b) ** 0.82 * q.y); }
+  hull.computeVertexNormals();
+  const skin = part(hull, cream), k = skin.attributes.color, s = skin.attributes.position, c = new T.Color();
+  for (let i = 0; i < s.count; i++) { const x = s.getX(i), y = s.getY(i); c.set(x > 1.45 || (Math.abs(y - 0.02) < 0.085 && x < 1.45) || x < -2.2 ? red : cream).toArray(k.array, i * 3); }
+  const air = (span, chord, thick) => { const g = new T.CylinderGeometry(1, 1, span, 26, 60), q = g.attributes.position; for (let i = 0; i < q.count; i++) { const o = Math.abs(q.getY(i)) / (span / 2), e = (1 - 0.22 * o) * Math.sqrt(Math.max(0.0004, 1 - o ** 14)); q.setXYZ(i, q.getX(i) * chord * e, q.getZ(i) * thick * (0.75 + 0.35 * q.getX(i)), q.getY(i)); } g.computeVertexNormals(); return g; };
+  const wing = part(air(5.6, 0.46, 0.075), red, { at: [0.55, 1.12, 0.1], turn: [0.05, 0, 0] });
+  rust.push(skin, wing, part(air(1.5, 0.30, 0.04), red, { at: [-2.75, 0.22, 0] }), part(new T.ExtrudeGeometry(new T.Shape([[0, 0], [0.62, 0], [0.30, 0.95], [-0.08, 1.0]].map(([x, y]) => new T.Vector2(x, y))), { depth: 0.05, bevelEnabled: true, bevelSize: 0.02, bevelThickness: 0.02 }), red, { at: [-3.08, 0.12, -0.025] }));
+  for (const q of [-1, 1]) {
+    rust.push(strut(V(0.85, 0.3, q * 0.5), V(0.75, 1.08, q * 1.7), 0.03, dark, 7), strut(V(0.2, 0.3, q * 0.5), V(0.3, 1.08, q * 1.7), 0.03, dark, 7));
+    const float = part(new T.CapsuleGeometry(0.2, 2.1, 8, 20), steel, { turn: [0, 0, Math.PI / 2], scale: [1, 0.9, 1] });
+    if (q > 0) float.rotateY(0.5).rotateZ(0.1).translate(0.4, -0.38, 2.0); else float.translate(0.3, -0.72, -0.75);   // ein Schwimmer ist abgebrochen
+    rust.push(float);
+  }
+  rust.push(part(new T.SphereGeometry(0.40, 24, 14), dark, { at: [0.35, 0.60, 0], scale: [1.35, 0.72, 0.9] }));
+  for (let i = -1; i < 3; i++) rust.push(part(new T.TorusGeometry(0.375, 0.022, 6, 26, Math.PI), cream, { at: [0.15 + i * 0.26, 0.60, 0], turn: [0, Math.PI / 2, 0], scale: [0.92, 0.80 - Math.abs(i - 0.6) * 0.07, 1] }));
+  // Sternmotor, Haube und der verbogene Propeller
+  rust.push(part(new T.TorusGeometry(0.43, 0.10, 12, 34), red, { at: [1.98, 0, 0], turn: [0, Math.PI / 2, 0] }), part(cylinder(0.14, 0.20, 0.3, 16), steel, { at: [2.1, 0, 0], turn: [0, 0, -Math.PI / 2] }), part(new T.SphereGeometry(0.13, 16, 10), red, { at: [2.28, 0, 0], scale: [1.5, 1, 1] }));
+  for (let i = 0; i < 7; i++) { const a = i / 7 * Math.PI * 2; rust.push(strut(V(2.02, Math.cos(a) * 0.12, Math.sin(a) * 0.12), V(2.02, Math.cos(a) * 0.37, Math.sin(a) * 0.37), 0.06, dark, 8)); }
+  for (const [a, b] of [[0.5, 0.05], [0.5 + Math.PI, 0.5]]) { const g = part(new T.BoxGeometry(0.035, 1.05, 0.17, 1, 10, 1), dark, { at: [0, 0.58, 0], turn: [0, 0.45, 0] }), q = g.attributes.position; for (let i = 0; i < q.count; i++) q.setX(i, q.getX(i) + b * Math.max(0, q.getY(i) - 0.35) ** 2 * 1.4); g.computeVertexNormals(); rust.push(g.rotateX(a).translate(2.24, 0, 0)); }
+  const moss = new T.Color('#4c5a34'), worn = new T.Color('#5a3a28');   // Jahrzehnte unter Wasser: Flecken aus Rost und Algen
+  for (const g of rust) {
+    const q = g.attributes.position, k = g.attributes.color;
+    for (let i = 0; i < q.count; i++) {
+      const x = q.getX(i), y = q.getY(i), z = q.getZ(i), n = fbm(x * 1.5, y * 1.5, z * 1.5), m = fbm(x * 3.2 + 7, y * 3.2, z * 3.2);
+      c.fromBufferAttribute(k, i).multiplyScalar(0.62 + 0.25 * n).lerp(moss, T.MathUtils.smoothstep(n, 0.02, 0.28) * 0.85).lerp(worn, T.MathUtils.smoothstep(m, 0.08, 0.26) * 0.8).toArray(k.array, i * 3);
+    }
+  }
+  const tilt = new T.Matrix4().compose(V(0, 0.62, 0), new T.Quaternion().setFromEuler(new T.Euler(0.10, 0, -0.13)), V(1, 1, 1));
+  for (const g of rust) g.applyMatrix4(tilt);
+  stone.push(grown(branching(7), '#d85a4a', -0.75, 1.0, 0.15, 0.85, 0.2), grown(sponge(5), '#dca83a', -1.6, 0.95, 0.05, 0.75, 0.1), grown(table(4), '#5f8fb0', 0.2, 1.78, 1.7, 0.6), grown(anemone(), '#e0709a', 0.95, 1.62, -1.1, 0.8), grown(branching(5, { depth: 5, flat: 0.1, ways: 3, spread: 0.62, thick: 0.035, length: 0.27 }), '#9a4fc0', -2.2, 0.0, 0.9, 1.2), grown(sponge(9), '#c8508a', 2.7, 0.0, 0.85, 0.8));
+  light.push(part(new T.SphereGeometry(0.055, 12, 8), '#7dffb0', { at: [0.42, 1.24, 3.55] }));   // Das Positionslicht glimmt noch
+  return { steel: rust, stone, light };
+}
+
+/** Riesenmuschel mit leuchtendem Mantel und einer Perle, darum herum ein kleiner Garten */
+function clam() {
+  const stone = [], light = [];
+  const half = (open, seed, deep = 1, tone = 1) => {   // eine Schale: tiefe Falten, die zum Rand hin wachsen, der Rand schwingt in Wellen
+    const n = 150, rings = 40, position = [], colors = [], index = [], c = new T.Color(), a0 = new T.Color('#8d8570'), a1 = new T.Color('#e2d8bd'), moss = new T.Color('#5d6b46');
+    for (let j = 0; j <= rings; j++) for (let i = 0; i <= n; i++) {
+      const t = j / rings, a = (i / n - 0.5) * 2.9, fold = Math.cos(a * 8.7 + 0.2), wide = 1.75 * t * (1 + 0.13 * fold * t) * (1 - 0.18 * Math.abs(a / 1.45) ** 3);
+      const y = 0.78 * Math.sin(Math.PI * t ** 0.8) ** 0.85 * (1 - 0.35 * Math.abs(a / 1.45) ** 2) + 0.27 * deep * fold * t ** 2.4 + 0.014 * Math.sin(t * 60);
+      position.push(Math.sin(a) * wide * 1.12, y, Math.cos(a) * wide - 0.35);
+      c.copy(a0).lerp(a1, 0.35 + 0.35 * fold + 0.3 * t + 0.12 * Math.sin(t * 60)).lerp(moss, T.MathUtils.smoothstep(fbm(Math.sin(a) * wide * 2 + seed, y * 2, Math.cos(a) * wide * 2), 0.02, 0.3) * 0.7).multiplyScalar(tone).toArray(colors, colors.length);
+      if (j < rings && i < n) { const q = j * (n + 1) + i; index.push(q, q + n + 1, q + 1, q + 1, q + n + 1, q + n + 2); }
+    }
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute(position, 3)); g.setIndex(index); g.computeVertexNormals(); g.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
+    return g.toNonIndexed().rotateX(open);
+  };
+  const top = half(-0.78, 3).translate(0, 0.62, -0.45), low = half(0, 8, 0.4, 0.6); low.scale(1, -1, 1); { const p = low.attributes.position, n = low.attributes.normal; for (let i = 0; i < p.count; i += 3) for (const q of [p, n]) { const x = q.getX(i + 1), y = q.getY(i + 1), z = q.getZ(i + 1); q.setXYZ(i + 1, q.getX(i + 2), q.getY(i + 2), q.getZ(i + 2)); q.setXYZ(i + 2, x, y, z); } }
+  stone.push(top, low.translate(0, 0.52, 0));
+  // Der Mantel: weiches, gewelltes Polster zwischen den Schalen, mit leuchtenden Tupfen
+  const pad = new T.SphereGeometry(1, 96, 30), p = pad.attributes.position;
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), a = Math.atan2(x, z), q = Math.hypot(x, z); p.setXYZ(i, x * 1.5, y * 0.20 + 0.66 + (0.10 * Math.cos(a * 8.7 + 0.2) + 0.05 * Math.sin(a * 13)) * q ** 4 + 0.10 * q * q, z * 1.22 + 0.22); }
+  pad.computeVertexNormals();
+  const soft = part(pad, '#fff'), k = soft.attributes.color, s = soft.attributes.position, c = new T.Color(), blue = new T.Color('#12309a'), violet = new T.Color('#4a1f86'), teal = new T.Color('#149a94');
+  for (let i = 0; i < s.count; i++) { const x = s.getX(i), z = s.getZ(i), q = Math.hypot(x / 1.5, (z - 0.22) / 1.22); c.copy(violet).lerp(blue, T.MathUtils.smoothstep(q, 0.35, 0.8)).lerp(teal, T.MathUtils.smoothstep(fbm(x * 5, 1, z * 5), 0.02, 0.28) * 0.8).toArray(k.array, i * 3); }
+  stone.push(soft);
+  stone.push(part(new T.SphereGeometry(0.29, 34, 24), new T.Color('#fff1e6').multiplyScalar(0.85), { at: [0, 1.06, 0.42] }));
+  for (let i = 0; i < 26; i++) { const a = -1.25 + i * 0.1, q = 1.0 + 0.10 * Math.sin(i * 2.7); light.push(part(new T.SphereGeometry(0.022 + 0.012 * (i % 3), 8, 6), i % 2 ? '#38f0e0' : '#7fb0ff', { at: [Math.sin(a) * q * 1.32, 0.90 + 0.09 * Math.cos(a * 8.7 + 0.2), Math.cos(a) * q * 1.06 + 0.24] })); }
+  stone.push(grown(branching(3), '#3fa7a0', -1.9, 0.0, -0.4, 1.3), grown(branching(8, { depth: 5, ways: 2, spread: 0.6, thick: 0.035, length: 0.26 }), '#8a5bd8', 1.95, 0.0, -0.3, 1.35), grown(sponge(4), '#4a78c8', -2.3, 0.0, 0.7, 1.0), grown(table(2), '#5f6fa8', 2.35, 0.0, 0.7, 0.8), grown(anemone(), '#b060e0', -1.75, 0.0, 1.45, 1.1), grown(sponge(11), '#b04a9c', 1.5, 0, 1.6, 0.6));
+  return { coral: stone, light };
+}
+
+/** Alle Wahrzeichen: Form, Platz, Drehung, Größe, from/to = in welchen Abschnitten es zu sehen ist, solid = daran schwimmen Fische vorbei, height = wie tief es sonst versinkt. */
 export const LANDMARKS = [
-  null,
-  { make: arch, at: [2.7, -8.4], turn: -0.2, size: 0.62, height: 5.2 },
-  { make: rig, at: [2.6, -8.6], turn: 0.35, size: 0.6, height: 6.6, solid: [1.0, 3.9, 1.0] },
-  { make: bones, at: [2.7, -8.5], turn: 0.2, size: 0.62, height: 3.6 },
-  { make: buoys, at: [-0.1, -9.6], turn: 1.35, size: 0.75, height: 9.2 },
+  { make: anchor, from: 1, to: 5, at: [2.75, -8.3], turn: 0.25, size: 0.60, height: 6.0 },
+  { make: arch, from: 5, to: 10, at: [2.7, -8.4], turn: -0.2, size: 0.62, height: 5.2 },
+  { make: rig, from: 10, to: 13, at: [2.6, -8.6], turn: 0.35, size: 0.6, height: 6.6, solid: [1.0, 3.9, 1.0] },
+  { make: plane, from: 13, to: 15, at: [2.75, -8.6], turn: -0.75, size: 0.66, height: 4.4 },
+  { make: bones, from: 15, to: 18, at: [2.7, -8.5], turn: 0.2, size: 0.62, height: 3.6 },
+  { make: clam, from: 18, to: 20, at: [2.65, -8.2], turn: -0.12, size: 0.72, height: 3.4 },
+  { make: buoys, from: 20, at: [1.7, -9.4], turn: 1.2, size: 0.75, height: 9.2 },
 ];

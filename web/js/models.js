@@ -301,6 +301,13 @@ export function dress(look, levels) {
 }
 export const droneDetails = () => droneParts().details;
 
+/** Eine Drohne als ein einziges Netz, für die Reihe neben der Meridian */
+export function toyDrone(color) {
+  const p = droneParts(), hull = p.hull.toNonIndexed(), tint = new T.Color(color), c = hull.attributes.color;
+  for (let i = 0; i < c.count; i++) c.setXYZ(i, tint.r, tint.g, tint.b);
+  return T.mergeGeometries([hull, p.bare.toNonIndexed(), part(p.dome.clone(), '#123a4a', { at: [0, 0, 0.21] })]);
+}
+
 function droneParts() {
   if (shared) return shared;
   const dark = '#1a2732', steel = '#8ea4b1', white = '#8796a0';   // Reinweiß würde unter der hellen Wasseroberfläche ausbrennen
@@ -329,13 +336,13 @@ function droneParts() {
   for (let i = 0; i < 10; i++) details.push(part(cylinder(0.007, 0.007, 0.012, 6), steel,
     { at: [Math.cos(i * 0.6283) * 0.148, Math.sin(i * 0.6283) * 0.148, 0.236], turn: [Math.PI / 2, 0, 0] }));
   for (const s of [-1, 1]) {
-    // Greifarm: Schulter, Ellenbogen, Klaue
-    details.push(part(new T.SphereGeometry(0.026, 12, 8), steel, { at: [s * 0.085, -0.14, 0.15] }),
-      part(new T.CapsuleGeometry(0.014, 0.13, 4, 8), white, { at: [s * 0.105, -0.185, 0.21], turn: [1.15, 0, s * 0.25] }),
-      part(new T.SphereGeometry(0.02, 12, 8), dark, { at: [s * 0.125, -0.215, 0.275] }),
-      part(new T.CapsuleGeometry(0.011, 0.1, 4, 8), white, { at: [s * 0.105, -0.235, 0.335], turn: [1.4, 0, s * -0.35] }),
-      part(new T.BoxGeometry(0.008, 0.016, 0.06), steel, { at: [s * 0.075, -0.245, 0.415], turn: [0.2, s * 0.35, 0] }),
-      part(new T.BoxGeometry(0.008, 0.016, 0.06), steel, { at: [s * 0.1, -0.245, 0.415], turn: [0.2, s * -0.35, 0] }));
+    // Greifarm: Schulter, Ellenbogen, Handgelenk, Klaue. Die Stangen reichen genau von Gelenk zu Gelenk.
+    const shoulder = [s * 0.085, -0.14, 0.15], elbow = [s * 0.128, -0.212, 0.265], wrist = [s * 0.092, -0.236, 0.375];
+    details.push(part(new T.SphereGeometry(0.026, 12, 8), steel, { at: shoulder }), strut(shoulder, elbow, 0.014, white, 10),
+      part(new T.SphereGeometry(0.021, 12, 8), dark, { at: elbow }), strut(elbow, wrist, 0.011, white, 10),
+      part(new T.SphereGeometry(0.016, 12, 8), dark, { at: wrist }));
+    for (const f of [-1, 1]) details.push(part(new T.BoxGeometry(0.009, 0.018, 0.045), steel, { at: [wrist[0] + f * 0.013, wrist[1] - 0.003, 0.4], turn: [0.1, f * 0.6, 0] }),
+      part(new T.BoxGeometry(0.008, 0.016, 0.034), steel, { at: [wrist[0] + f * 0.018, wrist[1] - 0.006, 0.431], turn: [0.1, f * -0.55, 0] }));
     hull.push(part(new T.RoundedBoxGeometry(0.16, 0.022, 0.11, 2, 0.01), '#ffffff',
       { at: [s * 0.2, 0, -0.17], turn: [0, s * 0.3, s * -0.1] }));
     details.push(

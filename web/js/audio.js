@@ -245,6 +245,24 @@ export class Sound {
     }
   }
 
+  /** Die großen Momente im Meer, siehe wonders.js. Alles leise, nichts davon ist wichtig. */
+  wonder(name) {
+    if (!this.ctx) return;
+    if (name === 'whale') { this.whale(); return; }
+    const roll = (type, from, to, length, level, at = 0) => {
+      const n = this.loop(type, from, 0, this.music), t = this.ctx.currentTime + at;
+      n.filter.frequency.setValueAtTime(from, t);
+      n.filter.frequency.exponentialRampToValueAtTime(to, t + length);
+      n.gain.gain.setValueAtTime(0, t);
+      n.gain.gain.linearRampToValueAtTime(level, t + length * 0.4);
+      n.gain.gain.linearRampToValueAtTime(0, t + length);
+      n.source.stop(t + length + 0.1);
+    };
+    if (name === 'swarm') roll('bandpass', 380, 1500, 18, 0.22, 3);
+    else if (name === 'eruption') { roll('lowpass', 70, 130, 18, 1.0); roll('bandpass', 900, 380, 16, 0.12, 1.5); }
+    else for (let i = 0; i < 16; i++) this.tone(this.music, this.musicHall, { at: 1.5 + i * 1.7 + Math.random() * 0.9, f: 523.25 * 2 ** ([0, 2, 4, 7, 9, 12, 14][Math.floor(Math.random() * 7)] / 12), attack: 0.02, length: 2.6, level: 0.022, wet: 1.8, pan: Math.random() * 1.6 - 0.8 });
+  }
+
   // -------------------------------------------------------------- Effekte
   /** Bei einer schnellen Farm: seltener, leiser und dafür voller statt vieler einzelner Geräusche.
       Gibt null zurück, solange gesammelt wird, sonst { level, many }: Lautstärke von 0.5 bis 1, und ob mehrere darin stecken. */
@@ -293,6 +311,8 @@ export class Sound {
   }
 
   click() { if (this.ready('click', 0.03)) { this.play({ f: 620, to: 940, length: 0.06, level: 0.07, wet: 0.12 }); } }
+  /** Papier: ein kurzes Rascheln, dann legt sich die Seite */
+  page() { if (this.ready('page', 0.12)) { this.burst(2600, 5200, 0.2, 0.09); this.burst(1500, 700, 0.34, 0.07); } }
   open() { if (this.ready('open', 0.1)) { this.burst(300, 1500, 0.25, 0.35); this.play({ f: 392, length: 0.25, level: 0.04 }); } }
   /** Etwas treibt vorbei: zwei weiche Rufe aus der Ferne */
   visit() { if (this.ready('visit', 2)) [[0, 7], [0.5, 9]].forEach(([at, k]) => this.play({ at, f: hertz(note(k)), to: hertz(note(k)) * 1.02, attack: 0.08, length: 0.9, level: 0.07, wet: 1.2 })); }

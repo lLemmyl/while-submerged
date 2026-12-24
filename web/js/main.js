@@ -8,6 +8,7 @@ import { Ending } from './ending.js';
 import { locale, setLanguage, tr } from './lang.js';
 import { openHeadStart } from './headstart.js';
 import { badge } from './badges.js';
+import { drawing, turnPage } from './book.js';
 import { bars, FreePlay } from './freeplay.js';
 import { showProjects } from './projects.js';
 import { showTakeaway } from './takeaway.js';
@@ -451,6 +452,19 @@ function buildResources() {
   }
 }
 
+/** Zählwerk: Jede Ziffer ist eine eigene Walze. Nur was sich ändert, dreht sich weiter. */
+function drums(box, text) {
+  while (box.childElementCount > text.length) box.lastChild.remove();
+  if (!box.childElementCount) box.replaceChildren();
+  for (const [i, sign] of [...text].entries()) {
+    const old = box.children[i], wheel = old ?? box.appendChild(el('i'));
+    if (wheel.textContent === sign) continue;
+    wheel.textContent = sign;
+    wheel.className = /\d/.test(sign) ? 'drum' : '';
+    if (old && !scene.reduced && !wheel.getAnimations().length) wheel.animate([{ transform: 'translateY(-70%)', opacity: 0.25 }, { transform: 'none', opacity: 1 }], { duration: 170, easing: 'ease-out' });
+  }
+}
+
 function drawResources(dt) {
   for (const [key, r] of Object.entries(resources)) {
     const goal = state.items[key], value = shown[key];
@@ -462,7 +476,7 @@ function drawResources(dt) {
     shown[key] = value === null || Math.abs(goal - value) < 1 ? goal : value + (goal - value) * Math.min(1, dt * 9);
     const text = shown[key] < (drawResources.tight ? 1e6 : 1e7) ? number(shown[key])
       : shown[key].toLocaleString(locale(), { notation: 'compact', maximumFractionDigits: 1 });
-    r.amount.textContent = text;
+    drums(r.amount, text);
     r.amount.classList.toggle('long', text.length > (drawResources.tight ? 5 : 7));
   }
 }
@@ -481,6 +495,36 @@ function drawSea() {
       : kind === 'turtle' ? tr(`Schildkröte bei ${x}, ${y}`, `Turtle at ${x}, ${y}`) : tr(`Strömung: ${name} doppelt`, `Current: ${name} doubled`);
   }
   box.style.setProperty('--left', event.left / 45);
+}
+
+/** Bordstrom: Das Spiel beginnt mit einem Stromausfall, jede geschaffte Mission bringt etwas zurück. Voll ist die Anzeige genau dann,
+    wenn man auftauchen kann. Das verrät nur die kleine Sonne am Ende der Skala. */
+function drawPower(running) {
+  const total = game.missions.findIndex((m) => m.upgrade === 'surface'), done = state.won !== null ? total : Math.min(state.mission ?? total, total), box = $('#power'), percent = Math.floor(done / total * 100);
+  box.hidden = false;
+  box.classList.toggle('on', running);
+  if (drawPower.key === `${done} ${total}`) return;
+  drawPower.key = `${done} ${total}`;
+  box.style.setProperty('--v', done / total);
+  box.querySelector('.value').textContent = `${percent} %`;
+  box.title = box.ariaLabel = tr(`Bordstrom: ${percent} %. ${percent < 100 ? 'Am Ende der Skala ist eine kleine Sonne eingeritzt.' : 'Genug, um aufzutauchen.'}`, `Power on board: ${percent} %. ${percent < 100 ? 'A small sun is scratched in at the end of the scale.' : 'Enough to surface.'}`);
+}
+
+function buildPower() {
+  const at = (deg, r) => [50 + r * Math.sin(deg * Math.PI / 180), 50 - r * Math.cos(deg * Math.PI / 180)].map((n) => n.toFixed(1)).join(' ');
+  const marks = Array.from({ length: 21 }, (_, i) => `<path d="M${at(i * 12 - 120, 36)}L${at(i * 12 - 120, i % 5 ? 32.5 : 29)}" stroke="#2a2015" stroke-width="${i % 5 ? 0.9 : 1.8}"/>`).join('');
+  const screws = [45, 135, 225, 315].map((deg) => `<circle cx="${at(deg, 45).split(' ')[0]}" cy="${at(deg, 45).split(' ')[1]}" r="1.9" fill="#d9c08a" stroke="#3a2a10" stroke-width=".7"/>`).join('');
+  $('#power').innerHTML = `<svg viewBox="0 0 100 100" aria-hidden="true"><defs>
+    <linearGradient id="pw-ring" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f3deaa"/><stop offset=".45" stop-color="#b58c48"/><stop offset="1" stop-color="#5e4119"/></linearGradient>
+    <radialGradient id="pw-face" cx=".42" cy=".36" r=".75"><stop offset="0" stop-color="#f1e8d2"/><stop offset=".68" stop-color="#d9caa4"/><stop offset="1" stop-color="#8d7a54"/></radialGradient>
+    <radialGradient id="pw-lit" cx=".5" cy=".62" r=".6"><stop offset="0" stop-color="#ffe2a0"/><stop offset="1" stop-color="#f0a850" stop-opacity="0"/></radialGradient>
+    <linearGradient id="pw-glass" x1="0" y1="0" x2=".7" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".5"/><stop offset=".42" stop-color="#fff" stop-opacity=".06"/><stop offset=".44" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>
+    <circle cx="50" cy="50" r="49" fill="url(#pw-ring)" stroke="#1a1206" stroke-width="1"/><circle cx="50" cy="50" r="41" fill="#20160a"/><circle cx="50" cy="50" r="39.5" fill="url(#pw-face)"/><circle class="lit" cx="50" cy="50" r="39.5" fill="url(#pw-lit)"/>
+    <path d="M${at(-120, 34)}A34 34 0 0 1 ${at(-72, 34)}" fill="none" stroke="#a83a26" stroke-width="3.4"/><path d="M${at(72, 34)}A34 34 0 0 1 ${at(120, 34)}" fill="none" stroke="#3b7a4a" stroke-width="3.4"/>${marks}${screws}
+    <g transform="translate(0 -13)" fill="none" stroke="#2a2015" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" opacity=".8"><path d="M27 59.500v8M24 63.600c.3 2.700 1.500 4 3 4s2.700-1.300 3-4M25.400 61.700h3.200"/><circle cx="27" cy="58.300" r="1.200"/><path d="M69.600 65.600a3.500 3.500 0 0 1 6.800 0M73 59.200v-1.500M68.900 61.400l-1-1.100M77.100 61.400l1-1.100M67.600 68.200c.9-.9 1.800-.9 2.700 0s1.800.9 2.700 0 1.800-.9 2.700 0 1.800.9 2.700 0"/></g>
+    <text x="50" y="83">${tr('STROM', 'POWER')}</text><text class="value" x="50" y="71"></text>
+    <g class="needle"><path d="M49.4 60L50.4 20h1.4L53 60z" fill="#0004"/><path d="M48.2 60L49.3 18h1.4L51.8 60z" fill="#8a2413"/></g><circle cx="50" cy="50" r="5" fill="url(#pw-ring)" stroke="#1a1206" stroke-width=".8"/><circle cx="50" cy="50" r="39.5" fill="url(#pw-glass)" opacity=".7"/></svg>`;
+  $('#power').onclick = showMissions;
 }
 
 /** Steht kein Programm im Meer am Steuer, vergeht dort keine Zeit. Am Anfang als ganzer Satz, später reicht ein kurzer Hinweis. */
@@ -564,6 +608,7 @@ function drawMission() {
     voice?.stop();
     const box = $('#mission'), total = game.missions.length, m = tasks()[index], bar = el('i');
     const [section, place, size] = m?.section ?? [];
+    bar.style.setProperty('--n', m && size <= 40 ? size : 1);
     bar.style.setProperty('--p', `${m ? (place - 1) / size * 100 : 100}%`);   // im freien Spiel siehe unten
     box.querySelector('.mission-count').replaceChildren(m ? `${section}: ${tr(`${place} von ${size}`, `${place} of ${size}`)}` : state.free ? tr('Aufgabe des Tages', 'Task of the day') : tr('Alle Missionen erfüllt', 'All missions completed'), bar,
       ...(again && !m.project ? [el('span', { className: 'badge', textContent: tr('Übung', 'Practice') })] : []),
@@ -766,12 +811,13 @@ function showMissions() {
     const done = list.filter((i) => i < now && !state.skipped.includes(i)).length, missed = list.filter((i) => i < now && state.skipped.includes(i)).length;
     return el('details', { open: list.includes(place), now: list.includes(place) }, el('summary', {}, name, el('small', {}, `${done} ${tr('von', 'of')} ${list.length}`,
       ...(missed ? [el('em', { textContent: tr(`${missed} übersprungen`, `${missed} skipped`) })] : []))),
-    ...(list[0] <= now ? [el('p', { className: 'story', textContent: game.missions[list[0]].story })] : []),
+    ...(list[0] <= now ? [el('div', { className: 'story' }, drawing(game.pictures[list.map((i) => game.missions[i].book).find((book) => book != null)] ?? 'boat'), el('p', { textContent: game.missions[list[0]].story }),
+      ...(done === list.length ? [el('b', { className: 'stamp', textContent: tr('Kapitel geschafft', 'Chapter done') })] : []))] : []),
     ...['surface', 'station'].filter((key) => state[key === 'surface' ? 'won' : 'station'] !== null && list.some((i) => game.missions[i].key === key)).map((key) => el('button', { type: 'button', className: 'again',
       textContent: `${tr('Noch einmal ansehen', 'Watch again')}: ${game.endings[key][1]}`, onclick: () => { box.close(); finale(key, true); } })),
     el('ul', {}, ...list.map((i) => {
       const m = game.missions[i], skipped = i < now && state.skipped.includes(i), kind = i > now ? 'later' : i === now ? 'now' : skipped ? 'skipped' : 'done';
-      const row = el('li', { className: kind, index: i }, el('span', {}, m.title, el('small', { textContent: { later: tr('kommt noch', 'still to come'), now: tr('deine Mission', 'your mission'), skipped: tr('übersprungen', 'skipped'), done: tr('geschafft', 'done') }[kind] + (kind === 'now' || kind === 'skipped' ? prize(i) : '') })));
+      const row = el('li', { className: kind, index: i }, el('span', {}, m.title, el('small', { className: kind === 'done' ? 'stamp' : '', textContent: { later: tr('kommt noch', 'still to come'), now: tr('deine Mission', 'your mission'), skipped: tr('übersprungen', 'skipped'), done: tr('geschafft', 'done') }[kind] + (kind === 'now' || kind === 'skipped' ? prize(i) : '') })));
       if (kind === 'done' && m.stars) {
         const mine = state.stars[m.key] ?? '';
         row.firstChild.append(el('small', { className: 'stars', title: tr('Selbst gelöst: ohne die Lösung anzusehen. Kurz gefasst: höchstens so viele Anweisungen wie die Lösung.', 'Solved on your own: without looking at the solution. Kept short: no more statements than the solution.') },
@@ -879,7 +925,7 @@ function openNews(index = taskNumber(), told = false) {
   if (index === mission) store.set('explained', newsKey(m));
   $('#mission-news').classList.remove('new');
   sound.open();
-  news.open(m.concepts, m.book == null ? null : () => showBook(m.book), m.challenge, m.names, story);
+  news.open(m.concepts, m.book == null ? null : () => showBook(m.book), m.challenge, m.names, story, game.pictures[m.book]);
 }
 
 // Was die Hand gerade macht: Geht mitten in einem Klick ein Fenster auf, kommt der Klick nie an
@@ -929,7 +975,7 @@ function drawHelpButton() {
 function showBook(chapter, heading) {
   sheet('#handbook', true);   // zuerst, denn wo eine Überschrift steht, weiß der Browser erst im offenen Fenster
   showChapter.reset();
-  showChapter(chapter, heading);
+  showChapter(chapter, heading, false);
 }
 
 /** Für Leute, die schon programmieren: keine Übungen, Erklärungen zugeklappt, kein Leuchten. */
@@ -1391,12 +1437,26 @@ let showChapter;
 // Wörter, die in einer Frage nichts über das Thema verraten
 const FILLERS = new Set('wie was wer wo ist sind der die das den dem ein eine einen einem und oder ich mir mich mein meine kann man nicht komme macht mache geht zu zum im in auf mit von für how what why where who the a an and or is are do does did not can can\u2019t my me to in on with of for it'.split(' '));
 function buildHandbook() {
-  const nav = $('#handbook nav'), article = $('#handbook article'), field = $('#handbook-search'), found = $('#handbook-found'), buttons = [];
+  const nav = $('#handbook nav'), article = $('#handbook article'), field = $('#handbook-search'), found = $('#handbook-found'), tabs = $('#handbook .register'), buttons = [], starts = Object.keys(game.groups).map(Number), groupOf = (index) => starts.findLast((i) => i <= index);
+  let open = -1;
+  /** Kopf eines Kapitels: wo man ist, der Titel und eine Zeichnung */
+  const chapter = (index) => el('header', { className: 'chapter' }, el('div', {}, el('small', { textContent: game.groups[groupOf(index)] }), el('h2', { textContent: game.handbook[index][0] })), drawing(game.pictures[index]));
+  /** Unten auf jeder Seite geht es weiter und zurück */
+  const turnTo = (index) => el('footer', { className: 'leafing' }, ...[[index - 1, 'before'], [index + 1, 'after']].filter(([i]) => game.handbook[i]).map(([i, className]) =>
+    el('button', { type: 'button', className, onclick: () => { show(i); article.focus({ preventScroll: true }); } }, el('small', { textContent: className === 'before' ? tr('Zurück', 'Back') : tr('Weiter', 'Next') }), game.handbook[i][0])));
   /** heading: dorthin blättern, eine Frage klappt dabei auf */
-  const show = showChapter = (index, heading) => {
+  const show = showChapter = (index, heading, turn = true) => {
+    const fill = () => {
+      article.replaceChildren(chapter(index), ...prose(game.handbook[index][1], paint), turnTo(index));
+      article.scrollTop = 0;
+    };
+    if (index === open || !turn) fill();
+    else { turnPage(article, fill, index > open); sound.page(); }
+    open = index;
     buttons.forEach((b, i) => { b.ariaCurrent = String(i === index); });
-    article.replaceChildren(...prose(game.handbook[index][1], paint));
-    article.scrollTop = 0;
+    [...tabs.children].forEach((tab, i) => { tab.ariaCurrent = String(starts[i] === groupOf(index)); });
+    $('#handbook').style.setProperty('--read', index / (game.handbook.length - 1));   // so dick liegen die Seiten links
+    if (!nav.hidden) buttons[index]?.scrollIntoView({ block: 'center' });
     const place = heading && [...article.querySelectorAll('h3, summary')].find((node) => node.textContent === heading);
     if (!place) return;
     if (place.tagName === 'SUMMARY') place.parentNode.open = true;
@@ -1435,6 +1495,12 @@ function buildHandbook() {
     if (game.groups[i]) nav.append(el('h3', { textContent: game.groups[i] }));
     nav.append(buttons[i] = el('button', { type: 'button', textContent: title, onclick: () => show(i) }));
   });
+  tabs.replaceChildren(...starts.map((i) => el('button', { type: 'button', textContent: game.groups[i], onclick: () => show(i) })));
+  const fit = () => {   // ein abgeschnittener Name hilft niemandem, dann lieber ohne Register
+    tabs.classList.toggle('tight', [...tabs.children].some((tab) => tab.scrollHeight > tab.clientHeight + 1));
+  };
+  new ResizeObserver(fit).observe(tabs);
+  document.fonts.addEventListener('loadingdone', fit);
   show(0);
 }
 
@@ -1559,8 +1625,7 @@ function receive(next) {
   }
   if (next.error) showError(next.error);
   if (next.lab.error) showError(next.lab.error, labOutput);
-  // Einführung: Die erste Knolle ist da, also geht es weiter
-  if (tour?.running && !fresh && next.events.some(([kind]) => kind === 'gain')) setTimeout(() => { if (tour.running) tour.go(tour.index + 1); }, 1100);
+  tour?.watch(program(), !fresh && next.events.some(([kind]) => kind === 'gain'));
   if (next.update && !known) notify('Update', tr(`Version ${next.update.version} ist da`, `Version ${next.update.version} is here`), next.update.auto
     ? tr('Sie wird beim Schließen des Spiels installiert.', 'It will be installed when you close the game.') : tr('Lade sie dort herunter, wo du das Spiel herhast.', 'Download it where you got the game.'));
   if (!fresh && next.won !== null && won === null) finale('surface');
@@ -1720,6 +1785,8 @@ function buildDeveloper() {
       if (start) setTimeout(guard(async () => { await run(); if (buy) await api('unlock', { key: buy }); }), 400);   // erst wenn die Seite weiß, dass das alte Programm steht
     }),
     mood: (value) => { devMood = value; sound.setMood(journey()); scene.setSea(journey()); },
+    daytime: (value) => { scene.wonders.fixed = value || null; },
+    wonder: (name) => { play(); scene.wonders.play(name); },
     leave: guard(async () => { await changeRun('developer', { on: false }); store.set('script', 'main.py'); location.reload(); }),
     sounds: { ...Object.fromEntries(['click', 'open', 'launch', 'halt', 'build', 'error', 'ping', 'upgrade', 'unlocked', 'visit', 'whale', 'rise'].map((name) => [name, () => sound[name]()])),
       ...Object.fromEntries(['nodule', 'ore', 'crystal', 'data', 'relic', 'pearl'].map((item) => [`gain ${item}`, () => sound.gain(item)])),
@@ -2022,6 +2089,7 @@ async function start() {
     if (!saveTimer) guard(save)();   // beim Tippen geschieht das gleich zusammen mit dem Code
   };
   buildResources();
+  buildPower();
   buildTree();
   dragTree();
   zoomTree();
@@ -2132,6 +2200,7 @@ async function start() {
     let moving = 0;
     const active = state.training?.field ? state.lab : state;
     drawClock(active.running);
+    drawPower(state.running);
     if (active.running && active.paused === null) for (const d of scene.drones.values()) moving += d.tilt > 0.3 ? 1 : 0;
     sound.moving(moving);
     drawControls();
@@ -2186,6 +2255,16 @@ async function start() {
   $('#photo-save').onclick = savePhoto;
   $('#photo-close').onclick = () => show(show.back);
   scene.onBuild = () => sound.build();
+  // Licht auf dem Stahl: wandert in kleinen Schritten. Als Animation in jedem Bild halbierte es ohne Grafikkarte die Geschwindigkeit
+  const light = $('#water-light');
+  let drift = 0;
+  setInterval(() => {
+    light.hidden = scene.level === 'low';
+    if (light.hidden || scene.reduced || document.hidden || scene.mode !== 'play') return;
+    drift = (drift + 0.7) % 260;
+    light.style.setProperty('--drift', `${drift.toFixed(1)}px`);
+  }, 100);
+  scene.wonders.onstart = (name) => sound.wonder(name);
   for (const [key, r] of Object.entries(resources)) scene.tints[key] = r.color;
   $('#sea').onclick = () => showBook(game.handbook.length - 1);
   $('#clock').onclick = () => showBook(0, tr('Zeit', 'Time'));

@@ -141,6 +141,16 @@ NEWS = {
         ("Jeder Erfolg hat jetzt sein eigenes Abzeichen, und kleine Texte und Knöpfe sind größer.",
          "Every achievement now has its own badge, and small texts and buttons are larger."),
     ],
+    "1.1.11": [
+        ("Dein altes U-Boot, die Meridian, wird jetzt mit jedem Kapitel ein Stück weiter repariert, genau wie du es im Logbuch liest.",
+         "Your old submarine, the Meridian, now gets repaired a bit more with every chapter, just as you read it in the logbook."),
+        ("Das Meer verändert sich mit jedem Kapitel: Das Riff wächst, Tiere ziehen ein, es wird Tag und Nacht, und ab und zu passiert etwas ganz Großes.",
+         "The sea changes with every chapter: the reef grows, animals move in, day turns into night, and now and then something really big happens."),
+        ("Handbuch, Hilfe und Missionen sind jetzt ein richtiges Buch: mit Zeichnungen, Lesezeichen, Seiten zum Umblättern und Stempeln für geschaffte Kapitel.",
+         "Handbook, help and missions are now a real book: with drawings, a bookmark, pages that turn and stamps for finished chapters."),
+        ("Die Bedienung fühlt sich mehr nach U-Boot an: Knöpfe aus Messing, Zählwerke, die sich drehen, und eine Stromanzeige.",
+         "The controls feel more like a submarine: brass buttons, counters that roll and a power gauge."),
+    ],
 }
 
 

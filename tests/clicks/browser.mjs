@@ -130,7 +130,10 @@ export async function open({ name, lang, mission, speed, size = '1400x850', minu
       waiting[++id] = done;
       socket.send(JSON.stringify({ id, method, params }));
     });
+  // Ob ein Fenster auf den Bildschirm passt, sieht man erst, wenn es ganz aufgegangen ist
+  const opening = `[...document.querySelectorAll('dialog[open]')].some((d) => d.getAnimations().some((a) => a.playState === 'running' && a.effect.getComputedTiming().endTime !== Infinity))`;
   const ev = async expression => {
+    if (expression.includes('innerHeight')) await until(async () => !(await command('Runtime.evaluate', { expression: opening, returnByValue: true })).result?.value, 2000, 50);
     const { result, exceptionDetails } = await command('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
     if (exceptionDetails) bad('Auswertung', expression.slice(0, 80), exceptionDetails.exception?.description?.slice(0, 200));
     return result?.value;
@@ -140,7 +143,11 @@ export async function open({ name, lang, mission, speed, size = '1400x850', minu
     headers: {'X-Token': sessionStorage.getItem('token'), 'Content-Type': 'application/json'}}).then(r => r.json())`);
   // Klickt nur, was ein Mensch auch treffen würde: sichtbar, eingeschaltet, nicht verdeckt.
   // settled(): Hat sich der Klick inzwischen erledigt? Dann ist es kein Fehler, wenn er nicht mehr geht
+  // Geht ein Fenster gerade erst auf, bewegt sich der Knopf noch und der Klick ginge daneben
+  const still = selector => until(() => ev(`(() => { const b = document.querySelector(${JSON.stringify(selector)});
+    return !b || !document.getAnimations().some((a) => a.playState === 'running' && a.effect.getComputedTiming().endTime !== Infinity && a.effect.target?.contains(b)); })()`), 2000);
   const click = async (selector, settled) => {
+    await still(selector);
     const spot = await ev(`(() => {
       const b = document.querySelector(${JSON.stringify(selector)});
       if (!b) return 'fehlt';

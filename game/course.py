@@ -7,6 +7,10 @@ Jedes Kapitel: (Titel, Text) als Paar (deutsch, englisch). Format wie in docs.py
 GROUPS = {0: ("Einstieg", "Start here"), 3: ("Python lernen", "Learn Python"),
           11: ("Python für Fortgeschrittene", "Advanced Python"), 18: ("Nachschlagen", "Reference")}
 
+# Die Tuschezeichnung zu jedem Kapitel des Handbuchs, Bilder in web/drawings
+PICTURES = ("boat stuck school drone beacon circle coral bit row starfish field manta brain sponge table mussel whale station anemone "
+            "collect drill crystal beacon school whale fleet drone mussel boat bit manta").split()
+
 CHAPTERS = [
     (("1. Dein erstes Programm", """# Was ist ein Programm?
 Ein Programm ist eine Liste von Befehlen. Der Computer liest sie von oben nach unten und führt sie genau so aus, wie sie dastehen. Er rät nicht, was du gemeint hast, und er überspringt nichts.

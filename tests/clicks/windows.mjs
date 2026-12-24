@@ -56,6 +56,7 @@ const windows = async (note) => {
     if (moved !== '0,0,0,0,0') wrong.push(`${at} verschiebt das Bild: ${moved}`);
   }
   await ev(`document.querySelector('#crashed pre').textContent = Array(40).fill('Traceback').join('\\n'); document.querySelector('#crashed').showModal()`);
+  await sleep(500);   // die Luke braucht einen Moment zum Aufgehen
   wrong.push(...await look());
   await shut();
   T(`Alle Fenster ganz zu sehen${note}`, !wrong.length, wrong);
