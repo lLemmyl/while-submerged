@@ -166,20 +166,20 @@ function plane() {
 /** Riesenmuschel mit leuchtendem Mantel und einer Perle, darum herum ein kleiner Garten */
 function clam() {
   const stone = [], light = [];
-  const half = (open, seed) => {   // eine Schale: tiefe Falten, die zum Rand hin wachsen, der Rand schwingt in Wellen
+  const half = (open, seed, deep = 1, tone = 1) => {   // eine Schale: tiefe Falten, die zum Rand hin wachsen, der Rand schwingt in Wellen
     const n = 150, rings = 40, position = [], colors = [], index = [], c = new T.Color(), a0 = new T.Color('#8d8570'), a1 = new T.Color('#e2d8bd'), moss = new T.Color('#5d6b46');
     for (let j = 0; j <= rings; j++) for (let i = 0; i <= n; i++) {
       const t = j / rings, a = (i / n - 0.5) * 2.9, fold = Math.cos(a * 8.7 + 0.2), wide = 1.75 * t * (1 + 0.13 * fold * t) * (1 - 0.18 * Math.abs(a / 1.45) ** 3);
-      const y = 0.78 * Math.sin(Math.PI * t ** 0.8) ** 0.85 * (1 - 0.35 * Math.abs(a / 1.45) ** 2) + 0.27 * fold * t ** 2.4 + 0.014 * Math.sin(t * 60);
+      const y = 0.78 * Math.sin(Math.PI * t ** 0.8) ** 0.85 * (1 - 0.35 * Math.abs(a / 1.45) ** 2) + 0.27 * deep * fold * t ** 2.4 + 0.014 * Math.sin(t * 60);
       position.push(Math.sin(a) * wide * 1.12, y, Math.cos(a) * wide - 0.35);
-      c.copy(a0).lerp(a1, 0.35 + 0.35 * fold + 0.3 * t + 0.12 * Math.sin(t * 60)).lerp(moss, T.MathUtils.smoothstep(fbm(Math.sin(a) * wide * 2 + seed, y * 2, Math.cos(a) * wide * 2), 0.02, 0.3) * 0.7).toArray(colors, colors.length);
+      c.copy(a0).lerp(a1, 0.35 + 0.35 * fold + 0.3 * t + 0.12 * Math.sin(t * 60)).lerp(moss, T.MathUtils.smoothstep(fbm(Math.sin(a) * wide * 2 + seed, y * 2, Math.cos(a) * wide * 2), 0.02, 0.3) * 0.7).multiplyScalar(tone).toArray(colors, colors.length);
       if (j < rings && i < n) { const q = j * (n + 1) + i; index.push(q, q + n + 1, q + 1, q + 1, q + n + 1, q + n + 2); }
     }
     const g = new T.BufferGeometry();
     g.setAttribute('position', new T.Float32BufferAttribute(position, 3)); g.setIndex(index); g.computeVertexNormals(); g.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
     return g.toNonIndexed().rotateX(open);
   };
-  const top = half(-0.78, 3).translate(0, 0.62, -0.45), low = half(0, 8); low.scale(1, -1, 1); { const p = low.attributes.position, n = low.attributes.normal; for (let i = 0; i < p.count; i += 3) for (const q of [p, n]) { const x = q.getX(i + 1), y = q.getY(i + 1), z = q.getZ(i + 1); q.setXYZ(i + 1, q.getX(i + 2), q.getY(i + 2), q.getZ(i + 2)); q.setXYZ(i + 2, x, y, z); } }
+  const top = half(-0.78, 3).translate(0, 0.62, -0.45), low = half(0, 8, 0.4, 0.6); low.scale(1, -1, 1); { const p = low.attributes.position, n = low.attributes.normal; for (let i = 0; i < p.count; i += 3) for (const q of [p, n]) { const x = q.getX(i + 1), y = q.getY(i + 1), z = q.getZ(i + 1); q.setXYZ(i + 1, q.getX(i + 2), q.getY(i + 2), q.getZ(i + 2)); q.setXYZ(i + 2, x, y, z); } }
   stone.push(top, low.translate(0, 0.52, 0));
   // Der Mantel: weiches, gewelltes Polster zwischen den Schalen, mit leuchtenden Tupfen
   const pad = new T.SphereGeometry(1, 96, 30), p = pad.attributes.position;

@@ -2253,6 +2253,15 @@ async function start() {
   $('#photo-save').onclick = savePhoto;
   $('#photo-close').onclick = () => show(show.back);
   scene.onBuild = () => sound.build();
+  // Licht auf dem Stahl: wandert in kleinen Schritten. Als Animation in jedem Bild halbierte es ohne Grafikkarte die Geschwindigkeit
+  const light = $('#water-light');
+  let drift = 0;
+  setInterval(() => {
+    light.hidden = scene.level === 'low';
+    if (light.hidden || scene.reduced || document.hidden || scene.mode !== 'play') return;
+    drift = (drift + 0.7) % 260;
+    light.style.setProperty('--drift', `${drift.toFixed(1)}px`);
+  }, 100);
   scene.wonders.onstart = (name) => sound.wonder(name);
   for (const [key, r] of Object.entries(resources)) scene.tints[key] = r.color;
   $('#sea').onclick = () => showBook(game.handbook.length - 1);

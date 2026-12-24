@@ -299,8 +299,9 @@ if (PART === 3) {
   T('Handbuch ohne Überlauf', !wide.length, wide);
   await sleep(1000);
   await ev(`document.querySelectorAll('#handbook nav button')[5].click()`);
-  await ev(`document.querySelectorAll('#handbook nav button')[${n - 1}].click()`);
+  await sleep(1000);
   T('Die Seite hebt sich vor den Titel', await ev(`(() => {
+    document.querySelectorAll('#handbook nav button')[${n - 1}].click();   // im selben Zug, sonst ist die Seite auf langsamen Rechnern schon umgeblättert
     for (const a of document.getAnimations()) if (a.animationName === 'leaf') { a.pause(); a.currentTime = 200; }
     const leaf = document.querySelector('.leaf'), r = leaf.getBoundingClientRect(), h = document.querySelector('#handbook .sheet-head').getBoundingClientRect();
     leaf.style.pointerEvents = 'auto'; leaf.inert = false;

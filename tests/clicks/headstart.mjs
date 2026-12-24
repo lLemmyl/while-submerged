@@ -23,6 +23,12 @@ await press('#tour button', '/Kann ich schon|I can already/');
 await sleep(400);
 if (await ev(`document.querySelector('#dialog').open`)) await click('#dialog .primary');
 for (let i = 0; i < 14 && (await ev(`document.querySelector('#tour').checkVisibility()`)); i++) {
+  // „Probier es aus“ geht erst weiter, wenn das Programm wirklich gelaufen ist
+  if (await ev(`![...document.querySelectorAll('#tour button')].some((b) => b.checkVisibility() && b.matches('.primary'))`)) {
+    const at = await text('#tour small');
+    await click('#run');
+    await until(async () => (await text('#tour small')) !== at, 20000);
+  }
   if (await ev(`document.querySelector('#tour button:last-child').checkVisibility() && !document.querySelector('#tour button:last-child').disabled`)) await click('#tour button:last-child');
   await sleep(500);
 }
@@ -47,7 +53,7 @@ await click('#head .primary');
 T('Dort geht es weiter', await until(async () => /Eigene Befehle|Your own commands/.test(await text('#mission .mission-count')), 20000), await text('#mission'));
 await until(() => ev(`!document.querySelector('#loading')?.checkVisibility()`), 8000);
 await sleep(500);
-T('Vorräte sind da', await until(async () => /100/.test(await text('#resources')), 10000), await text('#resources'));   // die Zahlen zählen hoch
+T('Vorräte sind da', await until(async () => /100/.test((await text('#resources')).replace(/\s/g, '')), 10000), await text('#resources'));   // die Zahlen zählen hoch, jede Ziffer ist ein eigenes Zählrad
 await shot('angekommen');
 
 // --- Später noch weiter, jetzt gleich beim ersten Mal falsch
