@@ -1783,6 +1783,8 @@ function buildDeveloper() {
       if (start) setTimeout(guard(async () => { await run(); if (buy) await api('unlock', { key: buy }); }), 400);   // erst wenn die Seite weiß, dass das alte Programm steht
     }),
     mood: (value) => { devMood = value; sound.setMood(journey()); scene.setSea(journey()); },
+    daytime: (value) => { scene.wonders.fixed = value || null; },
+    wonder: (name) => { play(); scene.wonders.play(name); },
     leave: guard(async () => { await changeRun('developer', { on: false }); store.set('script', 'main.py'); location.reload(); }),
     sounds: { ...Object.fromEntries(['click', 'open', 'launch', 'halt', 'build', 'error', 'ping', 'upgrade', 'unlocked', 'visit', 'whale', 'rise'].map((name) => [name, () => sound[name]()])),
       ...Object.fromEntries(['nodule', 'ore', 'crystal', 'data', 'relic', 'pearl'].map((item) => [`gain ${item}`, () => sound.gain(item)])),
@@ -2251,6 +2253,7 @@ async function start() {
   $('#photo-save').onclick = savePhoto;
   $('#photo-close').onclick = () => show(show.back);
   scene.onBuild = () => sound.build();
+  scene.wonders.onstart = (name) => sound.wonder(name);
   for (const [key, r] of Object.entries(resources)) scene.tints[key] = r.color;
   $('#sea').onclick = () => showBook(game.handbook.length - 1);
   $('#clock').onclick = () => showBook(0, tr('Zeit', 'Time'));

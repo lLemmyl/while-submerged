@@ -3,7 +3,7 @@ import * as T from '../vendor/three.js';
 
 export const SUN = new T.Vector3(-0.7, 2.4, -0.5).normalize();   // Richtung zur Sonne
 export const uniforms = { uTime: { value: 0 }, uCaustics: { value: 1 }, tCaustic: { value: null },
-  tSand: { value: null }, tRock: { value: null }, uSunDir: { value: SUN }, uGlow: { value: 1 } };
+  tSand: { value: null }, tRock: { value: null }, uSunDir: { value: SUN }, uGlow: { value: 1 }, uReef: { value: 1 } };
 
 // Farbe des offenen Wassers je Blickrichtung. Himmel, Nebel und Spiegelungen benutzen dieselbe Funktion,
 // deshalb lösen sich entfernte Dinge nahtlos im Wasser auf.
@@ -33,7 +33,7 @@ T.ShaderChunk.fog_fragment = /* glsl */`#ifdef USE_FOG
 #endif`;
 
 const SEA = /* glsl */`
-uniform float uTime, uCaustics, uGlow;
+uniform float uTime, uCaustics, uGlow, uReef;
 uniform sampler2D tCaustic, tSand, tRock;
 uniform vec3 uSunDir;
 varying vec3 vWorld;

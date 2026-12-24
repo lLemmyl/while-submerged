@@ -205,7 +205,7 @@ export function kelp(seed) {
 }
 
 /** Körper entlang z aus Querschnitten [z, Breite, Höhe, Mitte]; Bauch hell, Rücken dunkel. */
-function body(rows, back, belly, sides = 14) {
+export function body(rows, back, belly, sides = 14) {
   const g = new T.CylinderGeometry(1, 1, 1, sides, rows.length - 1, true), p = g.attributes.position, c = [];
   const a = new T.Color(back), b = new T.Color(belly), m = new T.Color();
   for (let i = 0; i < p.count; i++) {

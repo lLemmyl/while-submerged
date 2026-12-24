@@ -220,7 +220,10 @@ if (part === '1') {
     await command('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
     await ev(`document.documentElement.style.setProperty('--type', ${type})`);
     await sleep(400);
-    const over = await ev(`(n => n.scrollWidth - n.clientWidth)(document.querySelector('.controls'))`);
+    // Gemessen werden die Knöpfe und ihre Schrift selbst: Der Lichtschein der Lampe darf über den Rand hinaus
+    const over = await ev(`(() => { const bar = document.querySelector('.controls').getBoundingClientRect(), all = [...document.querySelectorAll('.controls button, .controls #status')].filter((b) => b.checkVisibility()), box = all.map((b) => b.getBoundingClientRect());
+      const cross = box.some((p, i) => box.some((q, k) => k > i && p.left < q.right - 1 && q.left < p.right - 1 && p.top < q.bottom - 1 && q.top < p.bottom - 1));
+      return Math.round(Math.max(...box.map((r) => r.right - bar.right), ...box.map((r) => bar.left - r.left), ...all.map((b) => (b.matches('button') ? b.scrollWidth - b.clientWidth : 0)), cross ? 99 : 0)); })()`);
     T(`Alle Knöpfe passen in die Leiste (${width}, ${type})`, over <= 0, over);
     await shot(`bar_${width}_${type}`);
   }

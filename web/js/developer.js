@@ -43,6 +43,8 @@ export class DeveloperBar {
       ...[tr('Ankommen', 'Arriving'), tr('Riff', 'Reef'), tr('Werkstatt', 'Workshop'), tr('Tiefe', 'Depth'), tr('Licht', 'Light')].map((name, i) => el('option', { value: (i + 0.5) / 5, textContent: `${tr('Meer', 'Sea')}: ${name}` })),
       ...[...new Set(game.missions.map((m) => m.section[0]))].map((name, i, all) => el('option', { value: i / all.length, textContent: `${tr('Kapitel', 'Chapter')}: ${name}` })));
     mood.onchange = () => actions.mood(mood.value === '' ? null : Number(mood.value));
+    const time = el('select', { ariaLabel: tr('Tageszeit', 'Time of day') }, ...[['', tr('Tageszeit: läuft von allein', 'Time of day: runs by itself')], ['morning', tr('Morgen', 'Morning')], ['noon', tr('Mittag', 'Noon')], ['evening', tr('Abend', 'Evening')], ['night', tr('Nacht', 'Night')]].map(([value, title]) => el('option', { value, textContent: title })));
+    time.onchange = () => actions.daytime(time.value);
     const sounds = el('select', { ariaLabel: tr('Ton', 'Sound') }, ...Object.keys(actions.sounds).map((name) => el('option', { value: name, textContent: name })));
     this.rush = el('input', { type: 'checkbox', onchange: (e) => actions.dev('rush', e.target.checked) });
 
@@ -52,7 +54,7 @@ export class DeveloperBar {
       part(tr('Vorräte und Upgrades', 'Supplies and upgrades'), row(button(tr('Lager voll', 'Fill storage'), act('stock', 5000000)), button(tr('Lager leer', 'Empty storage'), act('stock', 0))),
         row(button(tr('Alle Upgrades', 'All upgrades'), act('levels', true)), button(tr('Keine Upgrades', 'No upgrades'), act('levels', false))),
         row(this.upgrades, button('−', step(-1)), this.level, button('+', step(1)))),
-      part(tr('Meer und Zeit', 'Sea and time'), mood, row(button(tr('Kiste', 'Chest'), act('event', null, 'chest')), button(tr('Schildkröte', 'Turtle'), act('event', null, 'turtle')), button(tr('Strömung', 'Current'), act('event', null, 'current'))),
+      part(tr('Meer und Zeit', 'Sea and time'), mood, time, row(...[['whale', tr('Wal', 'Whale')], ['swarm', tr('Schwarm', 'Swarm')], ['eruption', tr('Ausbruch', 'Eruption')], ['plankton', tr('Plankton', 'Plankton')]].map(([name, title]) => button(title, () => actions.wonder(name)))), row(button(tr('Kiste', 'Chest'), act('event', null, 'chest')), button(tr('Schildkröte', 'Turtle'), act('event', null, 'turtle')), button(tr('Strömung', 'Current'), act('event', null, 'current'))),
         row(button(tr('+1 Minute', '+1 minute'), act('forward', 60)), button(tr('+10 Minuten', '+10 minutes'), act('forward', 600))),
         el('label', {}, this.rush, tr('Programme laufen 20× so schnell', 'Programs run 20× as fast'))),
       part(tr('Fortschritt', 'Progress'), row(button(tr('Alles geschafft', 'Everything done'), act('done', true)), button(tr('Alles offen', 'Everything open'), act('done', false))),
