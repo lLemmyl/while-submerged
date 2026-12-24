@@ -17,5 +17,5 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y xvfb libegl1 libgl1 libopengl0 libnss3 libasound2 libxkbcommon-x11-0 libxkbfile1 libxcb-cursor0 libxcb-icccm4 libxcb-image0 \
             libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 libxcomposite1 libxdamage1 libxrandr2 libxtst6
-          pip install -q 'pywebview[qt]==6.2.1' tzdata cryptography
+          pip install -q pywebview==6.2.1 QtPy==2.4.3 PySide6-Essentials==6.11.3 PySide6-Addons==6.11.3 tzdata cryptography
       - run: timeout 400 xvfb-run -a -s "-screen 0 1440x900x24" python tests/clicks/window.py
