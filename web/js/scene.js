@@ -303,7 +303,8 @@ export class Scene {
     }
     // Ohne diese Erweiterung kann der Browser nicht nebenbei übersetzen. Dann geschieht es eben beim ersten Bild.
     if (!r.extensions.get('KHR_parallel_shader_compile')) return;
-    while (![...programs].every((p) => !p || p.isReady())) await new Promise((done) => { setTimeout(done, 25); });
+    // p.program fehlt, wenn der Shader inzwischen weggeräumt ist, etwa nach einem übersprungenen Film. Der würde nie mehr fertig
+    while (![...programs].every((p) => !p?.program || p.isReady())) await new Promise((done) => { setTimeout(done, 25); });
   }
 
   applyQuality() {

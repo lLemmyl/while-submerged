@@ -71,7 +71,7 @@ def drive(desktop, game):
         ev("document.querySelector('#play').click(); 1")
         # Der Film vom Untergang läuft zuerst, danach kommt die Einführung
         check("Film läuft an", until("document.querySelector('#prologue')?.hidden === false && !document.querySelector('#skip').disabled", 60))
-        time.sleep(2)
+        check("Film spielt", until("Number(document.querySelector('#prologue .veil').style.opacity) < 0.9", 90))
         ev("document.querySelector('#skip').click(); 1")
         check("Einführung erscheint", until("Boolean(document.querySelector('#tour:not([hidden]) button'))", 30))
         ev("document.querySelector('#tour button').click(); 1")
