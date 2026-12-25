@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>While Submerged: learn to program with real Python</title>
   <meta name="description" content="A game for people who have never programmed. Steer a diving drone with real Python and work your way back to the light. Free, offline, for Windows.">
-  <meta name="theme-color" content="#03141d">
+  <meta name="theme-color" content="#01080c">
   <link rel="canonical" href="https://llemmyl.github.io/while-submerged/">
   <link rel="alternate" hreflang="en" href="https://llemmyl.github.io/while-submerged/">
   <link rel="alternate" hreflang="de" href="https://llemmyl.github.io/while-submerged/de.html">
@@ -18,63 +18,91 @@
   <meta property="og:image:height" content="640">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="icon.png">
+  <link rel="preload" as="image" href="site/storm.webp" fetchpriority="high">
   <link rel="stylesheet" href="site.css">
+  <script type="module" src="site.js"></script>
 </head>
 <body>
-  <header class="hero">
-    <nav class="wrap" aria-label="Main navigation">
-      <a href="https://github.com/lLemmyl/while-submerged/blob/main/docs/teachers.md">For teachers</a>
+  <header>
+    <nav aria-label="Main navigation"><div class="wrap">
+      <a href="https://github.com/lLemmyl/while-submerged/blob/main/docs/teachers.md">In class</a>
       <a href="https://github.com/lLemmyl/while-submerged">GitHub</a>
       <a href="de.html" hreflang="de" lang="de">Deutsch</a>
-    </nav>
-    <div class="wrap words">
-      <h1>While<br>Submerged</h1>
-      <p class="lead">Your boat is stuck on the seabed. All you have is a diving drone that follows your code. Learn real Python and work your way back to the light.</p>
-      <a class="button" href="https://github.com/lLemmyl/while-submerged/releases/latest">Download for Windows</a>
-      <p class="fine">Free, no account, no ads. Windows 10 or 11 (64-bit). English and German.</p>
-    </div>
+    </div></nav>
   </header>
   <main>
-    <section class="wrap film">
-      <h2>From the first line to a whole fleet</h2>
-      <p>It starts with a single command. In the end, a whole fleet works for you, steered by programs you wrote yourself.</p>
-      <picture>
-        <source media="(prefers-reduced-motion: reduce)" srcset="farm-en.jpg">
-        <source type="image/avif" srcset="play-en.avif">
-        <img src="play-en.webp" width="960" height="600" loading="lazy" alt="Short film: typing a first loop, a drone covering the whole area, and later a whole fleet at work">
-      </picture>
-    <article class="row">
-      <div><h3>Never programmed? Good.</h3><p>178 small missions, each with at most one new thing. Everything is explained before you need it, in plain words and with an example.</p></div>
-      <img src="explain-en.jpg" width="1600" height="900" loading="lazy" alt="Window explaining how to compare two numbers">
-    </article>
-    <article class="row">
-      <div><h3>Help that reads your code</h3><p>It says what is wrong and where, and gives you hints. The solution only appears at the very end.</p></div>
-      <img src="help-en.jpg" width="1600" height="900" loading="lazy" alt="The help says that a colon is missing at the end of line 1">
-    </article>
-    <article class="row">
-      <div><h3>Plenty to unlock</h3><p>Gather resources, buy upgrades and automate everything. After you surface, chapter 2 takes you back down to build a deep-sea station.</p></div>
-      <img src="upgrades-en.jpg" width="1600" height="900" loading="lazy" alt="The upgrade tree">
-    </article>
-    </section>
-    <section class="band">
-      <div class="wrap two">
-        <div><h2>Real Python</h2><p>Not a made-up language: what you learn works everywhere else, too. The game runs offline and keeps your programs as ordinary files on your computer.</p></div>
-        <div><h2>In class</h2><p>With a list of topics, a suggested schedule and notes on installation. No accounts, and nobody needs administrator rights.</p><p><a href="https://github.com/lLemmyl/while-submerged/blob/main/docs/teachers.md">To the page for teachers</a></p></div>
+    <section class="scene storm">
+      <div class="shot" data-film="site/storm.mp4" data-first="site/storm.webp" data-loop><img src="site/storm.webp" width="1600" height="900" fetchpriority="high" alt="An old submarine with bright windows fights a huge wave at night"></div>
+      <div class="wrap">
+        <h1 class="steel">While<br>Submerged</h1>
+        <p>Code your way back to the light. A game with real Python, for everyone who has never written a line of code.</p>
+        <a class="key" href="https://github.com/lLemmyl/while-submerged/releases/latest">Download for Windows</a>
+        <p class="fine">Free, no account, no ads</p>
       </div>
     </section>
-    <section class="wrap">
-      <h2>How to install it</h2>
-      <ol>
-        <li>Click “Download for Windows” and choose <strong>While-Submerged-…-Windows-Setup.exe</strong> on the next page.</li>
-        <li>Open the file and click “Install”.</li>
-        <li>Windows may show a blue warning because the setup is not signed with a paid certificate. Click “More info” and then “Run anyway”.</li>
-      </ol>
-      <p>You only download it once. After that, the game updates itself and keeps your progress.</p>
-      <a class="button" href="https://github.com/lLemmyl/while-submerged/releases/latest">Download for Windows</a>
+    <section class="scene sink">
+      <div class="shot" data-film="site/sink.mp4" data-first="site/sink-first.webp"><img src="site/sink.webp" width="1600" height="900" loading="lazy" alt="The submarine is sinking, seen from below, with the surface shimmering above it"></div>
+      <div class="wrap"><div class="side right"><h2>Sixty years ago, the Meridian vanished.</h2><p>One storm, one night, no trace. You have been looking for her for years.</p></div></div>
+    </section>
+    <section class="scene wreck">
+      <div class="shot" data-film="site/wreck.mp4" data-first="site/wreck-first.webp"><img src="site/wreck.webp" width="1600" height="900" loading="lazy" alt="A small submersible sinks to the seabed in front of the rusty wreck"></div>
+      <div class="wrap"><div class="side"><h2>Then your power fails.</h2><p>Just above the seabed, your little boat goes down. There is enough air. But nobody can hear you down here.</p></div></div>
+    </section>
+    <section class="scene drone">
+      <div class="shot" data-film="site/drone.mp4" data-first="site/drone-first.webp"><img src="site/drone.webp" width="1600" height="900" loading="lazy" alt="In complete darkness, the headlights of a diving drone come on"></div>
+      <div class="wrap"><div class="side right"><h2>Only the drone still answers.</h2><p>But it understands just one language: code. Two lines are enough, and it gets to work.</p><pre><code><b>while</b> <i>True</i>:
+    <em>collect</em>()</code></pre></div></div>
+    </section>
+    <section class="wrap play">
+      <h2>You write. It gets going.</h2>
+      <p>Your program is on the right, and on the left you see at once what it does. It starts with two lines and ends with a whole fleet.</p>
+      <div class="shot" data-film="site/play-en.mp4" data-loop><img src="site/play-en.webp" width="1440" height="896" loading="lazy" alt="The game: the seabed with the drone on the left, the mission and a short program on the right"></div>
+    </section>
+    <section class="read"><div class="wrap">
+      <article class="pair">
+        <div><h2>Never programmed? Good.</h2><p>178 small missions, each with at most one new thing. Everything is in the logbook before you need it, in plain words and with an example.</p></div>
+        <img src="site/explain-en.webp" width="1080" height="1099" loading="lazy" alt="A page from the logbook explains how to compare two numbers">
+      </article>
+      <article class="pair turned">
+        <div><h2>Help that reads your code.</h2><p>It shows you which line is causing trouble and why. The solution only appears at the very end.</p></div>
+        <figure class="part"><img src="site/help-en.webp" width="1080" height="1648" loading="lazy" alt="The help says that a colon is missing at the end of line 1"></figure>
+      </article>
+    </div></section>
+    <section class="scene fleet">
+      <div class="shot" data-film="site/fleet.mp4" data-loop><img src="site/fleet.webp" width="1600" height="900" loading="lazy" alt="A colourful fleet at work between many drills on the seabed"></div>
+      <div class="wrap"><h2>One drone becomes a fleet.</h2><p>Gather resources, buy upgrades and automate everything. Every move on this field is written in a program of your own.</p></div>
+    </section>
+    <ul class="wrap facts">
+      <li><b class="steel">178</b>missions, from the first command to your own fleet</li>
+      <li><b class="steel">2</b>chapters with a story that you can also switch off</li>
+      <li><b class="steel">€0</b>no account, no ads, no internet needed</li>
+      <li><b class="steel">EN/DE</b>completely in English and German</li>
+    </ul>
+    <section class="wrap two">
+      <div><h3>Real Python</h3><p>Not a made-up language: what you learn here works everywhere else, too. Your programs are ordinary files on your computer.</p></div>
+      <div><h3>In class</h3><p>With a list of topics, a suggested schedule and notes on installation. No accounts, and nobody needs administrator rights.</p><p><a href="https://github.com/lLemmyl/while-submerged/blob/main/docs/teachers.md">To the page for teachers</a></p></div>
+    </section>
+    <section class="scene end">
+      <div class="shot"><img src="site/calm.webp" width="1600" height="900" loading="lazy" alt="The submarine with bright windows on a dark sea"></div>
+      <div class="wrap">
+        <h2>Ready to dive?</h2>
+        <p>Windows 10 or 11, 64-bit</p>
+        <a class="key" href="https://github.com/lLemmyl/while-submerged/releases/latest">Download for Windows</a>
+        <ol>
+          <li>On the next page, choose <strong>While-Submerged-…-Windows-Setup.exe</strong>.</li>
+          <li>Open the file and click “Install”.</li>
+          <li>Windows may show a blue warning because the setup is not signed with a paid certificate. Click “More info” and then “Run anyway”.</li>
+        </ol>
+        <p class="after">You only download it once. After that, the game updates itself and keeps your progress.</p>
+      </div>
     </section>
   </main>
-  <footer class="wrap">
-    <a href="https://github.com/lLemmyl/while-submerged">Source code</a><a href="https://github.com/lLemmyl/while-submerged/blob/main/CHANGELOG.md">What’s new</a><a href="https://github.com/lLemmyl/while-submerged/discussions">Questions</a>
-  </footer>
+  <footer><div class="wrap">
+    <span>© 2026 lLemmyl</span>
+    <a href="https://github.com/lLemmyl/while-submerged">Source code</a>
+    <a href="https://github.com/lLemmyl/while-submerged/blob/main/CHANGELOG.md">What’s new</a>
+    <a href="https://github.com/lLemmyl/while-submerged/discussions">Questions</a>
+  </div></footer>
+  <button id="still" type="button" hidden title="Stop the motion" aria-label="Stop the motion" data-stop-label="Stop the motion" data-go-label="Start the motion"><svg viewBox="0 0 20 20" aria-hidden="true"><path data-stop d="M4 3h4v14H4zM12 3h4v14h-4z"/><path data-go d="M5 3l12 7-12 7z"/></svg></button>
 </body>
 </html>

@@ -1,5 +1,5 @@
 // Nimmt die Bilder für README und Webseite neu auf: node tests/clicks/pictures.mjs de|en   (braucht Grafikkarte)
-// docs/explain, help, upgrades, farm (1600x900), social (1280x640, Vorschau beim Teilen von Links) und hero (Titelbild der Webseite)
+// docs/explain, help, upgrades, farm (1600x900) und social (1280x640, Vorschau beim Teilen von Links). Szenen der Webseite: site.mjs
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -69,12 +69,5 @@ if (only === 'social') {
     line.style.fontSize = '30px'; })()`);
   await sleep(6000);
   await save('social');
-  if (lang === 'en') {   // dieselbe Aussicht ohne Schrift: Titelbild der Webseite
-    await command('Emulation.setDeviceMetricsOverride', { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false });
-    await ev(`document.querySelector('#start').style.visibility = 'hidden'`);
-    await sleep(3000);
-    const { data } = await command('Page.captureScreenshot', { format: 'jpeg', quality: 80 });
-    fs.writeFileSync(path.join(ROOT, 'docs/hero.jpg'), Buffer.from(data, 'base64'));
-  }
 }
 close();

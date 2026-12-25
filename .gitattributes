@@ -3,6 +3,7 @@
 *.jpg binary
 *.webp binary
 *.avif binary
+*.mp4 binary
 *.ico binary
 *.woff2 binary
 web/vendor/** linguist-vendored -text
