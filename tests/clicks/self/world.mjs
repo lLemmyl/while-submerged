@@ -78,9 +78,9 @@ const turned = await turn();
 for (const n of [1, 2]) { await t.mouse('mousePressed', ...mid, 1, n); await t.mouse('mouseReleased', ...mid, 0, n); }
 await sleep(400);
 P(B + 'Die Welt › Zurücksetzen', turned[0] !== home[0] && turned[2] !== home[2] && JSON.stringify(await turn()) === JSON.stringify(home), { home, turned, danach: await turn() });
-await t.pace(1);
-await t.run('from while_submerged import *\n'.slice(0, 0) + 'def go(x, y):\n    while get_x() != x:\n        move(East)\n    while get_y() != y:\n        move(North)\n\nfor i, thing in enumerate([Thing.DRILL, Thing.CRYSTAL, Thing.BEACON, Thing.MUSSEL]):\n    go(i, 0)\n    build(thing)\nwait(600)');
-await sleep(6500);
+await t.pace(1); await t.dev('stock', 5000);
+await t.run('def go(x, y):\n    while get_x() != x:\n        move(East)\n    while get_y() != y:\n        move(North)\n\nfor i, thing in enumerate([Thing.DRILL, Thing.CRYSTAL, Thing.BEACON, Thing.MUSSEL]):\n    go(i, 0)\n    build(thing)\nwait(600)');
+await until(async () => (await ev(`[...document.querySelectorAll('.cm-line')].findIndex(n => n.classList.contains('running'))`)) === 9, 20000); await sleep(600);
 const signs = {};
 const tile = async (x, y) => { const s = await ev(`window.sc.project(${x}, ${y}, 0.1)`); await t.mouse('mouseMoved', s[0] - 2, s[1]); await sleep(80); await t.mouse('mouseMoved', s[0], s[1]); await sleep(300); return (await text('#tip')).replace(/\n+/g, ' | '); };
 signs.knolle = await tile(4, 2); signs.bohrer = await tile(0, 0); signs.kristall = await tile(1, 0); signs.boje = await tile(2, 0); signs.muschel = await tile(3, 0);

@@ -49,7 +49,7 @@ await number(5);
 // --- Geändert, während es läuft
 await t.run(loop); await lamp('läuft'); await sleep(400); await key('End', 2); await key('Enter'); await write('zahl = 5'); await key('Escape');
 const old = await t.waitFor(`!document.querySelector('#outdated').hidden`, 9000), oldText = (await text('#outdated')).replace(/\s+/g, ' ');
-await click('#outdated .close'); await sleep(500); const hidden = !(await vis('#outdated'));
+await click('#outdated .close'); await sleep(500); await ev(`document.querySelector('.cm-content').focus()`); const hidden = !(await vis('#outdated'));
 const n1 = (await api('peek')).start; await key('F5'); await sleep(900); const n2 = (await api('peek')).start;
 await write('0'); await t.waitFor(`!document.querySelector('#outdated').hidden`, 9000); await click('#outdated button'); await sleep(900); const n3 = (await api('peek')).start;
 P(S + 'Geändert, während es läuft', old && /^Es läuft noch dein altes Programm\. Deine Änderung wirkt erst nach einem Neustart\. Neu starten/.test(oldText) && hidden && n2 > n1 && n3 > n2, { oldText, hidden, starts: [n1, n2, n3] });
@@ -62,8 +62,8 @@ await idle(); await press('#files [role=tab]', 'main.py');
 // --- Ausgabe
 await t.run('print("Hallo")'); P(A + 'print', await says('Hallo'), await output()); await idle();
 await t.run('print("Start")\n1 / 0'); await says('Erklär mir den Fehler');
-const wrong = await output(), red = await ev(`(n => n ? [n.textContent, getComputedStyle(n).backgroundColor, getComputedStyle(document.querySelector('.console .error')).color] : null)(document.querySelector('.cm-line.failed'))`);
-P(A + 'Fehler', /main\.py, Zeile 2: ZeroDivisionError/.test(wrong) && /Tipp: /.test(wrong) && red?.[0] === '1 / 0' && red[1] !== 'rgba(0, 0, 0, 0)', { wrong, red });
+const wrong = await output(), red = await ev(`(n => n ? [n.textContent, getComputedStyle(n).backgroundImage, getComputedStyle(document.querySelector('.console .error')).color] : null)(document.querySelector('.cm-line.failed'))`);
+P(A + 'Fehler', /main\.py, Zeile 2: ZeroDivisionError/.test(wrong) && /Tipp: /.test(wrong) && red?.[0] === '1 / 0' && /gradient/.test(red[1]), { wrong, red });
 const spot = () => t.rect('.console .back'), place = await spot(), knob = await text('.console .back'), at = await t.rect('.console button');
 await sleep(2500); const place2 = await spot(), at2 = await t.rect('.console button'); await click('.console .back'); await sleep(500);
 P(A + 'Zurück zu einer Fassung, die lief', knob === 'Zurück zu einer Fassung, die lief' && JSON.stringify([place, at]) === JSON.stringify([place2, at2]) && (await vis('#versions')) && (await ev(`document.querySelectorAll('#versions li').length`)) > 0, { place, place2, knob });

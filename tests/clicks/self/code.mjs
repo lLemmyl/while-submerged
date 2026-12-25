@@ -9,9 +9,9 @@ const opened = (ms = 4000) => t.waitFor(`document.querySelectorAll('.cm-tooltip-
 
 // --- Vorschläge
 await wipe(); await write('col'); await opened();
-const a = await list(); await key('Tab'); await sleep(200);
+await sleep(300); const a = await list(); await key('Tab'); await sleep(200);
 const viaTab = await code();
-await wipe(); await write('col'); await opened(); await key('Enter'); await sleep(200);
+await wipe(); await write('col'); await opened(); await sleep(300); await key('Enter'); await sleep(200);
 const viaEnter = await code();
 await wipe(); await write('col'); await opened(); await key('Escape'); await sleep(300);
 const shut = !(await vis('.cm-tooltip-autocomplete'));
@@ -99,8 +99,8 @@ const paste = async (words) => { await wipe(); await ev(`(() => { const data = n
 const shutIt = async () => { if (await vis('#dialog')) await click('#dialog .primary'); await sleep(250); };
 const five = await paste('a = 1\nb = 2\nc = 3\nd = 4\ne = 5'); await shutIt();
 const six = await paste('a = 1\nb = 2\nc = 3\nd = 4\ne = 5\nf = 6'); const pasted = await code(); await shutIt();
-const os = await paste('import os'); await shutIt();
-P(C + 'Fremder Code', !five && six?.title === 'Weißt du, was dieser Code macht?' && !/Darin steht/.test(six.text) && pasted.includes('f = 6') && os && /Darin steht „os“/.test(os.text), { five, six: six?.title, os: os?.text.slice(-120) });
+const os = await paste('import os'); await shutIt(); const two = await paste('import os\nprint(os.name)'); await shutIt();
+P(C + 'Fremder Code', !five && six?.title === 'Weißt du, was dieser Code macht?' && !/Darin steht/.test(six.text) && pasted.includes('f = 6') && os && /Darin steht „os“/.test(os.text), { five, six: six?.title, os: os?.text.slice(-120) ?? 'keine Warnung', 'import os und eine Zeile': two?.text.slice(-120) ?? 'keine Warnung' });
 await click('#open-handbook'); await sleep(500);
 const page = (await api('init')).handbook.map(([, x]) => (x.match(/(?:^ {4}.*\n?){6,}/m) ?? [])[0]).find(Boolean)?.replace(/^ {4}/gm, '').trim();
 await click('#handbook .close');

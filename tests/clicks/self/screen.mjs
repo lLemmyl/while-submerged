@@ -61,6 +61,7 @@ await until(async () => { await t.calm(); return !(await vis('#toast')); }, 9000
 
 // --- Einklappen
 await t.calm();
+await t.run('print(1)'); await sleep(1500);
 const size = async () => [(await rect('#mission'))[3], (await rect('#editor'))[3]], open = await size();
 await click('#mission-fold'); await sleep(600);
 const small = await size(), folded = await ev(`document.querySelector('#mission').classList.contains('folded')`);
@@ -72,7 +73,7 @@ await t.run(await t.solution());
 await until(async () => (await api('peek')).mission === now + 1, 40000);
 await sleep(700);
 const fresh = !(await ev(`document.querySelector('#mission').classList.contains('folded')`));
-P(M + 'Einklappen', folded && small[0] < open[0] - 30 && small[1] > open[1] + 30 && Math.abs(back[0] - open[0]) < 3 && fresh, { offen: open, klein: small, wieder: back, naechsteOffen: fresh });
+P(M + 'Einklappen', folded && small[0] < open[0] - 30 && small[1] > open[1] + 30 && Math.abs(back[1] - open[1]) < 3 && Math.abs(back[0] - open[0]) < 3 && fresh, { offen: open, klein: small, wieder: back, naechsteOffen: fresh });
 await t.explained();
 
 // --- Neue Mission, sofort weitertippen
@@ -91,7 +92,7 @@ await t.run('print("Hallo")'); await sleep(1500);
 const tall = (await rect('#console'))[3];
 await t.run('wait(0)'); await sleep(300);
 await click('#new-script'); await sleep(300); await t.write('leer'); await key('Enter'); await sleep(5000);
-P(G + 'Leere Ausgabe', (await rect('#console'))[3] < tall - 10 && (await ev(`getComputedStyle(document.querySelector('#console'), '::before').content + getComputedStyle(document.querySelector('#console'), '::after').content`)).includes('Hier erscheint, was du mit print() ausgibst.'), { vorher: tall, danach: (await rect('#console'))[3] });
+P(G + 'Leere Ausgabe', (await rect('#console'))[3] < tall - 10 && (await ev(`getComputedStyle(document.querySelector('#console'), '::before').content + getComputedStyle(document.querySelector('#console'), '::after').content`)).includes('Hier erscheint, was du mit print() ausgibst.'), { vorher: tall, danach: (await rect('#console'))[3], inhalt: await ev(`document.querySelector('#console').innerHTML`), panel: await ev(`document.querySelector('#panel').className`), kante: await ev(`localStorage.getItem('console')`) });
 
 // --- Breite und Höhe
 const wide = async () => (await rect('#panel'))[2], normal = await wide();

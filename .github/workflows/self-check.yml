@@ -38,7 +38,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        name: [start, tips, screen, world, code, scripts, run]
+        name: [screen, world, code, run, windows, play, upgrades, free]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7

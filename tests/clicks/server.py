@@ -93,6 +93,11 @@ def run(speed):
                     "cells": [[c.to_list() for c in row] for row in world.cells], "drone": [world.drones[0].x, world.drones[0].y],
                     "starter": missions.MISSIONS[starter].starter if starter is not None else None, "scripts": {k: v for k, v in game.scripts().items() if not k.startswith("practice_")}}
 
+    def answers(game):
+        from game import projects, riddles
+        return {"riddles": {r.key: [r.kind, r.solution] for r in riddles.RIDDLES}, "projects": {p.key: solutions.spoken(p.key, p.solution) for p in projects.PROJECTS}}
+
+    server.Game.cmd_answers = answers
     server.World.learned = learn
     server.Game.cmd_farm = farm
     engine.time, engine.threading = Time(), Threads()
