@@ -4,16 +4,17 @@ const t = await begin('upgrades', { mission: 'speed' });
 const { P, vis, text, key, click, ev, api, close, shot } = t, U = 'Upgrades › Das Fenster › ';
 await t.developer(); if (!(await ev(`document.querySelector('.dev-body').hidden`))) await click('#dev > button');
 const node = (title) => ev(`(n => n && !n.hidden ? { preis: n.querySelector('.price').innerText.trim(), knopf: n.querySelector('button').textContent, aus: n.querySelector('button').disabled, an: n.querySelectorAll('.pips .on').length, von: n.querySelectorAll('.pips i').length, art: n.className, zeigen: n.querySelector('.price [title]')?.title ?? '', farbe: n.querySelector('.short') ? getComputedStyle(n.querySelector('.short')).color : '', normal: getComputedStyle(n.querySelector('p')).color } : null)([...document.querySelectorAll('.node')].find(n => n.querySelector('h3').textContent === ${JSON.stringify(title)}))`);
-const buy = async (title) => { await ev(`(() => { document.querySelectorAll('[data-hit]').forEach(n => n.removeAttribute('data-hit')); const b = [...document.querySelectorAll('.node')].find(n => n.querySelector('h3').textContent === ${JSON.stringify(title)}).querySelector('button'); b.setAttribute('data-hit', ''); b.scrollIntoView({ block: 'center', inline: 'center' }); })()`); await sleep(150); await click('[data-hit]'); await sleep(350); };
+const buy = async (title) => { await ev(`(() => { document.querySelectorAll('[data-hit]').forEach(n => n.removeAttribute('data-hit')); const b = [...document.querySelectorAll('.node')].find(n => n.querySelector('h3').textContent === ${JSON.stringify(title)}).querySelector('button'); b.setAttribute('data-hit', ''); b.scrollIntoView({ block: 'center', inline: 'center' }); })()`); await sleep(150); const was = (await node(title))?.an ?? 0; await click('[data-hit]'); await until(async () => ((await node(title))?.an ?? 99) > was, 6000); };
+const shows = (title, n) => until(async () => { const c = await node(title); return c && c.an === n && !c.aus; }, 6000);
 await t.jump('speed'); await t.explained(); await t.dev('stock', 5); await sleep(700);
 const none = await vis('#badge'); await click('#open-upgrades'); await sleep(700);
 const poor = await node('Tempo') ?? {}, all = await ev(`[...document.querySelectorAll('.node:not([hidden]) h3')].map(n => n.textContent)`), locked = await ev(`[...document.querySelectorAll('.node.locked:not([hidden])')].map(n => [n.querySelector('h3').textContent, n.querySelector('.price').textContent, n.querySelector('button').textContent, n.querySelector('button').disabled])`);
 P(U + 'Preis', /^5 \/ 20 Knollen$/.test(poor.preis) && poor.zeigen === 'Es fehlen noch 15 Knollen' && poor.farbe !== poor.normal && poor.aus, poor);
 P(U + 'Gesperrt', locked.length > 5 && locked.every(([, need, knob, off]) => /^Braucht /.test(need) && knob === 'Gesperrt' && off), locked);
-await click('#upgrades .close'); await t.dev('stock', 20); await sleep(700); const lit = await vis('#badge');
+await click('#upgrades .close'); await t.dev('stock', 20); const lit = await until(() => vis('#badge'), 6000);
 P(U + 'Punkt am Knopf', !none && lit, [none, lit]);
 await ev(`(() => { window.tones = 0; for (const n of ['OscillatorNode', 'AudioBufferSourceNode']) { const k = window[n].prototype, s = k.start; k.start = function (...a) { window.tones++; return s.apply(this, a); }; } })()`);
-await click('#open-upgrades'); await sleep(700); const b0 = (await api('farm')).items.nodule, p0 = await node('Tempo'), t0 = await ev(`window.tones`);
+await click('#open-upgrades'); await shows('Tempo', 0); const b0 = (await api('farm')).items.nodule, p0 = await node('Tempo'), t0 = await ev(`window.tones`);
 await buy('Tempo'); const p1 = await node('Tempo'), b1 = (await api('farm')).items.nodule, t1 = await ev(`window.tones`);
 P(U + 'Kaufen', b0 === 20 && b1 === 0 && p0.an === 0 && p1.an === 1 && p1.art.includes('bought') && t1 > t0 && /Freischalten|Ausbauen/.test(p0.knopf), { b0, b1, vorher: p0.knopf, danach: p1.knopf, toene: t1 - t0 });
 await t.calm();
@@ -27,7 +28,7 @@ const wallet = (await text('#wallet')).replace(/\s+/g, ' ');
 P(U + 'Lager oben', init.items.every((i) => wallet.includes(i.name) || wallet.includes(i.one)), wallet);
 const wrong = []; let steps = 0, last;
 for (const u of init.upgrades) {
-  await t.dev('level', 0, u.key); await t.dev('stock', 5000000); await sleep(500);
+  await t.dev('level', 0, u.key); await t.dev('stock', 5000000); await shows(u.title, 0);
   for (let i = 0; i < u.costs.length; i++) {
     const card = await node(u.title), before = (await api('farm')).items; if (!card) { wrong.push([u.key, 'Karte fehlt']); break; }
     if (card.an !== i || card.von !== u.costs.length || card.aus || card.knopf !== (i ? 'Ausbauen' : 'Freischalten')) wrong.push([u.key, i, card]);

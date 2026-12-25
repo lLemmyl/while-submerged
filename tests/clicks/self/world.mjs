@@ -53,7 +53,7 @@ const node = await ev(`(n => { const r = n.getBoundingClientRect(), v = document
 await click('#upgrades .close');
 await t.dev('stock', 5000); await sleep(700);
 P(M + 'Upgrades öffnen', poor === 'Upgrades öffnen' && node?.imBild && (await text('#mission-buy')) === 'Jetzt kaufen' && (await ev(`document.querySelector('#mission-buy').classList.contains('call')`)), { poor, node, reich: await text('#mission-buy') });
-await click('#mission-all'); await sleep(500);
+await t.explained(4000); await click('#mission-all'); await sleep(500);
 const list = await vis('#missions'); await click('#missions .close');
 P(M + 'Alle Missionen', list && /15 \/ 178/.test(await text('#mission-all')), await text('#mission-all'));
 
@@ -84,7 +84,7 @@ await until(async () => (await ev(`[...document.querySelectorAll('.cm-line')].fi
 const signs = {};
 const tile = async (x, y) => { const s = await ev(`window.sc.project(${x}, ${y}, 0.1)`); await t.mouse('mouseMoved', s[0] - 2, s[1]); await sleep(80); await t.mouse('mouseMoved', s[0], s[1]); await sleep(300); return (await text('#tip')).replace(/\n+/g, ' | '); };
 signs.knolle = await tile(4, 2); signs.bohrer = await tile(0, 0); signs.kristall = await tile(1, 0); signs.boje = await tile(2, 0); signs.muschel = await tile(3, 0);
-await t.dev('forward', 60); await sleep(500);
+await t.dev('forward', 60); await sleep(5000);
 signs.fertig = [await tile(1, 0), await tile(3, 0), await tile(4, 2)];
 await shot('feld');
 P(B + 'Die Welt › Auf ein Feld zeigen', /^Manganknollen\s*x 4, y 2 \| (noch \d+,\d s|bereit)/.test(signs.knolle) && /^Bohrer\s*x 0, y 0 \| \d+ °C, \d+ Erz/.test(signs.bohrer) && /^Kristall, Frequenz \d\s*x 1, y 0 \| (noch|reif)/.test(signs.kristall) && /^Funkboje\s*x 2, y 0 \| (noch|Signal)/.test(signs.boje)

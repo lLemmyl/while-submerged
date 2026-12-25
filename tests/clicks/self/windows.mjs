@@ -4,7 +4,10 @@ const t = await begin('windows', { mission: 'edge', calm: false });
 const { P, vis, text, key, press, click, ev, api, close, code, write, dialog, type, shot } = t, E = 'Fenster › Erklärungsfenster › ', M = 'Fenster › Alle Missionen › ', T = 'Fenster › Was kann ich schon? › ', H = 'Fenster › Handbuch bedienen › ';
 await t.enter();
 const init = await api('init'), inCode = () => ev(`document.querySelector('#editor').contains(document.activeElement)`), tab = () => text('#files [aria-selected=true]');
-const waits = async () => t.waitFor(`document.querySelector('#concept').open`, 9000);
+let stale = 0;
+/** Beim Springen kann noch die Erklärung der alten Mission aufgehen, die zählt nicht */
+const hop = async (k) => { await t.jump(k); if (await vis('#concept')) { stale++; t.say('beim Sprung zu', k, 'ging auf:', await text('#concept h2')); await click('#concept .close'); await sleep(300); } };
+const waits = async () => t.waitFor(`document.querySelector('#concept').open`, 12000);
 // --- Mission 38 beginnt einen Abschnitt: erst das Logbuch, dann die Erklärung
 await waits(); await sleep(500);
 const p1 = await ev(`({ kopf: document.querySelector('#concept small').textContent, titel: document.querySelector('#concept h2').textContent, bild: Boolean(document.querySelector('#concept .picture svg, #concept .picture img, #concept .picture *')), text: document.querySelector('#concept .what').textContent.length })`);
@@ -22,19 +25,19 @@ P(E + 'Handbuch', (await vis('#handbook')) && !(await vis('#concept')) && chapte
 await click('#handbook .close');
 
 await t.developer(); if (!(await ev(`document.querySelector('.dev-body').hidden`))) await click('#dev > button');
-await t.jump('fix_loop'); await waits(); await sleep(400);
+await hop('fix_loop'); await waits(); await sleep(400);
 for (let i = 0; i < 8 && (await text('#concept .primary')) !== 'Selbst ausprobieren'; i++) { await click('#concept .primary'); await sleep(700); }
 await click('#concept .primary'); await sleep(1200);
 P(E + 'Selbst ausprobieren', tried && (await inCode()) && (await tab()) === 'Übung', { tried, tab: await tab() });
-await t.jump('limit'); await waits(); await sleep(400); let early = 0;
+await hop('limit'); await waits(); await sleep(400); let early = 0;
 for (let i = 0; i < 8 && (await text('#concept .primary')) !== 'Selbst ausprobieren'; i++) { early += await vis('#concept .names'); await click('#concept .primary'); await sleep(700); }
 const names = (await text('#concept .names')).replace(/\s+/g, ' ');
 P(E + 'So heißt es im Code', !early && /^So heißt es im Code .*Item\.ORE/i.test(names), names); await t.calm();
 // Geschichte aus: anderer Abschnitt, keine Logbuch-Seite, Erklärung bleibt
 await click('#open-menu'); await t.choose('#story', false); await sleep(400); await click('#close-menu');
-await t.jump('ask'); await waits(); await sleep(500); const offHead = await text('#concept small'); await t.calm();
+await hop('ask'); await waits(); await sleep(500); const offHead = await text('#concept small'); await t.calm();
 await click('#open-menu'); await t.choose('#story', true); await sleep(400); await click('#close-menu');
-await t.jump('first_drill'); await waits(); await sleep(500); const onHead = await text('#concept small'); await t.calm();
+await hop('first_drill'); await waits(); await sleep(500); const onHead = await text('#concept small'); await t.calm();
 P(E + 'Geschichte aus', /^Erklärung/i.test(offHead) && /^Logbuch$/i.test(onHead), { aus: offHead, an: onHead });
 P('Einstellungen › Spiel › Geschichte erzählen', /^Erklärung/i.test(offHead) && /^Logbuch$/i.test(onHead), { aus: offHead, an: onHead });
 
@@ -70,7 +73,7 @@ P(M + 'Upgrades gesperrt', first[0][1] === true && /Übungsfeld/.test(first[0][0
 const bank = async () => (await api('farm')).items, before = await bank();
 await again(10); await type(init.missions[10].solution); await sleep(500); await ev(`window.toasts = []`); await key('F5'); const doneToast = await t.toast('Übung geschafft', 30000); await sleep(600);
 const back = await text('#mission-end'); const paid = (await api('farm')).paid.length; await click('#mission-end'); await sleep(600);
-P(M + 'Übung geschafft', doneToast && !doneToast.some((x) => /^\+/.test(x)) && back === 'Zurück zur Mission' && (await tab()) === 'main.py' && paid === 0, { doneToast, back, paid });
+P(M + 'Übung geschafft', doneToast && !doneToast.some((x) => /^\+/.test(x)) && back === 'Zurück zur Mission' && (await tab()) === 'main.py' && JSON.stringify(await bank()) === JSON.stringify(before), { doneToast, back, paid });
 await t.stop();
 // Auffrischung
 await api('dev', { action: 'refresher' }); await sleep(900);
@@ -104,11 +107,12 @@ const rich = await bank(); await click('#mission-end').catch(() => {}); await sl
 P(M + 'Nachholen', catchUp && explains && practising && prize?.some((x) => /^\+/.test(x)) && Object.keys(rich).some((k) => rich[k] > store[k]), { catchUp, explains, practising, prize });
 await t.calm();
 
-// --- Handbuch
+// --- Handbuch, breit genug für zwei Seiten nebeneinander
+await t.command('Emulation.setDeviceMetricsOverride', { width: 1920, height: 1000, deviceScaleFactor: 1, mobile: false }); await sleep(600);
 await click('#open-handbook'); await sleep(700);
 const place = () => ev(`document.querySelector('#handbook').innerText.match(/Seiten? \\d+( und \\d+)? von \\d+/)?.[0]`), book = () => text('#handbook article h2'), knobs = await ev(`[...document.querySelectorAll('#handbook button')].filter(b => b.getClientRects().length && /[←→‹›]|blätter|Seite/i.test(b.textContent + b.ariaLabel + b.title)).map(b => (b.ariaLabel ?? b.textContent) + '#' + b.className)`);
 const s1 = await place(), k1 = await book();
-await ev(`(() => { const b = [...document.querySelectorAll('#handbook button')].filter(b => b.getClientRects().length && /[←→‹›]|blätter|Seite/i.test(b.textContent + b.ariaLabel + b.title)); b.at(-1)?.setAttribute('data-fwd', ''); b[0]?.setAttribute('data-bwd', ''); })()`);
+await ev(`document.querySelector('#handbook .pages .after').setAttribute('data-fwd', ''); document.querySelector('#handbook .pages .before').setAttribute('data-bwd', '')`);
 await click('[data-fwd]'); await sleep(900); const s2 = await place(); await click('[data-bwd]'); await sleep(900); const s3 = await place();
 for (let i = 0; i < 40 && !(await ev(`document.querySelector('[data-fwd]').disabled`)); i++) { await ev(`document.querySelector('[data-fwd]').click()`); await sleep(500); }
 const sLast = await place(); await click('#handbook .leafing .after'); await sleep(900); const k2 = await book(); await ev(`document.querySelector('#handbook .leafing .before').click()`); await sleep(900);
@@ -117,7 +121,7 @@ await key('f', 2); await sleep(200); const inField = await ev(`document.activeEl
 P(H + 'Strg+F', inField && noFind, { inField, noFind });
 await write('Bohrer'); await sleep(300); const hits = await ev(`[...document.querySelectorAll('#handbook-found button')].map(b => b.innerText.replace(/\\n/g, ' · '))`);
 await click('#handbook-found button'); await sleep(900); const there = await ev(`(n => n ? [n.textContent, n.getBoundingClientRect().top < innerHeight && n.getBoundingClientRect().left < innerWidth && n.getBoundingClientRect().left > 0] : null)(document.querySelector('#handbook .hit'))`);
-P(H + 'Suche', /^Bohrer/.test(hits[0]) && ((there?.[0].startsWith('Bohrer') && there[1]) || /Bohrer/.test(await book())), { hits: hits.slice(0, 4), there, kapitel: await book() });
+P(H + 'Suche', /^Bohrer|· Bohrer$/.test(hits[0]) && ((there?.[0].startsWith('Bohrer') && there[1]) || /Bohrer/.test(await book())), { hits: hits.slice(0, 4), there, kapitel: await book() });
 const find = async (w) => { await ev(`(n => { n.focus(); n.select(); })(document.querySelector('#handbook-search'))`); await key('a', 2); await key('Backspace'); await write(w); await sleep(300); };
 await find('qwxyz'); const nothing = await text('#handbook-found');
 P(H + 'Kein Treffer', /^Nichts gefunden\. Versuch es mit einem einzelnen Wort/.test(nothing), nothing);

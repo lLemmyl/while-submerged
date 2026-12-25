@@ -20,7 +20,7 @@ const solved = await head(); await card(good); const twice = await verdict(), b2
 P(R + 'Noch einmal', /^Richtig!/.test(twice) && !/\+\d/.test(twice) && JSON.stringify(b1) === JSON.stringify(b2), twice);
 P(R + 'Zurück und Weiter', solved === `${at} von ${all} · ✓ gelöst`, solved);
 // Zeilen ordnen
-await click('#riddles [data-back]').catch(() => {}); while (!(await ev(`document.querySelector('#riddles [data-back]').disabled`))) { await click('#riddles [data-back]'); await sleep(60); }
+while (!(await ev(`document.querySelector('#riddles [data-back]').disabled`))) { await click('#riddles [data-back]'); await sleep(60); }
 const two = await seek('order'), order = right.riddles[two.key][1], lines = () => ev(`[...document.querySelectorAll('#riddles .line code')].map(n => n.textContent)`), start = await lines();
 await click('#riddles .line:nth-child(1) [data-by="1"]'); await sleep(200); const down = await lines(); await click('#riddles .line:nth-child(2) [data-by="-1"]'); await sleep(200); const up = await lines();
 await click('#riddles .primary'); await sleep(400); const early = await verdict();

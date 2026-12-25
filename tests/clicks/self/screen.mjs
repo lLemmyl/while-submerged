@@ -90,7 +90,7 @@ await click('#mission-news'); await sleep(300); await t.calm();
 // --- Leere Ausgabe
 await t.run('print("Hallo")'); await sleep(1500);
 const tall = (await rect('#console'))[3];
-await t.run('wait(0)'); await sleep(300);
+await t.reload(); await t.explained(3000);
 await click('#new-script'); await sleep(300); await t.write('leer'); await key('Enter'); await sleep(5000);
 P(G + 'Leere Ausgabe', (await rect('#console'))[3] < tall - 10 && (await ev(`getComputedStyle(document.querySelector('#console'), '::before').content + getComputedStyle(document.querySelector('#console'), '::after').content`)).includes('Hier erscheint, was du mit print() ausgibst.'), { vorher: tall, danach: (await rect('#console'))[3], inhalt: await ev(`document.querySelector('#console').innerHTML`), panel: await ev(`document.querySelector('#panel').className`), kante: await ev(`localStorage.getItem('console')`) });
 

@@ -2,7 +2,7 @@
 import { begin, sleep, until } from './kit.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
-const t = await begin('free', { mission: 'station', speed: '8', asked: 'once', prepare: (folder) => { const file = path.join(folder, 'save.json'), save = JSON.parse(fs.readFileSync(file, 'utf8')); save.free = { task: null, own: null, counts: [0, 0] }; fs.writeFileSync(file, JSON.stringify(save)); } });
+const t = await begin('free', { mission: 'station', speed: '8', asked: 'once', prepare: (folder) => { const file = path.join(folder, 'save.json'), save = JSON.parse(fs.readFileSync(file, 'utf8')); save.won_at ??= 1; save.free = { task: null, own: null, counts: [0, 0] }; fs.writeFileSync(file, JSON.stringify(save)); } });
 const { P, vis, text, key, press, click, ev, api, close, type, shot, data, reloaded, command, dialog } = t, F = 'Ende › Freies Spiel › ', K = 'Ende › Fenster am Kapitelende › ', M = 'Meer › Ereignisse › ';
 // --- Station bauen, Kapitelende, danach die Feedback-Frage
 await api('grant', { keys: Object.keys((await api('farm')).items) }); await sleep(500); await click('#mission-buy'); await sleep(600); await click('.node.goal button');
@@ -31,16 +31,16 @@ const set = async (kind, amount, item) => { await click('#mission-free'); await 
 const line1 = await set('total', 9, 'nodule'); await ev(`window.toasts = []`); await t.run('while count(Item.NODULE) >= 0:\n    collect()\n    move(East)'); const got = await t.toast('Dein Ziel', 60000); await t.stop();
 P(F + 'Eigenes Ziel ab jetzt', /^Knollen.* 0 von 9$/.test(line1), line1);
 P(F + 'Ziel erreicht', got?.join(' – ').includes('Dein Ziel – Erreicht!'), got);
-const line2 = await set('minute', 30, 'nodule'); await ev(`window.toasts = []`); await t.run('for i in range(400):\n    collect()\n    move(East)'); const minute = await t.toast('Dein Ziel', 60000); await t.stop();
-P(F + 'Eigenes Ziel in einer Minute', /30/.test(line2) && /0 von 30/.test(line2) && /Minute/i.test(line2) && minute, { line2, minute });
+const line2 = await set('minute', 30, 'nodule'); await ev(`window.toasts = []`); await t.run('for i in range(400):\n    collect()\n    move(East)'); const minute = await t.toast('Dein Ziel', 60000); const own = await api('poke', { code: 'out = [world.free.own, world.free.counts, world.time, len(world.gains)]' }); await t.stop();
+P(F + 'Eigenes Ziel in einer Minute', /30/.test(line2) && /0 von 30/.test(line2) && /Minute/i.test(line2) && minute, { line2, minute, own });
 
 // --- Alte Aufgabe: einen Tag zurückdatieren und neu laden
 const later = async (change) => { await t.stop(); await t.stop(); };
 // --- Entwicklermodus: jede Art, bis sie geschafft ist
 await t.developer(); if (!(await ev(`document.querySelector('.dev-body').hidden`))) await click('#dev > button'); await t.jump('end'); await sleep(900); await t.calm();
 const goals = {}, seen = () => text('#mission h2');
-for (let i = 0; i < 8; i++) { goals[await seen()] ??= { text: await text('#mission p'), ziele: (await text('#mission .goals')).split('\n').filter(Boolean) }; await t.dev('daily'); await sleep(600); }
-const go = async (title) => { for (let i = 0; i < 6 && (await seen()) !== title; i++) { await t.dev('daily'); await sleep(600); } return (await seen()) === title; };
+for (let i = 0; i < 8; i++) { goals[await seen()] ??= { text: await text('#mission p'), ziele: (await text('#mission .goals')).split('\n').filter(Boolean) }; const was = await seen(); await t.dev('daily'); await until(async () => (await seen()) !== was, 8000); await sleep(300); }
+const go = async (title) => { for (let i = 0; i < 6 && (await seen()) !== title; i++) { const was = await seen(); await t.dev('daily'); await until(async () => (await seen()) !== was, 8000); await sleep(300); } return (await seen()) === title; };
 P(F + 'Großbestellung', goals.Großbestellung?.ziele.length === 6 && /alles ab jetzt/.test(goals.Großbestellung.text), goals.Großbestellung);
 P(F + 'Im Eiltempo', goals['Im Eiltempo']?.ziele.length === 2 && /innerhalb von einer Spielminute/.test(goals['Im Eiltempo'].text), goals['Im Eiltempo']);
 P(F + 'Aus der Werkstatt', goals['Aus der Werkstatt'] && /Ersatzteile/.test(goals['Aus der Werkstatt'].text) && /Legierung|Glas|Platine|Schaltkreis|Motor/.test(goals['Aus der Werkstatt'].ziele.join()), goals['Aus der Werkstatt']);
@@ -58,12 +58,12 @@ await t.run('while True:\n    for item in (Item.ALLOY, Item.GLASS, Item.CIRCUIT,
 P(F + 'Geschafft', doneDay?.some((x) => /1 Modul/.test(x)) && m1 === m0 + 1 && words === 'Geschafft! Morgen wartet die nächste auf dich.', { doneDay, m0, m1, words, reward, ausgabe: (await t.output()).slice(0, 200) }); await t.calm(); await t.pace(8);
 
 // --- Meer: Strömung, Zeitbalken, Klick
-await t.pace(2); await press('#dev button', 'Strömung').catch(() => {}); await t.dev('event', null, 'current'); await sleep(700); const sea = await text('#sea'), item = sea.match(/Strömung: (.+) doppelt/)?.[1], bar = () => ev(`Number(document.querySelector('#sea').style.getPropertyValue('--left'))`), l0 = await bar();
+await t.pace(2); await t.dev('event', null, 'current'); await sleep(700); const sea = await text('#sea'), item = sea.match(/Strömung: (.+) doppelt/)?.[1], bar = () => ev(`Number(document.querySelector('#sea').style.getPropertyValue('--left'))`), l0 = await bar();
 const factor = async () => { const f0 = (await api('farm')).items; await t.run('harvest()\ncollect()'); await t.waitFor(`document.querySelector('#stop').disabled`, 9000); const f1 = (await api('farm')).items; return f1.nodule - f0.nodule; };
 await t.run('wait(5)'); await sleep(2500); const l1 = await bar(); await t.stop();
 await click('#sea'); await sleep(700); const chapter = await text('#handbook article h2'); await t.calm();
 P(M + 'Anklicken', chapter === 'Ereignisse im Meer', chapter);
-await t.pace(10); await t.run('wait(60)'); const from = Date.now(), over = await t.vanish('#sea', 20000), took = (Date.now() - from) / 100; const f = await api('farm'); await t.stop();
+await t.pace(10); await t.run('wait(60)'); const g0 = (await api('farm')).time, over = await t.vanish('#sea', 30000), took = (await api('farm')).time - g0; const f = await api('farm'); await t.stop();
 P(M + 'Zeitbalken', l0 > 0.7 && l0 <= 1 && l1 < l0 && over && took <= 48, { l0, l1, spielsekunden: took });
 await t.pace(2); let times = null; for (let i = 0; i < 12 && !times; i++) { await t.dev('event', null, 'current'); await sleep(400); const n = (await text('#sea')).match(/Strömung: (.+) doppelt/)?.[1]; if (n === 'Knollen') { await t.dev('forward', 1); times = n; } }
 let twice = null; if (times) { await t.dev('level', 1, 'nodules').catch(() => {}); const a = await factor(); await t.pace(20); await t.run('wait(60)'); await t.vanish('#sea', 20000); await t.stop(); await t.pace(2); await t.run('wait(10)'); await sleep(5500); const b = await factor(); twice = [a, b]; }

@@ -97,6 +97,16 @@ def run(speed):
         from game import projects, riddles
         return {"riddles": {r.key: [r.kind, r.solution] for r in riddles.RIDDLES}, "projects": {p.key: solutions.spoken(p.key, p.solution) for p in projects.PROJECTS}}
 
+    def poke(game, code):
+        """Stellt für self/feats.mjs den Spielstand kurz vor einen Erfolg. code: Python mit world, out ist die Antwort."""
+        import datetime
+        from game import balance, feats, freeplay
+        with game.lock:
+            scope = {"game": game, "world": game.world, "missions": missions, "B": balance, "feats": feats, "freeplay": freeplay, "today": datetime.date.today().toordinal()}
+            exec(code, scope)
+            return {"out": scope.get("out")}
+
+    server.Game.cmd_poke = poke
     server.Game.cmd_answers = answers
     server.World.learned = learn
     server.Game.cmd_farm = farm
