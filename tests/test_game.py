@@ -2127,7 +2127,7 @@ class PageTests(unittest.TestCase):
     def test_links_and_pictures_exist(self):
         for page in self.PAGES:
             text, folder = self.read(page), os.path.dirname(os.path.join(ROOT, page))
-            for link in re.findall(r"\]\(([^)]+)\)", text) + re.findall(r'(?:href|src|srcset)="([^"]+)"', text):
+            for link in re.findall(r"\]\(([^)]+)\)", text) + re.findall(r'(?:href|src|srcset|data-film|data-first)="([^"]+)"', text):
                 blob = "https://github.com/lLemmyl/while-submerged/blob/main/"
                 if link.startswith(blob):
                     path = os.path.join(ROOT, link.removeprefix(blob))
