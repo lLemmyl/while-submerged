@@ -31,3 +31,23 @@ jobs:
           name: all-missions-${{ matrix.part }}
           path: tests/results
           retention-days: 7
+  single:
+    name: Points (${{ matrix.name }})
+    runs-on: windows-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        name: [start, tips, screen, world, code, scripts, run]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: node tests/clicks/self/${{ matrix.name }}.mjs
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: self-${{ matrix.name }}
+          path: tests/results
+          retention-days: 7

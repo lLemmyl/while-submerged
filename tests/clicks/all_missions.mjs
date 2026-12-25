@@ -113,6 +113,10 @@ for (const n of numbers) {
     want.newfile = tab;
   } else for (const [file, code] of p.files ?? []) await api('save_script', { name: file, content: code });
 
+  // Diese beiden bauen auf der Mission davor auf: Die Boje und die zwei Muscheln stehen im echten Spiel schon da
+  const base = { unpack: 'build(Thing.BEACON)\nwait(7)', swap_if: 'build(Thing.MUSSEL)\nmove(East)\nbuild(Thing.MUSSEL)\nwait(20)', read_file: 'with open("log.txt", "w") as file:\n    file.write("Tag 1\\nTag 2\\n")' }[p.key];
+  if (base) { await type(base); await sleep(600); await calm(); await ev(`document.querySelector('.cm-content').focus()`); await key('F5', 116); await sleep(500); await until(() => ev(`document.querySelector('#stop').disabled`), 60000); }
+
   // --- Lösen und Meldung
   const starts = await play(p, i, async () => (await api('peek')).mission > i);
   const seen = starts && (await until(() => ev(`window.toasts.find((t) => t[0] === 'Mission geschafft')`), 10000));
