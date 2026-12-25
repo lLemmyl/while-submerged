@@ -121,4 +121,10 @@ if (part === 'f') {
   P('Erfolge › Erfolge › Kurz und gut', /24 von 25/.test(b0[1][2]) && short?.zeichen && (short.bis ?? 5000) > 4000 && b1[1][1], proof);
   P('Erfolge › Erfolge › Eigener Kopf', /24 von 25/.test(b0[0][2]) && own?.zeichen && (own.bis ?? 5000) > 4000 && b1[0][1], proof);
 }
+if (part === 'h') {
+  // --- „Noch einmal“ bringt keine zweite Belohnung. Die Farm steht dabei still, sonst zählt deren Ernte mit
+  await t.stop(); await click('#mission-all'); await sleep(500); await ev(`document.querySelectorAll('.missions-list details').forEach(d => d.open = true); (b => { b.setAttribute('data-hit', ''); b.scrollIntoView({ block: 'center' }); })([...document.querySelectorAll('.missions-list li')].find(n => n.index === 10).querySelector('button'))`); await sleep(200);
+  const before = await api('farm'); await click('[data-hit]'); await sleep(1200); await type(init.missions[10].solution); await sleep(500); await ev('window.toasts = []'); await key('F5'); const toast = await t.toast('Übung geschafft', 30000); await sleep(800); const back = await text('#mission-end'); await click('#mission-end'); await sleep(800); const after = await api('farm'), where = await tab();
+  P('Fenster › Alle Missionen › Übung geschafft', toast && !toast.some((x) => /^\+/.test(x)) && back === 'Zurück zur Mission' && where === 'main.py' && JSON.stringify([before.items, before.mission]) === JSON.stringify([after.items, after.mission]) && after.paid.slice(before.paid.length).every(([, x]) => !Object.keys(x).length), { toast, back, where, bezahlt: after.paid, vorher: before.items, nachher: after.items });
+}
 await close();
