@@ -32,22 +32,39 @@ jobs:
           path: tests/results
           retention-days: 7
   single:
-    name: Points (${{ matrix.name }})
+    name: Points (${{ matrix.run }})
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        name: [screen, world, upgrades, free, windows, play, help, settings, head, saves, keys, feats]
+        run: [rest.mjs a, rest.mjs b, rest.mjs c, rest.mjs d, rest.mjs e, rest.mjs f, before.mjs]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
-      - run: node tests/clicks/self/${{ matrix.name }}.mjs
+      - run: node tests/clicks/self/${{ matrix.run }}
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: self-${{ matrix.name }}
+          name: self-${{ matrix.run }}
+          path: tests/results
+          retention-days: 7
+  window:
+    name: Points (restart)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pip install pywebview==6.2.1
+      - run: python tests/clicks/self/restart.py
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: self-restart
           path: tests/results
           retention-days: 7
