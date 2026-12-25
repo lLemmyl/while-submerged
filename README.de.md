@@ -6,7 +6,7 @@
 Rohstoffe, kaufst Upgrades und automatisierst alles, bis die Meridian, ein altes U-Boot, wieder auftauchen kann. Danach geht es
 in Kapitel 2 zurück in die Tiefe, um eine Tiefseestation zu bauen.
 
-![Kurzer Film: eine erste Schleife tippen, eine Drohne fährt das ganze Gebiet ab, später arbeitet eine ganze Flotte](docs/play-de.webp)
+<picture><source type="image/avif" srcset="docs/play-de.avif"><img src="docs/play-de.webp" width="960" alt="Kurzer Film: eine erste Schleife tippen, eine Drohne fährt das ganze Gebiet ab, später arbeitet eine ganze Flotte"></picture>
 
 - **Für Leute, die noch nie programmiert haben.** 178 kleine Missionen, jede mit höchstens einer neuen Sache, und alles wird vorher erklärt.
 - **Mit einer Geschichte:** Du suchst ein U-Boot, das vor sechzig Jahren in einem Sturm verschwand. Genau daneben fällt deinem eigenen Boot der Strom aus. Ein

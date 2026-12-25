@@ -85,6 +85,8 @@ export async function open({ name, lang, mission, speed, size = '1400x850', minu
   let socket,
     id = 0;
   const waiting = {};
+  /** Eigene Zuhörer für Ereignisse des Browsers: heard['Page.screencastFrame'] = (params) => … */
+  const heard = {};
   setTimeout(async () => {
     bad('Zeit um');
     if (socket) await Promise.race([shot('zeit_um'), sleep(5000)]);
@@ -116,6 +118,7 @@ export async function open({ name, lang, mission, speed, size = '1400x850', minu
   socket.onmessage = event => {
     const m = JSON.parse(event.data);
     if (m.id) waiting[m.id]?.(m.result ?? {});
+    else if (heard[m.method]) heard[m.method](m.params);
     else if (m.method === 'Runtime.exceptionThrown') bad('JavaScript', JSON.stringify(m.params.exceptionDetails).slice(0, 400));
     else if (
       m.method === 'Log.entryAdded' &&
@@ -233,5 +236,5 @@ export async function open({ name, lang, mission, speed, size = '1400x850', minu
     await ev(`(() => { const gl = document.createElement('canvas').getContext('webgl2');
     return gl && gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info')?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER); })()`),
   );
-  return { data, width, height, say, bad, command, ev, api, click, type, shot, light, reloaded, close };
+  return { data, width, height, say, bad, command, heard, ev, api, click, type, shot, light, reloaded, close };
 }

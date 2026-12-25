@@ -1,4 +1,4 @@
-// Nimmt den kurzen Film oben in der README auf: node tests/clicks/film.mjs de|en   (braucht Grafikkarte und Pillow)
+// Nimmt den kurzen Film oben in der README auf: node tests/clicks/film.mjs de|en   (braucht Grafikkarte und Pillow ab 11.3)
 // Drei Szenen: erste Schleife tippen und starten, das ganze Gebiet abfahren, die Flotte auf der fertigen Farm.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -29,23 +29,12 @@ const SCENES = [
 
 if (scene < 0) {
   for (const i of SCENES.keys()) execFileSync(process.execPath, [fileURLToPath(import.meta.url), lang, String(i)], { stdio: 'inherit' });
-  execFileSync(process.env.PYTHON ?? 'python', ['-c', `
-import glob, json, os, sys
-from PIL import Image
-frames, times = [], []
-for folder in sorted(glob.glob(os.path.join(sys.argv[1], "film_" + sys.argv[2] + "_[0-9]"))):
-    at = json.load(open(os.path.join(folder, "times.json")))
-    for i in range(0, len(at) - 1, 2):   # jedes zweite Bild und 880 breit reicht für GitHub: 3 statt 10 MB
-        frames.append(Image.open(os.path.join(folder, f"{i:04}.jpg")).convert("RGB").resize((880, 550), Image.LANCZOS))
-        times.append(round(at[min(i + 2, len(at) - 1)] - at[i]))
-frames[0].save(sys.argv[3], save_all=True, append_images=frames[1:], duration=times, loop=0, quality=40, method=4)
-print(len(frames), "Bilder,", sum(times) / 1000, "Sekunden,", os.path.getsize(sys.argv[3]) // 1024, "KB")
-`, RESULTS, lang, path.join(ROOT, `docs/play-${lang}.webp`)], { stdio: 'inherit' });
+  execFileSync(process.env.PYTHON ?? 'python', [path.join(ROOT, 'tests/clicks/film.py'), RESULTS, lang, path.join(ROOT, 'docs')], { stdio: 'inherit' });
   process.exit();
 }
 
 const { mission, code, typed, levels, before = 0, seconds } = SCENES[scene];
-const { command, ev, click, type, close } = await open({ name: `film_${lang}_${scene}`, lang, mission, speed: '1', size: '960x600', minutes: 3, before: SHARP,
+const { command, heard, ev, click, type, close } = await open({ name: `film_${lang}_${scene}`, lang, mission, speed: '1', size: '960x600', minutes: 3, before: SHARP,
   prepare: data => levels !== undefined && build(data, levels) });
 await click('#play');
 await closeWindows(ev);
@@ -57,17 +46,13 @@ if (!typed) await click('#run');
 await sleep(before * 1000);
 
 const folder = path.join(RESULTS, `film_${lang}_${scene}`), times = [];
-let recording = true;
-const record = (async () => {
-  while (recording) {
-    const next = sleep(80);
-    times.push(performance.now());
-    const { data } = await command('Page.captureScreenshot', { format: 'jpeg', quality: 95 });
-    fs.writeFileSync(path.join(folder, `${String(times.length - 1).padStart(4, '0')}.jpg`), Buffer.from(data, 'base64'));
-    await next;
-  }
-  times.push(performance.now());
-})();
+// Der Browser schickt jedes gezeichnete Bild selbst, etwa 50 pro Sekunde. Einzelne Bildschirmfotos schaffen nur 8
+heard['Page.screencastFrame'] = ({ data, metadata, sessionId }) => {
+  command('Page.screencastFrameAck', { sessionId });
+  fs.writeFile(path.join(folder, `${String(times.length).padStart(4, '0')}.jpg`), Buffer.from(data, 'base64'), () => {});
+  times.push(metadata.timestamp * 1000);
+};
+await command('Page.startScreencast', { format: 'jpeg', quality: 95, everyNthFrame: 1 });
 if (typed) {
   await type('');
   await sleep(500);
@@ -79,7 +64,7 @@ if (typed) {
   await click('#run');
 }
 await sleep(seconds * 1000);
-recording = false;
-await record;
+await command('Page.stopScreencast');
+await sleep(500);
 fs.writeFileSync(path.join(folder, 'times.json'), JSON.stringify(times));
 close();
