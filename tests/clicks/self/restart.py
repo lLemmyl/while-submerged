@@ -15,7 +15,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 sys.path[:0] = [ROOT, os.path.join(ROOT, "tests")]
 RESULTS = os.path.join(ROOT, "tests", "results", "self_restart")
 EVENING = 0.60
-CODE = "while True:\n    collect()\n    move(East)\n# Tiefse"
+CODE = "while True:\n    collect()\n    wait(1)\n# Tiefse"
 bad = []
 
 
