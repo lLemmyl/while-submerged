@@ -176,14 +176,25 @@ def play(work, dist):
         time.sleep(3)
         look("3_update", version)
         check("App schließt", close(app))
+        # Vor dem Update war das Fenster maximiert, danach soll es klein an seiner Stelle stehen
+        place = os.path.join(data, "window.json")
+        with open(place, encoding="utf-8") as f:
+            spot = json.load(f)
+        check("Fensterplatz gemerkt", spot["big"] and not spot["full"], spot)
+        spot.update(big=False, box=[20, 30, 1000, 660])
+        with open(place, "w", encoding="utf-8") as f:
+            json.dump(spot, f)
         check("Update installiert", wait(lambda: installed() == NEXT, 90), installed())
         time.sleep(2)
         check("Programmordner sauber", os.listdir(programs) == [NAME], os.listdir(programs))
         app = start()
-        shown = look("4_neue_version", f"[{version}, document.querySelector('#news').open, document.querySelector('#news').innerText]")
+        shown = look("4_neue_version", f"[{version}, document.querySelector('#news').open, document.querySelector('#news').innerText, innerWidth * devicePixelRatio]")
         check("Neue Version startet", bool(shown) and NEXT in shown[0], shown)
         check("Fenster „Das ist neu“ nach dem Update", bool(shown) and shown[1] and NEWS_TEXT in shown[2], shown)
+        check("Fenster steht nach dem Update wieder dort", bool(shown) and 970 < shown[3] < 1000, shown and shown[3])
         check("App schließt wieder", close(app))
+        with open(place, encoding="utf-8") as f:
+            check("Fensterplatz bleibt gleich", json.load(f) == spot)
         with open(saved, encoding="utf-8") as f:
             after = json.load(f)
         check("Fortschritt ist noch da", after["items"] == before["items"] and after["levels"] == before["levels"]

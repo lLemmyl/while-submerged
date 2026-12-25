@@ -25,7 +25,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 from game import balance as B  # noqa: E402
-from game import advanced, checks, coach, course, docs, docs_en, lang, missions, names, practice, puzzles, solutions, story, trials, walkthroughs  # noqa: E402
+from game import advanced, checks, coach, course, docs, docs_en, lang, missions, names, place, practice, puzzles, solutions, story, trials, walkthroughs  # noqa: E402
 from game.engine import Session  # noqa: E402
 from game.runner import API  # noqa: E402
 from game.world import Cell, GameError, World  # noqa: E402
@@ -2088,6 +2088,79 @@ class NewsTests(unittest.TestCase):
             for german, english in texts:
                 self.assertTrue(german and english and german != english, version)
                 self.assertLess(len(german), 220, german)   # kurz, es ist ein Fenster und kein Handbuch
+
+
+class PlaceTests(unittest.TestCase):
+    """Wo das Fenster beim nächsten Start aufgeht. Mit echten Fenstern prüft das tests/clicks/window.py."""
+    MAIN = {"id": "laptop", "screen": [0, 0, 2880, 1920], "work": [0, 0, 2880, 1836], "dpi": 192, "main": True}
+    LEFT = {"id": "links", "screen": [-1920, 200, 1920, 1200], "work": [-1920, 200, 1920, 1152], "dpi": 96, "main": False}
+
+    def saved(self, screen, box, **more):
+        return {"id": screen["id"], "screen": screen["screen"], "dpi": screen["dpi"], "box": box, "big": False, "full": False, **more}
+
+    def inside(self, box, screen):
+        (x, y, w, h), (left, top, wide, high) = screen["work"], box
+        edge = screen["dpi"] // 12
+        self.assertTrue(x - edge <= left and top >= y and left + wide <= x + w + edge and top + high <= y + h + edge, (box, screen))
+
+    def test_first_start_is_maximized_on_the_main_screen(self):
+        for screens in ([self.MAIN, self.LEFT], [self.LEFT, self.MAIN]):
+            box, big, full = place.fit({}, screens)
+            self.assertEqual((big, full), (True, False))
+            self.inside(box, self.MAIN)
+        self.inside(place.fit({}, [{**self.MAIN, "screen": [0, 0, 1024, 600], "work": [0, 0, 1024, 560], "dpi": 96}])[0], {**self.MAIN, "work": [0, 0, 1024, 560]})
+
+    def test_same_screen_same_spot(self):
+        for state in ({}, {"big": True}, {"full": True}, {"big": True, "full": True}):
+            result = place.fit(self.saved(self.LEFT, [101, 77, 1003, 701], **state), [self.MAIN, self.LEFT])
+            self.assertEqual(result, ((-1819, 277, 1003, 701), state.get("big", False), state.get("full", False)))
+        # Halb auf dem Nachbarschirm ist Absicht, solange man die Titelleiste noch greifen kann
+        self.assertEqual(place.fit(self.saved(self.MAIN, [-500, 300, 1400, 900]), [self.MAIN, self.LEFT])[0], (-500, 300, 1400, 900))
+
+    def test_missing_screen(self):
+        for box in ([101, 77, 1003, 701], [0, 0, 1920, 1152], [1500, 900, 1900, 1100]):
+            spot, big, full = place.fit(self.saved(self.LEFT, box, full=True), [self.MAIN])
+            self.inside(spot, self.MAIN)
+            self.assertTrue(full and not big)
+            self.assertEqual(spot[2], min(box[2] * 2, 2880 + 32))   # dort ist alles doppelt so groß eingestellt
+        # Ein anderer Bildschirm an genau derselben Stelle zählt als derselbe
+        self.assertEqual(place.fit(self.saved(self.LEFT, [10, 20, 1000, 700]), [self.MAIN, {**self.LEFT, "id": "neu"}])[0], (-1910, 220, 1000, 700))
+
+    def test_changed_screen(self):
+        moved = {**self.LEFT, "screen": [2880, 0, 1920, 1200], "work": [2880, 0, 1920, 1152]}
+        self.assertEqual(place.fit(self.saved(self.LEFT, [100, 50, 1000, 700]), [self.MAIN, moved])[0], (2980, 50, 1000, 700))
+        finer = {**self.LEFT, "dpi": 144}
+        self.assertEqual(place.fit(self.saved(self.LEFT, [100, 50, 1000, 700]), [self.MAIN, finer])[0], (-1770, 275, 1500, 1050))
+        smaller = {**self.LEFT, "screen": [-1280, 0, 1280, 720], "work": [-1280, 0, 1280, 680]}
+        self.inside(place.fit(self.saved(self.LEFT, [800, 400, 1100, 750]), [self.MAIN, smaller])[0], smaller)
+
+    def test_title_bar_stays_in_reach(self):
+        for box in ([0, -400, 1000, 700], [0, 1150, 1000, 700], [-1950, 100, 1000, 700], [9000, 9000, 1000, 700]):
+            self.inside(place.fit(self.saved(self.LEFT, box), [self.LEFT, self.MAIN])[0], self.LEFT)
+
+    def test_damaged_file(self):
+        good = self.saved(self.LEFT, [100, 50, 1000, 700], full=True)
+        first = place.fit({}, [self.MAIN, self.LEFT])
+        for key, values in {"box": (None, [], [1, 2, 3], ["1", 2, 3, 4], [0, 0, 0, 0], [0, 0, -5, 700], [1e9, 0, 900, 700], [True, 0, 900, 700], [10 ** 7, 0, 900, 700]),
+                            "screen": (None, "x", [1]), "dpi": (None, 0, -96, "96", 10 ** 6)}.items():
+            for value in values:
+                self.assertEqual(place.fit({**good, key: value}, [self.MAIN, self.LEFT]), first, (key, value))
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "window.json")
+            self.assertEqual(place.read(path), {})
+            for text in ("", "{", "[]", "5", "null", '{"box": [1,', "\udcff\x00"):
+                with open(path, "w", encoding="utf-8", errors="surrogateescape") as f:
+                    f.write(text)
+                self.assertEqual(place.read(path), {}, text)
+            place.write(path, good)
+            self.assertEqual(place.read(path), good)
+            self.assertEqual(os.listdir(folder), ["window.json"])
+
+    def test_not_part_of_a_save(self):
+        """Der Platz gehört zum Computer: Ein mitgenommener Spielstand bringt ihn nicht auf einen anderen."""
+        for name in ("parcel.py", "server.py"):
+            with open(os.path.join(ROOT, "game", name), encoding="utf-8") as f:
+                self.assertNotIn("window.json", f.read(), name)
 
 
 class PageTests(unittest.TestCase):

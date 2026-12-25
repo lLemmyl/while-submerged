@@ -3,6 +3,7 @@
 python tests/clicks/window.py          prüft den Quelltext (braucht pywebview)
 python tests/clicks/window.py app      prüft die fertige App in dist/, gebaut mit packaging/build.py
 """
+import contextlib
 import json
 import os
 import subprocess
@@ -28,6 +29,14 @@ def app():
     parts = ["While Submerged.app", "Contents", "MacOS"] if sys.platform == "darwin" else ["While Submerged"]
     program = os.path.join(ROOT, "dist", *parts, "While Submerged" + (".exe" if os.name == "nt" else ""))
     return subprocess.run([program, os.path.abspath(__file__)], env=dict(os.environ, WHILE_SUBMERGED_CHILD="1"), timeout=300).returncode
+
+
+def leave(window):
+    """Schließt das Fenster wie ein Klick auf das X. Auf dem Mac überspringt destroy(), was dabei gespeichert wird."""
+    if sys.platform != "darwin":
+        return window.destroy()
+    from PyObjCTools import AppHelper
+    AppHelper.callAfter(window.native.performClose_, None)
 
 
 def drive(desktop, game):
@@ -85,7 +94,51 @@ def drive(desktop, game):
         check("Bedienung", False, repr(error))
     finally:
         if desktop.window is not None:
-            desktop.window.destroy()
+            desktop.window.restore()   # beim ersten Mal ist es maximiert
+            time.sleep(1)
+            desktop.window.resize(*SMALL)   # So soll es beim nächsten Start wieder aufgehen, siehe again()
+            time.sleep(2)
+            leave(desktop.window)
+
+
+SMALL = (980, 640)   # passt auch auf die Macs von GitHub, die nur 1024 x 768 zeigen
+
+
+def again(desktop, game, turn):
+    """Zweiter Start: so groß wie zuletzt, dann ins Vollbild. Dritter Start: im Vollbild, und danach wieder so groß wie vorher."""
+    def size():
+        return [desktop.window.width, desktop.window.height, *desktop.window.evaluate_js("[innerWidth, innerHeight, screen.width, screen.height]")]
+
+    def until(okay):
+        end = time.monotonic() + 15
+        while not okay(size()) and time.monotonic() < end:
+            time.sleep(0.3)
+        return okay(size())
+
+    def small(now):
+        return abs(now[0] - SMALL[0]) <= 2 and abs(now[1] - SMALL[1]) <= 2
+
+    def full(now):
+        return abs(now[2] - now[4]) <= 2 and abs(now[3] - now[5]) <= 40   # Macs mit Kamera im Bildschirm lassen oben einen Streifen frei
+    try:
+        end = time.monotonic() + 60
+        while desktop.window is None and time.monotonic() < end:
+            time.sleep(0.1)
+        desktop.window.events.loaded.wait(60)
+        if turn == "2":
+            check("Zweiter Start: so groß wie zuletzt", until(small), size())
+            game().cmd_fullscreen()
+            check("Vollbild", until(full), size())
+        else:
+            check("Dritter Start: wieder im Vollbild", until(full), size())
+            game().cmd_fullscreen()
+            check("Danach so groß wie vor dem Vollbild", until(small), size())
+        time.sleep(1)   # auf dem Mac gleitet das Fenster noch
+    except Exception as error:
+        check("Neustart", False, repr(error))
+    finally:
+        if desktop.window is not None:
+            leave(desktop.window)
 
 
 def main():
@@ -96,22 +149,30 @@ def main():
         sys.frozen = True
     else:
         sys.path.insert(0, ROOT)
-    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as data:
+    turn = os.environ.get("WINDOW_TURN", "1")
+    with contextlib.nullcontext(os.environ["SUBMERGED_DATA"]) if turn > "1" else tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as data:
         os.environ["SUBMERGED_DATA"] = data
-        with open(os.path.join(data, "settings.json"), "w", encoding="utf-8") as f:
-            json.dump({"language": "de", "updates": False}, f)
+        if turn == "1":
+            with open(os.path.join(data, "settings.json"), "w", encoding="utf-8") as f:
+                json.dump({"language": "de", "updates": False}, f)
         from game import desktop, server
         check("Geprüft wird " + ("die fertige App" if PACKED else "der Quelltext"), desktop.ROOT.startswith(ROOT) and desktop.FROZEN == PACKED, desktop.ROOT)
         # Fernsteuern geht nur mit eval(), das die Seite sonst aus gutem Grund verbietet
         send = server.Handler.send_header
         server.Handler.send_header = lambda self, key, value: None if key == "Content-Security-Policy" else send(self, key, value)
-        driver = threading.Thread(target=drive, args=(desktop, lambda: server.Handler.game), daemon=True)
+        args = desktop, lambda: server.Handler.game
+        driver = threading.Thread(target=drive, args=args, daemon=True) if turn == "1" else threading.Thread(target=again, args=(*args, turn), daemon=True)
         driver.start()
         desktop.open_browser = lambda *_: check("Eigenes Fenster statt Browser", False)
         server.main()
+        if turn > "1":
+            return len(problems)
         with open(os.path.join(data, "save.json"), encoding="utf-8") as f:
             saved = json.load(f)
             check("Gespeichert", saved["total"]["nodule"] > 0, saved["total"])
+        for turn in "23":
+            env = dict(os.environ, WINDOW_TURN=turn, PYTHONUTF8="1", **({"WHILE_SUBMERGED_CHILD": "1"} if PACKED else {}))
+            check(f"Start {turn}", subprocess.run([sys.executable, os.path.abspath(__file__)], env=env, timeout=150).returncode == 0)
     print(f"{len(problems)} FEHLER" if problems else "ALLES OK", flush=True)
     return len(problems)
 

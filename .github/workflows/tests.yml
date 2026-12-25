@@ -254,14 +254,17 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y xvfb libegl1 libgl1 libopengl0 libnss3 libasound2 libxkbcommon-x11-0 libxkbfile1 libxcb-cursor0 libxcb-icccm4 libxcb-image0 \
-            libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 libxcomposite1 libxdamage1 libxrandr2 libxtst6
+            libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 libxcomposite1 libxdamage1 libxrandr2 libxtst6 openbox
       - run: python tests/test_game.py
         env:
           TESTS_LIMIT: 900
       - run: python packaging/build.py
         if: "!cancelled()"
-      - run: ${{ runner.os == 'Linux' && 'xvfb-run -a -s "-screen 0 1440x900x24"' || '' }} python tests/clicks/window.py app
-        if: "!cancelled()"
+      - run: python tests/clicks/window.py app
+        if: "!cancelled() && runner.os != 'Linux'"
+      # Mit einer Fensterverwaltung, sonst gibt es kein maximiertes Fenster und kein Vollbild
+      - run: xvfb-run -a -s "-screen 0 1440x900x24" sh -c 'openbox & sleep 2; python tests/clicks/window.py app'
+        if: "!cancelled() && runner.os == 'Linux'"
       - uses: actions/upload-artifact@v7
         if: "!cancelled()"
         with:

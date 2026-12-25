@@ -52,6 +52,25 @@ await ev(`(() => { window.spots = new Set(); (function look() { const b = docume
 await run('print("eins")\nprint(zwei)', /NameError/);
 T('Nach einem Fehler wird die alte Fassung angeboten', await until(() => ev(`document.querySelector('#console button.back')?.checkVisibility({ visibilityProperty: true })`), 8000), await text('#console'));
 T('Der Knopf daneben ist dabei nicht verrutscht', (await ev('spots.size')) === 1, await ev('[...spots]'));
+// Ebenso, wenn die Ausgabe vorher lange leer und deshalb klein war, und wenn darunter gerade noch das Feld für input() stand
+for (const [name, code, field] of [['nach langer Stille', 'import time\ntime.sleep(4)\nprint(zwei)'], ['nach input()', 'n = int(input("?"))', true]]) {
+  await type(code);
+  await clear();
+  await ev(`document.querySelector('#console').replaceChildren()`);
+  await ev('spots.clear()');
+  await click('#run');
+  if (field) {
+    await until(() => vis('#ask'), 15000);
+    await ev(`document.querySelector('#ask-field').value = 'abc'`);
+    await click('#ask button');
+  }
+  await until(() => ev('spots.size > 0'), 20000);
+  await sleep(1200);
+  T(`Der Knopf verrutscht nicht: ${name}`, (await ev('spots.size')) === 1, await ev('[...spots]'));
+  await clear();
+}
+await run('print("eins")\nprint(zwei)', /NameError/);
+await until(() => ev(`document.querySelector('#console button.back')?.checkVisibility({ visibilityProperty: true })`), 8000);
 await click('#console button.back');
 await until(() => ev(`document.querySelector('#versions').open`), 5000);
 T('Fassung mit Vorschau', /print\("zwei"\)/.test(await text('.versions-code')) && (await ev(`document.querySelectorAll('.versions-code .new').length`)) === 1, await text('.versions-code'));

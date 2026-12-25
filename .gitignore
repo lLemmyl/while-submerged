@@ -8,6 +8,7 @@ __pycache__/
 # Spielstand, Skripte und Einstellungen beim Start aus diesem Ordner
 save.json*
 settings.json*
+window.json*
 /scripts/
 /scripts_backup/
 /practice_backup/
