@@ -31,6 +31,14 @@ def app():
     return subprocess.run([program, os.path.abspath(__file__)], env=dict(os.environ, WHILE_SUBMERGED_CHILD="1"), timeout=300).returncode
 
 
+def leave(window):
+    """Schließt das Fenster wie ein Klick auf das X. Auf dem Mac überspringt destroy(), was dabei gespeichert wird."""
+    if sys.platform != "darwin":
+        return window.destroy()
+    from PyObjCTools import AppHelper
+    AppHelper.callAfter(window.native.performClose_, None)
+
+
 def drive(desktop, game):
     """Läuft neben dem Fenster und bedient es."""
     def ev(code):
@@ -90,10 +98,10 @@ def drive(desktop, game):
             time.sleep(1)
             desktop.window.resize(*SMALL)   # So soll es beim nächsten Start wieder aufgehen, siehe again()
             time.sleep(2)
-            desktop.window.destroy()
+            leave(desktop.window)
 
 
-SMALL = (1100, 700)
+SMALL = (980, 640)   # passt auch auf die Macs von GitHub, die nur 1024 x 768 zeigen
 
 
 def again(desktop, game, turn):
@@ -130,7 +138,7 @@ def again(desktop, game, turn):
         check("Neustart", False, repr(error))
     finally:
         if desktop.window is not None:
-            desktop.window.destroy()
+            leave(desktop.window)
 
 
 def main():
