@@ -1,5 +1,5 @@
-// Nimmt alle bewegten Szenen und Bilder der Webseite neu auf: node tests/clicks/site.mjs [opening|fleet|play|paper] [de|en|pack]   (braucht Grafikkarte und Pillow)
-// opening: Szenen aus dem Film am Anfang, fleet: die Flotte, play: das Spiel von der ersten Schleife bis zur Flotte, paper: Logbuch und Hilfe. pack: nur neu packen, was schon aufgenommen ist (opening und fleet)
+// Nimmt alle bewegten Szenen und Bilder der Webseite neu auf: node tests/clicks/site.mjs [opening|fleet|play|paper] [de|en|pack] [Szene]   (braucht Grafikkarte und Pillow)
+// opening: Szenen aus dem Film am Anfang, auf Wunsch nur eine, fleet: die Flotte, play: das Spiel von der ersten Schleife bis zur Flotte, paper: Logbuch und Hilfe. pack: nur neu packen, was schon aufgenommen ist (opening und fleet)
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -8,7 +8,7 @@ import { open, sleep, until } from './browser.mjs';
 import { build, CLOCK, closeWindows, masterFarm, ROOT, SHARP, sharp, slowly } from './stage.mjs';
 import { encode } from './video.mjs';
 
-const [, , part, lang = 'en'] = process.argv;
+const [, , part, lang = 'en', only] = process.argv;
 const RESULTS = path.join(ROOT, 'tests/results'), SITE = path.join(ROOT, 'docs/site');
 const WIDE = { width: 1600, height: 896 };   // Seiten durch 16 teilbar, sonst bleibt am Rand ein grüner Strich
 if (!part) {
@@ -17,7 +17,7 @@ if (!part) {
 }
 
 // Ausschnitte aus dem Film am Anfang: von und bis in seinen Sekunden (siehe CUT in prologue.js), und wie viel davon auf ein Bild kommt. Unter 1/30 ist es Zeitlupe
-export const SHOTS = { storm: [0.5, 6.0, 1 / 30], sink: [11.4, 14.1, 1 / 45], wreck: [31.2, 35.8, 1 / 30], drone: [40.7, 44.3, 1 / 30] };
+export const SHOTS = { storm: [0.5, 6.0, 1 / 30], sink: [11.4, 14.1, 1 / 75], wreck: [31.9, 35.8, 1 / 55], drone: [43.0, 44.75, 1 / 120] };
 // Eine Uhr, die nur weitergeht, wenn hier jemand film.step ruft. So kommt jedes Bild, auch wenn das Zeichnen länger dauert
 const FROZEN = `(() => {
   const real = performance.now.bind(performance), next = window.requestAnimationFrame.bind(window), stop = window.cancelAnimationFrame.bind(window);
@@ -76,11 +76,12 @@ const all = name => fs.readdirSync(path.join(RESULTS, name)).filter(file => file
 
 if (part === 'opening') {
   if (lang !== 'pack') await opening();
-  const storm = all('site_storm').slice(0, 146), rolls = { sink: all('site_sink'), wreck: all('site_wreck').slice(22), drone: all('site_drone').slice(24) };
+  const storm = all('site_storm').slice(0, 146), slow = ['sink', 'wreck', 'drone'].map(name => [name, all(`site_${name}`)]), blend = 45;
   await encode(loop(storm, 121), path.join(SITE, 'storm.mp4'), { ...WIDE, bitrate: 5.5e6 });
-  for (const [name, files] of Object.entries(rolls)) await encode(files.map(file => [file]), path.join(SITE, `${name}.mp4`), { ...WIDE, bitrate: name === 'drone' ? 2.5e6 : 4e6 });
-  // Zu jeder Szene das letzte Bild, das stehen bleibt, und das erste, bevor sie losläuft
-  pictures([[storm[121], 'storm', 84], [storm[66], 'calm', 82], ...Object.entries(rolls).flatMap(([name, files]) => [[files.at(-1), name, 84], [files[0], `${name}-first`, 60]])]);
+  // Jede Szene fängt mit ihrem Anfang an und blendet am Schluss langsam wieder dorthin zurück
+  for (const [name, files] of slow) await encode(loop(files, blend, blend), path.join(SITE, `${name}.mp4`), { ...WIDE, bitrate: name === 'drone' ? 2.5e6 : 4e6 });
+  // Zu jeder Szene ein Bild, falls der Film nicht läuft, und das erste, bevor er losläuft
+  pictures([[storm[121], 'storm', 84], [storm[66], 'calm', 82], ...slow.flatMap(([name, files]) => [[files.at(-1), name, 84], [files[blend], `${name}-first`, 60]])]);
   process.exit();
 }
 async function opening() {
@@ -92,6 +93,7 @@ async function opening() {
   let s = 1.6 * (1 - await ev(`Number(document.querySelector('#prologue .veil').style.opacity)`));
   say('Angehalten bei', s);
   for (const [name, [from, to, pace]] of Object.entries(SHOTS)) {
+    if (only && only !== name) continue;
     const folder = path.join(RESULTS, `site_${name}`);
     fs.rmSync(folder, { recursive: true, force: true });
     fs.mkdirSync(folder, { recursive: true });

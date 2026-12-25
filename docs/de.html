@@ -32,15 +32,16 @@
   </header>
   <main>
     <section class="scene storm">
-      <div class="shot" data-film="site/storm.mp4" data-first="site/storm.webp" data-loop><img src="site/storm.webp" width="1600" height="900" fetchpriority="high" alt="Ein altes U-Boot mit hellen Fenstern kämpft nachts gegen eine riesige Welle"></div>
+      <div class="shot" data-film="site/storm.mp4" data-first="site/storm.webp"><img src="site/storm.webp" width="1600" height="900" fetchpriority="high" alt="Ein altes U-Boot mit hellen Fenstern kämpft nachts gegen eine riesige Welle"></div>
       <div class="wrap">
         <h1 class="steel">While<br>Submerged</h1>
         <p>Programmier dich zurück ans Licht. Ein Spiel mit echtem Python, für alle, die noch nie eine Zeile Code geschrieben haben.</p>
         <a class="key" href="https://github.com/lLemmyl/while-submerged/releases/latest">Für Windows herunterladen</a>
         <p class="fine">Kostenlos, ohne Konto, ohne Werbung</p>
       </div>
+      <a class="down" href="#dive" title="Abtauchen" aria-label="Abtauchen: zur nächsten Szene"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8l8 8 8-8"/></svg></a>
     </section>
-    <section class="scene sink">
+    <section class="scene sink" id="dive">
       <div class="shot" data-film="site/sink.mp4" data-first="site/sink-first.webp"><img src="site/sink.webp" width="1600" height="900" loading="lazy" alt="Das U-Boot sinkt, von unten gesehen, die Wasseroberfläche schimmert darüber"></div>
       <div class="wrap"><div class="side right"><h2>Vor sechzig Jahren verschwand die Meridian.</h2><p>Ein Sturm, eine Nacht, keine Spur. Seit Jahren suchst du nach ihr.</p></div></div>
     </section>
@@ -53,35 +54,34 @@
       <div class="wrap"><div class="side right"><h2>Nur die Drohne antwortet noch.</h2><p>Sie versteht aber nur eine Sprache: Code. Zwei Zeilen genügen, und sie macht sich an die Arbeit.</p><pre><code><b>while</b> <i>True</i>:
     <em>collect</em>()</code></pre></div></div>
     </section>
-    <section class="wrap play">
-      <h2>Du schreibst. Sie fährt los.</h2>
-      <p>Rechts steht dein Programm, links siehst du sofort, was es tut. Es beginnt mit zwei Zeilen und endet mit einer ganzen Flotte.</p>
-      <div class="shot" data-film="site/play-de.mp4" data-loop><img src="site/play-de.webp" width="1440" height="896" loading="lazy" alt="Das Spiel: links der Meeresgrund mit der Drohne, rechts die Mission und ein kurzes Programm"></div>
-    </section>
-    <section class="read"><div class="wrap">
-      <article class="pair">
-        <div><h2>Noch nie programmiert? Gut.</h2><p>178 kleine Missionen, jede mit höchstens einer neuen Sache. Alles steht im Logbuch, bevor du es brauchst, in einfachen Worten und mit einem Beispiel.</p></div>
-        <img src="site/explain-de.webp" width="1080" height="1142" loading="lazy" alt="Eine Seite aus dem Logbuch erklärt, wie man zwei Zahlen vergleicht">
-      </article>
-      <article class="pair turned">
-        <div><h2>Die Hilfe liest deinen Code.</h2><p>Sie zeigt dir, in welcher Zeile es hakt und warum. Die Lösung kommt erst ganz am Ende.</p></div>
-        <figure class="part"><img src="site/help-de.webp" width="1080" height="1648" loading="lazy" alt="Die Hilfe sagt, dass am Ende von Zeile 1 ein Doppelpunkt fehlt"></figure>
-      </article>
+    <section class="play"><div class="wide">
+      <div><h2>Du schreibst. Sie fährt los.</h2><p>Im Spiel steht rechts dein Programm, und links siehst du sofort, was es tut. Es beginnt mit zwei Zeilen und endet mit einer ganzen Flotte.</p></div>
+      <div class="shot" data-film="site/play-de.mp4"><img src="site/play-de.webp" width="1440" height="896" loading="lazy" alt="Das Spiel: links der Meeresgrund mit der Drohne, rechts die Mission und ein kurzes Programm"></div>
+    </div></section>
+    <section class="read"><div class="wrap pair">
+      <div><h2>Noch nie programmiert? Gut.</h2><p>178 kleine Missionen, jede mit höchstens einer neuen Sache. Alles steht im Logbuch, bevor du es brauchst, in einfachen Worten und mit einem Beispiel.</p></div>
+      <img src="site/explain-de.webp" width="1080" height="1142" loading="lazy" alt="Eine Seite aus dem Logbuch erklärt, wie man zwei Zahlen vergleicht">
+    </div></section>
+    <section class="read"><div class="wrap pair turned">
+      <div><h2>Die Hilfe liest deinen Code.</h2><p>Sie zeigt dir, in welcher Zeile es hakt und warum. Die Lösung kommt erst ganz am Ende.</p></div>
+      <figure class="part"><img src="site/help-de.webp" width="1080" height="1648" loading="lazy" alt="Die Hilfe sagt, dass am Ende von Zeile 1 ein Doppelpunkt fehlt"></figure>
     </div></section>
     <section class="scene fleet">
-      <div class="shot" data-film="site/fleet.mp4" data-loop><img src="site/fleet.webp" width="1600" height="900" loading="lazy" alt="Eine bunte Flotte arbeitet zwischen vielen Bohrern auf dem Meeresgrund"></div>
+      <div class="shot" data-film="site/fleet.mp4"><img src="site/fleet.webp" width="1600" height="900" loading="lazy" alt="Eine bunte Flotte arbeitet zwischen vielen Bohrern auf dem Meeresgrund"></div>
       <div class="wrap"><h2>Aus einer Drohne wird eine Flotte.</h2><p>Sammle Rohstoffe, kaufe Upgrades und automatisiere alles. Jede Bewegung auf diesem Feld steht in einem Programm, das du selbst geschrieben hast.</p></div>
     </section>
-    <ul class="wrap facts">
+    <section class="more"><div class="wrap">
+    <ul class="facts">
       <li><b class="steel">178</b>Missionen, vom ersten Befehl bis zur eigenen Flotte</li>
       <li><b class="steel">2</b>Kapitel mit einer Geschichte, die sich auch abschalten lässt</li>
       <li><b class="steel">0 €</b>kein Konto, keine Werbung, kein Internet nötig</li>
       <li><b class="steel">DE/EN</b>komplett auf Deutsch und Englisch</li>
     </ul>
-    <section class="wrap two">
+    <div class="two">
       <div><h3>Echtes Python</h3><p>Keine ausgedachte Sprache: Was du hier lernst, kannst du überall benutzen. Deine Programme liegen als normale Dateien auf deinem Computer.</p></div>
       <div><h3>Im Unterricht</h3><p>Mit einer Liste der Themen, einem Vorschlag für den Ablauf und Hinweisen zur Installation. Ohne Konten, und niemand braucht Administratorrechte.</p><p><a href="https://github.com/lLemmyl/while-submerged/blob/main/docs/teachers.de.md">Zur Seite für Lehrkräfte</a></p></div>
-    </section>
+    </div>
+    </div></section>
     <section class="scene end">
       <div class="shot"><img src="site/calm.webp" width="1600" height="900" loading="lazy" alt="Das U-Boot mit hellen Fenstern auf dunkler See"></div>
       <div class="wrap">
@@ -95,14 +95,14 @@
         </ol>
         <p class="after">Herunterladen musst du es nur einmal. Danach aktualisiert sich das Spiel selbst, und dein Spielstand bleibt.</p>
       </div>
+      <footer><div class="wrap">
+        <span>© 2026 lLemmyl</span>
+        <a href="https://github.com/lLemmyl/while-submerged">Quelltext</a>
+        <a href="https://github.com/lLemmyl/while-submerged/blob/main/CHANGELOG.md">Was ist neu?</a>
+        <a href="https://github.com/lLemmyl/while-submerged/discussions">Fragen</a>
+      </div></footer>
     </section>
   </main>
-  <footer><div class="wrap">
-    <span>© 2026 lLemmyl</span>
-    <a href="https://github.com/lLemmyl/while-submerged">Quelltext</a>
-    <a href="https://github.com/lLemmyl/while-submerged/blob/main/CHANGELOG.md">Was ist neu?</a>
-    <a href="https://github.com/lLemmyl/while-submerged/discussions">Fragen</a>
-  </div></footer>
   <button id="still" type="button" hidden title="Bewegung anhalten" aria-label="Bewegung anhalten" data-stop-label="Bewegung anhalten" data-go-label="Bewegung starten"><svg viewBox="0 0 20 20" aria-hidden="true"><path data-stop d="M4 3h4v14H4zM12 3h4v14h-4z"/><path data-go d="M5 3l12 7-12 7z"/></svg></button>
 </body>
 </html>
