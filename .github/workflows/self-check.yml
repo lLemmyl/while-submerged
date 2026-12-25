@@ -1,0 +1,32 @@
+# Vorübergehend, nur auf dem Zweig self-check: prüft die Testliste Punkt für Punkt
+name: Self-check
+on:
+  push:
+    branches: [self-check]
+permissions:
+  contents: read
+env:
+  PYTHON: python
+  PYTHONUTF8: "1"
+  NO_GPU: "1"
+jobs:
+  missions:
+    name: Every mission (${{ matrix.part }})
+    runs-on: windows-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: node tests/clicks/all_missions.mjs ${{ matrix.part }} 10
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: all-missions-${{ matrix.part }}
+          path: tests/results
+          retention-days: 7

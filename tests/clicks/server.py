@@ -78,6 +78,23 @@ def run(speed):
                 "practice": bool(m and m.bench is not None), "solution": m and solutions.spoken(m.key, m.solution), "files": m and m.files,
                 "goals": m.goals(world) if m else [], "running": game.running}
 
+    # Für all_missions.mjs: was eine Mission wirklich ins Lager legt, und ein Abdruck der Farm
+    paid, learned = [], server.World.learned
+
+    def learn(world, key):
+        before = dict(world.items)
+        learned(world, key)
+        paid.append([key, {k: v - before[k] for k, v in world.items.items() if v != before[k]}])
+
+    def farm(game, starter=None):
+        world = game.world
+        with game.lock:
+            return {"items": dict(world.items), "levels": dict(world.levels), "mission": world.mission, "time": world.time, "paid": list(paid),
+                    "cells": [[c.to_list() for c in row] for row in world.cells], "drone": [world.drones[0].x, world.drones[0].y],
+                    "starter": missions.MISSIONS[starter].starter if starter is not None else None, "scripts": {k: v for k, v in game.scripts().items() if not k.startswith("practice_")}}
+
+    server.World.learned = learn
+    server.Game.cmd_farm = farm
     engine.time, engine.threading = Time(), Threads()
     server.Game.cmd_grant, server.Game.cmd_peek, server.Game.cmd_pace = grant, peek, change
     server.main(window=False)
