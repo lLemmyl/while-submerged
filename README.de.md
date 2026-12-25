@@ -101,7 +101,7 @@ Alle Funktionen stehen im Spiel im Reiter **Handbuch**.
 - `game/engine.py`, `game/runner.py`: führen deinen Code in einem eigenen Prozess aus
 - `game/server.py`: verbindet Spiel und Oberfläche (nur lokal erreichbar)
 - `game/update.py`: automatische Updates
-- `game/desktop.py`: alles, was vom Betriebssystem abhängt, `packaging/`: Bauplan der App
+- `game/desktop.py`: alles, was vom Betriebssystem abhängt, `game/place.py`: merkt sich, wo das Fenster war, `packaging/`: Bauplan der App
 - `web/`: 3D-Oberfläche. `js/scene.js` Spielfeld, `js/models.js` Modelle, `js/environment.js`
   und `js/nature.js` Umgebung, `js/shaders.js`, `js/textures.js` und `js/post.js` Oberflächen und
   Licht, `js/audio.js` Musik und Effekte, `js/main.js` Anzeigen. Modelle, Meer und Töne entstehen im Code, dafür gibt es

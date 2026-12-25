@@ -99,7 +99,7 @@ All functions are explained in the in-game **handbook**.
 - `game/docs.py`, `game/docs_en.py`: handbook, `game/lang.py`: language detection
 - `game/engine.py`, `game/runner.py`: run your code in its own process
 - `game/server.py`: connects game and interface (only reachable from your own computer)
-- `game/desktop.py`: everything that depends on the operating system, `packaging/`: app build
+- `game/desktop.py`: everything that depends on the operating system, `game/place.py`: remembers where the window was, `packaging/`: app build
 - `web/`: 3D interface. Models, sea, music and sounds are generated while the game runs, there are no model or sound files. The
   only pictures are the steel and paper of the windows (`web/surfaces/`, calculated by `packaging/surfaces.py`) and the ink
   drawings in the logbook (`web/drawings/`, made from the 3D models by `packaging/drawings.mjs` and `packaging/drawings.py`)

@@ -14,7 +14,7 @@ import urllib.request
 # Reine Texte und Hilfe: betreffen das Durchspielen der Missionen und die App-Pakete nicht
 TEXTS = r"game/(coach|docs|docs_en|faq|course|advanced|news|walkthroughs)\.py"
 CLICKS = r"tests/clicks/(browser\.mjs|server\.py)"
-APP = r"packaging/|main\.py|game/(desktop|engine|runner|server|update|lang)\.py"
+APP = r"packaging/|main\.py|game/(desktop|place|engine|runner|server|update|lang)\.py"
 # Teil -> Muster der Dateien, die ihn betreffen
 AFFECTS = {
     "rules": rf"game/|web/|docs/|README|main\.py|{CLICKS}|tests/(test_game|solution_bot)\.py|tests/governor\.mjs|tests/clicks/slowpc\.mjs",

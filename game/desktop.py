@@ -9,6 +9,7 @@ import subprocess
 import sys
 import webbrowser
 
+from . import place
 from .lang import tr
 
 NAME = "While Submerged"
@@ -24,6 +25,7 @@ FROZEN = getattr(sys, "frozen", False)   # als fertige App gepackt?
 RUNNER_FLAG = "--runner"
 CHILD = "WHILE_SUBMERGED_CHILD"          # gesetzt für alles, was der Spielercode selbst startet
 window = None   # Fenster der App, sonst None (Edge-Fenster oder Browser)
+keeper = None   # merkt sich, wo es war, siehe place.py
 
 
 def data_dir():
@@ -150,7 +152,7 @@ def show_running():
 
 
 def toggle_fullscreen():
-    window.toggle_fullscreen()
+    (keeper or window).toggle_fullscreen()
 
 
 def _webview():
@@ -168,7 +170,7 @@ def _webview():
 
 def run_window(url, data):
     """Zeigt das eigene App-Fenster, bis es geschlossen wird. False, wenn das hier nicht geht."""
-    global window
+    global window, keeper
     # Musik darf im Hauptmenü ohne Klick starten
     key = "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"
     os.environ[key] = f"{os.environ.get(key, '')} --autoplay-policy=no-user-gesture-required".strip()
@@ -185,8 +187,9 @@ def run_window(url, data):
     if sys.platform == "win32":
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("WhileSubmerged.Game")
     webview.settings["ALLOW_DOWNLOADS"] = True   # Fotomodus
-    window = webview.create_window(NAME, url, width=1440, height=860, min_size=(960, 600), maximized=True,
+    window = webview.create_window(NAME, url, width=place.SIZE[0], height=place.SIZE[1], min_size=place.LEAST, maximized=True,
                                    background_color="#03141D", text_select=True, zoomable=True)
+    keeper = place.remember(window, os.path.join(data, "window.json"))
     if sys.platform == "win32":
         _prepare_view()
     try:

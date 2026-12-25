@@ -153,6 +153,7 @@ function log(text, kind = 'out', output = outputOf(current)) {
   const end = output.scrollHeight - output.scrollTop - output.clientHeight < 30;
   output.append(el('div', { className: kind, textContent: text || ' ' }));
   while (output.childElementCount > 1000) output.firstChild.remove();
+  drawConsole();   // sofort, sonst rutscht ein Knopf darin gleich nach dem Erscheinen weg
   if (end) output.scrollTop = output.scrollHeight;
 }
 
@@ -777,6 +778,18 @@ function drawConsole() {
   if (!empty) { drawConsole.since = null; panel.remove('quiet'); return; }
   drawConsole.since ??= performance.now();
   if (performance.now() - drawConsole.since > 3000 && !panel.contains('quiet')) panel.add('quiet');
+}
+
+/** Nach einem Fehler steht alles sofort an seinem Platz: Verschwinden die Leisten unter der Ausgabe erst beim nächsten Takt,
+ *  rutscht „Erklär mir den Fehler“ weg, während man es anklickt. */
+function settle() {
+  drawMission();
+  drawControls();
+  drawOutdated();
+  drawConsole();
+  refit();
+  const output = outputOf(current);
+  output.scrollTop = output.scrollHeight;
 }
 
 // input(): Das Programm wartet, bis hier eine Antwort steht
@@ -1861,6 +1874,7 @@ function receive(next) {
   }
   if (next.error) showError(next.error);
   if (next.lab.error) showError(next.lab.error, labOutput);
+  if (!fresh && (next.error || next.lab.error)) settle();
   tour?.watch(program(), !fresh && next.events.some(([kind]) => kind === 'gain'));
   if (next.update && !known) notify('Update', tr(`Version ${next.update.version} ist da`, `Version ${next.update.version} is here`), next.update.auto
     ? tr('Sie wird beim Schließen des Spiels installiert.', 'It will be installed when you close the game.') : tr('Lade sie dort herunter, wo du das Spiel herhast.', 'Download it where you got the game.'));
