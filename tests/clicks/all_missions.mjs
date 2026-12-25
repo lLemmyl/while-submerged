@@ -120,9 +120,9 @@ for (const n of numbers) {
   if (!starts) await shot(`${n}_offen`);
   say1('Lösen', starts && (starts === 1 || p.key === 'unpack'), starts ? `mit F5 gestartet, nach ${starts} Start(s) erkannt` : `nicht erkannt: ${await text('#mission-almost')} ${(await text('.console:not([hidden])')).slice(-300)}`);
   if (want['Neue Datei']) say1('Neue Datei', want.newfile && starts, `Reiter tools.py da ${Boolean(want.newfile)}, Import läuft ${Boolean(starts)}`);
-  const hoped = want.Geschafft?.[1].replace(/^Belohnung: /, '').split('. Sterne')[0], stars = /Sterne/.test(want.Geschafft?.[1] ?? '');
+  const hoped = (want.Geschafft?.[1] ?? '').replace(/^Belohnung: /, '').split('. Sterne')[0], stars = /Sterne/.test(want.Geschafft?.[1] ?? '');
   const reward = seen?.find((t) => /\+\d/.test(t)) ?? '';
-  const sum = hoped?.match(/[\d.]+(?= )/g)?.map((v) => Number(v.replace('.', ''))).join(), got = Object.values(paid).join();
+  const sum = (hoped.match(/[\d.]+(?= )/g) ?? []).map((v) => Number(v.replace('.', ''))).join(), got = Object.values(paid).join();
   say1('Geschafft', seen && seen[1] === want.title && reward.endsWith(hoped.split(', ').map((t) => `+${t}`).join(', ')) && (!stars || /★ Selbst gelöst   ★ Kurz gefasst/.test(reward)) && sum.split(',').sort().join() === got.split(',').sort().join(), `Meldung ${JSON.stringify(seen)}, ins Lager ${JSON.stringify(paid)}, erwartet ${hoped}`);
   await api('stop', {}); await api('stop', { name: `practice_${p.key}.py` });
   await sleep(500);
