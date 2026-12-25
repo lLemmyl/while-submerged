@@ -68,7 +68,9 @@ export async function open({ name, lang, mission, speed, size = '1400x850', minu
     { stdio: 'ignore' },
   );
 
-  async function close() {
+  /** Beendet Spiel und Browser, danach kann es im selben Ablauf weitergehen */
+  async function stop() {
+    clearTimeout(limit);
     closing = true;
     if (socket) command('Browser.close');
     await sleep(1000);
@@ -80,14 +82,17 @@ export async function open({ name, lang, mission, speed, size = '1400x850', minu
       fs.rmSync(data, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
     } catch {}
     say(problems ? `${problems} FEHLER` : 'ALLES OK');
-    process.exit(problems ? 1 : 0);
+    return problems;
+  }
+  async function close() {
+    process.exit((await stop()) ? 1 : 0);
   }
   let socket,
     id = 0;
   const waiting = {};
   /** Eigene Zuhörer für Ereignisse des Browsers: heard['Page.screencastFrame'] = (params) => … */
   const heard = {};
-  setTimeout(async () => {
+  const limit = setTimeout(async () => {
     bad('Zeit um');
     if (socket) await Promise.race([shot('zeit_um'), sleep(5000)]);
     close();
@@ -236,5 +241,5 @@ export async function open({ name, lang, mission, speed, size = '1400x850', minu
     await ev(`(() => { const gl = document.createElement('canvas').getContext('webgl2');
     return gl && gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info')?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER); })()`),
   );
-  return { data, width, height, say, bad, command, heard, ev, api, click, type, shot, light, reloaded, close };
+  return { data, width, height, say, bad, command, heard, ev, api, click, type, shot, light, reloaded, close, stop };
 }

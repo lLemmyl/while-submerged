@@ -38,15 +38,20 @@ def run(speed):
     from game import engine, missions, server, solutions
     speed = float(speed)
 
+    pace = [speed, 0.0, 0.0]   # Tempo, seit wann es gilt, und wie spät es da im Spiel war
+
+    def clock():
+        return pace[2] + (time.perf_counter() - pace[1]) * pace[0]
+
     class Time:
-        perf_counter = staticmethod(lambda: time.perf_counter() * speed)
+        perf_counter = staticmethod(clock)
 
         def __getattr__(self, name):
             return getattr(time, name)
 
     class FastEvent(threading.Event):
         def wait(self, timeout=None):
-            return super().wait(None if timeout is None else timeout / speed)
+            return super().wait(None if timeout is None else timeout / pace[0])
 
     class Threads:
         Event = FastEvent
@@ -60,6 +65,11 @@ def run(speed):
             for key in keys:
                 game.world.items[key] = game.world.total[key] = 5 * 10**6
 
+    def change(game, value):
+        """Ändert das Tempo mittendrin, die Uhr springt dabei nicht. Für Filme in Zeitlupe, siehe stage.mjs."""
+        with game.lock:
+            pace[:] = float(value), time.perf_counter(), clock()
+
     def peek(game):
         """Verrät dem Test, wo das Spiel steht und wie die Lösung lautet."""
         world = game.world
@@ -69,7 +79,7 @@ def run(speed):
                 "goals": m.goals(world) if m else [], "running": game.running}
 
     engine.time, engine.threading = Time(), Threads()
-    server.Game.cmd_grant, server.Game.cmd_peek = grant, peek
+    server.Game.cmd_grant, server.Game.cmd_peek, server.Game.cmd_pace = grant, peek, change
     server.main(window=False)
 
 

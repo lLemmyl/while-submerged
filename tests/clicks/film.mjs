@@ -5,9 +5,11 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { open, sleep } from './browser.mjs';
-import { build, closeWindows, masterFarm, ROOT, SHARP } from './stage.mjs';
+import { build, CLOCK, closeWindows, masterFarm, ROOT, SHARP, sharp, slowly } from './stage.mjs';
 
 const lang = process.argv[2] ?? 'en', scene = Number(process.argv[3] ?? -1);
+// Für die Webseite dieselben Szenen größer, siehe site.mjs
+const { FILM_SIZE: size = '960x600', FILM_NAME: title = 'film' } = process.env, slow = Number(process.env.FILM_SLOW ?? 1);   // slow: so viel langsamer läuft alles beim Filmen
 const RESULTS = path.join(ROOT, 'tests/results');
 const TOUR = `def column():
     for i in range(get_size() - 1):
@@ -34,8 +36,9 @@ if (scene < 0) {
 }
 
 const { mission, code, typed, levels, before = 0, seconds } = SCENES[scene];
-const { command, heard, ev, click, type, close } = await open({ name: `film_${lang}_${scene}`, lang, mission, speed: '1', size: '960x600', minutes: 3, before: SHARP,
+const game = await open({ name: `${title}_${lang}_${scene}`, lang, mission, speed: '1', size, minutes: 4, before: CLOCK + SHARP,
   prepare: data => levels !== undefined && build(data, levels) });
+const { command, heard, ev, click, type, bad, close } = game, wait = ms => sleep(ms * slow);
 await click('#play');
 await closeWindows(ev);
 await type(typed ? ' ' : code);
@@ -45,26 +48,28 @@ await sleep(800);
 if (!typed) await click('#run');
 await sleep(before * 1000);
 
-const folder = path.join(RESULTS, `film_${lang}_${scene}`), times = [];
+const folder = path.join(RESULTS, `${title}_${lang}_${scene}`), times = [];
 // Der Browser schickt jedes gezeichnete Bild selbst, etwa 50 pro Sekunde. Einzelne Bildschirmfotos schaffen nur 8
 heard['Page.screencastFrame'] = ({ data, metadata, sessionId }) => {
   command('Page.screencastFrameAck', { sessionId });
   fs.writeFile(path.join(folder, `${String(times.length).padStart(4, '0')}.jpg`), Buffer.from(data, 'base64'), () => {});
-  times.push(metadata.timestamp * 1000);
+  times.push(metadata.timestamp * 1000 / slow);
 };
+if (slow > 1) await slowly(game, slow);
 await command('Page.startScreencast', { format: 'jpeg', quality: 95, everyNthFrame: 1 });
 if (typed) {
   await type('');
-  await sleep(500);
-  for (const letter of 'while True:') { await command('Input.insertText', { text: letter }); await sleep(95); }
+  await wait(500);
+  for (const letter of 'while True:') { await command('Input.insertText', { text: letter }); await wait(95); }
   for (const type of ['keyDown', 'keyUp']) await command('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: type === 'keyDown' ? '\r' : undefined });
-  await sleep(250);
-  for (const letter of 'collect()') { await command('Input.insertText', { text: letter }); await sleep(95); }
-  await sleep(500);
+  await wait(250);
+  for (const letter of 'collect()') { await command('Input.insertText', { text: letter }); await wait(95); }
+  await wait(500);
   await click('#run');
 }
-await sleep(seconds * 1000);
+await wait(seconds * 1000);
 await command('Page.stopScreencast');
 await sleep(500);
 fs.writeFileSync(path.join(folder, 'times.json'), JSON.stringify(times));
+await sharp(ev, bad);
 close();
