@@ -6,7 +6,7 @@
 resources, buy upgrades and automate everything until the Meridian, an old submarine, can surface again. After that, chapter 2
 takes you back down to build a deep-sea station.
 
-![Short film: typing a first loop, a drone covering the whole area, and later a whole fleet at work](docs/play-en.webp)
+<picture><source type="image/avif" srcset="docs/play-en.avif"><img src="docs/play-en.webp" width="960" alt="Short film: typing a first loop, a drone covering the whole area, and later a whole fleet at work"></picture>
 
 - **Made for people who have never programmed.** 178 small missions, each with at most one new thing, all explained first.
 - **With a story:** you are searching for a submarine that vanished in a storm sixty years ago. Right next to it, your own boat loses power. A short
