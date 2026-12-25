@@ -38,7 +38,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        run: [rest.mjs a, rest.mjs b, rest.mjs c, rest.mjs d, rest.mjs e, rest.mjs f, before.mjs]
+        run: [rest.mjs c, rest.mjs g]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7

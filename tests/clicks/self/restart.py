@@ -104,7 +104,7 @@ def main():
                 saved = json.load(f)
             with open(os.path.join(data, "scripts", "main.py"), encoding="utf-8") as f:
                 got[turn]["file"] = f.read()
-            got[turn]["saved"] = {"mission": saved["mission"], "nodule": saved["items"]["nodule"], "total": saved["total"]["nodule"]}
+            got[turn]["saved"] = {"mission": len(saved["missions"]), "nodule": saved["items"]["nodule"], "total": saved["total"]["nodule"]}
     one, two = got[1], got[2]
     same = one["running"] and one["file"].rstrip("\n") == CODE + "e" and two["seen"]["code"].rstrip("\n") == CODE + "e" and two["seen"]["mission"] == one["seen"]["mission"] \
         and two["world"]["mission"] == one["world"]["mission"] and two["world"]["nodule"] >= one["world"]["nodule"] > 0
