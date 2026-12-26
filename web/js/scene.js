@@ -256,19 +256,9 @@ export class Scene {
   // --------------------------------------------------------------- Qualität
   /** "auto" sucht selbst die beste Stufe, saved ist die vom letzten Mal. */
   setQuality(name, saved) {
+    this.quality = name; this.density = devicePixelRatio;
     this.governor = new Governor(name, devicePixelRatio || 1, saved ?? guess(this.gpu), software(this.gpu));
     this.applyQuality();
-    this.watchScreen(name);
-  }
-
-  /** Auf einem anderen Bildschirm (oder nach dem Zoomen der Seite) hat ein Punkt andere Bildpunkte. Dann wird sofort so fein gezeichnet, wie er zeigen kann. */
-  watchScreen(name) {
-    this.screen?.abort();
-    this.screen = new AbortController();
-    matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener('change', () => {
-      this.setQuality(name, this.governor.id);
-      this.timer.ms = null;
-    }, { once: true, signal: this.screen.signal });
   }
 
   /**
@@ -356,6 +346,8 @@ export class Scene {
 
   /** Passt die Grafik an den Rechner an, siehe governor.js. */
   adapt(dt) {
+    // Auf einem anderen Bildschirm (oder nach dem Zoomen der Seite) hat ein Punkt andere Bildpunkte. Dann sofort so fein zeichnen, wie er zeigen kann
+    if (devicePixelRatio !== this.density) { this.setQuality(this.quality, this.governor.id); this.timer.ms = null; return; }
     if (document.hidden || (dt < 0.25 && performance.now() < this.warming) || !this.governor.step(dt, this.timer.ms)) return;
     this.applyQuality();
     this.timer.ms = null;
