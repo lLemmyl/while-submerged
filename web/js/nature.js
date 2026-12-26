@@ -279,47 +279,6 @@ export function manta() {
   return T.mergeGeometries(parts);
 }
 
-/** Zwischen groben Querschnitten weich weiterrechnen, damit der Umriss keine Ecken hat */
-function flowing(rows, steps) {
-  const at = (i) => rows[Math.max(0, Math.min(rows.length - 1, i))], out = [];
-  for (let i = 0; i < rows.length - 1; i++) for (let k = 0; k < steps; k++) {
-    const t = k / steps, [a, b, c, d] = [at(i - 1), at(i), at(i + 1), at(i + 2)];
-    out.push(b.map((v, j) => j ? Math.max(j < 3 ? 0.01 : -9, 0.5 * (2 * v + (c[j] - a[j]) * t + (2 * a[j] - 5 * v + 4 * c[j] - d[j]) * t * t + (3 * v - a[j] - 3 * c[j] + d[j]) * t ** 3)) : v + (c[j] - v) * t));
-  }
-  return [...out, rows.at(-1)];
-}
-export function whale() {
-  const skin = '#33424c', rows = flowing([[3.1, 0.02, 0.02, -0.12], [2.95, 0.32, 0.26, -0.1], [2.3, 0.66, 0.56, -0.05], [1.2, 0.86, 0.84, 0], [0, 0.84, 0.86, 0], [-1.2, 0.62, 0.66, 0.04],
-    [-2.3, 0.32, 0.38, 0.08], [-3.2, 0.12, 0.17, 0.1], [-3.6, 0.07, 0.08, 0.1]], 4), parts = [body(rows, skin, '#a9bcc2', 36)];
-  const at = (z, turn) => {   // Punkt auf der Haut und die Richtung nach außen. turn: 0 = Seite, 90 Grad = Rücken
-    const i = Math.max(1, rows.findIndex((r) => r[0] <= z)), t = (rows[i - 1][0] - z) / (rows[i - 1][0] - rows[i][0]), [w, h, y] = [1, 2, 3].map((k) => rows[i - 1][k] + (rows[i][k] - rows[i - 1][k]) * t);
-    return [V(Math.cos(turn) * w, y + Math.sin(turn) * h, z), V(Math.cos(turn) / w, Math.sin(turn) / h, 0).normalize()];
-  };
-  const tone = (g, top, low) => { const n = g.attributes.normal, c = g.attributes.color, a = new T.Color(top), b = new T.Color(low), m = new T.Color(); for (let i = 0; i < n.count; i++) m.copy(b).lerp(a, T.MathUtils.smoothstep(n.getY(i), -0.4, 0.3)).toArray(c.array, i * 3); return g; };
-  const taper = (t, from) => Math.sqrt(1 - Math.max(0, (t - from) / (1 - from)) ** 2 * 0.99);
-  // Schwanzflosse mit Kerbe in der Mitte, Rückenfinne: überall gewölbt, zu den Rändern hin dünn
-  parts.push(tone(wing(40, 12, (t) => { const w = t * 2 - 1, a = Math.abs(w), end = taper(a, 0.8); const front = 0.30 - 0.92 * a ** 1.5, long = (0.60 - 0.26 * a) * end; return [w * 1.25, front, front - long - 0.10 * Math.exp(-(((a - 0.32) / 0.2) ** 2)) + 0.13 * Math.exp(-((a / 0.09) ** 2)), 0.065 * (1 - a) + 0.010 * end, 0.065 * (1 - a) + 0.010 * end]; }), skin, '#8fa2a9').translate(0, 0.1, -3.55),
-    tone(wing(12, 12, (t) => { const front = 0.36 - 0.52 * t, end = taper(t, 0.6); return [t * 0.40, front, front - 0.80 * (1 - t * 0.72) * end, 0.055 * (1 - t) + 0.008, 0.055 * (1 - t) + 0.008]; }), skin, skin).rotateZ(Math.PI / 2).translate(0, 0.60, -1.35));
-  for (const s of [-1, 1]) {
-    const side = (g) => { if (s < 0) { g.scale(-1, 1, 1); for (const { array: q } of Object.values(g.attributes)) for (let i = 0; i < q.length; i += 9) for (let k = 3; k < 6; k++) [q[i + k], q[i + k + 3]] = [q[i + k + 3], q[i + k]]; } return g; };
-    // Das Auge sitzt klein und tief in einer Hautfalte gleich hinter dem Mundwinkel, das obere Lid hängt darüber
-    const [eye, out] = at(1.60, -0.10), turn = Math.atan2(out.x, out.z), put = (d, y = 0, z = 0) => [eye.x + out.x * d, eye.y + out.y * d + y, eye.z + z];
-    for (const g of [part(new T.SphereGeometry(0.115, 24, 14), '#42525c', { at: put(-0.012), scale: [0.34, 0.72, 1.30] }), part(new T.SphereGeometry(0.044, 18, 12), '#150e09', { at: put(0.012) }),
-      part(new T.TorusGeometry(0.052, 0.013, 8, 22, Math.PI * 1.06), '#4d5e68', { at: put(0.026, 0.002), turn: [0, turn, 0], scale: [1.25, 0.74, 1] }), part(new T.TorusGeometry(0.052, 0.010, 8, 22, Math.PI), '#5d6f79', { at: put(0.024, 0.002), turn: [0, turn, Math.PI], scale: [1.25, 0.70, 1] }),
-      part(new T.SphereGeometry(0.0065, 8, 6), '#ffffff', { at: put(0.050, 0.014, 0.012) })]) parts.push(side(g));
-    // Seepocken in Nestern am Kinn, an der Flosse und auf dem Kopf: kleine Kegel mit Öffnung
-    for (const [z, turn_, count, wide] of [[2.62, -0.62, 11, 0.13], [2.25, -0.95, 7, 0.10], [2.72, 0.75, 8, 0.11]]) for (let i = 0; i < count; i++) {
-      const a = i * 2.4 + s, far = Math.sqrt(i / count) * wide, [p, n] = at(z + Math.cos(a) * far, turn_ + Math.sin(a) * far * 1.7), r = 0.026 * (1 - 0.55 * far / wide) + 0.006 * Math.sin(i * 5);
-      const g = part(new T.LatheGeometry([[r, -0.35 * r], [r * 0.86, r * 0.35], [r * 0.52, r * 0.85], [r * 0.40, r * 0.80], [0.0, r * 0.45]].map(([x, y]) => new T.Vector2(x, y)), 9), i % 3 ? '#b7b19c' : '#8f8a78');
-      parts.push(side(g.applyQuaternion(new T.Quaternion().setFromUnitVectors(V(0, 1, 0), n)).translate(p.x, p.y, p.z)));
-    }
-    parts.push(part(new T.TorusGeometry(0.075, 0.018, 6, 16, 2.2), '#1c262c', { at: [s * 0.055, 0.765, 1.15], turn: [-Math.PI / 2, 0, s * 0.6], scale: [0.55, 1, 1] }));   // Blasloch
-    // Brustflosse: lang, nach hinten geschwungen, wächst aus der Flanke
-    parts.push(side(tone(wing(24, 14, (t) => { const front = 0.26 - 0.10 * t - 1.00 * t ** 1.8, end = taper(t, 0.75); return [t * 1.75, front, front - (0.62 - 0.30 * t) * end, 0.085 * (1 - t) ** 0.7 + 0.012 * end, 0.070 * (1 - t) ** 0.7 + 0.010 * end]; }), skin, '#9fb2b9').rotateZ(-0.34).translate(0.60, -0.46, 0.95)));
-  }
-  return T.mergeGeometries(parts);
-}
-
 /** Das U-Boot, mit dem alles anfing: liegt schräg im Sand. Bug bei +x. */
 export function submarine() {
   const hull = '#7a3f2e', dark = '#2b2f33', pale = '#9aa39c', ring = [Math.PI / 2, 0, 0], across = [0, Math.PI / 2, 0], parts = [];

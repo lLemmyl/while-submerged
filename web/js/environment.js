@@ -2,20 +2,21 @@
 import * as T from '../vendor/three.js';
 import { jellyfish } from './jellyfish.js';
 import { Lane } from './lanes.js';
+import { Whale } from './whale.js';
 import { BERTHS, Meridian } from './meridian.js';
 import { random, weld } from './models.js';
-import { anemone, brain, branching, fish, grass, kelp, manta, rock, sponge, starfish, table, whale }
+import { anemone, brain, branching, fish, grass, kelp, manta, rock, sponge, starfish, table }
   from './nature.js';
 import { Station, TOP } from './station.js';
 import { Traces } from './traces.js';
-import { SKY_FRAGMENT, SNOW_FRAGMENT, SNOW_VERTEX, WHALE, seaMaterial, uniforms } from './shaders.js';
+import { SKY_FRAGMENT, SNOW_FRAGMENT, SNOW_VERTEX, seaMaterial, uniforms } from './shaders.js';
 
 const CLEAR = 5.6;   // Radius, der für das Spielfeld frei bleibt (bei Skalierung 1)
 const WRECK = BERTHS[0].at, STATION = [4.05, -9.75];
 // Hier wächst nichts: U-Boot mit seinem Hof, Station, Sicht der Kamera von vorn (x, z, Radius)
 // Hier wohnen Tiere (siehe residents.js), dort räumen Korallen, Gras und Steine den Platz (x, z, Radius)
 const ANEMONES = [[2.0, -5.5, 1.35], [-5.75, -3.5, 1.2], [6.35, -0.9, 1.45]];   // mit Clownfischen (x, z, Größe)
-const HOMES = [...ANEMONES.map(([x, z]) => [x, z, 0.75]), [5.35, -5.7, 1.25], [3.95, -6.45, 1.3], [4.0, -5.05, 0.9], [6.0, -3.1, 1.0], [-5.75, -1.9, 0.65], [4.8, 3.0, 0.55], [5.5, 2.95, 0.55], [6.0, 3.1, 0.55], [-5.2, 1.2, 0.5], [-5.7, 1.05, 0.5], [-6.1, 1.15, 0.55]];
+const HOMES = [...ANEMONES.map(([x, z]) => [x, z, 0.75]), [5.35, -5.7, 1.25], [7.45, -4.55, 1.25], [7.90, -1.95, 1.7], [6.5, -5.35, 1.0], [7.05, -3.75, 1.05], [7.9, -3.4, 1.4], [3.95, -6.45, 1.3], [4.0, -5.05, 0.9], [6.2, -2.74, 0.9], [6.0, -3.9, 0.9], [-5.75, -1.9, 0.65], [4.8, 3.0, 0.55], [5.5, 2.95, 0.55], [6.0, 3.1, 0.55], [-5.2, 1.2, 0.5], [-5.7, 1.05, 0.5], [-6.1, 1.15, 0.55]];
 const PLOT = [[STATION[0] - 2.3, STATION[1] + 0.9, 1.5], [...STATION, 2.6], [STATION[0] + 2.4, STATION[1] + 0.9, 1.7], [STATION[0] + 0.2, STATION[1] + 1.9, 1.5]];   // auf dem Bauplatz der Station wächst auch nichts
 const VIEW = [[-5.6, -5.3, 1.9], [-3.1, -5.1, 1.9], [-1.0, -6.1, 1.3], [0.4, -7.6, 1.0]];   // vor der Meridian wächst nichts Hohes, sonst verdeckt es sie
 const LANE = [[6.7, 8.9, 2.0]];   // hier gleitet die Kamera im Hauptmenü entlang, ein Blatt vor der Linse wäre ein riesiger Zacken im Bild
@@ -117,7 +118,8 @@ const frustum = new T.Frustum(), view = new T.Matrix4();
 const sway = (k, head = '') => /* glsl */`
   { float h = position.y; vec3 root = vec3(instanceMatrix[3]);
     float gust = sin(uTime * 0.7 + root.x * 0.45 + root.z * 0.3) + 0.45 * sin(uTime * 1.9 + root.x * 1.7 + h * 2.0);
-    transformed.x += gust * ${k} * h * h; transformed.z += cos(uTime * 0.6 + root.z * 0.5 + h * 1.1) * ${k} * 0.7 * h * h; }
+    transformed.x += gust * ${k} * h * h; transformed.z += cos(uTime * 0.6 + root.z * 0.5 + h * 1.1) * ${k} * 0.7 * h * h;
+    vec2 away = root.xz - uGust.xy; float far = dot(away, away); if (uGust.w != 0.0) transformed.xz += normalize(transpose(mat3(instanceMatrix)) * vec3(away.x, 0.001, away.y)).xz * uGust.w * exp(-far / 14.0) * min(${k} * 5.0 * h * h, 0.25 * h); }
   ${head}`;
 const TIP = { vertexHead: 'varying float vTip;', fragmentHead: 'varying float vTip;' };
 
@@ -145,6 +147,7 @@ export class Environment {
     const rnd = random(11);
     this.lanes = []; this.due = new Set();   // Bahnen der Tiere, siehe lanes.js
     this.movers = [];            // Boote, die sich gerade bewegen, siehe prologue.js: Alle Tiere machen ihnen Platz
+    this.hulls = [];             // der große Wal, siehe wonders.js, ihm auch
     this.solids = [];            // woran Fische vorbeischwimmen und wovor die Kamera ausweicht, siehe around()
     this.sky(scene);
     this.ground();
@@ -465,15 +468,14 @@ export class Environment {
         vec2 ripple = vPart.xz * 0.42 + vec2(uTime * 0.021, -uTime * 0.017); float net = min(texture2D(tCaustic, ripple).r, texture2D(tCaustic, ripple.yx * 1.21 + 0.3).r);
         totalEmissiveRadiance += belly * vec3(0.10, 0.27, 0.30) * (round_ + net * 1.8) * (1.0 - 0.5 * crease) * (0.86 + 0.28 * grain) * (1.0 - back);   // Licht, das der Meeresgrund zurückwirft, mit seinen Kringeln
       }` });
-    const skin = seaMaterial(standard({ roughness: 0.55 }), { relief: true, vertexHead: 'varying vec3 vPart;', fragmentHead: 'varying vec3 vPart;', vertex: /* glsl */`
-        vPart = position; transformed.y += sin(uTime * 0.8 + position.z * 0.55) * 0.35 * smoothstep(1.0, -3.5, position.z);`, fragment: WHALE });
+    const far = new Whale(1.7, 0.5);
     const geometry = manta();
     this.travellers = [
       { mesh: new T.Mesh(geometry, ray), size: 1.5, speed: 0.085, at: (t) => [Math.cos(t) * 13, 4.0 + Math.sin(t * 2) * 0.7, Math.sin(t) * 4.5 - 13] },
       { mesh: new T.Mesh(geometry, ray), size: 1.05, speed: 0.1, at: (t) => [Math.cos(t + 2.6) * 9 + 1, 2.2 + Math.sin(t * 2) * 0.5, Math.sin(t + 2.6) * 5 - 11] },
-      { mesh: new T.Mesh(whale(), skin), size: 1.7, speed: -0.028, at: (t) => [Math.cos(t - 1.2) * 27, 9.5 + Math.sin(t * 3) * 1.2, Math.sin(t - 1.2) * 14 - 17] }];
-    for (const t of this.travellers.slice(0, 2)) t.lane = this.lane((q) => t.at(q * TWICE / 2), { margin: t.size, low: 1.3, count: 100 });   // der Wal zieht hoch über allem
-    for (const t of this.travellers) { t.mesh.frustumCulled = false; t.mesh.scale.setScalar(t.size); this.group.add(t.mesh); }
+      { whale: far, mesh: far.mesh, size: 1.7, speed: -0.028, at: (t) => [Math.cos(t - 1.2) * 27, 9.5 + Math.sin(t * 3) * 1.2, Math.sin(t - 1.2) * 14 - 17] }];
+    for (const t of this.travellers) t.lane = this.lane((q) => t.at(q * TWICE / 2), { margin: t.whale ? 2.6 : t.size, low: t.whale ? 4 : 1.3, count: 100 });
+    for (const t of this.travellers) { t.mesh.frustumCulled = false; if (!t.whale) t.mesh.scale.setScalar(t.size); this.group.add(t.mesh); }
   }
 
   /** rnd läuft weiter wie früher, damit alles danach an seinem Platz bleibt */
@@ -517,8 +519,11 @@ export class Environment {
     this.reefs ??= this.schoolLanes.map((lane) => { const way = Array.from({ length: 80 }, (_, i) => lane.path(i / 80)); return this.solids.filter((o) => way.some((p) => Math.hypot(p[0] - o.at[0], p[2] - o.at[2]) < Math.max(o.r[0], o.r[2]) * 2 + 2)); });
   }
 
+  /** Alles, was sich gerade bewegt und Platz braucht */
+  get yields() { return this.hulls.length ? [...this.movers, ...this.hulls] : this.movers; }
+
   /** Lenkt ein Tier weich um alles herum, was gerade da ist. margin: wie breit es ist */
-  steer(p, margin) { return around(around(p, this.solids, margin), this.movers, margin); }
+  steer(p, margin) { return around(around(p, this.solids, margin), this.yields, margin); }
 
   /** Hält die Kamera aus Wrack, Station und Felsen heraus und über dem Grund. */
   keepClear(p) {
@@ -547,11 +552,12 @@ export class Environment {
     this.back = this.visit ?? 0;   // schaut man die Station an, ziehen die Schwärme dahinter vorbei statt vor der Kamera
     this.home.k = this.built;
     this.swimlanes(dt);
+    const { yields } = this, reefs = yields.length ? this.reefs.map((r) => [...r, ...yields]) : this.reefs;
     this.fishData.forEach((f, i) => {
       const s = f.school % 2 ? -1 : 1, t = (time * 0.11 + f.school * 2.1 - f.lag) * s, lane = this.schoolLanes[f.school];
       if (!this.life.fish[f.school]) { this.fishMesh.setMatrixAt(i, dummy.matrix.makeScale(0, 0, 0)); return; }
       const a = lane.at(t / TWICE), b = lane.at((t + 0.02 * s) / TWICE), pulse = 1 + 0.25 * Math.sin(time * 0.5 + f.school * 2), w = Math.sin(time * 0.9 + f.wander) * 0.12;
-      const solids = this.movers.length ? [...this.reefs[f.school], ...this.movers] : this.reefs[f.school], bob = Math.sin(time + i) * 0.08;
+      const solids = reefs[f.school], bob = Math.sin(time + i) * 0.08;
       dummy.position.set(...around([a[0] + f.dx * pulse + w, a[1] + f.dy * pulse + bob, a[2] + f.dz * pulse], solids, 0.15));
       dummy.lookAt(...around([b[0] + f.dx * pulse + w * 1.4, b[1] + f.dy * pulse + bob, b[2] + f.dz * pulse], solids, 0.15));
       dummy.scale.setScalar(f.size * this.life.fish[f.school]);
@@ -560,8 +566,9 @@ export class Environment {
     });
     this.fishMesh.instanceMatrix.needsUpdate = true;
     for (const t of this.travellers) {
-      const k = time * t.speed, on = k + Math.sign(t.speed) * 0.03, a = t.lane ? t.lane.at(k / (TWICE / 2)) : t.at(k), b = t.lane ? t.lane.at(on / (TWICE / 2)) : t.at(on);
-      if (this.movers.length) { around(a, this.movers, t.size); around(b, this.movers, t.size); }
+      if (t.whale) { t.whale.swim(dt, time, (d) => t.lane.at((time * t.speed) / (TWICE / 2) + d / t.lane.long)); continue; }   // seine Wirbelsäule folgt der Bahn
+      const k = time * t.speed, on = k + Math.sign(t.speed) * 0.03, a = t.lane.at(k / (TWICE / 2)), b = t.lane.at(on / (TWICE / 2));
+      if (yields.length) { around(a, yields, t.size); around(b, yields, t.size); }
       t.mesh.position.set(...a);
       dummy.position.set(...a);
       dummy.lookAt(...b);

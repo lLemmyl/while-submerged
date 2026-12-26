@@ -8,7 +8,7 @@ const out = process.argv[2], only = process.argv[3]?.split(',');
 fs.mkdirSync(out, { recursive: true });
 const g = await open({ name: 'drawings', lang: 'de', mission: 'every_row', speed: '1', size: '900x700', minutes: 5 });
 const names = await g.ev(`(async () => {
-  const T = await import('/vendor/three.js'), M = await import('/js/models.js'), N = await import('/js/nature.js'), Y = (await import('/js/meridian.js')).YARD, { Station } = await import('/js/station.js');
+  const T = await import('/vendor/three.js'), M = await import('/js/models.js'), N = await import('/js/nature.js'), W = await import('/js/whale.js'), Y = (await import('/js/meridian.js')).YARD, { Station } = await import('/js/station.js');
   const W = 1600, H = 1200, renderer = new T.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
   renderer.setSize(W, H, false); renderer.setClearColor(0, 0);
   const mesh = (geometry, { at = [0, 0, 0], turn = [0, 0, 0], size = 1 } = {}) => {
@@ -61,7 +61,7 @@ const names = await g.ev(`(async () => {
     starfish: () => [mesh(N.starfish()), 0.5, 0.95],
     brain: () => [mesh(N.brain()), 0.4, 0.35],
     manta: () => [mesh(N.manta()), 0.45, 0.95],
-    whale: () => [mesh(N.whale()), 0.8, 0.3],
+    whale: () => [mesh(W.whale()), 0.8, 0.3],
     field: () => [group(drone({ at: [0, 0.15, 0] }), ...tiles()), 0.7, 0.55],
     sponge: () => [mesh(N.sponge(3)), 0.4, 0.25],
     table: () => [mesh(N.table(4)), 0.4, 0.22],

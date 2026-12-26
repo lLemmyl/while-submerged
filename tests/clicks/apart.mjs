@@ -72,9 +72,12 @@ const found = await ev(`(async () => {
   // Tiere, die einen festen Platz oder Weg haben, über eine Weile. Clownfische und Delfine schwimmen umher
   const R = S.residents, sizesWere = R.kinds.map((k) => k.size), clock = R.clock; for (const k of R.kinds) k.size = 1;
   const homes = R.kinds.map(() => new Set());
-  for (let time = 0; time < 1200; time += 1) { R.update(0.25, time % 160 > 130 ? [[4.2, 1.5], [-3, 0], [-3, -4]] : [], 1, false); R.kinds.forEach((kind, k) => { if (k === 1 || k > 4 || time % (k ? 300 : 3)) return;   // fünf Minuten, ab und zu kommt eine Drohne vorbei
+  for (let time = 0; time < 1200; time += 1) { R.update(0.25, time % 160 > 130 ? [[4.2, 1.5], [-3, 0], [-3, -4]] : [], 1, false); R.kinds.forEach((kind, k) => { const often = { Krabben: 3, Seepferdchen: 4 }[kind.name] ?? 300; if (!kind.name || time % often) return;   // fünf Minuten, ab und zu kommt eine Drohne vorbei
     for (let i = 0; i < kind.count; i++) { const m = new T.Matrix4(); kind.mesh.getMatrixAt(i, m); cells([{ geometry: kind.mesh.geometry, matrix: m }], homes[k]); } }); }
-  R.kinds.forEach((k, i) => { k.size = sizesWere[i]; add('Tier ' + ['Krabben', '', 'Seepferdchen', 'Krake', 'Röhrenaale'][i], 'animal', homes[i], k.from); }); R.clock = clock;
+  const octo = R.octopus, eight = new Set(), trip = [1, 2, 1, 0]; octo.size = 1; octo.update(0, [], false, true);
+  for (let i = 0; i < 8; i++) { octo.go(trip[i % 4], i > 3); for (let t = 0; t < 14; t += 0.1) { octo.update(0.1, [], false, true); octo.wait = 99; if (Math.round(t * 10) % 5 === 0) { octo.group.updateMatrixWorld(true); octo.group.traverse((m) => { if (m.isMesh) cells([{ geometry: m.geometry, matrix: inHub(m) }], eight); }); } } }
+  add('Tier Krake', 'animal', eight, when('ping'));
+  R.kinds.forEach((k, i) => { k.size = sizesWere[i]; add('Tier ' + k.name, 'animal', homes[i], k.from); }); R.clock = clock;
   // Pflanzen und Steine: nur die in der Nähe
   const plants = [];
   env.crowds.forEach((crowd, k) => { const m4 = new T.Matrix4();
@@ -104,6 +107,7 @@ const MEANT = [/^Eckpfosten <> Feld$/, /^Gerät 12\/0 <> Feld$/,                
   /^Schlot .* <> Schlot/, /^Gerät (\d+)\/\d <> Gerät \1\/\d$/,                        // die Schlote sind verwachsen, jede Stufe baut auf der vorigen auf
   /^(Meridian \d|Gerät 12\/0|Hof \d+ \w+) <> Hof \d+ lead|^Hof \d+ lead.* <> Hof \d+ saddles/,   // die Leitung kommt aus dem Rumpf und geht in den Kasten
   /^(Meridian \d|Hof \d+ (hatchOpen|chain|crust|patches)).* <> Hof \d+ (lights|lampions)/,   // Ketten und Seile hängen am selben Turm
+  /^Tier (Halme|Seepferdchen) <> Tier (Halme|Seepferdchen)$/,   // sie halten sich fest
   /^Hof \d+ site.* <> Station$/, /^Wahrzeichen .* <> Gras/];                             // auf dem Bauplatz steht am Ende die Station, um alte Wracks wächst Gras
 const seen = new Map();
 for (const p of found.pairs) { const k = `${p.a} <> ${p.b}`, o = seen.get(k) ?? { ...p, n: 0, sizes: [] }; o.n = Math.max(o.n, p.n); if (p.size) o.sizes.push(p.size); seen.set(k, o); }
@@ -131,11 +135,15 @@ const swum = await ev(`(async () => {
       last.set(who, [e[12], e[13], e[14]]);
       for (let i = 0; i < list.length; i += 3) { v.set(list[i], list[i + 1], list[i + 2]).applyMatrix4(matrix); const thing = cells.get(key(v.x, v.y, v.z)); if (thing) { const name = who.split(' ')[0] + ' <> ' + thing, o = hits.get(name) ?? { n: 0, chapters: new Set(), at: [v.x, v.y, v.z].map((q) => +q.toFixed(1)) }; o.n++; o.chapters.add(chapter); hits.set(name, o); } }
     };
+    // Die Wale biegen sich im Shader, also wird jede geprüfte Ecke hier nachgerechnet
+    const skin = S.wonders.whale.geometry, pick = [], corner = new T.Vector3(), one = new T.Matrix4(); for (let i = 0; i < skin.attributes.position.count; i += 41) pick.push([new T.Vector3().fromBufferAttribute(skin.attributes.position, i), skin.attributes.aSkin.getW(i)]);
+    const bent = (who, whale) => { const list = []; for (const [p, fin] of pick) { whale.point(p, fin, corner); list.push(corner.x, corner.y, corner.z); } const { x, y, z } = whale.spine[4]; check(who, one.makeTranslation(x, y, z), list.map((q, i) => q - [x, y, z][i % 3])); };
+    for (let t = 0.02; t < 1; t += 0.35 / 36) { S.wonders.pass(t, 0.35, t * 36, 1); bent('Riesenwal', S.wonders.giant); } S.wonders.pass(null);
     for (let time = 0; time < 300; time += 0.35) {
       env.update(time + chapter * 300, 1, 0, stands, S.camera); R.update(0.35, [], 1, false); env.group.updateMatrixWorld(true); hub.copy(env.group.matrixWorld).invert();
       for (let i = 0; i < env.fishData.length; i++) { env.fishMesh.getMatrixAt(i, m4); if (m4.elements[0]) check('Fisch ' + i, m4, fishy); }
       const mesh = (who, o) => o.traverse((q) => { if (q.isMesh && !q.isInstancedMesh) check(who, m4.multiplyMatrices(hub, q.matrixWorld), shape(q.geometry)); });
-      env.travellers.forEach((t, i) => mesh((i < 2 ? 'Rochen ' : 'Wal ') + i, t.mesh));
+      env.travellers.forEach((t, i) => (t.whale ? bent('Wal', t.whale) : mesh('Rochen ' + i, t.mesh)));
       env.jellyList.forEach((j, i) => { if (j.g.visible) mesh('Qualle ' + i, j.g.children[0]); });
       if (R.home.group.visible) mesh('Schildkröte', R.home.group);
       const pod = R.kinds.at(-1); if (pod.mesh.visible) for (let i = 0; i < pod.count; i++) { pod.mesh.getMatrixAt(i, m4); if (m4.elements[0] > 0.3 || Math.abs(m4.elements[2]) > 0.3) check('Delfin ' + i, m4, shape(pod.mesh.geometry)); }
@@ -144,7 +152,7 @@ const swum = await ev(`(async () => {
   return { seen: [...seen], hits: [...hits].sort((a, b) => b[1].n - a[1].n).map(([k, o]) => k + ': ' + o.n + ' mal bei ' + o.at.join(' ') + ', Abschnitt ' + [...o.chapters].join(' ')), jumps: Object.fromEntries([...jumps].map(([k, d]) => [k, +(d / 0.35).toFixed(2)])) };
 })()`);
 if (process.env.ALL) say(JSON.stringify(swum.jumps), '\n' + swum.hits.join('\n'));
-T(`Alle Schwimmer dabei: ${swum.seen.join(', ')}`, swum.seen.length === 6, swum.seen);
+T(`Alle Schwimmer dabei: ${swum.seen.join(', ')}`, swum.seen.length === 7, swum.seen);
 T('Alle schwimmen ruhig, keins springt zur Seite', Math.max(...Object.values(swum.jumps)) < 3.5, swum.jumps);
 T('Kein Tier schwimmt durch etwas hindurch', swum.hits.length === 0, swum.hits);
 close();

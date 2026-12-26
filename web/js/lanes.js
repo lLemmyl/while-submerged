@@ -3,9 +3,9 @@
 const smoother = (t) => t * t * t * (t * (t * 6 - 15) + 10);
 
 export class Lane {
-  /** path(t): gedachter Weg für t von 0 bis 1. loop: Er schließt sich. margin: So viel Platz braucht, wer hier schwimmt, low: So hoch über dem Boden bleibt er */
-  constructor(path, { margin, low = 0.9, loop = true, count = 160 }) {
-    Object.assign(this, { path, margin, low, loop, count, t: 1, goal: null, from: null, now: null });
+  /** path(t): gedachter Weg für t von 0 bis 1. loop: Er schließt sich. margin: So viel Platz braucht, wer hier schwimmt, low: So hoch über dem Boden bleibt er, over: nie hintenherum */
+  constructor(path, { margin, low = 0.9, loop = true, count = 160, over = false }) {
+    Object.assign(this, { path, margin, low, loop, count, over, t: 1, goal: null, from: null, now: null });
   }
 
   /** Legt die Bahn um alle Hindernisse. at once: ohne Übergang */
@@ -29,7 +29,7 @@ export class Lane {
         const run = [i];
         for (let k = 1; k < n && inside[near(i + k)] && !run.includes(near(i + k)); k++) run.push(near(i + k));
         for (let k = 1; k < n && inside[near(i - k)] && !run.includes(near(i - k)); k++) run.push(near(i - k));
-        const known = run.map((k) => o.way[k]).find(Boolean), way = known ?? (Math.max(...run.map((k) => out(o, k, 1))) <= Math.max(...run.map((k) => out(o, k, -1))) * 1.15 ? 1 : -1);
+        const known = run.map((k) => o.way[k]).find(Boolean), way = known ?? (this.over || Math.max(...run.map((k) => out(o, k, 1))) <= Math.max(...run.map((k) => out(o, k, -1))) * 1.15 ? 1 : -1);
         for (const k of run) o.way[k] ||= way;
       }
     };

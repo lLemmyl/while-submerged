@@ -4,7 +4,9 @@ import * as T from '../vendor/three.js';
 export const SUN = new T.Vector3(-0.7, 2.4, -0.5).normalize();   // Richtung zur Sonne
 export const uniforms = { uTime: { value: 0 }, uCaustics: { value: 1 }, tCaustic: { value: null },
   tSand: { value: null }, tRock: { value: null }, uSunDir: { value: SUN }, uGlow: { value: 1 }, uReef: { value: 1 }, uWake: { value: 1 }, uDim: { value: 1 },
-  uEmber: { value: new T.Vector4(0, 0, 0, 0) } };   // Schein der ausbrechenden Quelle: Ort und Stärke, siehe eruption.js
+  uEmber: { value: new T.Vector4(0, 0, 0, 0) },   // Schein der ausbrechenden Quelle: Ort und Stärke, siehe eruption.js
+  uShade: { value: new T.Vector4(0, 0, 1, 0) }, uShadeSize: { value: new T.Vector3(1, 1, 0) },   // weicher Schatten des großen Wals: Ort, Richtung, halbe Länge und Breite, Stärke
+  uGust: { value: new T.Vector4(0, 0, 0, 0) } };   // Stoß seiner Fluke, in den Maßen der Umgebung: Pflanzen weichen ihm aus
 
 // Farbe des offenen Wassers je Blickrichtung. Himmel, Nebel und Spiegelungen benutzen dieselbe Funktion,
 // deshalb lösen sich entfernte Dinge nahtlos im Wasser auf.
@@ -35,7 +37,7 @@ T.ShaderChunk.fog_fragment = /* glsl */`#ifdef USE_FOG
 
 const SEA = /* glsl */`
 uniform float uTime, uCaustics, uGlow, uReef, uDim;
-uniform vec4 uEmber;
+uniform vec4 uEmber, uShade; uniform vec3 uShadeSize;
 uniform sampler2D tCaustic, tSand, tRock;
 uniform vec3 uSunDir;
 varying vec3 vWorld;
@@ -79,7 +81,7 @@ export function seaMaterial(material, extra = {}) {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
         varying vec3 vWorld; varying vec3 vWorldNormal;
-        uniform float uTime;
+        uniform float uTime; uniform vec4 uGust;
         ${extra.vertexHead || ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${extra.vertex || ''}\n${WORLD_VERTEX}`);
     const sun = 'getDirectionalLightInfo( directionalLight, directLight );';
@@ -93,6 +95,7 @@ export function seaMaterial(material, extra = {}) {
         ${extra.fragment || ''}
         ${extra.relief ? 'normal = normalize(mat3(viewMatrix) * nw);' : ''}
         vec3 sunTint = mix(vec3(1.0), 0.15 + caustic(vWorld) * 7.5 * ${extra.caustics ?? '1.0'}, uCaustics);
+        if (uShadeSize.z > 0.0) { vec2 to = vWorld.xz - uShade.xy; to = vec2(dot(to, uShade.zw), dot(to, vec2(-uShade.w, uShade.z))) / uShadeSize.xy; float shade = uShadeSize.z * exp(-dot(to, to)) * smoothstep(-1.0, 0.0, 3.0 - vWorld.y); sunTint *= 1.0 - 0.80 * shade; diffuseColor.rgb *= 1.0 - 0.35 * shade; }
         if (uEmber.w > 0.0) { vec3 ember = uEmber.xyz - vWorld; float far = dot(ember, ember); totalEmissiveRadiance += diffuseColor.rgb * vec3(3.6, 0.95, 0.20) * uEmber.w * max(0.0, 0.35 + 0.65 * dot(nw, ember * inversesqrt(far + 0.01))) / (1.0 + far * 0.55) * smoothstep(46.0, 6.0, far); }
         ${extra.thin ? `totalEmissiveRadiance += diffuseColor.rgb * sunTint * uDim * ${extra.thin};` : ''}`)
       .replace('#include <lights_fragment_begin>', T.ShaderChunk.lights_fragment_begin
@@ -124,21 +127,6 @@ void main() {
   vec3 h = normalize(normalize(vV) + normalize(vec3(-0.35, 0.8, 0.45))); c += vec3(1.6, 1.9, 1.9) * pow(max(dot(normalize(vN), h), 0.0), 130.0) + vec3(0.10, 0.28, 0.30) * pow(max(1.0 - facing, 0.0), 3.0);
   gl_FragColor = vec4(c, 1.0);
 }`;
-
-// Haut des Wals: Kehlfurchen, Mundlinie, helle Sprenkel und Narben. Dazu gehört vPart = position
-export const WHALE = /* glsl */`{ vec2 r = rockRelief(vPart * 0.55, nw, 0.10); vec2 fine = texture2D(tRock, vPart.zy * vec2(0.45, 1.3)).ba; float s = abs(vPart.x), front = smoothstep(-0.9, 0.2, vPart.z);
-  float around = atan(vPart.y + 0.02, s), pleat = front * smoothstep(-0.28, -0.42, around) * smoothstep(2.95, 2.4, vPart.z), groove = 0.5 + 0.5 * cos(around * 40.0);
-  float lip = -0.10 - 0.16 * smoothstep(2.4, 1.6, vPart.z) + 0.05 * smoothstep(2.2, 3.0, vPart.z), mouth = smoothstep(0.022, 0.006, abs(vPart.y - lip)) * smoothstep(1.62, 1.72, vPart.z) * smoothstep(3.10, 2.98, vPart.z) * step(0.10, s);
-  diffuseColor.rgb *= (0.74 + 0.42 * r.y) * (0.90 + 0.22 * fine.y) * (1.0 - pleat * 0.62 * smoothstep(0.55, 0.95, groove)) * (1.0 - 0.8 * mouth);
-  nw = normalize(nw + vec3(0.0, -sin(around * 40.0) * 0.16 * pleat, 0.0));
-  float fleck = smoothstep(0.80, 0.88, texture2D(tRock, vPart.zy * vec2(0.9, 1.1) + 0.37).a) * smoothstep(0.1, -0.35, vPart.y), scar = 0.0;
-  for (int i = 0; i < 2; i++) {   // Kratzer: je Feld höchstens einer, fein und an beiden Enden auslaufend
-    vec2 q = vPart.zy * (1.5 + float(i) * 1.3) + float(i) * 5.3 + sign(vPart.x) * 2.7, id = floor(q), h = fract(sin(vec2(dot(id, vec2(127.1, 311.7)), dot(id, vec2(269.5, 183.3)))) * 43758.5453);
-    float turn = (h.x - 0.5) * 2.4; q = mat2(cos(turn), -sin(turn), sin(turn), cos(turn)) * (fract(q) - 0.5 - (h - 0.5) * 0.3); q.y += q.x * q.x * (h.y - 0.5) * 1.4;
-    scar += step(0.45, h.y) * smoothstep(0.011, 0.002, abs(q.y)) * smoothstep(0.32, 0.12, abs(q.x)) * smoothstep(-0.45, 0.1, vPart.y);
-  }
-  scar *= smoothstep(0.022, 0.008, length(fwidth(vPart.zy)));   // am Rand und in der Ferne nur noch Flimmern, also weg
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.48, 0.50), clamp(fleck * 0.55 + scar * 0.32, 0.0, 0.7)); }`;
 
 // Feld: Leuchtkante, Ringanzeige (Temperatur/Reife) und Punkte für die Frequenz
 export const TILE = {

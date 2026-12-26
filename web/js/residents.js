@@ -5,6 +5,7 @@ import * as T from '../vendor/three.js';
 import { CHAPTERS } from './meridian.js';
 import { part, random, weld } from './models.js';
 import { body, fbm, fin, fish, grass } from './nature.js';
+import { Octopus } from './octopus.js';
 import { seaMaterial } from './shaders.js';
 import { paddling } from './visitors.js';
 
@@ -111,81 +112,35 @@ function clown() {
   return bend(weld(T.mergeGeometries(parts)), (x, y, z) => (Math.abs(x) > 0.050 && z < 0.06 && z > -0.08 ? [Math.sign(x) * 0.35 * (Math.abs(x) - 0.048), 0, 0.9 * (Math.abs(x) - 0.048), x > 0 ? 0 : 2.6] : [0.045 * smooth(z, 0.10, -0.22) + 0.010 * smooth(z, 0.08, 0.17), 0, 0, -z * 8]));
 }
 
-/** Zwei Seepferdchen halten sich an einem Halm fest. */
-function seahorse(color, belly) {
-  const tone = (t, up) => mix(color, belly, 0.35 + 0.35 * Math.cos(t * 150) * smooth(t, 0.08, 0.2)), parts = [];
-  parts.push(snake([V(0.075, 0.50, 0), V(0.02, 0.535, 0), V(-0.025, 0.49, 0), V(-0.012, 0.41, 0), V(0.03, 0.33, 0), V(0.025, 0.24, 0), V(-0.025, 0.16, 0), V(-0.03, 0.08, 0), V(0.02, 0.025, 0.012), V(0.075, 0.05, 0.02), V(0.07, 0.10, 0.0), V(0.03, 0.09, -0.015)],
-    (t) => (0.022 + 0.026 * Math.exp(-(((t - 0.07) / 0.05) ** 2)) + 0.040 * Math.exp(-(((t - 0.31) / 0.12) ** 2)) - 0.013 * smooth(t, 0.5, 1)) * (1 + 0.09 * Math.cos(t * 150) * smooth(t, 0.1, 0.2)), tone, 10, 96));
-  parts.push(snake([V(0.07, 0.508, 0), V(0.115, 0.488, 0), V(0.15, 0.473, 0)], (t) => 0.015 - 0.005 * Math.sin(t * Math.PI), tone, 9, 8), ball(0.014, belly, [0.153, 0.472, 0]));
-  for (const s of [-1, 1]) parts.push(ball(0.013, '#f3e3b0', [0.045, 0.528, s * 0.030]), ball(0.009, '#060606', [0.048, 0.529, s * 0.038]));
-  for (let i = 0; i < 4; i++) parts.push(snake([V(0.028 - i * 0.022, 0.56, 0), V(0.022 - i * 0.028, 0.60 - i * 0.008, 0)], (t) => 0.009 * (1 - t * 0.7), () => new T.Color(belly), 5, 3));
-  parts.push(fin([[0, 0.055], [-0.062, 0.045], [-0.075, 0.0], [-0.062, -0.045], [0, -0.055]], belly, { at: [-0.014, 0.335, 0] }, 0.004));
-  return parts;
+/** Seepferdchen, schaut nach +x. Mit GRIP hält es sich am Halm fest. Der Kopf ist ein eigenes Teil und dreht sich um NECK, so kann es sich umsehen. Die Farbe kommt je Tier dazu */
+const GRIP = V(0.045, 0.06, 0), NECK = V(-0.018, 0.468, 0);
+function seahorse() {
+  const skin = '#a89c94', belly = '#fff6ea', ridge = (t) => Math.max(0, Math.cos(t * 210)) ** 3, tone = (t, up) => mix(skin, belly, 0.18 + 0.50 * ridge(t) + 0.25 * smooth(up, 0.2, -0.9));
+  const trunk = snake([V(-0.030, 0.500, 0), V(-0.018, 0.455, 0), V(-0.004, 0.40, 0), V(0.03, 0.33, 0), V(0.025, 0.24, 0), V(-0.025, 0.16, 0), V(-0.03, 0.08, 0), V(0.02, 0.025, 0.012), V(0.075, 0.05, 0.02), V(0.07, 0.10, 0.0), V(0.03, 0.09, -0.015)],
+    (t) => (0.021 + 0.043 * Math.exp(-(((t - 0.24) / 0.125) ** 2)) + 0.004 * smooth(t, 0.1, 0) - 0.0135 * smooth(t, 0.42, 1)) * (1 + 0.15 * ridge(t) * smooth(t, 0.02, 0.08)) * (0.45 + 0.55 * smooth(t, 0, 0.05)), tone, 14, 132);
+  const parts = [trunk];
+  // Kleine Dornen auf dem Rücken
+  for (let i = 0; i < 9; i++) { const y = 0.42 - i * 0.034, x = -0.040 + 0.012 * Math.sin(i * 0.5) - 0.018 * Math.exp(-(((y - 0.32) / 0.07) ** 2)); parts.push(snake([V(x + 0.02, y, 0), V(x - 0.004, y + 0.006, 0), V(x - 0.013, y + 0.011, 0)], (t) => 0.007 * (1 - t * 0.85), () => new T.Color(belly), 5, 3)); }
+  // Rückenflosse: ein kleiner Fächer, der so schnell schlägt, dass man ihn kaum sieht
+  const fan = (at, size, turn) => { const p = [], c = [], id = []; for (let i = 0; i <= 14; i++) for (let k = 0; k <= 3; k++) { const a = (i / 14 - 0.5) * 2.0, v = k / 3, q = V(-Math.cos(a) * v * size, Math.sin(a) * (0.35 + 0.65 * v) * size * 0.95, 0).applyAxisAngle(V(0, 1, 0), turn).add(at); p.push(q.x, q.y, q.z); new T.Color(belly).multiplyScalar(0.70 + 0.30 * Math.cos(i * Math.PI)).toArray(c, c.length); if (i && k) { const n = i * 4 + k, m = n - 4; id.push(m - 1, m, n - 1, n - 1, m, n); } } const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); g.setAttribute('color', new T.Float32BufferAttribute(c, 3)); g.setIndex(id); g.computeVertexNormals(); return g.toNonIndexed(); };
+  parts.push(fan(V(-0.020, 0.325, 0), 0.070, 0));
+  const body_ = bend(weld(T.mergeGeometries(parts)), (x, y, z) => (x < -0.045 && y > 0.25 && y < 0.40 && Math.abs(z) < 0.004 ? [0, 0, 0.55 * (-0.045 - x) + 0.004, 60 + y * 38] : y > 0.22 && y < 0.40 && x > 0.03 ? [0.0045 * smooth(x, 0.03, 0.07), 0, 0, 0] : [0, 0, 0, 0]));   // die Flosse flattert, der Bauch atmet
+  const head = [ball(0.024, skin, [-0.016, 0.474, 0], [0.95, 1.1, 0.92], 14), ball(0.036, skin, [0.020, 0.517, 0], [1.12, 0.92, 0.80], 18),
+    snake([V(0.030, 0.514, 0), V(0.075, 0.497, 0), V(0.115, 0.484, 0), V(0.150, 0.474, 0)], (t) => 0.0205 - 0.0105 * smooth(t, 0, 0.55) + 0.0032 * smooth(t, 0.82, 0.97), (t) => mix(skin, belly, 0.25 + 0.5 * Math.max(0, Math.cos(t * 26)) ** 4), 11, 18), ball(0.0085, '#3a2c28', [0.1515, 0.4735, 0], [0.5, 1, 1])];
+  for (const q of [-1, 1]) head.push(ball(0.0145, belly, [0.033, 0.528, q * 0.0225], [1, 1, 0.7], 14), ball(0.0100, '#f2c93c', [0.0345, 0.5285, q * 0.0288], [1, 1, 0.55], 12), ball(0.0062, '#050505', [0.0355, 0.5290, q * 0.0328], [1, 1, 0.5], 10), ball(0.0018, '#ffffff', [0.0372, 0.5318, q * 0.0355], [1, 1, 1], 5),
+    fan(V(0.004, 0.500, q * 0.026), 0.034, q * 0.75), snake([V(0.010, 0.496, q * 0.024), V(0.006, 0.488, q * 0.036)], (t) => 0.005 * (1 - t * 0.8), () => new T.Color(belly), 5, 2));
+  for (let i = 0; i < 5; i++) { const a = 1.05 + i * 0.33; head.push(snake([V(0.004 + Math.cos(a) * 0.028, 0.522 + Math.sin(a) * 0.026, 0), V(-0.004 + Math.cos(a) * 0.044, 0.528 + Math.sin(a) * 0.050, 0), V(-0.010 + Math.cos(a) * 0.050, 0.532 + Math.sin(a) * 0.066, 0)], (t) => 0.0085 * (1 - t * 0.8), (t) => mix(skin, belly, 0.4 + 0.6 * t), 6, 5)); }   // Krönchen
+  const h = weld(T.mergeGeometries(head).translate(-NECK.x, -NECK.y, 0));
+  return [body_, bend(h, (x, y, z) => { const eye = Math.hypot(x - 0.0525, y - 0.0605) < 0.0115 && Math.abs(z) > 0.027; return eye ? [0.0026, 0.0012, 0, 0.5] : Math.abs(z) > 0.027 && x < 0.022 && x > -0.03 && y > 0.0 ? [0, 0, 0.18 * (Math.abs(z) - 0.024), 60] : [0, 0, 0, 0]; })];   // die Pupillen wandern, die Kiemenflossen flattern
 }
-function seahorses() {
+/** Halme, an denen sie sich festhalten: [x, z, Höhe des Griffs]. swing: wie weit sich ein Halm in der Höhe y neigt, der Shader rechnet dasselbe aus aBend */
+const STALKS = [[0, 0, 0.30], [0.50, 0.18, 0.46], [-0.46, 0.24, 0.22], [0.08, -0.46, 0.38]], swing = (y) => Math.max(0, y) ** 1.5;
+function stalks() {
   const parts = [];
-  for (const [dx, y, dz, turn, k, a, b] of [[0, 0.16, 0, 0.25, 1, '#d98a1e', '#ffe08a'], [0.34, 0.34, 0.14, 2.7, 0.82, '#c24a6e', '#ffc0c8'], [-0.33, 0.05, 0.2, -0.5, 0.68, '#7a6ad0', '#d8ceff']]) {
-    const m = new T.Matrix4().compose(V(dx, y, dz), new T.Quaternion().setFromEuler(new T.Euler(0, turn, 0)), V(k, k, k)), hold = V(0.045, 0.06, 0).applyMatrix4(m);
-    for (const g of seahorse(a, b)) parts.push(g.applyMatrix4(m));
-    parts.push(snake([V(hold.x + 0.02, -0.12, hold.z), V(hold.x, hold.y * 0.5, hold.z), hold, V(hold.x - 0.015, hold.y + 0.45, hold.z - 0.01), V(hold.x + 0.03, hold.y + 0.85, hold.z)], (t) => 0.013 - 0.010 * t, (t) => mix('#1d4a22', '#6fae3a', t), 5, 12));
-  }
+  STALKS.forEach(([x, z, hold], i) => { for (const [dx, dz, high, thick] of [[0, 0, 1.05 + hold * 0.4, 0.0125], [0.05, 0.03, 0.62, 0.008], [-0.04, 0.045, 0.48, 0.007]]) parts.push(snake([V(x + dx, -0.12, z + dz), V(x + dx * 1.3, high * 0.3, z + dz * 1.4), V(x + dx * 1.9 + 0.012 * (i % 2 ? 1 : -1), high * 0.68, z + dz * 2), V(x + dx * 3 + 0.03, high, z + dz * 3)], (t) => thick * (1 - 0.78 * t), (t) => mix('#1d4a22', i % 2 ? '#7fae3a' : '#5f9f4a', t), 6, 14)); });
   const tuft = weld(grass(4)).toNonIndexed(); tuft.deleteAttribute('uv');
   parts.push(paint(tuft.scale(0.75, 0.75, 0.75), (x, y, z, c) => c.multiply(new T.Color('#4f8a35'))));
-  return bend(weld(T.mergeGeometries(parts)), (x, y) => { const h = Math.max(0, y) ** 1.5; return [0.085 * h, 0, 0.05 * h, y * 0.8]; });
-}
-
-/** Krake auf einem Felsen. Fels, Haut und Arme rechnen mit derselben Oberfläche, deshalb liegt alles wirklich auf. sand(x, z) = Höhe des Bodens um ihn herum. */
-function octopus(sand) {
-  const parts = [], spot = (x, y, z, base = '#c9572f') => mix(mix(base, '#f0a15a', smooth(fbm(x * 9, y * 9, z * 9), 0.0, 0.3)), '#6a1f1c', smooth(fbm(x * 21 + 4, y * 21, z * 21), 0.05, 0.3) * 0.8);
-  /** Punkt auf dem Fels: down = Winkel ab der Spitze, a = Richtung, off = Abstand zur Oberfläche */
-  const rock = (down, a, off = 0) => {
-    const x = Math.sin(down) * Math.cos(a), y = Math.cos(down), z = Math.sin(down) * Math.sin(a), r = 1 + 0.16 * fbm(x * 1.7 + 3, y * 1.7, z * 1.7) + 0.05 * fbm(x * 5, y * 5 + 7, z * 5);
-    return V(x * (0.44 * r + off), y * (0.40 * r + off), z * (0.38 * r + off));
-  };
-  const stone = part(new T.SphereGeometry(1, 48, 34), '#fff'), q = stone.attributes.position;
-  for (let i = 0; i < q.count; i++) q.setXYZ(i, ...rock(Math.acos(clamp(q.getY(i), -1, 1)), Math.atan2(q.getZ(i), q.getX(i))).toArray());
-  stone.computeVertexNormals();
-  parts.push(paint(stone, (x, y, z) => mix(mix('#5a5f63', '#8b8a80', smooth(fbm(x * 6, y * 6, z * 6), -0.2, 0.3)), '#5d7a3e', smooth(fbm(x * 4 + 9, y * 4, z * 4) + y * 0.35, 0.12, 0.42) * 0.85)));
-  for (let i = 0; i < 16; i++) { const at = rock(0.95 + 0.7 * ((i * 0.37) % 1), i * 2.39996, 0.004); parts.push(ball(1, i % 3 ? '#a89f8a' : '#8d8371', at.toArray(), [0.009 + 0.004 * (i % 3), 0.008, 0.009 + 0.004 * (i % 3)], 7)); }   // Seepocken
-  // Mantel: ein weicher Sack, der nach hinten hängt
-  const top = rock(0, 0).y, head = part(new T.SphereGeometry(1, 40, 28), '#fff'), p = head.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), up = smooth(y, -0.9, 0.7), wide = 0.105 + 0.075 * up;
-    p.setXYZ(i, x * wide + 0.004 * fbm(x * 8, y * 8, z * 8), top + 0.115 + y * 0.155 - 0.05 * smooth(-z, 0.2, 1) * up, z * wide * 1.12 - 0.15 * up);
-  }
-  head.computeVertexNormals();
-  parts.push(paint(head, (x, y, z) => spot(x, y, z)));
-  const eye = top + 0.115;
-  for (const s of [-1, 1]) parts.push(ball(0.047, '#b0502c', [s * 0.083, eye, 0.055]), ball(0.031, '#d9a838', [s * 0.096, eye + 0.010, 0.078]), ball(1, '#050505', [s * 0.102, eye + 0.014, 0.103], [0.018, 0.0075, 0.009]),
-    snake([V(s * 0.05, eye + 0.030, 0.082), V(s * 0.088, eye + 0.047, 0.092), V(s * 0.125, eye + 0.030, 0.070)], () => 0.014, () => new T.Color('#b0502c'), 7, 8));   // schweres Lid
-  parts.push(snake([V(0.09, top + 0.06, -0.02), V(0.145, top + 0.07, 0.02), V(0.165, top + 0.085, 0.05)], (t) => 0.026 - 0.008 * t, () => new T.Color('#a8472a'), 9, 8));   // Atemrohr
-  // Acht Arme: liegen am Fels an, laufen auf den Sand aus und rollen sich dort ein
-  const arms = Array.from({ length: 8 }, (_, i) => ({ a: (i + 0.5) / 8 * TAU + 0.10 * Math.sin(i * 2.7), turn: (i % 2 ? 1 : -1) * (0.30 + 0.22 * Math.cos(i * 1.7)), far: 0.10 + 0.13 * (0.5 + 0.5 * Math.sin(i * 2.4)) }));
-  const thick = (t) => 0.050 * (1 - t) ** 0.75 + 0.008, floor = (at, up = 0) => at.setY(Math.max(at.y, sand(at.x, at.z) + 0.022 + up));
-  arms.forEach(({ a, turn, far }, i) => {
-    const way = [];
-    for (let k = 0; k <= 8; k++) {
-      const t = k / 8, down = 0.16 + 1.30 * t, b = a + turn * t * t + 0.13 * Math.sin(t * 8 + i), at = rock(down, b, thick(t * 0.62) * 0.72);
-      way.push(floor(at, thick(0.6)));
-    }
-    const foot = way[8], out = V(Math.cos(a + turn), 0, Math.sin(a + turn)), side = V(-out.z, 0, out.x).multiplyScalar(Math.sign(turn)), on = (u, v, y) => way.push(foot.clone().addScaledVector(out, u).addScaledVector(side, v).setY(-9)) && floor(way.at(-1), y);
-    on(far * 0.6, 0.02, 0.012); on(far, 0.07, 0.008); on(far + 0.02, 0.135, 0.010); on(far - 0.035, 0.165, 0.024); on(far - 0.065, 0.125, 0.040); on(far - 0.035, 0.095, 0.050);
-    parts.push(snake(way, thick, (t, up) => mix('#f3c9a6', spot(Math.cos(a) + t, up, i), smooth(up, -0.55, -0.05)), 10, 54));
-  });
-  // Haut zwischen den Armen, am weitesten dort, wo ein Arm liegt
-  const web = new T.PlaneGeometry(1, 1, 96, 12), w = web.attributes.position;
-  for (let i = 0; i < w.count; i++) {
-    const a = (w.getX(i) + 0.5) * TAU, t = 0.5 - w.getY(i), near = Math.max(...arms.map((arm) => Math.cos(clamp((((a - arm.a + Math.PI) % TAU + TAU) % TAU - Math.PI) * 4, -Math.PI, Math.PI)))), at = rock(0.05 + t * (0.60 + 0.24 * near), a, 0.075 * (1 - t) ** 1.4 + 0.006 + 0.016 * Math.max(0, near) * (1 - t));
-    w.setXYZ(i, at.x, at.y, at.z);
-  }
-  web.computeVertexNormals();
-  parts.push(paint(part(web, '#fff'), (x, y, z) => spot(x, y, z, '#bf4f2b')));
-  return bend(weld(T.mergeGeometries(parts)), (x, y, z) => {
-    const r = Math.hypot(x, z), a = Math.atan2(z, x);
-    if (y > top + 0.13) return [x * 0.10, 0.010, (z + 0.12) * 0.10, 0];   // atmen
-    const tip = smooth(r, 0.54, 0.66);   // was am Fels liegt, bleibt liegen, nur die Spitzen spielen
-    return [-Math.sin(a) * 0.030 * tip, 0.012 * tip, Math.cos(a) * 0.030 * tip, a * 3 - r * 7];
-  });
+  return bend(weld(T.mergeGeometries(parts)), (x, y) => { const h = swing(y); return [0.085 * h, 0, 0.05 * h, y * 0.8]; });
 }
 
 /** Röhrenaal: steht im Sand und schaut in die Strömung */
@@ -246,6 +201,67 @@ class Stroller {
   }
 }
 
+/** Ein Seepferdchen: hält sich fest, sieht sich um, dreht sich zur Drohne (dann steht der Halm dazwischen), wechselt den Halm und tanzt manchmal mit einem anderen */
+class Horse {
+  constructor(garden, stalk, seed) {
+    Object.assign(this, { garden, stalk, seed, rnd: random(40 + seed), size: garden.size * [1, 0.82, 0.70][seed % 3], at: V(0, 0, 0), from: V(0, 0, 0), yaw: seed * 1.7, lean: 0, look: 0, nod: 0, low: 0, t: 1, long: 1, dance: null });
+    this.wait = 12 + 30 * this.rnd();
+    this.turn = this.yaw;
+  }
+
+  /** Wo der Halm in Griffhöhe gerade ist */
+  grip(stalk, time, out, down = 0) {
+    const { x, y, z, size, turn, i } = this.garden, [sx, sz, hold] = STALKS[stalk], h = hold * (1 - 0.45 * down), sway = Math.sin(time * 0.8 + i * 2 + h * 0.8) * swing(h), px = sx + 0.085 * sway, pz = sz + 0.05 * sway;
+    return out.set(x + (px * Math.cos(turn) + pz * Math.sin(turn)) * size, y + h * size, z + (pz * Math.cos(turn) - px * Math.sin(turn)) * size);
+  }
+
+  /** Ort des Tiers, wenn sein Griff bei p liegt */
+  hang(p) { const c = Math.cos(this.yaw) * GRIP.x * this.size, s = Math.sin(this.yaw) * GRIP.x * this.size; return p.set(p.x - c, p.y - GRIP.y * this.size, p.z + s); }
+
+  step(dt, time, drones, calm) {
+    const { rnd, garden } = this, drone = drones.reduce((a, b) => (!a || Math.hypot(b[0] - garden.x, b[1] - garden.z) < Math.hypot(a[0] - garden.x, a[1] - garden.z) ? b : a), null);
+    const far = drone ? Math.hypot(drone[0] - this.at.x, drone[1] - this.at.z) : 99, shy = smooth(far, 3.2, 1.6), ease = (k) => 1 - Math.exp(-dt * k), to = V(0, 0, 0);
+    const face = (goal, k) => { this.yaw += Math.atan2(Math.sin(goal - this.yaw), Math.cos(goal - this.yaw)) * ease(k); };
+    if (this.dance) {   // Zwei steigen nebeneinander auf und drehen sich umeinander
+      const d = this.dance, q = (d.t += dt * 0.5) / 13, a = d.side * Math.PI + d.t * 0.42, r = 0.17 * garden.size;
+      if (q >= 1) { this.dance = null; this.leave(d.back); }
+      else {
+        to.set(garden.x + Math.cos(a) * r, garden.y + (0.78 + 0.16 * Math.sin(d.t * 0.5)) * garden.size, garden.z + Math.sin(a) * r);
+        this.at.lerpVectors(this.from, to, smooth(q, 0, 0.22));
+        face(Math.atan2(Math.sin(a), -Math.cos(a)), 2.2);
+        this.lean += (-0.10 * Math.sin(d.t * 1.1) - this.lean) * ease(2); this.look += (0 - this.look) * ease(3); this.nod += (0.14 * Math.sin(d.t * 1.6 + d.side) - this.nod) * ease(4);
+        return;
+      }
+    }
+    if (this.t < 1) {   // unterwegs: aufrecht, etwas nach vorn geneigt, in einem Bogen
+      this.t = Math.min(1, this.t + dt / this.long);
+      const k = smooth(this.t, 0, 1), was = this.at.clone();
+      this.hang(this.grip(this.stalk, time, to));
+      this.at.lerpVectors(this.from, to, k); this.at.y += 0.24 * garden.size * Math.sin(Math.PI * k) + 0.012 * Math.sin(time * 2.6 + this.seed);
+      const gx = to.x - this.from.x, gz = to.z - this.from.z;
+      face(this.t < 0.75 ? Math.atan2(-gz, gx) : this.turn, 2);
+      this.lean += (-0.30 * Math.sin(Math.PI * this.t) - this.lean) * ease(3); this.look += (0 - this.look) * ease(2); this.nod += (0.10 - this.nod) * ease(2);
+      if (this.t === 1) { this.wait = 25 + 50 * rnd(); this.from.copy(was); }
+      return;
+    }
+    // Es hält sich fest. Ist die Drohne nah, dreht es sich zu ihr hin: So steht der Halm dazwischen, und es rutscht tiefer
+    this.low += (shy - this.low) * ease(shy > this.low ? 3 : 0.8);
+    const wander = this.turn + 0.55 * Math.sin(time * 0.13 + this.seed * 2.1) + 0.25 * Math.sin(time * 0.31 + this.seed);
+    face(shy > 0.05 && drone ? Math.atan2(-(drone[1] - this.at.z), drone[0] - this.at.x) : wander, shy > 0.05 ? 4 : 1);
+    this.hang(this.grip(this.stalk, time, this.at, this.low));
+    this.lean += (0.05 * Math.sin(time * 0.8 + garden.i * 2) - this.lean) * ease(3);
+    const glance = Math.sin(time * 0.29 + this.seed * 3), peek = smooth(Math.abs(glance), 0.45, 0.75) * Math.sign(glance) * 0.60;   // sieht mal nach links, mal nach rechts
+    this.look += (peek * (1 - shy) - this.look) * ease(2.5); this.nod += (0.09 * Math.sin(time * 0.53 + this.seed) - this.nod) * ease(2);
+    if (calm || shy > 0.05 || (this.wait -= dt) > 0) return;
+    this.wait = 20 + 40 * rnd();
+    const free = STALKS.findIndex((_, k) => garden.herd.every((h) => h.stalk !== k)), mate = garden.herd.find((h) => h !== this && !h.dance && h.t === 1 && h.low < 0.05);
+    if (mate && rnd() < 0.35 && garden.herd.every((h) => !h.dance && h.t === 1)) for (const [side, h] of [this, mate].entries()) { h.dance = { t: 0, side, back: h.stalk }; h.from.copy(h.at); }
+    else if (free >= 0 && garden.herd.every((h) => !h.dance)) this.leave(free);
+  }
+
+  leave(stalk) { this.stalk = stalk; this.from.copy(this.at); this.t = 0; this.turn = this.rnd() * TAU; this.long = 5 + 2.5 * this.rnd(); }
+}
+
 export class Residents {
   /** env: die Umgebung mit height und anemones, turtle: die Schildkröte aus visitors.js */
   constructor(env, turtle) {
@@ -253,7 +269,7 @@ export class Residents {
     this.group = new T.Group();
     env.group.add(this.group);
     this.material = seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.52, metalness: 0.05, side: T.DoubleSide }), { caustics: '0.6',
-      vertexHead: 'attribute vec4 aBend; attribute vec2 aLife;', vertex: 'transformed += aBend.w > 90.0 ? aBend.xyz * floor(aLife.y * 0.1) * 0.1 * (0.6 + 0.4 * sin(aLife.x * 0.42 + aBend.w)) : aBend.xyz * sin(aLife.x + aBend.w) * mod(aLife.y, 10.0);' });   // ab 90 sind es die Scheren einer Krabbe, die sie zum Winken hebt
+      vertexHead: 'attribute vec4 aBend; attribute vec2 aLife;', vertex: 'transformed += aBend.w > 90.0 ? aBend.xyz * floor(aLife.y * 0.1) * 0.1 * (0.6 + 0.4 * sin(aLife.x * 0.42 + aBend.w)) : aBend.w > 45.0 ? aBend.xyz * sin(uTime * 31.0 + aBend.w) : aBend.xyz * sin(aLife.x + aBend.w) * mod(aLife.y, 10.0);' });   // um 60 herum flattern feine Flossen, ab 90 sind es die Scheren einer Krabbe, die sie zum Winken hebt
     this.kinds = [];
     this.near = [];   // Drohnen, in den Maßen der Umgebung
     this.chapter = null;
@@ -269,7 +285,7 @@ export class Residents {
       dummy.rotation.set((ground(c.at.x, c.at.z - 0.1) - ground(c.at.x, c.at.z + 0.1)) * 5, c.yaw, 0);
       life[0] = time * 15 + i * 3; life[1] = Math.min(1.4, c.speed * 2.6) + 10 * Math.round(c.wave * 10);
       return c.size;
-    }, ['#ffffff', '#ffd9b0', '#ffb0a0']);
+    }, ['#ffffff', '#ffd9b0', '#ffb0a0'], 'Krabben');
 
     // Clownfische bleiben dicht an ihrer Anemone. Je zwei Große und Kleine, sie stehen über den Armen, watscheln ein Stück und schlüpfen immer wieder hinein
     const homes = env.anemones, CLOWNS = [[0, 1.0], [1, 0.95], [2, 1.05], [0, 0.70], [1, 0.62], [2, 0.74], [2, 0.48]], spot = V(0, 0, 0), next = V(0, 0, 0);
@@ -290,25 +306,37 @@ export class Residents {
       return CLOWNS[i][1] * 0.95;
     });
 
-    const stalks = [[6.0, -3.1, 0.9], [-5.75, -1.9, 0.78]];
-    this.add('counting', seahorses(), stalks.length, (i, time, life) => {
-      const [x, z, size] = stalks[i];
-      dummy.position.set(x, ground(x, z), z);
-      dummy.rotation.set(0, i ? 0.5 : -0.35, 0);
+    // Seepferdchen: zwei Gärten mit je vier Halmen und drei Tieren. Ab und zu lässt eins los und schwimmt aufrecht zum freien Halm
+    const gardens = [[6.17, -2.60, 0.88, -0.35], [-5.75, -1.9, 0.82, 0.5]].map(([x, z, size, turn], i) => ({ x, z, y: ground(x, z), size, turn, i })), herd = gardens.flatMap((garden, i) => [0, 1, 2].map((k) => new Horse(garden, k, i * 3 + k)));
+    this.horses = herd;
+    for (const g of gardens) g.herd = herd.filter((h) => h.garden === g);
+    this.add('counting', stalks(), gardens.length, (i, time, life) => {
+      const { x, y, z, size, turn } = gardens[i];
+      dummy.position.set(x, y, z);
+      dummy.rotation.set(0, turn, 0);
       life[0] = time * 0.8 + i * 2; life[1] = 1;
-      return size * 1.25;
-    });
+      return size;
+    }, ['#ffffff'], 'Halme');
+    const [horse, head] = seahorse(), tints = ['#f0a02c', '#e0608a', '#9a86ea', '#e8c83c', '#e87a3c', '#6fb8a8'];
+    this.add('counting', horse, herd.length, (i, time, life, dt) => {
+      const h = herd[i];
+      h.step(dt, time, this.near, this.calm);
+      dummy.position.copy(h.at); dummy.rotation.set(0, h.yaw, h.lean, 'YZX');
+      life[0] = time * 1.7 + i; life[1] = 1;
+      return h.size;
+    }, tints, 'Seepferdchen');
+    this.add('counting', head, herd.length, (i, time, life) => {
+      const h = herd[i];
+      dummy.rotation.set(0, h.yaw, h.lean, 'YZX');
+      dummy.position.copy(NECK).multiplyScalar(h.size).applyEuler(dummy.rotation).add(h.at);
+      dummy.rotation.set(0, h.yaw + h.look, h.lean * 0.4 + h.nod, 'YZX');
+      life[0] = Math.sin(time * 0.37 + i * 2) * 3; life[1] = 1;
+      return h.size;
+    }, tints, 'Seepferdchen');
 
-    const seat = [5.35, -5.7, -0.3, 1.12], low = ground(seat[0], seat[1]) - 0.03;
-    this.add('ping', octopus((x, z) => (ground(seat[0] + (x * Math.cos(seat[2]) + z * Math.sin(seat[2])) * seat[3], seat[1] + (z * Math.cos(seat[2]) - x * Math.sin(seat[2])) * seat[3]) - low) / seat[3]), 1, (i, time, life) => {
-      dummy.position.set(seat[0], low, seat[1]);
-      dummy.rotation.set(0, seat[2], 0);
-      life[0] = time * 1.15; life[1] = 1;
-      return seat[3];
-    });
-    this.octopus = this.kinds.at(-1);
+    this.octopus = new Octopus(env);   // hat eigene Felsen, siehe octopus.js
 
-    const eels = Array.from({ length: 15 }, (_, i) => { const a = i * 2.39996, r = 0.24 * Math.sqrt(i) + 0.05; return [4.02 + Math.cos(a) * r * 1.0, -6.45 + Math.sin(a) * r * 0.62, 0.72 + (i * 7 % 5) * 0.09, 0]; });
+    const eels = Array.from({ length: 15 }, (_, i) => { const a = i * 2.39996, r = 0.24 * Math.sqrt(i) + 0.05; return [3.74 + Math.cos(a) * r * 0.80, -6.45 + Math.sin(a) * r * 0.62, 0.72 + (i * 7 % 5) * 0.09, 0]; });
     this.add('radio_2', eel(), eels.length, (i, time, life, dt) => {
       const e = eels[i], [x, z, size] = e, dive = Math.max(this.fear(x, z, 3.4), Math.sin(time * 0.31 + i * 1.9) > 0.96 ? 1 : 0);
       e[3] += (dive - e[3]) * (1 - Math.exp(-dt * (dive > e[3] ? 9 : 1.1)));   // schnell weg, vorsichtig zurück
@@ -316,7 +344,7 @@ export class Residents {
       dummy.rotation.set(0, 2.7 + 0.35 * Math.sin(time * 0.25 + i), 0);
       life[0] = time * 1.6 + x * 1.3; life[1] = 1;
       return size * 1.05;
-    });
+    }, ['#ffffff'], 'Röhrenaale');
 
     // Die Schildkröte kommt wieder und dreht ihre Runden hinter dem Feld
     this.turtle = turtle.clone();
@@ -339,7 +367,7 @@ export class Residents {
     });
   }
 
-  add(from, geometry, count, step, colors = ['#ffffff']) {
+  add(from, geometry, count, step, colors = ['#ffffff'], name = '') {
     const mesh = new T.InstancedMesh(geometry, this.material, count), life = new T.InstancedBufferAttribute(new Float32Array(count * 2), 2);
     life.setUsage(T.DynamicDrawUsage);
     geometry.setAttribute('aLife', life);
@@ -348,7 +376,7 @@ export class Residents {
     mesh.receiveShadow = true;
     mesh.visible = false;
     this.group.add(mesh);
-    this.kinds.push({ from: at(from), size: 0, mesh, life, step, count });
+    this.kinds.push({ from: at(from), size: 0, mesh, life, step, count, name });
   }
 
   /** 0 bis 1: wie nah eine Drohne ist */
@@ -356,7 +384,7 @@ export class Residents {
 
   /** Beim ersten Mal sind alle schon da, danach kommen neue Tiere langsam dazu. */
   set(chapter) {
-    if (this.chapter === null) for (const k of [...this.kinds, this.home]) k.size = Number(chapter >= k.from);
+    if (this.chapter === null) { for (const k of [...this.kinds, this.home]) k.size = Number(chapter >= k.from); this.octopus.size = Number(chapter >= at('ping')); }
     this.chapter = chapter;
   }
 
@@ -365,6 +393,7 @@ export class Residents {
     this.near = drones.map(([x, z]) => [x / scale, z / scale]);
     const time = this.clock += dt * (slow ? 0.35 : 1);
     const pair = [0, 0];
+    this.calm = slow;
     for (const kind of this.kinds) {
       kind.size = clamp(kind.size + (this.chapter >= kind.from ? dt : -dt) / 2.4, 0, 1);
       const { mesh, life } = kind, grown = kind.size * kind.size * (3 - 2 * kind.size);
@@ -378,11 +407,7 @@ export class Residents {
       }
       mesh.instanceMatrix.needsUpdate = life.needsUpdate = true;
     }
-    if (this.octopus.mesh.visible) {   // wechselt gemächlich die Farbe
-      tone.setRGB(1, 1, 1).lerp(new T.Color('#7fc4b4'), smooth(Math.sin(time * 0.11), 0.35, 0.8) * 0.75).lerp(new T.Color('#c9a0ff'), smooth(Math.sin(time * 0.11 + 2.4), 0.5, 0.9) * 0.6);
-      this.octopus.mesh.setColorAt(0, tone);
-      this.octopus.mesh.instanceColor.needsUpdate = true;
-    }
+    this.octopus.update(dt, this.near, slow, this.chapter >= at('ping'));
     const { home, turtle } = this;
     home.size = clamp(home.size + (this.chapter >= home.from ? dt : -dt) / 2.4, 0, 1);
     if ((home.group.visible = home.size > 0)) {
