@@ -16,12 +16,12 @@ PICTURES = {
 # Erste Mission des Abschnitts -> (Deutsch, Englisch)
 STORY = {
     "first_run": (
-        "Tag 1. Seit Jahren suche ich die „Meridian“, ein U-Boot, das vor sechzig Jahren in einem Sturm verschwand. Heute, kurz über dem Grund, "
-        "fiel bei mir der Strom aus, und mein kleines Boot ist abgesackt. Mir geht es gut, Luft ist genug da, und die Kameraboje schwebt an ihrem Kabel "
-        "über mir: Was draußen ist, sehe ich auf dem großen Schirm. Antworten tut dort nur noch die Tauchdrohne, und die versteht bloß eine Sprache: Code.",
-        "Day 1. For years I have been looking for the “Meridian”, a submarine that vanished in a storm sixty years ago. Today, just above the seabed, "
-        "my power failed and my little boat went down. I am fine, there is enough air, and the camera buoy is floating on its cable above me: the big "
-        "screen shows me what is outside. Only the diving drone still answers out there, and it understands just one language: code."),
+        "Tag 1. Seit Jahren suche ich die „Meridian“, ein U-Boot, das vor sechzig Jahren im Sturm verschwand. Heute fiel der Strom aus, und mein kleines Boot ist "
+        "abgesackt. Mir geht es gut, Luft ist genug da. Was draußen ist, zeigt mir die Kameraboje. Antworten tut dort nur noch die "
+        "Tauchdrohne, und die versteht bloß eine Sprache: Code.",
+        "Day 1. For years I have been looking for the “Meridian”, a submarine lost in a storm sixty years ago. Today the power failed, and my little "
+        "boat sank to the seabed. I am fine, there is enough air. The camera buoy shows me what is outside. Only the diving drone still answers "
+        "out there, and it knows just one language: code."),
     "first_move": (
         "Tag 1, abends. Der Antrieb läuft! Im Licht der Drohne sehe ich zum ersten Mal, wo ich gelandet bin. Ganz in der Nähe liegt ein großes "
         "U-Boot, uralt und voller Rost, und dahinter ein Anker, der noch viel älter ist. Sollte ich sie wirklich gefunden haben?",
@@ -49,10 +49,10 @@ STORY = {
         "Day 8. Something is glowing in a crevice: crystals. There is one in the lamp behind the porthole, too, that is why it still burns! The "
         "Meridian’s logbook has just one sentence about them: “They grow if you play them the right note.” Signed: Ada, engineering."),
     "counting": (
-        "Tag 9. Ich bin umgezogen, in die Meridian. Mit den Kristallen kehrt der Strom in sie zurück: Die Luftpumpe brummt wieder, eine Lampe geht an, dann noch eine. "
-        "Das Kabel der Kameraboje passt sogar an Adas alten Schirm, und darauf steht jetzt der große Felsbogen. Wenn ich das ganze Gebiet nutze, reicht es vielleicht bald für mehr als Licht.",
-        "Day 9. I have moved into the Meridian. The crystals bring the power back to her: the air pump is humming again, one lamp comes on, then another. "
-        "The cable of the camera buoy even fits Ada’s old screen, and it now shows the great rock arch. If I use the whole area, there may soon be enough for more than light."),
+        "Tag 9. Ich bin umgezogen, in die Meridian. Mit den Kristallen kehrt ihr Strom zurück: Die Luftpumpe brummt, eine Lampe geht an, dann noch eine. "
+        "Das Kabel der Kameraboje passt an Adas alten Schirm, und er zeigt den großen Felsbogen. Wenn ich das ganze Gebiet nutze, reicht es vielleicht bald für mehr als Licht.",
+        "Day 9. I have moved into the Meridian. The crystals bring her power back: the air pump is humming, one lamp comes on, then another. The cable "
+        "of the camera buoy fits Ada’s old screen, and it shows the great rock arch. If I use the whole area, there may soon be enough for more than light."),
     "part_nodules": (
         "Tag 12. In Adas Unterlagen liegt der Plan für eine Funkboje. Damit könnte ich nach oben rufen! Mein kleines Boot fährt nie wieder, also "
         "zerlege ich es: Seine Tauchtanks sollen die Boje tragen. Den Rest sammelt die Drohne, während ich nachdenke.",

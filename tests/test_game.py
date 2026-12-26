@@ -1563,7 +1563,7 @@ class LanguageSettingTests(CodeCase):
         self.assertIn("expects a number", self.run_code("wait('a')")[0].error["msg"])
 
 
-class StoryTests(unittest.TestCase):
+class StoryTests(CodeCase):
     def test_every_section_has_an_entry(self):
         self.assertEqual(list(story.STORY), list(missions.SECTIONS))
         for key, texts in story.STORY.items():
@@ -1583,7 +1583,10 @@ class StoryTests(unittest.TestCase):
         self.assertEqual(told, list(missions.SECTIONS))
 
 
-class SightTests(unittest.TestCase):
+class SightTests(CodeCase):
+    def tearDown(self):
+        lang.use("de")
+
     def test_everything_on_the_seabed_is_explained(self):
         order = list(missions.SECTIONS)
         for key, entries in sights.SIGHTS.items():
@@ -1622,7 +1625,7 @@ class SightTests(unittest.TestCase):
                 self.assertFalse(any(word in entry[i] for entry in told[:int(start)]), (key, word))
 
 
-class RiddleTests(unittest.TestCase):
+class RiddleTests(CodeCase):
     @staticmethod
     def output(code):
         """Was echtes Python dabei ausgibt, None bei Fehlern und Endlosschleifen."""
@@ -1690,7 +1693,7 @@ class RiddleTests(unittest.TestCase):
         self.assertNotIn("solution", shown)
 
 
-class ProjectTests(unittest.TestCase):
+class ProjectTests(CodeCase):
     """Projekte: Jeder Weg zum Ergebnis gilt, halbe Sachen nicht."""
     # Fast fertig, aber eine Forderung fehlt
     UNFINISHED = {
@@ -2222,10 +2225,11 @@ class CloserTests(CodeCase):
             self.assertIn(part, told)
 
 
-class HeadStartTests(unittest.TestCase):
+class HeadStartTests(CodeCase):
     """Weiter vorn einsteigen: Die Fragen stimmen, der Vorschlag passt, und nie geht etwas verloren."""
 
     def setUp(self):
+        super().setUp()
         from game import headstart, placement
         self.headstart, self.placement = headstart, placement
 
@@ -2428,7 +2432,7 @@ class HeadStartTests(unittest.TestCase):
         self.assertEqual(self.headstart.load({"from": "move", "to": "edge", "at": "edge", "runs": 3, "peeks": [7, "edge"]})["peeks"], ["edge"])
 
 
-class ToolboxTests(unittest.TestCase):
+class ToolboxTests(CodeCase):
     """„Deine Befehle“ nach dem Sprung: vollständig, nichts von später, und jedes Beispiel läuft."""
 
     def test_only_what_came_before(self):
@@ -2462,10 +2466,11 @@ class ToolboxTests(unittest.TestCase):
                             self.assertTrue(run.lines or key == "fleet", text)
 
 
-class TakeawayTests(unittest.TestCase):
+class TakeawayTests(CodeCase):
     """Programme mitnehmen: Die Datei läuft wirklich mit einem normalen Python, und der Code des Spielers bleibt, wie er ist."""
 
     def setUp(self):
+        super().setUp()
         from game import takeaway
         self.takeaway, self.folder = takeaway, tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.folder, ignore_errors=True)
@@ -2543,10 +2548,11 @@ class TakeawayTests(unittest.TestCase):
         self.assertGreaterEqual(len(free), 2, free)
 
 
-class CrashTests(unittest.TestCase):
+class CrashTests(CodeCase):
     """Absturzberichte: nichts Privates, nichts ohne Ja, und das Aufschreiben selbst geht nie schief."""
 
     def setUp(self):
+        super().setUp()
         from game import crash
         self.crash, self.folder = crash, tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.folder, ignore_errors=True)
@@ -2598,7 +2604,7 @@ class CrashTests(unittest.TestCase):
         self.assertIsNone(self.crash.pending())
 
 
-class NewsTests(unittest.TestCase):
+class NewsTests(CodeCase):
     def test_only_new_features_since_the_old_version(self):
         from game import news
         with unittest.mock.patch.dict(news.NEWS, {"8.0.0": [("Alt", "Old")], "8.1.0": [("Mitte", "Middle")], "9.0.0": [("Neu", "New")],
@@ -2737,7 +2743,7 @@ class PlaceTests(unittest.TestCase):
                 self.assertNotIn("window.json", f.read(), name)
 
 
-class PageTests(unittest.TestCase):
+class PageTests(CodeCase):
     """READMEs, Lehrerseite und Webseite stimmen mit dem Spiel überein."""
     PAGES = {"README.md": 1, "docs/teachers.md": 1, "docs/index.html": 1, "README.de.md": 0, "docs/teachers.de.md": 0, "docs/de.html": 0}
 
@@ -4355,7 +4361,7 @@ class PlaythroughTest(CodeCase):
         self.assertLess(world.won_at / 60, 58)
         self.assertEqual([m.key for m in missions.MISSIONS if m.upgrade and not m.done(world, None)], [])
 
-class OtherWaysTests(unittest.TestCase):
+class OtherWaysTests(CodeCase):
     """Pflicht ist ein Baustein nur dort, wo er neu ist. Danach zählt jeder richtige Weg, und nur der."""
     # Alle richtig, aber ohne mindestens einen Baustein der Lösung
     RIGHT = {
