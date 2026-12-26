@@ -10,7 +10,7 @@
 - Every sound is new, and there are five pieces of music that follow what happens.
 - Reading aloud uses the most natural voice on your computer, speaks code clearly and marks the sentence it is reading. You can choose the voice and the speed.
 - Help points at the exact line and has tried its suggestion before it shows it. It explains many more typical mistakes.
-- Other correct ways to solve a mission count, too. A second way is shown for 20 more missions.
+- Other correct ways to solve a mission count, too. For 20 missions you can look at a second way (10 before).
 - Pause works at once, even in the middle of a wait.
 - “I can already program” places you where you fit, and you can go back. It belongs to one saved game only.
 - The search in the handbook answers questions, and puzzles and projects are easier to find.
@@ -29,7 +29,7 @@
 - Jeder Klang ist neu, und fünf Musikstücke richten sich danach, was gerade passiert.
 - Beim Vorlesen spricht die natürlichste Stimme deines Computers. Sie liest auch Code verständlich, und der Satz, der gerade dran ist, ist markiert. Stimme und Tempo kannst du wählen.
 - Die Hilfe zeigt auf die genaue Zeile und hat ihren Vorschlag vorher selbst ausprobiert. Sie erklärt viel mehr typische Fehler.
-- Auch andere richtige Wege zählen jetzt bei einer Mission. Zu 20 weiteren Missionen gibt es einen zweiten Weg zum Ansehen.
+- Auch andere richtige Wege zählen jetzt bei einer Mission. Zu 20 Missionen kannst du dir einen zweiten Weg ansehen (vorher 10).
 - Pause wirkt sofort, auch mitten im Warten.
 - „Ich kann schon programmieren“ bringt dich an die passende Stelle, und du kannst wieder zurück. Es gilt nur für den einen Spielstand.
 - Die Suche im Handbuch beantwortet Fragen, und Rätsel und Projekte sind leichter zu finden.
