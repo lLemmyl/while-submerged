@@ -107,21 +107,21 @@ def wall():
 @job
 def porthole():
     """Ecke 150, dazwischen zwei Schrauben auf 184 Bildpunkten"""
-    n, r = 484, 96
+    n, r = 484, 84
     win = (44, 44, n - 88, n - 88)
     plate(corners(-40, -40, n + 80, n + 80, 4), [corners(*grow(win, 24), r + 24)], -.25, 0, M["wall"], .03)
-    plate(corners(*grow(win, 28), r + 28), [corners(*grow(win, 2), r + 2)], -.02, .17, M["cast"], .05)
-    plate(corners(*grow(win, 9), r + 9), [corners(*grow(win, -5), r - 5)], .0, .23, M["brass"], .03)
-    tube([(x, y, .03) for x, y in corners(*grow(win, -6), r - 6, 20)], 6, M["gum"], .01, True)
-    bolts = [(150 + 46 + 92 * k, y) for k in range(2) for y in (25.5, n - 25.5)]
+    plate(corners(*grow(win, 23), r + 23), [corners(*grow(win, 2), r + 2)], -.02, .17, M["cast"], .05)
+    plate(corners(*grow(win, 9), r + 9), [corners(*grow(win, -3), r - 3)], .0, .23, M["brass"], .03)
+    tube([(x, y, .03) for x, y in corners(*grow(win, -4), r - 4, 20)], 5, M["gum"], .01, True)
+    bolts = [(150 + 46 + 92 * k, y) for k in range(2) for y in (28, n - 28)]
     bolts += [(y, x) for x, y in bolts]
-    m = r + 18.5
+    m = r + 16
     for cx, cy, s in ((44 + r, 44 + r, 180), (n - 44 - r, 44 + r, 270), (n - 44 - r, n - 44 - r, 0), (44 + r, n - 44 - r, 90)):
         for a in (22.5, 67.5):
             t = math.radians(s + a)
             bolts.append((cx + math.cos(t) * m, cy + math.sin(t) * m))
     for x, y in bolts:
-        screw(x, y, .165, M["steel"], M["dark"], 7.2, "hex")
+        screw(x, y, .165, M["steel"], M["dark"], 6.2, "hex")
     shoot("porthole", n, n, floor=False)
 
 
@@ -185,6 +185,25 @@ def slot():
     shoot("slot", n, n)
 
 
+def rim(name, wide, mat):
+    n = 96
+    k = (10, 10, n - 20, n - 20)
+    plate(corners(*grow(k, wide), 6 + wide), [corners(*k, 7)], 0, .07, M[mat], .022)
+    shoot(name, n, n)
+
+
+@job
+def niche():
+    """Derselbe Stahlrand ohne Schirm darin: die Fächer der Werkzeugwand"""
+    rim("niche", 7, "steel")
+
+
+@job
+def lip():
+    """Messingrand der Leuchttafel mit dem Auftrag"""
+    rim("lip", 5.5, "brass")
+
+
 @job
 def meter():
     """Dasselbe mit Messingrand, für die Zählwerke"""
@@ -198,10 +217,26 @@ def meter():
 @job
 def counter():
     n = 140
-    plate(corners(8, 6, n - 16, n - 18, 15), [], 0, .24, M["cast"], .05)
-    for x in (22, n - 22):
-        screw(x, n - 27, .235, M["steel"], M["dark"], 4.4)
+    plate(corners(8, 6, n - 16, n - 18, 13), [], 0, .24, M["cast"], .05)
+    for x in (17.5, n - 17.5):
+        for y in (15.5, n - 21.5):
+            screw(x, y, .235, M["steel"], M["dark"], 3.5)
     shoot("counter", n, n)
+
+
+@job
+def flap():
+    """Ein Fallblatt: oben und unten je eine Klappe, dazwischen die Achse. Unten schauen die Kanten der Blätter darunter hervor"""
+    w, h = 60, 92
+    leaf = plain("blatt", (.022, .023, .023), .42, coat=.25)
+    box(-20, -20, w + 40, h + 40, -.2, -.1, M["dark"], .001, 1)
+    for k in range(4):
+        box(3 + k * .6, 46, w - 6 - k * 1.2, 43.5 - 2.6 * k, -.08 + .02 * k, -.062 + .02 * k, leaf, .012, 3)
+    top = box(3, 3.5, w - 6, 41, .0, .02, leaf, .02, 3)
+    top.rotation_euler = (math.radians(-1.6), 0, 0)
+    for x in (0, w - 5):
+        box(x, 41, 5, 8, -.05, .09, M["brass"], .012, 3)
+    shoot("flap", w, h, 4, floor=False)
 
 
 # ------------------------------------------------------------------ Einzelteile

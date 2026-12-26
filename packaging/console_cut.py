@@ -103,9 +103,10 @@ frame("porthole", 150, shade=False)
 frame("screen", 60)
 frame("card", 40)
 frame("sheet", 75)
-for name in ("key", "key-down", "go", "go-down", "halt", "halt-down", "slot", "meter"):
+for name in ("key", "key-down", "go", "go-down", "halt", "halt-down", "slot", "niche", "lip", "meter"):
     save(name, soft(load(name), 5), 88)
 save("counter", soft(load("counter"), 11))
+save("flap", load("flap"), 90, True)
 for name in ("gauge", "needle", "lamp", "lamp-on", "valve", "valve2", "bend", "bolts", "lever-off", "lever-on", "knob"):
     save(name, load(name) if name in ("bend", "bolts") else soft(load(name), 26 if name in ("valve", "valve2", "lamp", "lamp-on", "gauge") else 8), 88)
 save("pipes", loop(load("pipes"), 200, 1000, 60)[:, 200:1000])

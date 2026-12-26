@@ -366,8 +366,52 @@ function drawFiles() {
   drawFiles.look = look;
   $('#files').replaceChildren(...tabs);
   $('#file-tools').replaceChildren(...tools);
-  $('#files [aria-selected=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  fitTop();
 }
+
+/** Skripte und Knöpfe stehen oben in einer Reihe. Wird es eng, verlieren die Knöpfe erst ihr Zeichen, dann ihr Wort, danach rollen die Skripte.
+ *  Erst wenn nicht einmal das offene Skript ganz daneben passt, stehen die Knöpfe in einer eigenen Reihe darunter und füllen sie aus. */
+const SHAPES = ['', 'plain', 'signs', 'signs below', 'signs below plain'];
+function fitTop() {
+  const row = $('.top'), files = $('#files'), tools = $('#file-tools'), views = $('.views');
+  if (!row.clientWidth || !files.firstChild) return;
+  const key = [row.clientWidth, document.documentElement.style.getPropertyValue('--type'), document.documentElement.dataset.font, fonts(), document.documentElement.lang, drawFiles.look].join('|');
+  if (fitTop.key !== key) {
+    fitTop.key = key;
+    const width = (node) => node.getBoundingClientRect().width, s = getComputedStyle(row), room = row.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight), mine = openTab();
+    for (const shape of SHAPES) {
+      row.classList.remove('plain', 'signs', 'below');
+      if (shape) row.classList.add(...shape.split(' '));
+      const last = files.lastChild, all = last.offsetLeft + last.offsetWidth - files.firstChild.offsetLeft, rest = width(tools) + parseFloat(getComputedStyle(tools).marginLeft) + width(views) + parseFloat(s.columnGap);
+      if (row.classList.contains('below')) { if (views.scrollWidth <= views.clientWidth + 1) break; else continue; }
+      if ((shape === 'signs' ? mine[1] - mine[0] + 2 * PEEK : all) + rest <= room) break;
+    }
+    for (const button of views.children) button.title = row.classList.contains('signs') && !row.classList.contains('below') ? (button.ariaLabel ?? button.innerText.trim()) : '';
+  }
+  const [left, right] = openTab();   // das offene Skript samt seinem × ganz ins Bild, daneben schaut das nächste hervor
+  if (right - left + 2 * PEEK > files.clientWidth || left - PEEK < files.scrollLeft) files.scrollLeft = left - PEEK;
+  else if (right + PEEK > files.scrollLeft + files.clientWidth) files.scrollLeft = right + PEEK - files.clientWidth;
+  fadeFiles();
+}
+const PEEK = 22;
+/** Wo das offene Skript in der Reihe anfängt und aufhört. */
+function openTab() {
+  const files = $('#files'), tab = files.querySelector('[aria-selected=true]') ?? files.firstChild, end = tab.nextSibling?.className === 'delete' ? tab.nextSibling : tab;
+  return [tab.offsetLeft - files.firstChild.offsetLeft, end.offsetLeft + end.offsetWidth - files.firstChild.offsetLeft];
+}
+/** Wo noch Skripte versteckt sind, läuft die Reihe weich aus. */
+function fadeFiles() {
+  const files = $('#files');
+  files.classList.toggle('more-left', files.scrollLeft > 2);
+  files.classList.toggle('more-right', files.scrollLeft < files.scrollWidth - files.clientWidth - 2);
+}
+$('#files').addEventListener('scroll', fadeFiles, { passive: true });
+$('#files').addEventListener('wheel', (e) => {   // eine Maus hat nur ein Rad nach oben und unten
+  const files = $('#files');
+  if (e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY) || files.scrollWidth <= files.clientWidth) return;
+  e.preventDefault();
+  files.scrollLeft += e.deltaY;
+}, { passive: false });
 
 async function createScript() {
   const plain = tr('werkzeug', 'tools'), taken = new Set(Object.keys(scripts).map((name) => name.toLowerCase()));
@@ -516,8 +560,8 @@ let floaters = [];
 
 function buildResources() {
   for (const item of game.items) {
-    // Die Walzen sind einzelne Zeichen. Vorgelesen wird stattdessen die ganze Zahl mit ihrem Namen
-    const amount = el('b', { textContent: '0', ariaHidden: 'true' }), name = el('small', { textContent: item.name, ariaHidden: 'true' }), spoken = el('span', { className: 'sr' }), rate = el('small', { className: 'rate' }), flow = el('span', { className: 'flow' }), last = el('span', { className: 'last' }), told = el('span', { className: 'sr' });
+    // Die Blätter sind einzelne Zeichen. Vorgelesen wird stattdessen die ganze Zahl mit ihrem Namen
+    const amount = el('b', { ariaHidden: 'true' }), name = el('small', { textContent: item.name, ariaHidden: 'true' }), spoken = el('span', { className: 'sr' }), rate = el('small', { className: 'rate' }), flow = el('span', { className: 'flow' }), last = el('span', { className: 'last' }), told = el('span', { className: 'sr' });
     const box = el('div', { className: 'resource' }, icon(ICONS[item.key]), el('div', {}, amount, name, spoken, rate, told),
       el('span', { className: 'in-code' }, tr(`${item.name} im Code: `, `${item.name} in code: `), el('code', { textContent: item.code }), flow, last));
     box.style.setProperty('--c', item.color);
@@ -544,17 +588,49 @@ function placeLabel(box) {
   label.style.left = `${Math.round(Math.max(8 - left, Math.min(0, room - 8 - left - label.offsetWidth)))}px`;
 }
 
-/** Zählwerk: Jede Ziffer ist eine eigene Walze. Nur was sich ändert, dreht sich weiter. */
-function drums(box, text) {
-  while (box.childElementCount > text.length) box.lastChild.remove();
-  if (!box.childElementCount) box.replaceChildren();
-  for (const [i, sign] of [...text].entries()) {
-    const old = box.children[i], wheel = old ?? box.appendChild(el('i'));
-    if (wheel.textContent === sign) continue;
-    wheel.textContent = sign;
-    wheel.className = /\d/.test(sign) ? 'drum' : '';
-    if (old && !scene.reduced && !wheel.getAnimations().length) wheel.animate([{ transform: 'translateY(-70%)', opacity: 0.25 }, { transform: 'none', opacity: 1 }], { duration: 170, easing: 'ease-out' });
+/** Fallblattanzeige: Jede Ziffer steht auf einem eigenen Blatt und klappt um, wenn sie sich ändert. Vorn bleiben die Blätter leer, es sind immer mindestens so viele wie places. */
+function flaps(box, text, places) {
+  const signs = [], plain = /^[\d.,\s’']+$/.test(text);   // von hinten: { sign, dot }, dot ist der Punkt hinter dem Blatt
+  let dot = '', gap = false;
+  for (const sign of [...text].reverse()) {
+    if (/[\d\p{L}]/u.test(sign)) { signs.push({ sign, dot, gap }); dot = ''; gap = false; } else if (/\s/.test(sign)) gap = true; else { dot = sign; gap = true; }
   }
+  while (signs.length < places) signs.push({ sign: '', dot: '', gap: plain && signs.length % 3 === 0 && signs.length > 0 });
+  while (box.childElementCount > signs.length) box.firstChild.remove();
+  while (box.childElementCount < signs.length) box.prepend(el('i', { className: 'flap' }));
+  for (const [k, { sign, dot, gap }] of signs.entries()) {
+    const flap = box.children[signs.length - 1 - k];
+    flap.classList.toggle('gap', gap);
+    if ((flap.dataset.dot ?? '') !== dot) flap.dataset.dot = dot;
+    if (flap.goal === sign) continue;
+    const fresh = flap.goal === undefined;
+    flap.goal = sign;
+    if (!flap.busy) turnFlap(flap, fresh);
+  }
+}
+/** Lässt ein Blatt fallen: Die obere Hälfte der alten Ziffer klappt herunter, dahinter steht schon die neue. Wartet inzwischen die nächste, geht es gleich weiter. */
+function turnFlap(flap, still) {
+  const old = flap.sign ?? '', now = flap.goal;
+  if (old === now && flap.firstChild) return;
+  flap.sign = now;
+  if (!flap.firstChild) flap.append(el('span'), el('u', { className: 'was' }), el('u', { className: 'top' }), el('u', { className: 'low' }));
+  const [face, was, top, low] = flap.children;
+  face.textContent = now;
+  if (still || scene.reduced || document.hidden || view === 'menu') return;
+  flap.busy = true;
+  was.dataset.sign = top.dataset.sign = old;
+  low.dataset.sign = now;
+  flap.classList.add('turning');
+  const falls = 85 + Math.random() * 30;   // keine zwei Blätter fallen genau gleich
+  top.animate([{ transform: 'none', filter: 'brightness(1.25)' }, { transform: 'scaleY(0)', filter: 'brightness(.45)' }], { duration: falls, easing: 'cubic-bezier(.5, 0, .9, .6)', fill: 'forwards' });
+  const last = low.animate([{ transform: 'scaleY(0)', filter: 'brightness(1.7)' }, { transform: 'none', filter: 'brightness(1)', offset: 0.7 }, { transform: 'scaleY(.93)', offset: 0.84 }, { transform: 'none', filter: 'brightness(1)' }], { duration: falls * 1.35, delay: falls, easing: 'ease-out', fill: 'both' });
+  last.onfinish = () => {
+    flap.classList.remove('turning');
+    top.getAnimations().forEach((a) => a.cancel());
+    last.cancel();
+    flap.busy = false;
+    if (flap.goal !== flap.sign) turnFlap(flap);
+  };
 }
 
 // Ändert sich, sobald eine Schrift fertig geladen ist: Was vorher gemessen wurde, stimmt dann nicht mehr
@@ -566,8 +642,8 @@ const fonts = () => document.fonts.status + fontsLoaded;
 function counterWidth(names, compact, tight) {
   const root = document.documentElement, key = [names.join(), compact, tight, root.style.getPropertyValue('--type'), root.dataset.font, innerWidth > 1000, innerHeight > 700, fonts()].join('|');
   if (counterWidth[key]) return counterWidth[key];
-  const amount = el('b', { className: 'long' });
-  drums(amount, number(tight ? 888888 : 8888888));
+  const amount = el('b');
+  flaps(amount, number(tight ? 888888 : 8888888), 0);
   const probe = el('div', { className: `probe${compact ? ' compact' : ''}${tight ? ' tight' : ''}`, ariaHidden: 'true' },
     el('div', { className: 'resource' }, icon(ICONS.nodule), el('div', {}, amount, ...[...names, `${number(8888)}/min`].map((textContent) => el('small', { textContent })))));
   document.body.append(probe);
@@ -580,10 +656,10 @@ function counterWidth(names, compact, tight) {
 function placeCounters() {
   const box = $('#resources'), known = state.known, n = known.length, names = known.map((key) => resources[key].name), room = (columns) => (box.clientWidth - 8 * (columns - 1)) / columns;
   // Spalten, kleine Schilder, ohne Symbol
-  const ways = n > 5 ? [[6, 1, 0], [4, 1, 0], [4, 1, 1], [3, 1, 0], [3, 1, 1]] : [[n, 0, 0], [n, 1, 0], [n, 1, 1], [4, 0, 0], [3, 0, 0], [3, 1, 0], [3, 1, 1]].filter(([columns]) => columns <= n);
+  const ways = n > 5 ? [[6, 1, 0], [6, 1, 1], [5, 1, 0], [5, 1, 1], [4, 1, 0], [4, 1, 1], [3, 1, 0], [3, 1, 1]] : [[n, 0, 0], [n, 1, 0], [n, 1, 1], [4, 0, 0], [3, 0, 0], [3, 1, 0], [3, 1, 1]].filter(([columns]) => columns <= n);
   const [columns, compact, tight] = (ways.find(([columns, ...how]) => room(columns) >= counterWidth(names, ...how)) ?? ways.at(-1)).map((v, i) => (i ? Boolean(v) : v));
   box.classList.toggle('compact', compact);
-  box.classList.toggle('low', n / columns > 2 && innerHeight < 640);   // niedriges Fenster: Die Menge je Minute steht dann nur im Schild, das aufklappt
+  box.classList.toggle('low', n > columns && innerHeight < 1000);   // mehrere Reihen und wenig Höhe: Die Menge je Minute steht dann nur im Schild, das aufklappt
   box.style.setProperty('--columns', columns);
   box.style.setProperty('--fit', Math.max(0.72, Math.min(1, (room(columns) - 16) / (counterWidth(names, compact, tight) - 12))).toFixed(2));
   if (tight !== Boolean(drawResources.tight)) {
@@ -651,11 +727,10 @@ function drawResources(dt) {
       r.box.classList.add('gain');
       setTimeout(() => r.box.classList.remove('gain'), 450);
     }
-    shown[key] = value === null || Math.abs(goal - value) < 1 ? goal : value + (goal - value) * Math.min(1, dt * (drawResources.easy?.[key] > performance.now() ? 2.6 : 9));
+    shown[key] = value !== null && Math.abs(goal - value) >= 1 && drawResources.easy?.[key] > performance.now() ? value + (goal - value) * Math.min(1, dt * 2.6) : goal;   // sonst springt die Zahl gleich, umklappen tun die Blätter von selbst
     const text = shown[key] < (drawResources.tight ? 1e6 : 1e7) ? number(shown[key])
       : shown[key].toLocaleString(locale(), { notation: 'compact', maximumFractionDigits: 1 });
-    drums(r.amount, text);
-    r.amount.classList.toggle('long', text.length > (drawResources.tight ? 5 : 7));
+    flaps(r.amount, text, drawResources.tight ? 6 : 7);
   }
 }
 
@@ -1568,9 +1643,11 @@ function refit() {
   layout();
   fitMission();
   placeCounters();
+  fitTop();
   fitControls();
 }
 addEventListener('resize', refit);
+new ResizeObserver(([{ target }]) => $('#mission').style.setProperty('--foot', `${target.offsetHeight}px`)).observe($('.mission-actions'));   // so weit unten hört die Leuchttafel auf
 document.fonts.addEventListener('loadingdone', refit);
 
 function drawControls() {
@@ -2029,7 +2106,7 @@ const opening = guard(async (again = false) => {
         if (text && line.textContent !== text[2]) line.textContent = text[2];
         const rolling = s > CUT.years + 0.7 && s < CUT.boat - 0.45;
         years.classList.toggle('on', rolling);
-        if (rolling) drums(count, String(calm ? 0 : prologue.years).padStart(2, '0'));
+        if (rolling) flaps(count, String(calm ? 0 : prologue.years).padStart(2, '0'), 2);
         while (cue < FILM_SOUNDS.length && FILM_SOUNDS[cue][0] <= s) { const [at, name, level] = FILM_SOUNDS[cue++]; if (!calm && s - at < 1) sound.film(name, level); if (name === 'years') sound.quiet(false); }
       }, () => skipped || prologue.over || prologue !== scene.prologue);
     }
@@ -2122,7 +2199,7 @@ function receive(next) {
 }
 
 function layout() {
-  const head = Math.round($('#resources').getBoundingClientRect().bottom) + 11, ring = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ring'));
+  const head = Math.round($('#resources').getBoundingClientRect().bottom) + 10, ring = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ring'));
   const signs = [...$('#resources').children].filter((n) => n.offsetWidth).at(-1);
   $('#bulkhead').hidden = !signs || $('#deck').clientWidth - signs.offsetLeft - $('#resources').offsetLeft - signs.offsetWidth < 124;   // die Lampe nur, wenn neben den Zählwerken Platz ist
   if (view === 'play' && layout.head !== head) document.documentElement.style.setProperty('--head', `${layout.head = head}px`);   // unter den Zählwerken fängt das Bullauge an

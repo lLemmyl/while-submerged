@@ -11,7 +11,7 @@
 /* Dieses Blatt regelt Anordnung und Verhalten. Wie etwas aussieht (Stahl, Tafel, Papier), steht in surfaces.css. Farben nur über die Namen, die dort je Material festgelegt sind */
 :root {
   --type: 1; --code: 1;   /* Textgröße der Oberfläche und des Codes, aus den Einstellungen */
-  --panel: min(46vw, 720px); --gap: 36px;   /* --gap: Abstand vom Fensterrand, dort liegt der Rahmen aus Stahl */
+  --panel: min(max(43vw, min(46vw, 552px)), 720px); --gap: 36px;   /* --gap: Abstand vom Fensterrand, dort liegt der Rahmen aus Stahl */
   --ui: "Barlow Semi Condensed", "Segoe UI", sans-serif; --display: var(--ui); --title: "Saira Stencil One", var(--ui); --hand: "Patrick Hand", "Segoe UI", sans-serif; --book: Bitter, Georgia, serif;
   --mono: "JetBrains Mono", Consolas, monospace; --sans: var(--ui);
 }
@@ -41,13 +41,12 @@ svg.solid { fill: currentColor; stroke: none; }
 .resource > * { transition: opacity .5s; } .resource.empty > * { opacity: .5; }
 .resource svg { width: 26px; height: 26px; color: var(--c); flex: none; filter: drop-shadow(0 0 6px color-mix(in srgb, var(--c) 55%, transparent)); }
 .resource b { display: block; font: 600 calc(20px * var(--type) * var(--fit, 1))/1.1 var(--display); font-variant-numeric: tabular-nums; }
-.resource b.long { font-size: calc(15px * var(--type) * var(--fit, 1)); line-height: 22px; letter-spacing: -.02em; } .compact .resource b.long { font-size: max(12px, 12px * var(--type) * var(--fit, 1)); line-height: inherit; }
 .resource small { color: var(--soft); font-size: max(12px, 12px * var(--type) * var(--fit, 1)); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .compact { grid-template-columns: repeat(var(--columns, 6), minmax(0, 1fr)) !important; gap: 6px 8px !important; }
 .probe { position: absolute; left: 0; top: 0; visibility: hidden; pointer-events: none; display: block !important; } .probe .resource { width: max-content; } .probe .resource small { overflow: visible; }
 .compact .resource { gap: 4px; padding: 5px 4px 4px 5px; border-radius: 8px; }
-.compact .resource svg { width: 17px; height: 17px; } .compact .resource b { font-size: clamp(13px, 1.1vw, 16px); } .compact .resource small { display: block; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; }
-.tight .resource { padding: 7px 8px 6px; } .tight .resource svg { display: none; } .tight .resource small { letter-spacing: -.02em; } :root[data-font=dyslexic] .tight .resource small { letter-spacing: -.08em; }
+.compact .resource svg { width: 17px; height: 17px; } .compact .resource small { display: block; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; }
+.tight .resource svg { display: none; } .tight .resource small { letter-spacing: -.02em; } :root[data-font=dyslexic] .tight .resource small { letter-spacing: -.08em; }
 .resource { position: relative; } .resource .in-code { position: absolute; left: 0; top: calc(100% + 5px); z-index: 3; padding: 5px 10px; border-radius: 8px; background: var(--sheet); border: 1px solid var(--edge-strong); color: var(--text); font-size: calc(13px * var(--type)); white-space: nowrap; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .15s; }
 .resource:is(:hover, .named) .in-code { opacity: 1; visibility: visible; } .in-code code, #concept .names code { font-family: var(--mono); color: var(--glow); }
 .resource.gain svg { animation: gain .45s ease-out; }
@@ -92,7 +91,7 @@ svg.solid { fill: currentColor; stroke: none; }
 #mission:is(.near, .brief, .folded) #mission-almost { display: flex; gap: 8px; margin-top: 7px; padding-block: 5px; } #mission:is(.near, .brief, .folded) #mission-almost[hidden] { display: none; } #mission:is(.near, .brief, .folded) #mission-almost::before { flex: none; width: 20px; height: 20px; } #mission:is(.near, .brief, .folded) #mission-almost b { flex: none; }
 /* „Neu“ an einem Knopf, damit nicht nur die Farbe es sagt. Der Pfeil zeigt, wo es weitergeht */
 :is(#mission-news.new, #mission-riddle.fresh, #mission-project.fresh)::after { content: attr(data-new); padding: 0 7px; border-radius: 8px; background: var(--sun); color: var(--go-ink); font-size: calc(12px * var(--type)); font-weight: 700; line-height: 1.5; text-shadow: none; }
-#mission-news.new::after { background: var(--go-ink); color: var(--sun); }
+#mission-news.new::after { background: #2a1600; color: #ffd98f; }
 :is(#mission-buy, #open-upgrades).goal::before { content: ""; flex: none; width: 0; height: 0; border: solid transparent; border-width: 6px 0 6px 9px; border-left-color: currentColor; animation: here 1.6s ease-in-out infinite; } @keyframes here { 50% { transform: translateX(3px); } }
 .aside { align-self: flex-start; margin-top: 14px; padding: 6px 0; min-height: 34px; color: var(--muted); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; } .aside:hover { color: var(--text); } .aside[hidden] { display: none; } #projects > .aside { flex: none; margin: 10px 24px 0; } .riddle-body .next { margin: 14px 0 0; color: var(--muted); } .riddle-body .next:empty { display: none; }
 #mission-note { display: block; margin-top: 8px; color: var(--soft); } #mission-note[hidden] { display: none; }
@@ -124,14 +123,15 @@ svg.solid { fill: currentColor; stroke: none; }
 #panel { position: fixed; top: 0; right: 0; bottom: 0; width: var(--panel); display: flex; flex-direction: column; background: linear-gradient(180deg, #082938, #041a25 45%, #03141d); border-left: 1px solid var(--edge-strong); box-shadow: -18px 0 60px rgba(0, 8, 14, .65); }
 #grip { position: absolute; left: 0; top: 0; bottom: 0; width: 7px; cursor: ew-resize; z-index: 5; }
 #grip:hover { background: linear-gradient(90deg, color-mix(in srgb, var(--glow) 50%, transparent), transparent); }
-.top { display: flex; flex-wrap: wrap-reverse; align-items: center; gap: 0 10px; padding: 8px 10px 0 14px; border-bottom: 1px solid var(--edge); }
-/* Reicht der Platz nicht für Reiter und Menü, kommt das Menü in eine eigene Zeile darüber */
-.tabs { display: flex; flex: 1 1 165px; min-width: 0; align-self: end; } #files { display: flex; overflow-x: auto; scrollbar-width: none; min-width: 60px; } #file-tools { display: flex; flex: none; }
+/* Eine Reihe. Wie sie sich bei wenig Platz hilft, steht in main.js bei fitTop() */
+.top { display: flex; align-items: center; gap: 0 10px; padding: 8px 10px 0 14px; border-bottom: 1px solid var(--edge); }
+.tabs { display: flex; flex: 1 1 0; min-width: 0; align-self: end; } #files { display: flex; overflow-x: auto; scrollbar-width: none; min-width: 60px; } #file-tools { display: flex; flex: none; }
 #files button, #file-tools button { padding: 8px 13px 10px; color: var(--muted); font-size: calc(13px * var(--type)); white-space: nowrap; border-bottom: 2px solid transparent; }
 #files button:hover, #file-tools button:hover { color: var(--text); }
 #files [aria-selected=true] { color: var(--text); border-color: var(--glow); }
 #files .delete { padding: 8px 8px 10px 0; margin-left: -6px; }
-.views { display: flex; gap: 4px; padding-bottom: 7px; flex: none; margin-left: auto; }
+.views { display: flex; gap: 4px; padding-bottom: 7px; flex: none; margin-left: auto; } .views svg { flex: none; width: 19px; height: 19px; } .top.plain :is(#open-upgrades, #open-handbook) svg { display: none; }
+.top.signs:not(.below) .views span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .views button { padding: 6px 12px; border-radius: 8px; font-weight: 550; display: flex; align-items: center; gap: 7px; }
 .views button:hover, .views button.active { background: var(--raised); color: var(--glow); }
 #badge { width: 8px; height: 8px; border-radius: 50%; background: var(--sun); box-shadow: 0 0 10px var(--sun); }
