@@ -225,7 +225,7 @@ if (part === '1') {
   await click('#open-upgrades');
   await sleep(500);
   const card = `[...document.querySelectorAll('.node')].find(n => /FAST_FORWARD/.test(n.textContent))`;
-  await ev(`${card}.querySelector('button').id = 'buy'`);
+  await ev(`${card}.querySelector('.buy').id = 'buy'`);
   T('Vier Stufen', (await ev(`${card}.querySelectorAll('.pips i').length`)) === 4);
   T('Karte nicht höher als die anderen', await ev(`${card}.offsetHeight <= Math.max(...[...document.querySelectorAll('.node')].filter(n => n !== ${card}).map(n => n.offsetHeight))`), await ev(`[...document.querySelectorAll('.node')].map(n => n.offsetHeight)`));
   await shot('karte');

@@ -87,7 +87,7 @@ for (const value of ['1', '1.15', '1.3']) {
 }
 await click('#open-upgrades');
 await sleep(500);
-const font = await ev(`(n => n.getBoundingClientRect().height / n.offsetHeight * parseFloat(getComputedStyle(n).fontSize))(document.querySelector('.node p'))`);
+const font = await ev(`(n => n.getBoundingClientRect().height / n.offsetHeight * parseFloat(getComputedStyle(n).fontSize))(document.querySelector('.node h3'))`);
 T('Upgrades bei sehr großer Schrift lesbar', font >= 15, font);
 T('Wand dahinter ist leer', await ev(`!document.querySelector('#mission').checkVisibility({ visibilityProperty: true })`));
 await shot('upgrades_gross');

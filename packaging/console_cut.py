@@ -88,6 +88,16 @@ def tile(name, size, quality=80):
 if OUT == "dial":
     dial()
     sys.exit()
+if SRC.rstrip("/\\").endswith("goods"):   # die Teile in der Werkstatt, siehe goods.py: ein Bild und dazu der Umriss, den man sieht, solange es noch fehlt
+    OUT = os.path.join(HERE, "..", "web", "surfaces", "goods")
+    os.makedirs(OUT, exist_ok=True)
+    for name in sorted(f[:-4] for f in os.listdir(SRC) if f.endswith(".png")):
+        a = soft(load(name), 22)
+        save(name, a, 84)
+        shape = np.zeros_like(a)
+        shape[..., 3] = 255 * np.clip((a[..., 3] / 255 - .84) / .12, 0, 1)
+        Image.fromarray(shape.astype("uint8"), "RGBA").resize((a.shape[1] // 2, a.shape[0] // 2), 3).save(f"{OUT}/{name}-outline.webp", quality=60, alpha_quality=70, method=6)
+    sys.exit()
 tile("wall", 1024)
 frame("porthole", 150, shade=False)
 frame("screen", 60)

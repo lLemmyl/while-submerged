@@ -84,7 +84,7 @@ await ev(`[...document.querySelectorAll('#tree .node')].at(-1).scrollIntoView({ 
 await shot('baum');
 for (const level of [1, 2]) {
   T(`Stufe ${level} gekauft`, await until(async () => (await ev(`[...document.querySelectorAll('#tree .node')].at(-1).querySelectorAll('.on').length`)) >= level
-    || (await ev(`(() => { const b = [...document.querySelectorAll('#tree .node')].at(-1).querySelector('button'); if (!b.disabled) b.click(); return false; })()`)), 8000));
+    || (await ev(`(() => { const b = [...document.querySelectorAll('#tree .node')].at(-1).querySelector('.buy'); if (!b.disabled) b.click(); return false; })()`)), 8000));
 }
 await click('#upgrades .close');
 T('Kein Platz mehr zu kaufen', await until(async () => { await click('#mission-free'); await sleep(300); const gone = !(await seen('.free-room')); await click('#free .close'); return gone; }, 8000));

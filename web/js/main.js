@@ -595,21 +595,51 @@ function placeCounters() {
 
 // Die Belohnung kommt erst sichtbar dazu, wenn man die Meldung gelesen hat. Sonst zeigt der Zähler etwas anderes als das eigene Programm
 const held = {};   // Rohstoff -> was noch nicht mitgezählt ist
-function payLater(indices) {
+/** Was es für diese Missionen gibt: { Rohstoff: Menge } */
+function lootOf(indices) {
   const sum = {};
   for (const i of indices) for (const [item, amount] of tasks()[i].reward) sum[item] = (sum[item] ?? 0) + amount;
-  for (const [item, amount] of Object.entries(sum)) {
-    const box = resources[item].box, reset = state.reset;
-    held[item] = (held[item] ?? 0) + amount;
-    setTimeout(() => {
-      held[item] -= amount;
-      if (state.reset !== reset || box.hidden) return;
-      box.querySelector('.bonus')?.remove();
-      const bonus = el('i', { className: 'bonus', ariaHidden: 'true', textContent: tr(`+${number(amount)} Belohnung`, `+${number(amount)} reward`) });
-      box.append(bonus);
-      setTimeout(() => bonus.remove(), 2600);
-      if (!document.hidden && view === 'play') sound.gain(item);
-    }, 1300);
+  return sum;
+}
+/** Die Belohnung zählt oben erst mit, wenn sie dort ankommt: Die Meldung ruft land(item), sobald sie hinübergeflogen ist, siehe flyLoot(). Spätestens nach wait Millisekunden kommt sie von selbst. */
+function payLater(indices, wait = 1300) {
+  const sum = lootOf(indices), reset = state.reset, open = new Set(Object.keys(sum));
+  for (const [item, amount] of Object.entries(sum)) held[item] = (held[item] ?? 0) + amount;
+  const land = (item) => {
+    if (!open.delete(item)) return;
+    held[item] -= sum[item];
+    const { box } = resources[item];
+    if (state.reset !== reset || box.hidden) return;
+    drawResources.easy = { ...drawResources.easy, [item]: performance.now() + 1700 };   // diese Zahl zählt sichtbar hoch
+    box.querySelector('.bonus')?.remove();
+    const bonus = el('i', { className: 'bonus', ariaHidden: 'true', textContent: tr(`+${number(sum[item])} Belohnung`, `+${number(sum[item])} reward`) });
+    box.append(bonus);
+    setTimeout(() => bonus.remove(), 2600);
+  };
+  setTimeout(() => { for (const item of [...open]) { if (!document.hidden && view === 'play') sound.gain(item); land(item); } }, wait);
+  return { sum, land };
+}
+
+/** Aus der Meldung fliegen die Rohstoffe im Bogen zu ihrem Schild oben links, und dort zählt es hoch. */
+function flyLoot({ sum, land }, prizes) {
+  for (const [k, [item, amount]] of Object.entries(sum).entries()) {
+    const box = resources[item].box, from = prizes[k].querySelector('svg').getBoundingClientRect(), goal = box.querySelector('svg')?.getBoundingClientRect();
+    if (scene.reduced || document.hidden || box.hidden || !goal?.width || !from.width) { setTimeout(() => { land(item); sound.arrive(1, true); }, 900 + k * 260); continue; }
+    const many = Math.min(8, 3 + Math.floor(Math.log2(amount))), x = goal.x + goal.width / 2 - from.x - from.width / 2, y = goal.y + goal.height / 2 - from.y - from.height / 2;
+    for (let i = 0; i < many; i++) {
+      const bit = el('i', { className: 'loot-bit', ariaHidden: 'true' }, icon(ICONS[item])), side = (i % 2 ? 1 : -1) * (24 + Math.random() * 46), up = -60 - Math.random() * 70;
+      bit.style.cssText = `--c: ${resources[item].color}; left: ${from.x + from.width / 2 - 17}px; top: ${from.y + from.height / 2 - 17}px`;
+      document.body.append(bit);
+      const arc = Array.from({ length: 15 }, (_, n) => { const t = n / 14, q = 1 - t; return { transform: `translate(${2 * q * t * (x * 0.35 + side) + t * t * x}px, ${2 * q * t * (y * 0.35 + up) + t * t * y}px) scale(${0.5 + 0.9 * Math.sin(Math.min(1, t * 2.4) * Math.PI / 2) - 0.75 * t * t}) rotate(${side * t * 3}deg)`, opacity: n ? 1 : 0 }; });
+      bit.animate(arc, { duration: 760 + Math.random() * 120, delay: 850 + k * 330 + i * 75, easing: 'cubic-bezier(.45, .05, .6, 1)', fill: 'backwards' }).onfinish = () => {
+        bit.remove();
+        if (view !== 'play') return land(item);
+        sound.arrive(i / many, i === many - 1);
+        land(item);
+        box.classList.remove('gain'); void box.offsetWidth; box.classList.add('gain');
+        setTimeout(() => box.classList.remove('gain'), 450);
+      };
+    }
   }
 }
 
@@ -621,7 +651,7 @@ function drawResources(dt) {
       r.box.classList.add('gain');
       setTimeout(() => r.box.classList.remove('gain'), 450);
     }
-    shown[key] = value === null || Math.abs(goal - value) < 1 ? goal : value + (goal - value) * Math.min(1, dt * 9);
+    shown[key] = value === null || Math.abs(goal - value) < 1 ? goal : value + (goal - value) * Math.min(1, dt * (drawResources.easy?.[key] > performance.now() ? 2.6 : 9));
     const text = shown[key] < (drawResources.tight ? 1e6 : 1e7) ? number(shown[key])
       : shown[key].toLocaleString(locale(), { notation: 'compact', maximumFractionDigits: 1 });
     drums(r.amount, text);
@@ -910,9 +940,9 @@ function drawPractice() {
   const project = tasks()[training?.index]?.project ? tasks()[training.index] : null;
   if (training?.done && drawPractice.done !== training.index) {
     sound.mission(tasks()[training.index]?.challenge ? 'smart' : '');
-    if (project ? !drawPractice.paid : drawPractice.missed === training.index) payLater([training.index]);
-    if (project) notify(tr('Projekt geschafft', 'Project complete'), project.title, tr('Das kommt ins Logbuch: ganz allein gebaut.', 'One for the logbook: built all by yourself.'), drawPractice.paid ? '' : rewardText([training.index]));
-    else notify(tr('Übung geschafft', 'Exercise complete'), game.missions[training.index].title, tr('Das sitzt. Abgehakt im Logbuch.', 'You’ve got it. Ticked off in the logbook.'), drawPractice.missed === training.index ? rewardText([training.index]) : '');
+    const pay = (project ? !drawPractice.paid : drawPractice.missed === training.index) ? payLater([training.index], 12000) : null;
+    if (project) notify(tr('Projekt geschafft', 'Project complete'), project.title, tr('Das kommt ins Logbuch: ganz allein gebaut.', 'One for the logbook: built all by yourself.'), '', { pay });
+    else notify(tr('Übung geschafft', 'Exercise complete'), game.missions[training.index].title, tr('Das sitzt. Abgehakt im Logbuch.', 'You’ve got it. Ticked off in the logbook.'), '', { pay });
   }
   drawPractice.key = key;
   drawPractice.done = training?.done ? training.index : null;
@@ -1361,16 +1391,13 @@ function startTour(full = false) {
 /** 1 Knolle, 20 Knollen */
 const amountOf = (item, amount) => `${number(amount)} ${amount === 1 ? resources[item].one : resources[item].name}`;
 
-/** Was es für diese Missionen gibt: „+20 Knollen, +15 Erz“ */
-function rewardText(indices) {
-  const sum = {};
-  for (const i of indices) for (const [item, amount] of tasks()[i].reward) sum[item] = (sum[item] ?? 0) + amount;
-  return Object.entries(sum).map(([item, amount]) => `+${amountOf(item, amount)}`).join(', ');
-}
+/** Dasselbe als Text: „+20 Knollen, +15 Erz“ */
+const rewardText = (indices) => Object.entries(lootOf(indices)).map(([item, amount]) => `+${amountOf(item, amount)}`).join(', ');
 
 const messages = { list: [], since: 0, hold: 0, timer: null };
 /** Alle Einblendungen warten in einer Reihe, und jede bleibt so lange, dass man sie lesen kann. */
-function notify(kind, title, text, reward = '', sign = null) { post({ kind, title, text, reward, sign, rank: 0 }); }
+/** pay: Belohnung aus payLater(). big: Ein ganzer Abschnitt ist geschafft */
+function notify(kind, title, text, reward = '', { pay = null, big = false } = {}) { post({ kind, title, text, reward, pay, big, rank: 0 }); }
 /** Erfolge und Sterne: Sie kommen nach der Mission und nur, solange man wirklich spielt. */
 function cheer(kind, title, text, reward = '', sign = null, extra = false) { post({ kind, title, text, reward, sign, extra, rank: 1 }); }
 function post(message) {
@@ -1378,7 +1405,7 @@ function post(message) {
   messages.list.sort((a, b) => a.rank - b.rank);
   nextMessage();
 }
-function forgetMessages() { messages.list = []; $('#toast').hidden = true; }
+function forgetMessages() { for (const { pay } of messages.list) if (pay) for (const item in pay.sum) pay.land(item); messages.list = []; $('#toast').hidden = true; }
 /** Gerade erst aufgegangen und noch nicht gelesen? */
 const reading = () => !$('#toast').hidden && performance.now() - messages.since < messages.hold;
 function nextMessage() {
@@ -1396,16 +1423,20 @@ function nextMessage() {
     message = { ...message, kind: tr(`${all.length} Erfolge auf einmal`, `${all.length} achievements at once`), title: all.map((m) => m.title).join(', '), signs: all.map((m) => m.sign),
       text: all.some((m) => m.extra) ? tr('Neues für deine Drohne ist auch dabei. Schau ins Spielmenü.', 'There is something new for your drone, too. Look in the game menu.') : message.text };
   }
-  const { kind, title, text, reward, sign, signs = sign ? [sign] : [], rank } = message, toast = $('#toast');
+  const { kind, title, text, reward, sign, signs = sign ? [sign] : [], rank, pay, big } = message, toast = $('#toast');
   toast.classList.remove('done'); void toast.offsetWidth; toast.classList.add('done');
   toast.classList.toggle('many', title.length > 40);
-  toast.replaceChildren(...(signs.length > 1 ? [el('div', { className: 'signs' }, ...signs.slice(0, 6).map((name) => badge(name, true)))] : signs.map((name) => badge(name, true))), el('small', { textContent: kind }), el('strong', { textContent: title }), ...(reward ? [el('em', { textContent: reward })] : []), el('span', { textContent: text }));
+  toast.classList.toggle('big', Boolean(big));
+  const time = big ? 7000 : pay ? 5800 : 5000, prizes = Object.entries(pay?.sum ?? {}).map(([item, amount]) => { const prize = el('div', { className: 'prize' }, icon(ICONS[item]), el('b', { textContent: `+${number(amount)} ` }), el('small', { textContent: amount === 1 ? resources[item].one : resources[item].name })); prize.style.setProperty('--c', resources[item].color); return prize; });
+  toast.style.setProperty('--time', `${time}ms`);
+  toast.replaceChildren(...(signs.length > 1 ? [el('div', { className: 'signs' }, ...signs.slice(0, 6).map((name) => badge(name, true)))] : signs.map((name) => badge(name, true))), el('small', { textContent: kind }), el('strong', { textContent: title }), ...(prizes.length ? [el('div', { className: 'prizes' }, ...prizes)] : []), ...(reward ? [el('em', { textContent: reward })] : []), el('span', { textContent: text }));
   toast.hidden = false;
+  if (pay) flyLoot(pay, prizes);
   if (rank) sound.upgrade();
   messages.since = now;
-  messages.hold = Math.max(2800, Math.min(4600, 1500 + 32 * `${kind}${title}${text}${reward}`.length));
+  messages.hold = Math.max(big ? 4600 : pay ? 3300 : 2800, Math.min(4600, 1500 + 32 * `${kind}${title}${text}${reward}`.length));
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { toast.hidden = true; }, 5000);
+  toastTimer = setTimeout(() => { toast.hidden = true; }, time);
   if (messages.list.length) messages.timer = setTimeout(nextMessage, messages.hold);
 }
 
@@ -1445,10 +1476,10 @@ function missionDone(from, to) {
     output.append(el('button', { type: 'button', className: 'back', textContent: tr('Geschafft! Geht auch so …', 'Done! Another way …'), onclick: () => showBetter(done) }));
     toEnd(output);
   }
-  payLater(passed);
+  const pay = payLater(passed, 12000), ended = passed.map((i) => game.missions[i].section).find(([, at, all]) => at === all);
   const between = (list) => list.filter((x) => x.after >= from && x.after < to), fresh = between(game.riddles), known = fresh.length && game.riddles[0] !== fresh[0];
-  notify(tr('Mission geschafft', 'Mission complete'), done.title,
-    next ? `${tr('Als Nächstes', 'Up next')}: ${next.title}${entry}${known ? tr(' · Neues Rätsel auf der Karte', ' · New puzzle on the card') : ''}` : tr('Das war die letzte.', 'That was the last one.'), [newStars(state.stars[done.key]), rewardText(passed)].filter(Boolean).join('   '));
+  notify(ended ? tr('Abschnitt geschafft', 'Section complete') : tr('Mission geschafft', 'Mission complete'), ended ? ended[0] : done.title,
+    next ? `${tr('Als Nächstes', 'Up next')}: ${next.title}${entry}${known ? tr(' · Neues Rätsel auf der Karte', ' · New puzzle on the card') : ''}` : tr('Das war die letzte.', 'That was the last one.'), newStars(state.stars[done.key]), { pay, big: Boolean(ended) });
   if (fresh.length && !known) notify(tr('Neu', 'New'), tr('Dein erstes Rätsel', 'Your first puzzle'), tr('Code lesen statt schreiben: freiwillig, mit kleiner Belohnung. Du findest es auf der Missionskarte und immer im Spielmenü.', 'Reading code instead of writing it: voluntary, with a small reward. You will find it on the mission card and always in the game menu.'));
   for (const project of between(game.projects)) notify(tr('Neues Projekt', 'New project'), project.title, tr('Eine freie Aufgabe ohne festen Weg. Sie steht auf der Missionskarte und immer im Spielmenü.', 'An open task without a fixed way. It is on the mission card and always in the game menu.'));
   if (next && to >= ASK_FROM) askSoon();
@@ -1579,55 +1610,112 @@ function drawControls() {
 }
 
 // ---------------------------------------------------------------- Upgrades
+const goods = (key, more = '') => `url("${new URL(`surfaces/goods/${key}${more}.webp`, document.baseURI)}")`;
+/** Das Teil an der Wand: solange es fehlt, nur sein Umriss, siehe goods.py */
+const thing = (key) => { const box = el('span', { className: 'thing' }, el('i', { className: 'shade' }), el('i', { className: 'real' })); box.style.setProperty('--part', goods(key)); box.style.setProperty('--outline', goods(key, '-outline')); return box; };
+
+const buy = guard(async (key) => {
+  const { node, button } = nodes[key], first = !state.levels[key];
+  if (button.disabled || !(await api('unlock', { key })).done) return;
+  pickPart(key);
+  sound.bolt();
+  setTimeout(() => (first ? sound.unlocked() : sound.upgrade()), 240);
+  for (const box of [node, $('#part')]) { box.classList.remove('bought'); void box.offsetWidth; box.classList.add('bought'); }
+  if (!scene.reduced) sparks(node.querySelector('.picture'));
+});
+
+/** Funken, wenn ein Teil an seinen Platz fällt */
+function sparks(box) {
+  for (let i = 0; i < 18; i++) {
+    const spark = el('i', { className: 'spark' }), a = Math.random() * Math.PI * 2, far = 30 + Math.random() * 62, x = Math.cos(a) * far * 1.4, y = Math.sin(a) * far;
+    box.append(spark);
+    spark.animate([{ transform: `translate(0, 0) rotate(${a}rad) scale(1.3)`, opacity: 1 }, { transform: `translate(${x}px, ${y * 0.8 - 10}px) rotate(${a}rad)`, opacity: 1, offset: 0.5 }, { transform: `translate(${x * 1.25}px, ${y + 34}px) rotate(${a + 0.7}rad) scale(.3)`, opacity: 0 }],
+      { duration: 480 + Math.random() * 420, delay: 190, easing: 'cubic-bezier(.15, .7, .5, 1)', fill: 'backwards' }).onfinish = () => spark.remove();
+  }
+}
+
 function buildTree() {
   for (const u of game.upgrades) {
     const node = el('div', { className: 'node' });
     [node.style.gridColumn, node.style.gridRow] = PLACES[u.key];
     const pips = el('div', { className: 'pips' }, ...u.costs.map(() => el('i')));
     const price = el('div', { className: 'price' });
-    const button = el('button', { type: 'button', onclick: guard(async () => {
-      const first = !state.levels[u.key];
-      if ((await api('unlock', { key: u.key })).done) {
-        node.classList.remove('bought');
-        void node.offsetWidth;
-        node.classList.add('bought');
-        if (first) sound.unlocked(); else sound.upgrade();
-      }
-    }) });
-    node.append(el('h3', {}, icon(ICONS[u.key]), u.title), el('code', { textContent: u.code }), pips, el('p', { textContent: u.text }), price, button);
+    const picture = el('button', { type: 'button', className: 'picture', ariaLabel: tr(`${u.title}: ansehen`, `${u.title}: look at it`), onclick: () => pickPart(u.key) }, thing(u.key));
+    const button = el('button', { type: 'button', className: 'buy', onclick: () => buy(u.key) });
+    node.append(picture, el('h3', { textContent: u.title }), codeName(u.code), pips, price, button);
+    node.addEventListener('focusin', () => pickPart(u.key));
+    node.addEventListener('click', () => pickPart(u.key));
     node.dataset.goal = tr('Deine Mission', 'Your mission');
     $('#tree').append(node);
     nodes[u.key] = { ...u, node, pips, price, button };
   }
 }
 
+/** Upgrade.SPEED, bricht nur hinter dem Punkt um */
+const codeName = (code) => { const [a, b] = code.split('.'); return el('code', {}, `${a}.`, el('wbr'), b); };
+/** Was eine Stufe kostet. exact: auch zeigen, wie viel davon noch fehlt */
+const costTags = (cost, exact) => Object.entries(cost ?? {}).map(([k, v]) => {
+  const enough = !exact || state.items[k] >= v, tag = el('span', { className: enough ? '' : 'short' }, icon(ICONS[k]), el('b', { textContent: enough ? number(v) : `${number(state.items[k])} / ${number(v)}` }), el('small', { textContent: v === 1 ? resources[k].one : resources[k].name }));
+  tag.style.setProperty('--c', resources[k].color);
+  if (!enough) tag.title = tr(`Es fehlen noch ${amountOf(k, v - state.items[k])}`, `You still need ${amountOf(k, v - state.items[k])}`);
+  return tag;
+});
+const partOf = (n) => {
+  const level = state.levels[n.key], cost = n.costs[level], missing = n.needs.filter((k) => !state.levels[k]);
+  return { level, cost, missing, able: Boolean(cost && !missing.length && Object.entries(cost).every(([k, v]) => state.items[k] >= v)) };
+};
+const buyWord = ({ level, cost, missing }) => (!cost ? tr('Voll ausgebaut', 'Fully built') : missing.length ? tr('Gesperrt', 'Locked') : level ? tr('Ausbauen', 'Upgrade') : tr('Freischalten', 'Unlock'));
+
 function drawTree(force) {
   let ready = false;
-  const names = Object.fromEntries(game.upgrades.map((u) => [u.key, u.title]));
   for (const n of Object.values(nodes)) {
-    const level = state.levels[n.key], cost = n.costs[level], missing = n.needs.filter((k) => !state.levels[k]);
-    const able = cost && !missing.length && Object.entries(cost).every(([k, v]) => state.items[k] >= v);
+    const now = partOf(n), { level, cost, missing, able } = now;
     ready ||= able;
     const key = JSON.stringify([level, able, missing, !missing.length && cost && Object.keys(cost).map((k) => Math.min(state.items[k], cost[k]))]);
     if (n.drawn === key && !force) continue;
     n.drawn = key;
     n.node.classList.toggle('owned', level > 0);
-    n.node.classList.toggle('ready', Boolean(able));
+    n.node.classList.toggle('ready', able);
     n.node.classList.toggle('locked', missing.length > 0);
+    n.node.classList.toggle('full', !cost);
     [...n.pips.children].forEach((p, i) => p.classList.toggle('on', i < level));
     n.button.disabled = !able;
-    n.button.textContent = !cost ? tr('Voll ausgebaut', 'Fully built') : missing.length ? tr('Gesperrt', 'Locked') : level ? tr('Ausbauen', 'Upgrade') : tr('Freischalten', 'Unlock');
-    n.price.replaceChildren(...(missing.length ? [`${tr('Braucht', 'Needs')} ${missing.map((k) => names[k]).join(tr(' und ', ' and '))}`]
-      : Object.entries(cost ?? {}).map(([k, v]) => {
-        const enough = state.items[k] >= v, span = el('span', { textContent: enough ? amountOf(k, v) : `${number(state.items[k])} / ${amountOf(k, v)}`, className: enough ? '' : 'short' });
-        if (!enough) span.title = tr(`Es fehlen noch ${amountOf(k, v - state.items[k])}`, `You still need ${amountOf(k, v - state.items[k])}`);
-        span.style.setProperty('--c', resources[k].color);
-        return span;
-      })));
+    n.button.textContent = buyWord(now);
+    n.price.replaceChildren(...(missing.length ? [el('i', { textContent: `${tr('Braucht', 'Needs')} ${missing.map((k) => nodes[k].title).join(tr(' und ', ' and '))}` })] : costTags(cost, true)));
   }
   $('#badge').hidden = !ready;
   if ($('#upgrades').hidden) return;
+  drawPart();
   for (const [key, r] of Object.entries(resources)) r.coin.textContent = `${short(state.items[key])} ${state.items[key] === 1 ? r.one : r.name}`;
+}
+
+// Das Datenblatt neben der Wand: alles über das Teil, das man gerade ansieht
+function pickPart(key) {
+  if (drawPart.key === key) return;
+  drawPart.key = key;
+  for (const n of Object.values(nodes)) n.node.classList.toggle('picked', n.key === key);
+  drawPart();
+}
+function drawPart() {
+  const n = nodes[drawPart.key], box = $('#part');
+  if (!n) return;
+  const now = partOf(n), { level, missing } = now, drawn = JSON.stringify([n.key, n.drawn]);
+  if (drawPart.drawn === drawn) return;
+  const turned = drawPart.shown !== n.key;
+  Object.assign(drawPart, { drawn, shown: n.key });
+  const opens = Object.values(nodes).filter((o) => o.needs.includes(n.key) && !o.node.hidden).map((o) => o.title);
+  const open = (cost, i) => i <= level || Object.keys(cost).every((k) => state.known.includes(k)), far = n.costs.findIndex((cost, i) => !open(cost, i)), many = n.costs.length;   // ab far kostet es etwas, das man noch gar nicht kennt
+  const steps = el('ol', {}, ...n.costs.slice(0, far < 0 ? many : far).map((cost, i) => el('li', { className: i < level ? 'have' : i === level && !missing.length ? 'next' : 'later' },
+    el('b', { textContent: many > 1 ? tr(`Stufe ${i + 1}`, `Level ${i + 1}`) : tr('Preis', 'Price') }), i < level ? el('em', { textContent: tr('eingebaut', 'fitted') }) : el('span', { className: 'cost' }, ...costTags(cost, i === level && !missing.length)))),
+  ...(far < 0 ? [] : [el('li', { className: 'later' }, el('b', { textContent: far + 1 < many ? tr(`Stufe ${far + 1} bis ${many}`, `Levels ${far + 1} to ${many}`) : tr(`Stufe ${many}`, `Level ${many}`) }), el('span', { textContent: tr('noch unerforscht', 'not explored yet') }))]));
+  const button = el('button', { type: 'button', className: 'buy', disabled: !now.able, textContent: buyWord(now), onclick: () => buy(n.key) });
+  const kept = document.activeElement?.closest?.('#part .buy');
+  box.className = [level > 0 && 'owned', now.able && 'ready', missing.length && 'locked', box.classList.contains('bought') && !turned && 'bought'].filter(Boolean).join(' ');
+  box.replaceChildren(el('div', { className: 'part-view' }, thing(n.key)), el('div', { className: 'part-body' }, el('h3', { textContent: n.title }), codeName(n.code), el('p', { textContent: n.text }),
+    ...(missing.length ? [el('p', { className: 'needs', textContent: `${tr('Braucht vorher', 'Needs first')}: ${missing.map((k) => nodes[k].title).join(', ')}` })] : []), steps,
+    ...(opens.length ? [el('p', { className: 'opens', textContent: `${tr('Danach möglich', 'Makes possible')}: ${opens.join(', ')}` })] : [])), button);
+  if (kept) (button.disabled ? n.node.querySelector('.picture') : button).focus();
+  if (turned) box.scrollTop = 0; else box.querySelector('li.next')?.scrollIntoView({ block: 'nearest' });
 }
 
 /** Kapitel 2 zeigt sich erst nach dem Auftauchen. Vorher wäre der Baum fast doppelt so breit. */
@@ -1662,7 +1750,7 @@ function sheet(id, open = $(id).hidden) {
   for (const other of ['#upgrades', '#handbook', '#coach']) $(other).hidden = other !== id || !open;
   $('#menu').hidden = true;
   $('#open-handbook').classList.toggle('active', !$('#handbook').hidden);
-  if (!$('#upgrades').hidden && state) { drawTree(true); drawChapter(); drawLinks(); setZoom(store.get('zoom', null)); centerTree(); }
+  if (!$('#upgrades').hidden && state) { drawChapter(); pickPart(($('.node.goal') && Object.values(nodes).find((n) => n.node.matches('.goal')) || Object.values(nodes).find((n) => !n.node.hidden && partOf(n).able) || nodes[drawPart.key] || nodes.drive).key); drawTree(true); drawLinks(); setZoom(store.get('zoom', null)); centerTree(); }
 }
 
 // Größe der Karten: verkleinert wird nur das Bild, die Karten selbst merken nichts davon
@@ -2215,9 +2303,9 @@ function buildDeveloper() {
     daytime: (value) => { scene.wonders.fixed = value || null; },
     wonder: (name) => { play(); scene.wonders.play(name); },
     leave: guard(async () => { await changeRun('developer', { on: false }); store.set('script', 'main.py'); location.reload(); }),
-    sounds: { ...Object.fromEntries(['click', 'open', 'launch', 'halt', 'build', 'error', 'ping', 'upgrade', 'unlocked', 'visit', 'whale', 'rise'].map((name) => [name, () => sound[name]()])),
+    sounds: { ...Object.fromEntries(['click', 'open', 'launch', 'halt', 'build', 'error', 'ping', 'upgrade', 'unlocked', 'bolt', 'page', 'visit', 'whale', 'rise'].map((name) => [name, () => sound[name]()])),
       ...Object.fromEntries(['nodule', 'ore', 'crystal', 'data', 'relic', 'pearl'].map((item) => [`gain ${item}`, () => sound.gain(item)])),
-      mission: () => sound.mission(), 'mission section': () => sound.mission('section'), 'mission smart': () => sound.mission('smart') },
+      arrive: () => { for (let i = 0; i < 6; i++) setTimeout(() => sound.arrive(i / 6, i === 5), i * 75); }, mission: () => sound.mission(), 'mission section': () => sound.mission('section'), 'mission smart': () => sound.mission('smart') },
     scenes: {
       [tr('Anfang', 'Opening')]: () => opening(true), [tr('Auftauchen', 'Surfacing')]: () => finale('surface'), [tr('Station', 'Station')]: () => finale('station'),
       [tr('Logbuch und Erklärung', 'Logbook and explanation')]: act(() => { seen.drop('log:'); openNews(state.mission ?? 0, true); }),
@@ -2226,7 +2314,8 @@ function buildDeveloper() {
       [tr('Weiter vorn einsteigen', 'Skip ahead')]: act(skipAhead),
       [tr('Neuigkeiten', 'What’s new')]: async () => showNews((await api('dev', { action: 'news' })).news),
       [tr('Frage nach Absturz', 'Question after a crash')]: () => { game.crashed ||= tr('Nur ein Beispiel aus dem Entwicklermodus.', 'Just an example from developer mode.'); askCrash(); },
-      [tr('Meldung', 'Message')]: act(() => notify(tr('Mission geschafft', 'Mission complete'), mission().title, tr('So sieht eine Meldung aus.', 'This is what a message looks like.'), '+20')),
+      [tr('Meldung', 'Message')]: act(() => notify(tr('Mission geschafft', 'Mission complete'), mission().title, tr('So sieht eine Meldung aus.', 'This is what a message looks like.'), '', { pay: { sum: Object.fromEntries(mission().reward), land() {} } })),
+      [tr('Meldung am Ende eines Abschnitts', 'Message at the end of a section')]: act(() => notify(tr('Abschnitt geschafft', 'Section complete'), mission().section[0], tr('So sieht eine Meldung aus.', 'This is what a message looks like.'), '', { big: true, pay: { sum: Object.fromEntries(mission().reward), land() {} } })),
       [tr('Nach Feedback fragen', 'Ask for feedback')]: act(() => askFeedback()), [tr('… am Ende', '… at the end')]: act(() => askFeedback(true)),
       [tr('Hinweise', 'Tips')]: act(() => tour.tip(['help', 'step', 'book', 'fast'][buildDeveloper.tip = ((buildDeveloper.tip ?? -1) + 1) % 4])),
       [tr('Alles wie beim ersten Mal', 'Everything as if new')]: act(() => { seen.keep(['tour']); offerTip.last = null; }),

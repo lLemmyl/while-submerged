@@ -176,7 +176,7 @@ for (const end = Math.min(total, i + Number(count)); i < end; i++) {
         await click('#mission-buy', bought);
         await sleep(900);
         if (i % 3 === 0) await shot(i + 1 + '_u');
-        if ((await api('peek')).mission === i) await click('.node.goal button', bought);
+        if ((await api('peek')).mission === i) await click('.node.goal .buy', bought);
         await sleep(700);
         // Das Glückwunsch-Fenster kann schon davor liegen, dann wird unten erst dieses geschlossen
         if (await ev(`!document.querySelector('#upgrades').hidden && !document.querySelector('#dialog').open`))

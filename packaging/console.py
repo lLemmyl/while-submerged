@@ -309,13 +309,18 @@ def knob():
     shoot("knob", 36, 46)
 
 
-for name, build in JOBS.items():
-    if ONLY and name not in ONLY:
-        continue
-    T.reset()
-    T.scene = bpy.context.scene
-    T._shared.clear()
-    random.seed(name)
-    materials()
-    sky()
-    build()
+def run():
+    for name, build in JOBS.items():
+        if ONLY and name not in ONLY:
+            continue
+        T.reset()
+        T.scene = bpy.context.scene
+        T._shared.clear()
+        random.seed(name)
+        materials()
+        sky()
+        build()
+
+
+if __name__ == "__main__":
+    run()

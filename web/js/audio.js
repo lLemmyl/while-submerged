@@ -309,6 +309,15 @@ export class Sound {
     this.play({ f: 260, to: 720, length: 0.09, level: 0.07 * crowd.level, wet: 0.2, pan });   // Blase
   }
 
+  /** Die Belohnung kommt am Zählwerk an: Die Trommel tickt höher und höher, zuletzt schlägt eine kleine Glocke an. part: 0 bis 1 */
+  arrive(part, last) {
+    if (this.ready('arrive', 0.02)) {
+      this.play({ f: 1150 + part * 620, to: 760 + part * 420, length: 0.035, level: 0.05, type: 'square', cut: 3400, wet: 0.12, pan: -0.45 });
+      this.play({ f: hertz(note(4 + Math.round(part * 7))), length: 0.24, level: 0.05, type: 'triangle', wet: 0.4, pan: -0.45 });
+    }
+    if (last) for (const [f, length, level] of [[1567.98, 1.5, 0.075], [3150, 0.9, 0.026], [4730, 0.5, 0.012], [783.99, 0.8, 0.03]]) this.play({ at: 0.06, f, length, level, wet: 0.9, pan: -0.45 });
+  }
+
   build() {
     const crowd = this.crowd('build', 0.09);
     if (!crowd) return;
@@ -331,6 +340,13 @@ export class Sound {
   launch() { if (this.ready('launch', 0.1)) [0, 2, 4].forEach((k, i) => this.play({ at: i * 0.07, f: hertz(note(k)), length: 0.25, level: 0.08, type: 'triangle' })); }
   halt() { if (this.ready('halt', 0.1)) [4, 1].forEach((k, i) => this.play({ at: i * 0.09, f: hertz(note(k)), length: 0.22, level: 0.07, type: 'triangle' })); }
   error() { if (this.ready('error', 0.3)) for (const f of [116, 123]) this.play({ f, to: f * 0.8, length: 0.45, level: 0.11, type: 'sawtooth', cut: 700 }); }
+
+  /** Ein Teil wird eingebaut: Ratsche, dann sitzt es */
+  bolt() {
+    if (!this.ready('bolt', 0.2)) return;
+    for (let i = 0; i < 4; i++) this.play({ at: i * 0.045, f: 1500 + i * 130, to: 900, length: 0.03, level: 0.035, type: 'square', cut: 3600, wet: 0.15 });
+    for (const [f, length, level] of [[92, 0.34, 0.26], [331, 0.5, 0.045], [787, 0.75, 0.03], [1342, 0.6, 0.016]]) this.play({ at: 0.21, f, to: f * (f < 100 ? 0.55 : 0.995), length, level, wet: 0.5 });
+  }
 
   upgrade() {
     if (!this.ready('upgrade', 0.2)) return;
