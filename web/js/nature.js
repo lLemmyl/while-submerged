@@ -119,6 +119,24 @@ export function table(seed) {
 }
 
 /** Röhrenschwämme */
+/** Eine Gruppe Seepocken auf y = 0: kleine geriffelte Krater, in der Mitte dicht und groß, am Rand vereinzelt */
+export function barnacles(seed, count = 20, long = 0.13, wide = 0.13) {
+  const rnd = random(seed), spots = [];
+  for (let tries = 0; spots.length < count && tries < count * 30; tries++) {
+    const a = rnd() * 6.283, far = rnd() ** 0.8, bay = 0.65 + 0.35 * Math.sin(a * 2 + seed) + 0.25 * Math.sin(a * 3 + seed * 2), stray = rnd() < 0.14 ? 1.7 : 1, r = (0.016 + 0.024 * (1 - far) + 0.016 * rnd() ** 2) / stray ** 0.7, x = Math.cos(a) * far * bay * stray * long, z = Math.sin(a) * far * bay * stray * wide;
+    if (spots.every(([u, w, q]) => Math.hypot(u - x, w - z) > (q + r) * 0.8)) spots.push([x, z, r]);
+  }
+  return spots.map(([x, z, r]) => {
+    const g = new T.LatheGeometry([[1.05, -0.3], [0.88, 0.36], [0.62, 0.86], [0.48, 0.84], [0.40, 0.30], [0, 0.24]].map(([a, b]) => new T.Vector2(a, b)), 16), p = g.attributes.position, c = [], tall = 0.8 + rnd() * 0.4;
+    for (let k = 0; k < p.count; k++) {
+      const row = k % 6, rib = row < 3 && Math.floor(k / 6) % 2 ? 0.93 : 1, l = [0.30, 0.62, 1, 0.62, 0.05, 0.03][row] * (rib < 1 ? 0.62 : 1);
+      p.setXYZ(k, p.getX(k) * rib * r, p.getY(k) * tall * r, p.getZ(k) * rib * r); c.push(l, l, l);
+    }
+    g.computeVertexNormals(); g.setAttribute('color', new T.Float32BufferAttribute(c, 3)); g.deleteAttribute('uv');
+    const one = g.toNonIndexed().rotateX((rnd() - 0.5) * 0.4).rotateZ((rnd() - 0.5) * 0.4).translate(x, 0, z); one.userData.middle = [x, 0, z]; return one;
+  });
+}
+
 export function sponge(seed) {
   const rnd = random(seed), parts = [];
   for (let i = 0; i < 7; i++) {

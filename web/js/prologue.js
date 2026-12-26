@@ -38,6 +38,7 @@ export class Prologue {
     this.storm.moor(m);
     this.skiff = m.loose();
     await scene.compile(scene.level, this.storm.scene, this.storm.camera);
+    await scene.compile(scene.level);       // was am Rumpf wächst
     m.show();
   }
 
@@ -90,7 +91,7 @@ export class Prologue {
   /** Aussehen des Rumpfs: k = 0 neu, 1 so, wie man ihn findet */
   past(k) {
     const { look: l } = this.scene.environment.meridian;
-    l.uMoss.value = soft(k, 0.30, 1); l.uRust.value = smooth(k, 0.05, 0.8); l.uPaint.value = 1; l.uFray.value = smooth(k, 0.08, 0.92); l.uName.value = 1 - smooth(k, 0.12, 0.62); l.uFlood.value = 0;
+    l.uMoss.value = 0.70 * smooth(k, 0.02, 0.20) + 0.30 * smooth(k, 0.30, 0.95); l.uCreep.value = k >= 1 ? 1 : 0.02 + 0.98 * soft(k, 0.03, 0.80);   // erst ein dünner Film aus den Nähten, dann Seepocken l.uRust.value = smooth(k, 0.05, 0.8); l.uPaint.value = 1; l.uFray.value = smooth(k, 0.08, 0.92); l.uName.value = 1 - smooth(k, 0.12, 0.62); l.uFlood.value = 0;
   }
 
   /** Die Kamera. Erst am Grund auf das sinkende Boot, dann langsam herum zu dem Platz, an dem das eigene landet, zuletzt in die gewohnte Ansicht */
@@ -131,7 +132,8 @@ export class Prologue {
     env.movers = [{ at: boat.position.toArray(), r: [3.9, 1.4 + 1.2 * (1 - rest), 1.5], turn: m.turn, k: Number(s < CUT.years + 2) }];
     m.propeller.visible = true; m.propeller.rotation.x = -time * 0.7 * (1 - rest);
     const age = this.grow; this.past(age);
-    for (const [i, mesh] of this.grown.entries()) mesh.scale.setScalar(Math.max(0.001, soft(age, 0.28 + i * 0.2, 0.75 + i * 0.2)));
+    m.age.value = age;                      // dann Krusten, zuletzt Äste und Tang, jede Pflanze von ihrer Wurzel aus
+    for (const mesh of this.grown) mesh.visible = age > 0.3;
     env.past = -1 + age * 1.0;   // das Riff: am Anfang leer, am Ende wie im ersten Abschnitt
     const local = (x, y_, z_) => boat.localToWorld(w.set(x, y_, z_));
     if (!calm && s < CUT.years + 1) {
@@ -220,7 +222,7 @@ export class Prologue {
     if (!this.tiles) for (let i = 0; i < scene.state.size ** 2; i++) scene.births[i] = now - 10;
     if (d) { d.group.visible = true; d.group.rotation.set(0, d.yaw, 0, 'XYZ'); d.body.rotation.x = 0; }
     env.past = null; env.traces.group.visible = true; env.movers = [];
-    m.look.uFray.value = 0;
+    m.look.uFray.value = 0; m.look.uCreep.value = 1;
     this.skiff.done();
     m.young(this.grown);
     m.show();

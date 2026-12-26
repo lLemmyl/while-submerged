@@ -7,7 +7,7 @@ import { cleft, crevice, gemstone } from './crevice.js';
 import { DISH, dishHead, dishMount, lampBeam, lampGlass, lampHead, lampMounts, LAMPS, patch, sweep } from './fixtures.js';
 import { ball, box, brass, can, cream, dark, flat, orange, red, ring, rope, side, steel, V, wood } from './forms.js';
 import { shellModel } from './shell.js';
-import { anemone, branching, grass, rock, sponge, submarine, tube } from './nature.js';
+import { anemone, barnacles, branching, grass, rock, sponge, submarine, tube } from './nature.js';
 import { seaMaterial, uniforms } from './shaders.js';
 import { acrylic, hide, LEAN, propeller, PROPS, skiff, wreckage } from './skiff.js';
 import { plan } from './station.js';
@@ -17,6 +17,7 @@ const place = (parts, x, z, { turn = 0, size = 1, y = 0 } = {}) => parts.map((g)
 function grown(g, color, x, y, z, size, turn = [0, 0, 0]) {
   const c = new T.Color(color), p = g.attributes.color;
   for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) * c.r, p.getY(i) * c.g, p.getZ(i) * c.b);
+  g.userData.root = [x, y, z];   // von hier aus wächst sie im Film
   return g.applyMatrix4(new T.Matrix4().compose(V(x, y, z), new T.Quaternion().setFromEuler(new T.Euler(...turn)), V(size, size, size)));
 }
 /** Punkt auf dem Rumpf: x längs, a = Winkel von oben zur Kamera hin */
@@ -309,10 +310,17 @@ export function marks() {
 /** Was auch als Tuschezeichnung im Logbuch steht, siehe packaging/drawings.mjs. Nach einer Änderung hier die Zeichnung neu machen. */
 export const YARD = { lantern, plans, posts, yard: yardFrame, buoy: radioBuoy, tank: () => tank(0.55), tanks: saddles, shelf, cargo, bench: () => workbench(true), oldbench: () => workbench(false), board: drawingBoard };
 
+/** Kleines, das flach auf dem Rumpf sitzt, dem Blech nach gebogen. Jedes Stück wächst an seinem eigenen Platz */
+function stuck(parts, color, x, a) {
+  return parts.map((g) => { const [u, , w] = g.userData.middle, [px, py, pz] = skin(x + u, a + w / 0.8); return grown(g.translate(-u, 0, -w), color, px, py, pz, 1, [a + w / 0.8, 0, 0]); });
+}
+/** Seepocken [x, Winkel, wie viele, wie weit längs und um den Rumpf herum]: an Nähten und am Bauch, nie auf Namen oder Bullaugen */
+const POCKS = [[1.90, 1.12, 34, 0.13, 0.42], [2.58, 0.92, 24, 0.12, 0.34], [-1.86, 1.36, 26, 0.12, 0.30], [-2.55, 0.80, 18, 0.10, 0.22], [0.21, 1.72, 32, 0.40, 0.16], [-0.52, 1.80, 28, 0.13, 0.30], [1.24, 1.70, 30, 0.14, 0.34], [1.62, 0.34, 18, 0.24, 0.11], [-1.52, 0.30, 15, 0.22, 0.10], [2.22, 1.74, 22, 0.32, 0.14]];
+
 // ------------------------------------------------------------------------------------------------ Was am Boot hängt
 const deck = {
   weeds: () => { const p = []; const rnd = random(5); for (let i = 0; i < 15; i++) { const x = -2.4 + i * 0.35, tall = rnd(), a = Math.abs(x) < 1.75 ? -0.15 - Math.abs(tall - 0.45) * 1.1 : (tall - 0.45) * 1.5; p.push(grown(i % 3 ? grass(i % 2 + 3) : branching(i + 2, { depth: 3 }), i % 3 ? '#4f8a35' : '#7a7a46', ...skin(x, a, -0.03), 0.55 + rnd() * 0.5, [a * 0.9, rnd() * 6, 0])); } return { stone: p }; },
-  crust: () => ({ stone: [grown(sponge(4), '#c9983a', ...skin(2.1, 0.5), 0.75, [0.5, 0, -0.2]), grown(anemone(), '#c86a9a', ...skin(-1.95, 0.35), 0.8, [0.35, 0, 0.2]), grown(branching(6), '#c9583a', 0.45, 1.5, 0.35, 0.55, [0.4, 0, 0]), grown(sponge(9), '#8a63b8', ...skin(1.5, -0.2), 0.7)] }),
+  crust: () => ({ stone: [grown(sponge(4), '#c9983a', ...skin(2.1, 0.5), 0.75, [0.5, 0, -0.2]), grown(anemone(), '#c86a9a', ...skin(-1.95, 0.35), 0.8, [0.35, 0, 0.2]), grown(branching(6), '#c9583a', 0.45, 1.5, 0.35, 0.55, [0.4, 0, 0]), grown(sponge(9), '#8a63b8', ...skin(1.5, -0.2), 0.7), ...POCKS.flatMap(([x, a, count, long, wide], i) => stuck(barnacles(i + 3, count, long, wide), ['#a08556', '#8c7049', '#ab9370'][i % 3], x, a))] }),
   hatchOpen: () => ({ steel: [can(0.225, 0.245, 0.05, dark, [0.50, 1.585, 0], [0, 0, 0], 32), ring(0.196, 0.020, brass, [0.50, 1.622, 0], flat), box(0.13, 0.05, 0.05, dark, [0.50, 1.610, -0.225])], light: [can(0.185, 0.185, 0.01, '#ffc56a', [0.50, 1.612, 0], [0, 0, 0], 28)] }),
   chain: () => { const steel = [], light = [], at = (i) => V(-2.0 + i * 0.36, 1.16 - 0.05 * Math.sin((i % 3) * 1.05), 0.3); steel.push(tube(Array.from({ length: 13 }, (_, i) => at(i)), 0.008, 0.008, dark, dark, 5, 48)); for (let i = 0; i < 13; i++) { const q = at(i); light.push(ball(0.034, i % 2 ? '#ffc56a' : '#ffe6b0', [q.x, q.y - 0.045, q.z])); } return { steel, light }; },
   antenna: () => ({ steel: [strut([0.1, 1.5, -0.12], [0.1, 3.1, -0.12], 0.018, steel, 7), ...[2.4, 2.7, 2.95].map((y, i) => strut([0.1, y, -0.42 + i * 0.07], [0.1, y, 0.18 - i * 0.07], 0.009, steel, 5)), strut([0.1, 2.9, -0.12], [-1.9, 0.9, 0.1], 0.005, rope, 4), strut([0.1, 2.9, -0.12], [2.3, 0.7, 0.05], 0.005, rope, 4)], light: [ball(0.045, '#ff5a40', [0.1, 3.14, -0.12])] }),
@@ -403,13 +411,17 @@ function lid() {
 /** Wie weit die Luke offen steht, 0 bis 1 */
 export const swing = (mesh, open) => { mesh.rotation.x = -2.45 * open; };
 
+/** Pflanzen, die von ihrer Wurzel aus wachsen, Äste von innen nach außen. aGrow: Wurzel und wann sie anfangen, aFar: wie weit sie reichen. uAge 1: fertig */
+const sprouting = (age) => seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, metalness: 0, side: T.DoubleSide }), { relief: true, uniforms: { uAge: age }, vertexHead: 'attribute vec4 aGrow; attribute float aFar; uniform float uAge;',
+  vertex: '{ float g = clamp((uAge - aGrow.w) / max(0.001, 0.98 - aGrow.w) * 1.35, 0.0, 1.0); g = g * g * (3.0 - 2.0 * g); vec3 way = transformed - aGrow.xyz; transformed = aGrow.xyz + way * min(1.0, g * 1.001 * aFar / max(length(way), 0.0001)); }', fragment: '{ vec2 r = rockRelief(vWorld * 1.7, nw, 0.7); diffuseColor.rgb *= 0.65 + 0.7 * r.x; }' });
+
 export class Meridian {
   /** env: die Umgebung mit height, group und den gemeinsamen Materialien. station: Platz der Station */
   constructor(env, station) {
     Object.assign(this, { env, station, chapter: null, now: hullAt(0), t: 1, news: [] });
-    this.look = { uMoss: { value: 1 }, uRust: { value: 1 }, uPaint: { value: 0 }, uFray: { value: 0 }, uName: { value: 0 }, uFlood: { value: 0 }, uWet: { value: 0 }, uWash: { value: 0 }, tName: { value: nameplate() } };
+    this.look = { uMoss: { value: 1 }, uRust: { value: 1 }, uPaint: { value: 0 }, uFray: { value: 0 }, uName: { value: 0 }, uFlood: { value: 0 }, uWet: { value: 0 }, uWash: { value: 0 }, uCreep: { value: 1 }, tName: { value: nameplate() } };
     this.hull = seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, metalness: 0.35 }), { relief: true, uniforms: this.look, vertexHead: 'varying vec3 vPart;', vertex: 'vPart = position;',
-      fragmentHead: 'varying vec3 vPart; uniform float uMoss, uRust, uPaint, uFray, uName, uFlood, uWet, uWash; uniform sampler2D tName;', fragment: /* glsl */`
+      fragmentHead: 'varying vec3 vPart; uniform float uMoss, uRust, uPaint, uFray, uName, uFlood, uWet, uWash, uCreep; uniform sampler2D tName;', fragment: /* glsl */`
       { float up = nw.y, a = atan(vPart.z, vPart.y), body = step(length(vPart.yz), 0.9); vec3 plain = nw; vec2 r = rockRelief(vPart * 0.72, nw, mix(0.22, 0.65, uRust));   // am Boot festgemacht, denn es bewegt sich auch
         // Neue Farbe wächst vom Bug nach hinten: unten Rostschutz, darüber ein heller Streifen, oben Creme. Der Turm wird orange
         float front = smoothstep(-0.25, 0.25, (vPart.x + 3.4) / 6.8 - 1.0 + uPaint * 1.5 - 0.25 + (r.y - 0.5) * 0.35) * step(0.001, uPaint);
@@ -431,7 +443,10 @@ export class Meridian {
         vec2 ink = body * step(0.0, vPart.z) * step(0.0, uv.x) * step(uv.x, 1.0) * step(0.0, uv.y) * step(uv.y, 1.0) * texture2D(tName, uv).rg * uName;
         float wipe = body * smoothstep(1.55, 1.15, length(vec2(vPart.x * 0.95, (a - 0.81) * 3.2))) * uName;   // hier wurde gewischt
         float moss = smoothstep(0.35, 0.9, up + (r.x - 0.5) * 0.7 + (uMoss - 1.0) * 1.1) * (1.0 - wipe) * step(0.01, uMoss);
+        float isle = smoothstep(0.38, 0.62, texture2D(tSand, vPart.xy * 0.13 + vPart.z * 0.09).a * 0.7 + texture2D(tSand, vPart.zx * 0.47 + vPart.y * 0.31).a * 0.3), reach = uCreep * 1.35 - 0.47, edge = min(seam, abs(up - 0.72) * 0.9) + (isle - 0.5) * 0.7 + (r.y - 0.5) * 0.16, spread = uCreep >= 1.0 ? 1.0 : smoothstep(reach + 0.05, reach - 0.05, edge), rim = spread * smoothstep(reach - 0.14, reach, edge) * (1.0 - uCreep);   // im Zeitraffer kriecht der Bewuchs aus Nähten und Kanten hervor, vorn frisch und hellgrün
+        moss *= spread;
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.085, 0.125, 0.070) * (0.5 + r.x), moss * 0.72);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.075, 0.125, 0.045) * (0.45 + 1.1 * r.x), max(rim, spread * (1.0 - uCreep) * 0.7) * smoothstep(-0.9, 0.3, up) * (1.0 - wipe) * 0.75);
         // Helle Buchstaben auf Rost, dunkle auf neuer Farbe, dazwischen nichts Halbes. Der Name kommt zuletzt: Kein Moos und kein Rost deckt ihn zu
         float navy = smoothstep(0.42, 0.58, front);
         diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb * 0.42, vec3(0.42, 0.37, 0.27), navy), ink.g * mix(0.85, 0.25, navy));
@@ -655,9 +670,15 @@ export class Meridian {
   old() {
     const things = this.after.filter((thing) => thing.old);
     this.build(this.after.filter((thing) => !thing.old && thing.make !== skiff));
-    return things.flatMap((thing) => Object.entries(this.shapes(thing)).map(([name, g]) => { const mesh = new T.Mesh(g, this.paint(name, 'boat')); this.boat.add(mesh); return mesh; }));
+    this.age = { value: 1 }; const material = sprouting(this.age);
+    return things.flatMap((thing, k) => Object.values(thing.make(this.env)).map((parts) => {   // Krusten zuerst, der hohe Tang zuletzt. Jede Pflanze hat ihre eigene Zeit
+      const mesh = new T.Mesh(T.mergeGeometries(parts.map((part_, i) => {
+        const g = part_.index ? part_.toNonIndexed() : part_, p = g.attributes.position, root = part_.userData.root, from = (thing.make === deck.crust ? 0.34 : 0.50) + ((i * 0.618 + k * 0.3) % 1) * 0.26, data = new Float32Array(p.count * 4), far = new Float32Array(p.count); let most = 0; g.deleteAttribute('uv');
+        for (let j = 0; j < p.count; j++) { data.set([...root, from], j * 4); most = Math.max(most, Math.hypot(p.getX(j) - root[0], p.getY(j) - root[1], p.getZ(j) - root[2])); }
+        g.setAttribute('aGrow', new T.BufferAttribute(data, 4)); g.setAttribute('aFar', new T.BufferAttribute(far.fill(most), 1)); return g; })), material);
+      this.boat.add(mesh); return mesh; }));
   }
-  young(meshes) { for (const mesh of meshes) mesh.removeFromParent(); this.build(this.after); }
+  young(meshes) { for (const mesh of meshes) { mesh.removeFromParent(); mesh.geometry.dispose(); mesh.material.dispose(); } this.build(this.after); }
 
   /** Das eigene Boot als bewegliche Gruppe. home: sein Platz, lean: wie es dort liegt */
   loose() {

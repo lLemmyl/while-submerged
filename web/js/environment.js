@@ -73,7 +73,8 @@ class Crowd {
     this.shown = -1;
     this.since = mesh.userData.since;
     this.alive = mesh.userData.alive;   // wächst: Tang, Gras, Korallen. Steine liegen schon immer da
-    this.size = new Float32Array(this.count).fill(1);
+    this.size = new Float32Array(this.count).fill(1); this.wide = new Float32Array(this.count).fill(1);   // Höhe und Breite: Im Zeitraffer des Films streckt sich alles erst und wird dann kräftig
+    this.first = Float32Array.from({ length: this.count }, (_, i) => { const x = this.matrices[i * 16 + 12], z = this.matrices[i * 16 + 14]; return -0.94 + 0.62 * clamp(0.5 + 0.30 * Math.sin(x * 0.9 + 1.3 * Math.sin(z * 0.6)) + 0.30 * Math.sin(z * 1.1 - x * 0.4 + 2) + 0.35 * (((i * 0.618) % 1) - 0.5), 0, 1); });   // Leben kommt in Inseln, die zusammenwachsen
     mesh.geometry.computeBoundingSphere();
     const { center, radius } = mesh.geometry.boundingSphere, m = new T.Matrix4();
     this.spheres = Array.from({ length: this.count }, (_, i) => {
@@ -87,8 +88,9 @@ class Crowd {
     if (!this.since || level === this.level) return;
     this.level = level;
     for (let i = 0; i < this.count; i++) {
-      const before = -0.92 + 0.80 * ((i * 0.618) % 1);   // unter null: das Meer, bevor es das alte Boot überwachsen hat, siehe prologue.js
-      this.size[i] = this.since[i] > 0 ? smooth(level, this.since[i] - 0.05, this.since[i]) : this.alive && level < 0 ? smooth(level, before, before + 0.12) : 1;
+      const before = this.first[i];   // unter null: das Meer, bevor es das alte Boot überwachsen hat, siehe prologue.js
+      this.size[i] = this.since[i] > 0 ? smooth(level, this.since[i] - 0.05, this.since[i]) : this.alive && level < 0 ? smooth(level, before, before + 0.24) : 1;
+      this.wide[i] = this.alive && level < 0 && !(this.since[i] > 0) ? 0.35 * this.size[i] + 0.65 * smooth(level, before + 0.05, before + 0.32) : this.size[i];
     }
     this.shown = -1;
   }
@@ -106,7 +108,7 @@ class Crowd {
     const { instanceMatrix, instanceColor } = this.mesh;
     for (let k = 0; k < n; k++) {
       const i = this.last[k];
-      for (let j = 0; j < 16; j++) instanceMatrix.array[k * 16 + j] = this.matrices[i * 16 + j] * (j < 12 ? this.size[i] : 1);
+      for (let j = 0; j < 16; j++) instanceMatrix.array[k * 16 + j] = this.matrices[i * 16 + j] * (j > 11 ? 1 : j > 3 && j < 8 ? this.size[i] : this.wide[i]);
       if (instanceColor) for (let j = 0; j < 3; j++) instanceColor.array[k * 3 + j] = this.colors[i * 3 + j];
     }
     instanceMatrix.needsUpdate = true;
