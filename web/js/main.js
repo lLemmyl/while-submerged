@@ -2664,8 +2664,11 @@ async function showRuns(resetting) {
 /** Zeigt hinter „Automatisch“, welche Stufe gerade läuft, und merkt sie sich fürs nächste Mal. */
 function showQuality({ auto, level, id }) {
   if (auto) store.set('quality-auto', id);
-  const select = $('#quality'), name = select.querySelector(`[value=${level}]`).textContent;
+  const select = $('#quality'), name = select.querySelector(`[value=${level}]`).textContent.replace(/ …$/, '');
   select.querySelector('[value=auto]').textContent = tr('Automatisch', 'Automatic') + (auto ? ` (${name})` : '');
+  // Kurz nach dem Start dauert es ein paar Sekunden, bis die gewählte Stufe da ist
+  select.ariaBusy = String(scene.pending);
+  for (const option of select.options) option.textContent = option.textContent.replace(/ …$/, '') + (scene.pending && option.selected ? ' …' : '');
 }
 
 /** Trennlinie zwischen Code und Ausgabe: ziehen, Pfeiltasten oder Doppelklick für die normale Größe. */

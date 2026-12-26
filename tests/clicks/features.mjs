@@ -90,6 +90,7 @@ if (PART === 1) {
     return ev(`(()=>{const c=document.querySelector('#world');return c.width/c.clientWidth})()`);
   };
   await ev(`(()=>{const q=document.querySelector('#quality');q.value='high';q.dispatchEvent(new Event('change'))})()`);
+  T('Die gewählte Stufe kommt, auch wenn sie noch vorbereitet wird', await until(() => ev(`document.querySelector('#quality').ariaBusy === 'false'`), 60000));
   const fine = [await dots(2), await dots(1), await dots(1.5), await dots(1)];
   T('Anderer Bildschirm: so viele Bildpunkte, wie er zeigen kann', fine.every((x, i) => Math.abs(x - [1.75, 1, 1.5, 1][i]) < 0.02), fine);
   await ev(`(()=>{const q=document.querySelector('#quality');q.value='auto';q.dispatchEvent(new Event('change'))})()`);

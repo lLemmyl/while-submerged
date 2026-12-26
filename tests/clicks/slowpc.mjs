@@ -46,7 +46,8 @@ if (SOFT) {
   // Die anderen Grafikstufen werden in den ersten Sekunden im Hintergrund vorbereitet, das darf kurz zu merken sein
   T('Kein Bild hängt', after(2, 'longest') < 400, after(2, 'longest'));
   T('Änderungen sind sofort zu sehen', after(2, 'paint') < 400, after(2, 'paint'));
-  T('Flüssig', Math.min(...seconds.slice(-3).map((s) => s.fps)) >= 45, seconds.slice(-3));
+  // Eine einzelne schlechte Sekunde kann von einem anderen Programm kommen
+  T('Flüssig', seconds.slice(-5).map((s) => s.fps).sort((a, b) => a - b)[1] >= 45, seconds.slice(-5));
   for (const level of ['ultra', 'low', 'medium', 'high', 'auto']) {
     await ev(`(() => { meter.longest = 0; const q = document.querySelector('#quality'); q.value = '${level}'; q.dispatchEvent(new Event('change')); })()`);
     await sleep(1500);

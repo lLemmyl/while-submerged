@@ -125,7 +125,7 @@ export class Scene {
     this.refills = new Map();   // Felder, die der Server gleich wieder gefüllt hat, siehe refill()
     this.orbit = { yaw: 0, pitch: 0.6, zoom: 1, goalYaw: 0, goalPitch: 0.6, goalZoom: 1, own: false };   // own: Der Spieler hat den Blick selbst gedreht
     this.free = { x: 0, y: 90, w: 700, h: 600 };
-    this.distance = 26; this.warming = 0; this.prepared = new Set();
+    this.distance = 26; this.warming = 0; this.pending = false; this.prepared = new Set();
     this.span = 3;
     this.intro = 1;
     this.surface = 0;            // Sekunden seit Beginn des Auftauchens, 0 = gerade nicht, siehe ascent.js
@@ -286,7 +286,7 @@ export class Scene {
   /** Bereitet eine andere Stufe einmal vor. Wer sie inzwischen haben will, bekommt sie, sobald sie fertig ist. */
   prepare(level) {
     if (this.prepared.has(level)) return null;
-    return (this.preparing ??= {})[level] ??= this.compile(level).then(() => { this.prepared.add(level); if (this.governor.level === level) this.applyQuality(); });
+    return (this.preparing ??= {})[level] ??= this.compile(level).then(() => { this.prepared.add(level); if (this.governor.level === level) { this.applyQuality(); this.onQuality?.(this.governor); } });
   }
 
   /**
@@ -301,8 +301,11 @@ export class Scene {
     // Danach muss jedes Material wieder die eigene Fassung bekommen. Materialien ohne Licht merken von selbst nicht, dass sie die
     // einer anderen Stufe haben, und das nächste Bild stünde, bis die übersetzt ist
     const add = (materials) => { for (const m of materials) { programs.add(r.properties.get(m).currentProgram); if (level !== this.level) m.needsUpdate = true; } };
+    // Auf eine Stufe, die gerade jemand haben will, warten die anderen
+    const wanted = () => this.pending && this.governor.level === level;
     for (let i = 0, k = 0; i < objects.length || k < post.length;) {
-      const shadows = r.shadowMap.enabled, end = performance.now() + (calm ? 3 : 6);
+      while (this.pending && calm && !wanted() && level !== this.level) await new Promise((done) => { setTimeout(done, 50); });
+      const shadows = r.shadowMap.enabled, end = performance.now() + (calm && !wanted() ? 3 : 6);
       r.shadowMap.enabled = this.sun.castShadow = q.shadow > 0; frugal.on = level === 'low';
       try {
         while (i < objects.length && performance.now() < end) add(r.compile(objects[i++], camera, scene));
@@ -312,7 +315,7 @@ export class Scene {
       }
       await new Promise((done) => { setTimeout(done); });
       // Wartet noch niemand darauf, übersetzt der Browser immer nur wenige zugleich. Sonst belegt er alle Kerne, und das Bild steht
-      while (calm && parallel && [...programs].filter((p) => p?.program && !p.isReady()).length > 2) await new Promise((done) => { setTimeout(done, 15); });
+      while (calm && parallel && [...programs].filter((p) => p?.program && !p.isReady()).length > (wanted() ? 6 : 2)) await new Promise((done) => { setTimeout(done, 15); });
     }
     // Ohne diese Erweiterung kann der Browser nicht nebenbei übersetzen. Dann geschieht es eben beim ersten Bild.
     if (!parallel) return;
