@@ -1000,6 +1000,9 @@ class Game:
     def cmd_open_scripts(self):
         desktop.open_folder(self.script_folder)
 
+    def cmd_open_voices(self):
+        desktop.open_voices()
+
     def cmd_feedback(self, kind, text, extra=True, graphics="", preview=False, script=None):
         """Speichert die Nachricht und schickt sie an das Formular. Ob sie wirklich ankam, steht in "sent"."""
         world = self.world

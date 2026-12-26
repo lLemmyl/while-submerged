@@ -72,6 +72,7 @@ export class Ending {
   }
 
   go(index) {
+    this.onpage?.();
     const before = this.index, fresh = !this.turned;
     this.index = index;
     this.turned = true;

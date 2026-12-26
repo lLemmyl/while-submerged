@@ -90,7 +90,7 @@
   </section>
 
   <section id="handbook" hidden aria-label="Handbuch" data-en-label="Handbook">
-    <button class="close" type="button" aria-label="Schließen" data-en-label="Close">×</button>
+    <button type="button" class="read" data-read="#handbook article" hidden></button><button class="close" type="button" aria-label="Schließen" data-en-label="Close">×</button>
     <div class="book"><div class="contents"><h2 data-en="Handbook">Handbuch</h2><input id="handbook-search" type="search" spellcheck="false" autocomplete="off" placeholder="Suchen oder fragen" data-en-label="Search or ask" aria-label="Suchen oder fragen"><nav></nav><div id="handbook-found" hidden></div></div><div class="folio"><article tabindex="0"></article></div><div class="register" role="group" aria-label="Register" data-en-label="Index tabs"></div></div>
   </section>
 
@@ -138,6 +138,15 @@
         <option value="normal">Normal</option><option value="dyslexic" data-en="For dyslexia">Für Legasthenie</option>
       </select></label>
     <label><span data-en="Buttons for reading aloud">Knöpfe zum Vorlesen</span><input id="read" type="checkbox"></label>
+    <div id="read-more" hidden>
+      <label><span data-en="Voice">Stimme</span><select id="voice"></select></label>
+      <label><span data-en="Reading speed">Lesetempo</span>
+        <select id="read-pace">
+          <option value="0.82" data-en="Calm">Ruhig</option><option value="1">Normal</option><option value="1.22" data-en="Brisk">Zügig</option><option value="1.5" data-en="Fast">Schnell</option>
+        </select></label>
+      <button id="sample" type="button"></button>
+      <button id="more-voices" type="button" data-en="Better voices …">Bessere Stimmen …</button>
+    </div>
     <small id="read-note" role="status" hidden></small>
     <label><span data-en="Frames per second">Bilder pro Sekunde</span>
       <select id="limit">
@@ -297,7 +306,7 @@
   </div></dialog>
 
   <dialog id="ending" aria-labelledby="ending-title"><div class="folio">
-    <div class="concept-head"><small></small><button class="close" type="button" aria-label="Schließen" data-en-label="Close">×</button></div>
+    <div class="concept-head"><small></small><button type="button" class="read" data-read="#ending-title, #ending .story-end, #ending .facts, #ending .ending-body h3, #ending .topics, #ending .more" hidden></button><button class="close" type="button" aria-label="Schließen" data-en-label="Close">×</button></div>
     <h2 id="ending-title"></h2>
     <div class="ending-body" tabindex="-1">
       <div data-page><p class="story-end"></p></div>

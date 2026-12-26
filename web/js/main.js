@@ -13,7 +13,7 @@ import { drawing, Pages } from './book.js';
 import { bars, FreePlay } from './freeplay.js';
 import { showProjects } from './projects.js';
 import { showTakeaway } from './takeaway.js';
-import { Voice } from './voice.js';
+import { nameOf, Voice } from './voice.js';
 import { LAMPS, LookWindow, allowed, unlockedAt } from './look.js';
 import { Riddles } from './riddles.js';
 import { Played, sinceText } from './played.js';
@@ -140,6 +140,17 @@ function dialog({ title, text, ok = 'OK', cancel = tr('Abbrechen', 'Cancel'), in
       if (!box.open) done(box.returnValue === 'ok' ? (check !== null ? { checked: tick.checked } : input === null ? true : field.value.trim() || hint) : null);   // offen: Die Meldung gehört noch zum vorigen Dialog
     };
   });
+}
+
+/** Wie man eine natürlichere Stimme aufs Gerät holt. Windows öffnet die richtige Seite gleich selbst. */
+async function betterVoice() {
+  const windows = /Win/.test(navigator.platform), mac = /Mac/.test(navigator.platform);
+  const go = await dialog({ title: tr('Bessere Stimmen', 'Better voices'), cancel: windows ? tr('Schließen', 'Close') : null, ok: windows ? tr('Einstellungen öffnen', 'Open settings') : 'OK',
+    text: `${tr('Das Spiel liest mit den Stimmen vor, die auf deinem Computer liegen. So bleibt jeder Text bei dir. Weitere Stimmen kosten nichts.', 'The game reads with the voices installed on your computer. That way every text stays with you. More voices are free.')}\n\n${windows
+      ? tr('Klick in den Windows-Einstellungen unter „Stimmen verwalten“ auf „Stimmen hinzufügen“ und such nach „Deutsch“. Starte danach das Spiel neu und wähl die Stimme hier aus.', 'In the Windows settings, find “Manage voices”, click “Add voices” and search for “English”. Then restart the game and choose the voice here.')
+      : mac ? tr('Öffne in den Systemeinstellungen „Bedienungshilfen“ und dort „Gesprochene Inhalte“. Bei der Systemstimme kannst du weitere laden. Die mit „Premium“ oder „Erweitert“ klingen am natürlichsten.', 'In the system settings, open “Accessibility” and then “Spoken Content”. Next to the system voice you can download more. Those marked “Premium” or “Enhanced” sound most natural.')
+        : tr('Such in den Einstellungen deines Systems nach „Sprachausgabe“. Dort lassen sich meist weitere Stimmen laden.', 'Search the settings of your system for “text to speech”. You can usually download more voices there.')}` });
+  if (go && windows) await api('open_voices');
 }
 
 // ------------------------------------------------------------- Fremder Code
@@ -1904,6 +1915,7 @@ function sheet(id, open = $(id).hidden) {
   if (shut !== book.hidden) { swingCover(book, shut); if (!shut && !open) sound.shut(document.documentElement.classList.contains('still')); }
   $('#menu').hidden = true;
   $('#open-handbook').classList.toggle('active', !$('#handbook').hidden);
+  if (voice?.button && !voice.button.checkVisibility()) voice.stop();   // zugeklappt wird nicht weitergelesen
   if (!$('#upgrades').hidden && state) { drawChapter(); pickPart(($('.node.goal') && Object.values(nodes).find((n) => n.node.matches('.goal')) || Object.values(nodes).find((n) => !n.node.hidden && partOf(n).able) || nodes[drawPart.key] || nodes.drive).key); drawTree(true); drawLinks(); homeBoard(); }
 }
 
@@ -2064,6 +2076,7 @@ function buildHandbook() {
     el('button', { type: 'button', className, onclick: () => { show(i); article.focus({ preventScroll: true }); } }, el('small', { textContent: className === 'before' ? tr('Zurück', 'Back') : tr('Weiter', 'Next') }), game.handbook[i][0])));
   /** heading: dorthin blättern, eine Frage klappt dabei auf */
   const show = showChapter = (index, heading, turn = true) => {
+    voice?.stop();
     const fill = () => {
       article.replaceChildren(chapter(index), ...prose(game.handbook[index][1], paint), turnTo(index));
       article.scrollTop = article.scrollLeft = 0;
@@ -3042,14 +3055,31 @@ async function start() {
   dress();
   const read = $('#read');
   voice = new Voice((on) => sound.quiet(on));
-  news.onpage = () => voice.stop();
+  news.onpage = ending.onpage = () => voice.stop();
+  const who = $('#voice'), pace = $('#read-pace'), sample = $('#sample');
   const aloud = voice.changed = () => {
     voice.set(read.checked);
     $('#read-note').hidden = !read.checked || Boolean(voice.voice);
+    $('#read-more').hidden = !read.checked || !voice.voice;
+    const all = voice.choices, lands = new Set(all.map((v) => v.lang)).size > 1;   // „Hazel (GB)“ nur, wenn es auch andere gibt
+    who.replaceChildren(...all.map((v, i) => new Option(nameOf(v) + (lands ? ` (${v.lang.split(/[-_]/)[1] ?? v.lang})` : '') + (i || all.length === 1 ? '' : tr(', empfohlen', ', recommended')), v.name)));
+    who.value = voice.voice?.name ?? '';
+    who.closest('label').hidden = all.length < 2;   // eine einzige kann man nicht wählen
     $('#read-note').textContent = tr('Auf diesem Computer fehlt noch eine deutsche Stimme. In den Windows-Einstellungen fügst du sie unter „Sprachausgabe“ hinzu.', 'This computer does not have an English voice yet. You can add one in the Windows settings under “Speech”.');
   };
   read.checked = store.get('read', '0') === '1';
   read.onchange = () => { store.set('read', read.checked ? '1' : '0'); aloud(); };
+  const listen = () => voice.sample(sample, [tr('Hallo, hier ist deine Zentrale.', 'Hello, this is your control room.'), tr('So klingt es, wenn ich dir eine Aufgabe vorlese. Auch Befehle wie can_collect() und Item.ORE spreche ich richtig aus.', 'This is how it sounds when I read a task to you. I can also say commands like can_collect() and Item.ORE.')]);
+  sample.dataset.idle = tr('Stimme anhören', 'Listen to the voice');
+  voice.buttons.push(sample);
+  sample.onclick = () => (voice.button === sample ? voice.stop() : listen());
+  voice.wish = store.get('voice', '');
+  who.onchange = () => { store.set('voice', voice.wish = who.value === voice.choices[0]?.name ? '' : who.value); listen(); };   // „empfohlen“ bleibt offen für noch bessere
+  pace.value = store.get('pace', '1');
+  if (!pace.value) pace.value = '1';
+  pace.onchange = () => { store.set('pace', pace.value); voice.pace = Number(pace.value); listen(); };
+  voice.pace = Number(pace.value);
+  $('#more-voices').onclick = guard(betterVoice);
   aloud();
   const still = $('#still'), limit = $('#limit'), system = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const calm = () => { scene.reduced = still.checked; document.documentElement.classList.toggle('still', still.checked); };

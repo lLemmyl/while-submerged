@@ -116,6 +116,12 @@ def open_folder(path):
         subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", path])
 
 
+def open_voices():
+    """Die Seite der Windows-Einstellungen, auf der man Stimmen hinzufügt."""
+    if sys.platform == "win32":
+        os.startfile("ms-settings:speech")
+
+
 def open_page(url):
     return webbrowser.open(url)
 
