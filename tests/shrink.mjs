@@ -42,3 +42,10 @@ assert.equal(coarse.full(copy), ball); assert.ok(coarse.fits(copy)); assert.equa
 coarse.set(0); settle();
 assert.ok(mesh.geometry === ball && copy.geometry === ball, 'genaue Form ist zurück');
 console.log('Kopien ok');
+
+// Auf langsamen Rechnern liegen Sekunden zwischen Vormerken und Vereinfachen. Hat ein Ding bis dahin eine leere Form (Umbau der Meridian), bleibt es, wie es ist
+const swapped = new T.Mesh(ball); scene.add(swapped); swapped.updateMatrixWorld(); coarse.set(2);
+Object.assign(coarse, { list: [swapped], turn: 0 }); swapped.geometry = new T.BufferGeometry();
+coarse.update(camera, 600);
+assert.equal(coarse.jobs.size, 0, 'leere Form wird nicht verschickt');
+console.log('Umbau ok');

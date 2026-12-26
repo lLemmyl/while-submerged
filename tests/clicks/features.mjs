@@ -422,6 +422,8 @@ if (PART === 3) {
   await sleep(1500);
   T('Bleibt eingeklappt', !(await vis('#mission p')));
   T('Mehr Platz für den Code', (await room()) > open + 40, [open, await room()]);
+  // Mit dem print ist die erste Mission geschafft. Je nach Tempo kommt schon die nächste Erklärung
+  await ev(`window.closing = setInterval(() => document.querySelector('#concept[open]')?.close(), 100)`); await sleep(400);
   await click('#mission h2');
   T('Klick auf den Titel klappt aus', await vis('#mission p'));
   // --- Textgrößen

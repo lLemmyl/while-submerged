@@ -26,7 +26,7 @@ export class Coarse {
     if (!this.dots && !this.busy) return;
     if (this.turn >= this.list.length) {
       this.list = []; this.turn = 0; this.busy = false;
-      this.scene.traverse((o) => { if (o.isMesh && (o.visible || !this.dots) && o.geometry.attributes.position && this.fits(o)) this.list.push(o); });
+      this.scene.traverse((o) => { if (o.isMesh && (o.visible || !this.dots) && this.fits(o)) this.list.push(o); });
     }
     const pixel = 2 * Math.tan(camera.fov * Math.PI / 360) / height, end = performance.now() + 1;
     for (let n = 0; this.turn < this.list.length && (n < 8 || performance.now() < end); n++) this.look(this.list[this.turn++], camera, pixel);
@@ -35,7 +35,7 @@ export class Coarse {
   /** Was sich in sich selbst verändert oder nur zum Teil gezeichnet wird, bleibt */
   fits(mesh) {
     const g = this.full(mesh), a = g.attributes;
-    return !mesh.isSkinnedMesh && (g.index?.count ?? a.position.count) >= 150 && g.drawRange.count === Infinity && g.groups.length < 2 && !g.morphAttributes.position
+    return Boolean(a.position) && !mesh.isSkinnedMesh && (g.index?.count ?? a.position.count) >= 150 && g.drawRange.count === Infinity && g.groups.length < 2 && !g.morphAttributes.position
       && Object.values(a).every((x) => !x.isInterleavedBufferAttribute && x.usage === T.StaticDrawUsage || x.isInstancedBufferAttribute);
   }
 
@@ -43,6 +43,7 @@ export class Coarse {
   full(mesh) { return this.whole.get(mesh.geometry) ?? mesh.geometry; }
 
   look(mesh, camera, pixel) {
+    if (this.dots && !this.fits(mesh)) return;                       // hat inzwischen eine andere Form bekommen
     const full = this.full(mesh), data = this.notes.get(mesh) ?? this.notes.set(mesh, {}).get(mesh);
     let step = -99;
     if (this.dots) {
