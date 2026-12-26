@@ -47,7 +47,7 @@ export class Prologue {
     for (const mesh of this.grown) mesh.visible = true;
     this.past(0);
     m.lamps.uTone.value.fill(1);
-    scene.wonders.fixed = 'noon';            // im Film gilt seine eigene Tageszeit
+    scene.wonders.settle('noon');            // im Film gilt seine eigene Tageszeit
     this.skiff.group.visible = false;
     env.traces.group.visible = false;
     d.body.traverse((o) => { if (o.material?.isMeshBasicMaterial && !this.lights.some(([m]) => m === o.material)) this.lights.push([o.material, o.material.color.clone()]); });
@@ -73,7 +73,7 @@ export class Prologue {
     this.storm.clock = this.s;
     this.scene.above = this.s < CUT.sink ? this.storm : null;
     this.scene.environment.meridian.look.uWet.value = Number(Boolean(this.scene.above));
-    if (this.s > CUT.dark + 1.6) this.scene.wonders.fixed = null;   // es ist dunkel, da fällt der Wechsel zur echten Uhrzeit nicht auf
+    if (this.s > CUT.dark + 1.6) this.scene.wonders.settle(null);   // es ist dunkel, da fällt der Wechsel zur echten Uhrzeit nicht auf
   }
 
   get over() { return this.s >= CUT.end; }
@@ -207,7 +207,7 @@ export class Prologue {
     const { scene } = this, { environment: env } = scene, m = env.meridian, d = scene.drones.get(0), now = performance.now() / 1000;
     this.active = false;
     scene.above = null;
-    scene.wonders.fixed = null;
+    scene.wonders.fixed = null;              // übersprungen: Das Licht geht weich in die echte Tageszeit über
     for (const [material, color] of this.lights) material.color.copy(color);
     for (const cone of this.cones) cone.visible = true;
     uniforms.uWake.value = uniforms.uCaustics.value = uniforms.uDim.value = 1;

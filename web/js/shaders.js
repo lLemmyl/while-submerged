@@ -7,6 +7,7 @@ export const uniforms = { uTime: { value: 0 }, uCaustics: { value: 1 }, tCaustic
   uEmber: { value: new T.Vector4(0, 0, 0, 0) },   // Schein der ausbrechenden Quelle: Ort und Stärke, siehe eruption.js
   uQuake: { value: new T.Vector4(0, 0, 0, 0) },   // Beben: Ort des Ausbruchs und Stärke, Ringe laufen durch den Sand
   uShade: { value: new T.Vector4(0, 0, 1, 0) }, uShadeSize: { value: new T.Vector3(1, 1, 0) },   // weicher Schatten des großen Wals: Ort, Richtung, halbe Länge und Breite, Stärke
+  uTide: { value: [0, 1, 2, 3].map(() => new T.Vector4(0, 0, 0, 0)) }, uTidePart: { value: 1 }, uBloom: { value: 0 },   // Meeresleuchten: vier Lichtwellen (Ort, Halbmesser, Stärke), ihre Breite und wie viel leuchtet, siehe plankton.js
   uGust: { value: new T.Vector4(0, 0, 0, 0) } };   // Stoß seiner Fluke, in den Maßen der Umgebung: Pflanzen weichen ihm aus
 
 // Farbe des offenen Wassers je Blickrichtung. Himmel, Nebel und Spiegelungen benutzen dieselbe Funktion,
@@ -37,8 +38,8 @@ T.ShaderChunk.fog_fragment = /* glsl */`#ifdef USE_FOG
 #endif`;
 
 const SEA = /* glsl */`
-uniform float uTime, uCaustics, uGlow, uReef, uDim;
-uniform vec4 uEmber, uShade, uQuake; uniform vec3 uShadeSize;
+uniform float uTime, uCaustics, uGlow, uReef, uDim, uTidePart, uBloom;
+uniform vec4 uEmber, uShade, uQuake; uniform vec3 uShadeSize; uniform vec4 uTide[4];
 uniform sampler2D tCaustic, tSand, tRock;
 uniform vec3 uSunDir;
 varying vec3 vWorld;
@@ -98,6 +99,13 @@ export function seaMaterial(material, extra = {}) {
         vec3 sunTint = mix(vec3(1.0), 0.15 + caustic(vWorld) * 7.5 * ${extra.caustics ?? '1.0'}, uCaustics);
         if (uShadeSize.z > 0.0) { vec2 to = vWorld.xz - uShade.xy; to = vec2(dot(to, uShade.zw), dot(to, vec2(-uShade.w, uShade.z))) / uShadeSize.xy; float shade = uShadeSize.z * exp(-dot(to, to)) * smoothstep(-1.0, 0.0, 3.0 - vWorld.y); sunTint *= 1.0 - 0.80 * shade; diffuseColor.rgb *= 1.0 - 0.35 * shade; }
         if (uEmber.w > 0.0) { vec3 ember = uEmber.xyz - vWorld; float far = dot(ember, ember); totalEmissiveRadiance += diffuseColor.rgb * vec3(3.6, 0.95, 0.20) * uEmber.w * max(0.0, 0.35 + 0.65 * dot(nw, ember * inversesqrt(far + 0.01))) / (1.0 + far * 0.30) * smoothstep(150.0, 12.0, far); }
+        if (uBloom > 0.0) {   // Meeresleuchten: Boden und Pflanzen fangen das Licht auf, unter jeder Welle glimmen sie selbst
+          float front = 0.0, tail = 0.0; for (int i = 0; i < 4; i++) { float d = (distance(vWorld.xz, uTide[i].xy) + 0.35 * sin(vWorld.x * 0.9 + vWorld.z * 0.6 + float(i)) - uTide[i].z) / uTidePart; front += uTide[i].w * exp(d > 0.0 ? -d * d * 9.0 : -d * d * 1.6); tail += uTide[i].w * exp(d > 0.0 ? -d * d * 9.0 : -d * d * 0.13); }
+          float drift = texture2D(tSand, vWorld.xz * 0.045 + vec2(uTime * 0.006, uTime * -0.004)).a;
+          vec2 grid = (vWorld.xz + vWorld.y * vec2(0.71, 0.43)) * 5.5, cell = floor(grid), dice = fract(sin(vec2(dot(cell, vec2(127.1, 311.7)), dot(cell, vec2(269.5, 183.3)))) * 43758.5453);   // einzelne Körner, die auf dem Sand liegen
+          float grain = smoothstep(0.17, 0.02, distance(fract(grid), 0.25 + 0.5 * dice)) * smoothstep(0.45, 0.10, fwidth(grid.x) + fwidth(grid.y)) * step(0.45, dice.x) * smoothstep(0.30, 0.62, drift + 0.25 * dice.y) * (0.45 + 0.9 * dice.y) * (0.55 + 0.45 * sin(uTime * (0.6 + dice.y) + dice.x * 40.0));
+          grain *= smoothstep(0.45, 0.85, nw.y); totalEmissiveRadiance += uBloom * vec3(0.05, 0.55, 1.0) * (0.45 + 0.55 * nw.y) * (min(diffuseColor.rgb, vec3(0.30)) * (0.03 + 0.10 * drift + 1.1 * front + 0.16 * tail) + 0.028 * front + grain * (0.10 + 1.9 * tail));
+        }
         ${extra.thin ? `totalEmissiveRadiance += diffuseColor.rgb * sunTint * uDim * ${extra.thin};` : ''}`)
       .replace('#include <lights_fragment_begin>', T.ShaderChunk.lights_fragment_begin
         .replace(sun, `${sun} directLight.color *= sunTint;`));

@@ -692,7 +692,7 @@ export class Scene {
     this.showChapter(step);
     this.moveCamera(step, time);
     const scale = envScale(this.span);
-    this.wonders.update(step, time, scale, this.mode === 'play' && !this.cover && !this.visit, this.reduced, this.wonders.name === 'swarm' ? [...this.drones.values()].filter((d) => d.group.visible).map((d) => [d.group.position.x / scale, d.group.position.z / scale]) : []);
+    this.wonders.update(step, time, scale, this.mode === 'play' && !this.cover && !this.visit, this.reduced, this.wonders.name ? [...this.drones.values()].filter((d) => d.group.visible).map((d) => [d.group.position.x / scale, d.group.position.y / scale, d.group.position.z / scale]) : []);
     this.surroundings.update(step, this.reduced, this.wonders.light);
     if (this.state) {
       this.tick(dt);

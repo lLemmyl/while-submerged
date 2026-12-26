@@ -264,7 +264,15 @@ export class Sound {
       roll('lowpass', 48, 92, 14, 0.85, 0, 0.25); roll('lowpass', 95, 60, 20, 0.95, 5, 0.35); roll('bandpass', 420, 190, 17, 0.10, 5.5, 0.4); roll('bandpass', 1500, 700, 14, 0.018, 9, 0.4);
       for (let i = 0; i < 9; i++) this.tone(this.music, this.musicHall, { at: 5.2 + i * 1.75 + Math.random() * 0.9, f: 58 - Math.random() * 14, to: 27, attack: 0.05, length: 1.5 + Math.random(), level: (0.16 - i * 0.008) * (0.7 + Math.random() * 0.3), wet: 1.4, cut: 130, pan: 0.35 });
     }
-    else for (let i = 0; i < 16; i++) this.tone(this.music, this.musicHall, { at: 1.5 + i * 1.7 + Math.random() * 0.9, f: 523.25 * 2 ** ([0, 2, 4, 7, 9, 12, 14][Math.floor(Math.random() * 7)] / 12), attack: 0.02, length: 2.6, level: 0.022, wet: 1.8, pan: Math.random() * 1.6 - 0.8 });
+    else {   // Meeresleuchten: ein ruhiger, tiefer Klang trägt alles, einzelne gläserne Töne, und jede Lichtwelle (WAVES in plankton.js) perlt von ihrer Seite herein
+      for (const [f, at, level] of [[73.4, 1, 0.075], [110, 4, 0.055], [164.8, 8, 0.036], [220, 13, 0.022], [277.2, 18, 0.013]]) this.tone(this.music, this.musicHall, { at, f, to: f * 1.002, attack: 9, length: 47 - at, level, wet: 1.2, pan: f > 200 ? 0.3 : f > 150 ? -0.3 : 0 });
+      const scale = [0, 2, 4, 7, 9, 11, 14, 16, 19];
+      for (let i = 0; i < 11; i++) this.tone(this.music, this.musicHall, { at: 5 + i * 3.6 + Math.random() * 1.8, f: 587.33 * 2 ** (scale[Math.floor(Math.random() * 7)] / 12), attack: 0.03, length: 4.5, level: 0.016, wet: 2, pan: Math.random() * 1.6 - 0.8 });
+      for (const [at, pan, base] of [[16, -0.7, 0], [22.5, 0.7, 2], [29, -0.2, 1], [35.5, 0.6, 0]]) {
+        roll('bandpass', 300, 1400, 7, 0.05, at, pan * 0.6);
+        for (let i = 0; i < 7; i++) this.tone(this.music, this.musicHall, { at: at + 0.9 + i * 0.34 + Math.random() * 0.1, f: 440 * 2 ** (scale[i + (base > 1 ? 2 : base)] / 12), attack: 0.06, length: 3.6, level: 0.017 * (1 - i * 0.07), wet: 2, pan: pan * (1 - i / 3.5) });
+      }
+    }
   }
 
   // -------------------------------------------------------------- Effekte

@@ -2,11 +2,12 @@
 // das Feld bleibt immer gut zu sehen. Hier entstehen Faktoren für das Licht, surroundings.js rechnet sie in Wasser, Sonne und Leuchten ein.
 import * as T from '../vendor/three.js';
 import { ERUPTION_SECONDS, Eruption } from './eruption.js';
-import { seaMaterial, uniforms } from './shaders.js';
+import { PLANKTON_SECONDS, Plankton } from './plankton.js';
+import { uniforms } from './shaders.js';
 import { SHOAL_SECONDS, Shoal } from './shoal.js';
 import { Whale } from './whale.js';
 
-const dummy = new T.Object3D(), clamp = T.MathUtils.clamp, DAY = 22 * 60;   // so viele Sekunden dauert ein Tag
+const dummy = new T.Object3D(), clamp = T.MathUtils.clamp, DAY = 22 * 60, SOFT = 6;   // so viele Sekunden dauern ein Tag und ein Wechsel, der sonst ein Sprung wäre
 const smooth = (x, a, b) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const PLAIN = { sun: [1, 1, 1], sky: [1, 1, 1], water: [1, 1, 1], beam: [1, 1, 1], snow: [1, 1, 1], glow: [1], shine: [1], tint: [1, 1, 1], night: [0] };
 /** Wie sich das Licht gegenüber der Stimmung des Meers verändert. night: 0 bis 1, dann leuchtet, was die Drohnen aufwirbeln */
@@ -35,13 +36,13 @@ export const WONDERS = {
   whale: { seconds: 36, light: { ...PLAIN, sun: [0.86, 0.90, 0.94], sky: [0.92, 0.95, 0.98], beam: [0.7, 0.75, 0.8], tint: [0.90, 0.94, 0.98] } },
   swarm: { seconds: SHOAL_SECONDS, light: { ...PLAIN, sun: [0.70, 0.76, 0.82], sky: [0.84, 0.88, 0.93], beam: [0.6, 0.68, 0.76], tint: [0.80, 0.86, 0.92] } },
   eruption: { seconds: ERUPTION_SECONDS, light: { ...PLAIN, sun: [0.72, 0.62, 0.56], sky: [0.92, 0.80, 0.74], water: [1.25, 0.88, 0.82], beam: [0.8, 0.55, 0.45], glow: [1.3], tint: [1.10, 0.92, 0.82] } },
-  plankton: { seconds: 34, light: { ...PLAIN, sun: [0.24, 0.34, 0.48], sky: [0.44, 0.60, 0.84], water: [0.46, 0.62, 0.74], beam: [0.25, 0.4, 0.5], glow: [2.4], shine: [0.66], tint: [0.48, 0.66, 0.94], night: [1] } },
+  plankton: { seconds: PLANKTON_SECONDS, light: { ...PLAIN, sun: [0.17, 0.25, 0.38], sky: [0.34, 0.48, 0.74], water: [0.34, 0.48, 0.62], beam: [0.25, 0.4, 0.5], glow: [2.4], shine: [0.66], tint: [0.48, 0.66, 0.94], night: [1] } },
 };
 const NAMES = Object.keys(WONDERS), tint = new T.Color();
 
 export class Wonders {
   constructor(environment, particles) {
-    Object.assign(this, { environment, particles, day: dawn(), kept: -1, fixed: null, name: null, t: 0, last: null, light: PLAIN, power: 0 });
+    Object.assign(this, { environment, particles, day: dawn(), kept: -1, fixed: null, held: null, name: null, was: null, t: 0, last: null, light: PLAIN, from: PLAIN, mix: 1, power: 0 });
     this.wait = 200 + Math.random() * 160;   // der erste kommt nach drei bis sechs Minuten
     this.group = new T.Group();
     environment.group.add(this.group);
@@ -50,7 +51,7 @@ export class Wonders {
     this.passage = environment.lane((s) => [23 - 49 * s, 3.2 + 0.35 * Math.sin(s * 9 + 0.4) + 16 * (s - 0.5) ** 4, -6.8 - 26 * (s - 0.5) ** 2], { margin: 2.25, low: 3.1, over: true, loop: false, count: 90 });
     this.escort();
     this.swarm = new Shoal(environment); this.shoal = this.swarm.mesh;
-    this.rain = this.plankton();
+    this.sparks = new Plankton(environment); this.rain = this.sparks.group;
     this.eruption = new Eruption(environment);
     this.group.add(this.eruption.group);
     for (const m of [this.whale, this.shoal, this.rain]) { m.visible = false; m.frustumCulled = false; this.group.add(m); }
@@ -94,34 +95,6 @@ export class Wonders {
     pilots.instanceMatrix.needsUpdate = true;
   }
 
-  /** Leuchtendes Plankton, das von oben herabrieselt */
-  plankton() {
-    const count = 1500, box = new T.Vector3(26, 9, 22), position = new Float32Array(count * 3), seed = new Float32Array(count);
-    for (let i = 0; i < count; i++) { position.set([(Math.random() - 0.5) * box.x, Math.random() * box.y, (Math.random() - 0.5) * box.z - 2], i * 3); seed[i] = Math.random(); }
-    const g = new T.BufferGeometry();
-    g.setAttribute('position', new T.BufferAttribute(position, 3));
-    g.setAttribute('aSeed', new T.BufferAttribute(seed, 1));
-    return new T.Points(g, new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending,
-      uniforms: { uTime: uniforms.uTime, uScale: this.environment.snowMaterial.uniforms.uScale, uFade: { value: 0 } },
-      vertexShader: /* glsl */`
-        attribute float aSeed; uniform float uTime, uScale, uFade; varying float vAlpha; varying vec3 vTint;
-        void main() {
-          vec3 p = position; float fall = 0.16 + 0.22 * fract(aSeed * 5.3);
-          p.y = mod(p.y - uTime * fall, 9.0) - 0.4;
-          p.x += sin(uTime * 0.5 + aSeed * 50.0) * 0.35; p.z += cos(uTime * 0.42 + aSeed * 80.0) * 0.35;
-          vec4 mv = modelViewMatrix * vec4(p, 1.0);
-          float pulse = pow(0.5 + 0.5 * sin(uTime * (0.9 + fract(aSeed * 11.0)) + aSeed * 90.0), 2.0);
-          vAlpha = uFade * (0.25 + 0.95 * pulse) * smoothstep(8.6, 7.0, p.y) * smoothstep(1.2, 3.5, -mv.z);
-          vTint = mix(vec3(0.10, 0.85, 1.15), mix(vec3(0.25, 1.25, 0.55), vec3(0.75, 0.45, 1.4), step(0.72, fract(aSeed * 3.1))), step(0.5, fract(aSeed * 17.0)));
-          gl_PointSize = (0.045 + 0.085 * fract(aSeed * 13.7)) * uScale / -mv.z;
-          gl_Position = projectionMatrix * mv;
-        }`,
-      fragmentShader: /* glsl */`
-        varying float vAlpha; varying vec3 vTint;
-        void main() { float d = length(gl_PointCoord - 0.5) * 2.0; if (d > 1.0) discard;
-          gl_FragColor = vec4(vTint * (1.0 + 2.2 * smoothstep(0.35, 0.0, d)), vAlpha * pow(1.0 - d, 1.6)); }` }));
-  }
-
   /** Merkt sich die Tageszeit: Beim nächsten Start geht der Tag dort weiter. So sieht auch den Abend, wer nur kurz spielt. */
   keep() {
     this.kept = this.day;
@@ -136,23 +109,35 @@ export class Wonders {
     this.onstart?.(this.name);
   }
 
-  /** calm: Es läuft das Spiel, und kein Fenster liegt davor. reduced: „Weniger Bewegung“, dann bleiben die Momente weg. drones: [x, z] in den Maßen der Umgebung */
+  /** Stellt die Tageszeit sofort um, ohne Übergang: nur, wo man es nicht sehen kann, weil gerade ein Film beginnt oder das Bild schwarz ist */
+  settle(fixed) {
+    if (fixed === this.fixed) return;
+    this.fixed = this.held = fixed; this.mix = 1;
+  }
+
+  /** calm: Es läuft das Spiel, und kein Fenster liegt davor. reduced: „Weniger Bewegung“, dann bleiben die Momente weg. drones: [x, y, z] in den Maßen der Umgebung */
   update(dt, time, scale, calm, reduced, drones = []) {
     this.day = (this.day + dt / DAY) % 1;
     if (Math.abs(this.day - this.kept) > 0.01) this.keep();
     const day = this.fixed ? TIMES[this.fixed] : lightAt(this.day);
     if (reduced) this.name = null;
     else if (!this.name && calm && (this.wait -= dt) < 0) { this.wait = 330 + Math.random() * 270; this.play(); }
+    const cut = this.fixed !== this.held || (this.was && (this.name !== this.was || this.t === 0));   // eine andere Tageszeit gewählt oder ein großer Moment mittendrin abgebrochen
     if (this.name && (this.t += dt / WONDERS[this.name].seconds) >= 1) this.name = null;
     const t = this.t, now = this.name;
     this.power = now ? smooth(t, 0, 0.22) * smooth(t, 1, 0.74) : 0;
+    let goal;
     if (now) {
       this.shown = blend(PLAIN, WONDERS[now].light, this.power);
-      this.light = Object.fromEntries(KEYS.map((key) => [key, day[key].map((v, i) => (key === 'night' ? Math.max(v, this.shown[key][i]) : key === 'glow' ? Math.min(3.2, v * this.shown[key][i]) : v * (v < 0.7 ? Math.max(this.shown[key][i], 0.8) : this.shown[key][i])))]));   // nachts nicht noch dunkler
-    } else this.light = day;
+      goal = Object.fromEntries(KEYS.map((key) => [key, day[key].map((v, i) => (key === 'night' ? Math.max(v, this.shown[key][i]) : key === 'glow' ? Math.min(3.2, v * this.shown[key][i]) : v * (v < 0.7 ? Math.max(this.shown[key][i], 0.8) : this.shown[key][i])))]));   // nachts nicht noch dunkler
+    } else goal = day;
+    if (cut) { this.from = this.light; this.mix = 0; }
+    this.held = this.fixed; this.was = now;
+    this.mix = Math.min(1, this.mix + dt / SOFT);
+    this.light = this.mix < 1 ? blend(this.from, goal, smooth(this.mix, 0, 1)) : goal;   // das Licht springt nie, es geht immer weich über
     this.pass(now === 'whale' ? t : null, dt, time, scale);
-    this.swarm.update(now === 'swarm' ? t * SHOAL_SECONDS : null, drones);
-    if ((this.rain.visible = now === 'plankton')) this.rain.material.uniforms.uFade.value = this.power;
+    this.swarm.update(now === 'swarm' ? t * SHOAL_SECONDS : null, drones.map(([x, , z]) => [x, z]));
+    this.sparks.update(now === 'plankton' ? t * PLANKTON_SECONDS : null, scale, drones, this.particles);
     this.eruption.update(now === 'eruption' ? t * ERUPTION_SECONDS : null, dt, scale, this.environment.snowMaterial.uniforms.uScale.value, this.light.water, reduced);
     if (this.eruption.hull.k) this.environment.hulls.push(this.eruption.hull);
     if (now === 'eruption') this.erupt(dt, time, scale);
