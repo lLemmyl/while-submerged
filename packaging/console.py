@@ -105,6 +105,13 @@ def wall():
 
 
 @job
+def enamel():
+    """Die Emailletafel hinter dem Upgrade-Baum"""
+    box(-100, -100, 960, 960, -.2, 0, paint("email", (.79, .74, .60), gloss=.16, wear=.35, brush=False, coat=.8, grime=.25), .001, 1)
+    shoot("enamel", 640, 640, floor=False)
+
+
+@job
 def porthole():
     """Ecke 150, dazwischen zwei Schrauben auf 184 Bildpunkten"""
     n, r = 484, 84

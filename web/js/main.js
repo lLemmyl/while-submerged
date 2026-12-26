@@ -1806,18 +1806,28 @@ function drawChapter() {
   nodes.outer_field.node.hidden = state.station === null;
 }
 
+/** Rohrplan wie auf den Schautafeln in echten Booten: rechte Winkel, leere Rohre für das, was noch fehlt, und gefüllte in der Farbe ihres Systems. */
+const PIPES = { drive: '#c23b2b', drills: '#c98a1b', nodules: '#4f8f3a', size: '#c98a1b', crystals: '#2f74b5', tuner: '#7a57a8', beacons: '#1f8f86', sonar: '#2f74b5', fleet: '#c23b2b' };
 function drawLinks() {
-  const paths = [];
+  const paths = [], add = (d, kind, color) => {
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', d);
+    path.setAttribute('class', kind);
+    if (color) path.style.setProperty('--pipe-color', color);
+    paths.push(path);
+  }, all = [];
   for (const n of Object.values(nodes)) for (const need of n.node.hidden ? [] : n.needs) {
     const a = nodes[need].node, b = n.node;
     const x1 = a.offsetLeft + a.offsetWidth, y1 = a.offsetTop + a.offsetHeight / 2;
-    const x2 = b.offsetLeft, y2 = b.offsetTop + b.offsetHeight / 2, m = (x1 + x2) / 2;
-    for (const kind of ['pipe', 'shine', ...(state.levels[need] ? ['on'] : [])]) {   // Rohr, Glanz darauf, und bei gekauften fließt es
-      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-      path.setAttribute('d', `M${x1} ${y1}C${m} ${y1} ${m} ${y2} ${x2} ${y2}`);
-      path.setAttribute('class', kind);
-      paths.push(path);
-    }
+    const x2 = b.offsetLeft, y2 = b.offsetTop + b.offsetHeight / 2, gap = parseFloat(getComputedStyle($('#tree')).columnGap), m = x2 - gap / 2, way = Math.sign(y2 - y1), r = Math.min(9, Math.abs(y2 - y1) / 2);
+    all.push([way ? `M${x1} ${y1}H${m - r}Q${m} ${y1} ${m} ${y1 + way * r}V${y2 - way * r}Q${m} ${y2} ${m + r} ${y2}H${x2}` : `M${x1} ${y1}H${x2}`, state.levels[need] > 0, PIPES[need] ?? '#2f74b5', x2, y2]);
+  }
+  all.sort((a, b) => a[1] - b[1]);   // gefüllte Rohre liegen über leeren
+  for (const [d] of all) add(d, 'case');
+  for (const [d, on, color, x, y] of all) {
+    add(d, on ? 'core on' : 'core', on && color);
+    if (on) add(d, 'flow');
+    add(`M${x - 10} ${y - 6.5}L${x - 1} ${y}L${x - 10} ${y + 6.5}Z`, 'arrow');
   }
   $('#links').replaceChildren(...paths);
 }

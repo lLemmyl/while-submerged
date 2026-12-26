@@ -99,6 +99,7 @@ if SRC.rstrip("/\\").endswith("goods"):   # die Teile in der Werkstatt, siehe go
         Image.fromarray(shape.astype("uint8"), "RGBA").resize((a.shape[1] // 2, a.shape[0] // 2), 3).save(f"{OUT}/{name}-outline.webp", quality=60, alpha_quality=70, method=6)
     sys.exit()
 tile("wall", 1024)
+tile("enamel", 1024)
 frame("porthole", 150, shade=False)
 frame("screen", 60)
 frame("card", 40)
