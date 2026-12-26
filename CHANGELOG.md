@@ -1,3 +1,43 @@
+# 1.2.0
+
+**English:**
+- The interface has been built from scratch: you sit at the control desk of an old submarine, with painted steel, Bakelite keys, brass gauges and real switches. What you read stays on paper.
+- The story film is new and longer: a real storm with breaking waves, a new soundtrack and your own boat from the inside. Surfacing and building the station are proper films now, too.
+- You begin in your own small boat, and its control room looks different.
+- The upgrades are now a large switchboard you can move and zoom like the world. Bought upgrades look built into your drone, and “Your drone” can be turned to every side.
+- Look around freely: zoom to the pointer, move the view, and point at anything on the seabed to read what it is.
+- The sea is alive: animals swim around everything, a humpback whale, a swarm of a thousand sardines, an octopus, new jellyfish, sea horses, pearl oysters, sea sparkle at night and a real volcanic eruption.
+- Every sound is new, and there are five pieces of music that follow what happens.
+- Reading aloud uses the most natural voice on your computer, speaks code clearly and marks the sentence it is reading. You can choose the voice and the speed.
+- Help points at the exact line and has tried its suggestion before it shows it. It explains many more typical mistakes.
+- Other correct ways to solve a mission count, too. A second way is shown for 20 more missions.
+- Pause works at once, even in the middle of a wait.
+- “I can already program” places you where you fit, and you can go back. It belongs to one saved game only.
+- The search in the handbook answers questions, and puzzles and projects are easier to find.
+- On weak computers the game leaves out small details instead of showing a blurry picture. On a second screen it draws exactly as many pixels as that screen can show.
+- The window opens where you left it: same screen, same size, full screen as well.
+- A clear small icon for the taskbar, and dozens of small fixes.
+- Saves keep working.
+
+**Deutsch:**
+- Die Oberfläche ist ganz neu gebaut: Du sitzt am Steuerpult eines alten U-Boots, mit lackiertem Stahl, Tasten aus Bakelit, Anzeigen aus Messing und richtigen Schaltern. Was du liest, steht weiter auf Papier.
+- Der Film zur Geschichte ist neu und länger: ein echter Sturm mit brechenden Wellen, eine neue Tonspur und dein eigenes Boot von innen. Auch das Auftauchen und der Bau der Station sind jetzt richtige Filme.
+- Du beginnst in deinem eigenen kleinen Boot, und dort sieht die Zentrale anders aus.
+- Die Upgrades sind jetzt eine große Schalttafel, die du wie die Welt verschiebst und zoomst. Gekauftes sieht an deiner Drohne wie eingebaut aus, und „Deine Drohne“ lässt sich nach allen Seiten drehen.
+- Schau dich frei um: Zoomen geht dorthin, wo der Mauszeiger ist, die Sicht lässt sich verschieben, und zeigst du auf etwas am Meeresgrund, steht dort, was es ist.
+- Das Meer lebt: Tiere schwimmen um alles herum, es gibt einen Buckelwal, einen Schwarm aus tausend Sardinen, einen Kraken, neue Quallen, Seepferdchen, Perlmuscheln, Meeresleuchten in der Nacht und einen richtigen Vulkanausbruch.
+- Jeder Klang ist neu, und fünf Musikstücke richten sich danach, was gerade passiert.
+- Beim Vorlesen spricht die natürlichste Stimme deines Computers. Sie liest auch Code verständlich, und der Satz, der gerade dran ist, ist markiert. Stimme und Tempo kannst du wählen.
+- Die Hilfe zeigt auf die genaue Zeile und hat ihren Vorschlag vorher selbst ausprobiert. Sie erklärt viel mehr typische Fehler.
+- Auch andere richtige Wege zählen jetzt bei einer Mission. Zu 20 weiteren Missionen gibt es einen zweiten Weg zum Ansehen.
+- Pause wirkt sofort, auch mitten im Warten.
+- „Ich kann schon programmieren“ bringt dich an die passende Stelle, und du kannst wieder zurück. Es gilt nur für den einen Spielstand.
+- Die Suche im Handbuch beantwortet Fragen, und Rätsel und Projekte sind leichter zu finden.
+- Auf schwachen Rechnern lässt das Spiel Kleinigkeiten weg, statt verschwommen zu werden. Auf einem zweiten Bildschirm zeichnet es genau so viele Bildpunkte, wie er zeigen kann.
+- Das Fenster geht dort auf, wo du es zuletzt hattest: gleicher Bildschirm, gleiche Größe, auch im Vollbild.
+- Ein klares kleines Symbol für die Taskleiste und Dutzende kleine Korrekturen.
+- Spielstände funktionieren weiter.
+
 # 1.1.12
 
 **English:**

@@ -1887,7 +1887,8 @@ const TILE = 20, ROWS = 12;   // Kachel und Abstand der Reihen, in Bildpunkten
 function fitBoard() {
   const tree = $('#tree'), view = $('.tree-scroll'), type = parseFloat(document.documentElement.style.getPropertyValue('--type')) || 1;
   if (!view.clientWidth) return;
-  const wide = Math.max(138 * type, Math.min(280, (view.clientWidth - 26 - 5 * 2 * TILE) / 6));
+  const letters = document.documentElement.dataset.font === 'dyslexic' ? 1.18 : 1;   // so viel breiter läuft diese Schrift
+  const wide = Math.max(138 * type * letters, Math.min(280, (view.clientWidth - 26 - 5 * 2 * TILE) / 6));
   tree.style.setProperty('--cell', `${Math.floor(wide / TILE + 0.12) * TILE}px`);
   tree.style.setProperty('--high', 'auto');
   tree.classList.add('bare');   // zum Messen ohne die Fenster
