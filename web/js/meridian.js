@@ -1,10 +1,11 @@
 // Die Meridian: das alte U-Boot neben dem Spielfeld. Mit jedem Abschnitt der Missionen verändert sich hier genau das, was
 // der Logbuch-Eintrag in game/story.py erzählt. Wer dort einen Abschnitt ändert, ändert ihn hier mit (test_the_meridian_knows_every_chapter).
 import * as T from '../vendor/three.js';
-import { cylinder, musselShell, part, random, strut, toyDrone, weld } from './models.js';
+import { cylinder, part, random, strut, toyDrone, weld } from './models.js';
 import { cabins, panes } from './cabins.js';
 import { cleft, crevice, gemstone } from './crevice.js';
 import { ball, box, brass, can, cream, dark, flat, orange, red, ring, rope, side, steel, V, wood } from './forms.js';
+import { shellModel } from './shell.js';
 import { anemone, branching, grass, rock, sponge, submarine, tube } from './nature.js';
 import { seaMaterial, uniforms } from './shaders.js';
 import { acrylic, hide, LEAN, propeller, PROPS, skiff, wreckage } from './skiff.js';
@@ -222,7 +223,11 @@ function mussels() {   // Adas Garten: Muscheln auf Gestellen
     const z = r * 0.72;
     for (const x of [-1.05, 0, 1.05]) p.push(strut([x, -0.12, z], [x, 0.34, z], 0.026, wood, 7));
     p.push(box(2.3, 0.04, 0.34, wood, [0, 0.35, z]));
-    for (let i = 0; i < 4; i++) shells.push(part(musselShell(), ['#b98fc9', '#7fb3c9', '#d9a08a', '#93bf9a'][(i + r) % 4], { at: [-0.83 + i * 0.55, 0.37, z + 0.02], scale: [0.72, 0.72, 0.72], turn: [0, 0.3 - i * 0.2, 0] }));
+    for (let i = 0; i < 5; i++) {
+      const large = ((i * 3 + r) % 5) / 4, s = 0.33 + 0.15 * large, at = [-0.90 + i * 0.45, 0.37, z + 0.01];
+      shells.push(shellModel(large, 0.35 + 0.2 * ((i + r) % 3)).scale(s, s, s).rotateY(0.3 - i * 0.15).translate(...at));
+      if ((i + r) % 3) shells.push(ball(0.085 * s, '#e6dcd6', [at[0], at[1] + 0.165 * s, at[2] + 0.03 * s]));
+    }
   }
   return { steel: [...p, ...shells] };
 }

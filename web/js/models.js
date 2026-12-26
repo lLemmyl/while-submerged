@@ -205,36 +205,6 @@ export function beaconBody() {
   return T.mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)));
 }
 
-/** Geöffnete Muschel: zwei gerippte Schalen mit dem Scharnier hinten. Die Farbe kommt je Muschel dazu. */
-export function musselShell() {
-  const n = 80, rings = 5, folds = 8, wide = 1.32;   // Falten laufen fächerförmig vom Scharnier zum Rand, der Rand schwingt in Wellen
-  const half = (thick) => {   // thick: 0 = Außenseite, sonst die Innenseite um so viel tiefer. Am Rand treffen sich beide
-    const position = [], colors = [], index = [];
-    for (let j = 0; j <= rings; j++) for (let i = 0; i <= n; i++) {
-      const t = (j / rings) ** 0.85, u = i / n * 2 - 1, a = u * wide, fold = Math.cos(u * folds * Math.PI), out = 0.60 * t * (1 - 0.13 * Math.abs(u) ** 3) * (1 + 0.022 * fold * t);
-      const dome = 0.135 * Math.sin(Math.PI * Math.min(1, 0.10 + t * 0.90)) ** 0.8 * (1 - 0.55 * u * u), lift = 0.0125 * fold * t ** 1.5 + 0.0025 * Math.sin(t * 34) * (thick ? 0 : 1), deep = thick * (1 - t ** 5);
-      position.push(Math.sin(a) * out, Math.max(0.0, dome - deep) + lift, 0.012 + Math.cos(a) * out);
-      const tone = thick ? 1 : 0.70 + 0.30 * t + 0.10 * fold + 0.06 * Math.sin(t * 34); colors.push(tone, tone, tone);
-      if (j < rings && i < n) { const q = j * (n + 1) + i, face = [q, q + n + 1, q + 1, q + 1, q + n + 1, q + n + 2]; index.push(...(thick ? face.reverse() : face)); }
-    }
-    const g = new T.BufferGeometry();
-    g.setAttribute('position', new T.Float32BufferAttribute(position, 3)); g.setIndex(index); g.computeVertexNormals(); g.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
-    return g.toNonIndexed();
-  };
-  const flip = (g) => { g.scale(1, -1, 1); for (const name of ['position', 'normal', 'color']) { const q = g.attributes[name].array; for (let i = 0; i < q.length; i += 9) for (let k = 3; k < 6; k++) [q[i + k], q[i + k + 3]] = [q[i + k + 3], q[i + k]]; } return g; };
-  const parts = [part(new T.CapsuleGeometry(0.030, 0.12, 5, 14), '#8a7468', { at: [0, 0.108, -0.300], turn: [0, 0, Math.PI / 2] })];   // Scharnier
-  for (const s of [-1, 0, 1]) parts.push(part(new T.TorusGeometry(0.031, 0.006, 5, 14), '#6a564c', { at: [s * 0.05, 0.108, -0.300], turn: [0, Math.PI / 2, 0] }));
-  for (const thick of [0, 0.030]) parts.push(half(thick).rotateX(-0.62).translate(0, 0.118, -0.3), flip(half(thick)).translate(0, 0.106, -0.3));
-  // Das weiche Innere: in der Mitte eine Mulde für die Perle, der Saum ist gekräuselt
-  const soft = new T.SphereGeometry(1, 42, 8), p = soft.attributes.position;
-  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), q = Math.hypot(x, z), a = Math.atan2(x, z), curl = q ** 5 * Math.sin(a * 6); p.setXYZ(i, x * 0.232 * (1 + 0.04 * curl), 0.078 + y * 0.030 + (q * q - 0.35) * 0.018 + 0.010 * curl, -0.02 + z * 0.205 * (1 + 0.04 * curl)); }
-  soft.computeVertexNormals();
-  const flesh = part(soft, '#ffffff'), at = flesh.attributes.position, tint = flesh.attributes.color, low = new T.Color('#e09a8c'), high = new T.Color('#f6d2c4'), mix = new T.Color();
-  for (let i = 0; i < at.count; i++) mix.copy(high).lerp(low, T.MathUtils.smoothstep(Math.hypot(at.getX(i) / 0.232, (at.getZ(i) + 0.02) / 0.205), 0.55, 1.0)).toArray(tint.array, i * 3);
-  parts.push(flesh);
-  return T.mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)));
-}
-
 // ---------------------------------------------------------------- Drohne
 // Die erste Drohne trägt die gewählte Farbe, die anderen der Reihe nach die übrigen
 const HULLS = ['yellow', 'orange', 'blue', 'violet', 'green', 'pink', 'white', 'teal', 'red', 'lime', 'indigo', 'copper'];

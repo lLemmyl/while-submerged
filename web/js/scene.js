@@ -5,7 +5,7 @@ import * as T from '../vendor/three.js';
 import { Ascent } from './ascent.js';
 import { Environment } from './environment.js';
 import { Horizon } from './horizon.js';
-import { beaconBody, cornerPost, createDrone, crystalGeometry, dress, drillBit, drillBody, drillCore, droneDetails, hullColor, musselShell, noduleGeometry, random, weld }
+import { beaconBody, cornerPost, createDrone, crystalGeometry, dress, drillBit, drillBody, drillCore, droneDetails, hullColor, noduleGeometry, random, weld }
   from './models.js';
 import { Particles } from './particles.js';
 import { Post } from './post.js';
@@ -17,6 +17,7 @@ import { LANDINGS } from './station.js';
 import { Surroundings } from './surroundings.js';
 import { bakeTextures } from './textures.js';
 import { Visitors } from './visitors.js';
+import { DEEP, LOW, PEARL, pearlMaterial, shellBowl, shellLid, shellMaterial, shellTone } from './shell.js';
 import { Wonders } from './wonders.js';
 
 export const FREQ_COLORS = ['#ffffff', '#ff5fa2', '#4f9dff', '#4fe38a', '#ffc53d'];
@@ -33,7 +34,6 @@ const vector = new T.Vector3(), eyeAt = new T.Vector3(), size3 = new T.Vector3()
 /** Größe der Umgebung zu einem Feld mit s Feldern Kantenlänge */
 const envScale = (s) => Math.max(0.6, (s + 1.2) / 7.9);
 const freqColors = FREQ_COLORS.map((c, i) => new T.Color(i ? c : '#b3c9d8'));   // reines Weiß würde im Licht der Lampe ausbrennen
-const SMALL = new T.Color('#2f8fb0'), LARGE = new T.Color('#ff7fa8');   // Muscheln nach Größe
 // Temperatur des Bohrers: türkis, grün, orange, rot. Hell genug zum Leuchten, aber nie weiß
 const HEAT = [[0, 0.01, 0.44, 0.52], [30, 0.10, 0.58, 0.10], [58, 1.10, 0.46, 0.015], [82, 1.90, 0.16, 0.012], [100, 2.2, 0.045, 0.012]];
 const heatColor = (heat, out) => {
@@ -91,8 +91,8 @@ class Batch {
 
   begin() { this.n = 0; }
 
-  add(x, y, z, rx, ry, rz, sx, sy, sz, tint) {
-    matrix.compose(vector.set(x, y, z), quaternion.setFromEuler(euler.set(rx, ry, rz)), size3.set(sx, sy, sz));
+  add(x, y, z, rx, ry, rz, sx, sy, sz, tint, order = 'XYZ') {
+    matrix.compose(vector.set(x, y, z), quaternion.setFromEuler(euler.set(rx, ry, rz, order)), size3.set(sx, sy, sz));
     this.mesh.setMatrixAt(this.n, matrix);
     tint.toArray(this.mesh.instanceColor.array, this.n * 3);
     this.n++;
@@ -230,15 +230,11 @@ export class Scene {
     this.crystals = new Batch(this.scene, crystalGeometry(), seaMaterial(standard({ vertexColors: true, roughness: 0.12,
       metalness: 0.05, flatShading: true, envMapIntensity: 2.2 }), { caustics: '0.3',
       fragment: CRYSTAL }), CELLS);
-    this.shells = new Batch(this.scene, musselShell(), seaMaterial(standard({ vertexColors: true, roughness: 0.34,
-      envMapIntensity: 0.55, side: T.DoubleSide }), { caustics: '0.6', relief: true, fragment: /* glsl */`
-        { float v = clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);   // Perlmutt schillert innen
-          vec3 sheen = 0.5 + 0.5 * cos(6.28318 * (vec3(0.0, 0.33, 0.67) + v * 1.3 + vWorld.x * 0.35));
-          diffuseColor.rgb *= 0.75 + 0.45 * sheen;
-          vec2 r = rockRelief(vWorld * 1.3, nw, 0.25); diffuseColor.rgb *= 0.75 + 0.4 * r.x;
-          totalEmissiveRadiance += vColor.rgb * (0.05 + 0.22 * pow(1.0 - v, 2.0)); }` }), CELLS);
-    this.pearls = new Batch(this.scene, new T.SphereGeometry(0.085, 20, 14),
-      new T.MeshStandardMaterial({ roughness: 0.12, metalness: 0.25, envMapIntensity: 5 }), CELLS);
+    const clam = shellMaterial();
+    this.shells = new Batch(this.scene, shellBowl(), clam, CELLS);
+    this.lids = new Batch(this.scene, shellLid(), clam, CELLS);   // eigene Deckel, weil sie sich öffnen und schließen
+    this.pearls = new Batch(this.scene, new T.SphereGeometry(0.092, 24, 16), pearlMaterial(), CELLS);
+    this.gape = new Float32Array(CELLS);   // wie weit jede Muschel gerade offen ist
     const base = this.base = new T.Mesh(new T.RoundedBoxGeometry(1, 0.34, 1, 3, 0.03),
       seaMaterial(standard({ color: '#1a2a33', roughness: 0.5, metalness: 0.65 }), BASE));
     base.receiveShadow = base.castShadow = true;
@@ -939,7 +935,7 @@ export class Scene {
   drawCells(dt, now, time) {
     const s = this.state, n = s.size, T0 = this.times, clock = this.clock;
     const batches = [this.tiles, this.nodules, this.drillBodies, this.drillBits, this.cores, this.beacons, this.bulbs,
-      this.crystals, this.shells, this.pearls];
+      this.crystals, this.shells, this.lids, this.pearls];
     for (const b of batches) b.begin();
     const hover = this.hover = this.pointer ? this.cellAt(this.pointer.x, this.pointer.y) : null;
     for (let i = 0; i < n * n; i++) {
@@ -995,13 +991,19 @@ export class Scene {
         pips = freq;
       } else if (kind === 'm') {
         const ripe = clamp(age / T0.mussel, 0, 1), large = (freq - 1) / 8;
-        const size = (0.55 + 0.75 * large) * spring, breathe = 1 + Math.sin(time * 1.6 + i) * 0.015;
-        this.shells.add(wx, ty + TOP, wz, 0, 0, 0, size, size * breathe, size,
-          color.lerpColors(SMALL, LARGE, large).multiplyScalar(0.45 + 0.55 * ripe));
+        const size = (0.38 + 0.50 * large) * spring;   // auch die größte bleibt auf ihrem Feld
+        for (const d of this.drones.values()) near = Math.max(near, 1 - Math.hypot(d.x - x, d.y - y) / 1.3);
+        // Solange sie wächst, ist sie fast zu. Reif steht sie offen und regt sich langsam. Kommt eine Drohne, zieht sie sich zusammen
+        const rest = i * 2.4, idle = this.reduced ? 0 : 0.10 * Math.sin(time * 0.36 + rest) + 0.05 * Math.sin(time * 0.83 + rest * 1.7);
+        const open = ripe < 1 ? 0.05 + 0.10 * ripe : (0.74 + idle) * (1 - 0.62 * T.MathUtils.smoothstep(near, 0.05, 0.50));
+        const gape = this.gape[i] = pop < 1 && ripe < 0.1 ? 0.05 : damp(this.gape[i], open, open < this.gape[i] ? 5 : 1.1, dt);
+        const yaw = 0.16 * Math.sin(i * 12.9), back = DEEP / 2 * size, hx = wx - back * Math.sin(yaw), hz = wz - back * Math.cos(yaw), hy = ty + TOP + LOW * size;
+        shellTone(large, color).multiplyScalar(0.72 + 0.28 * ripe);
+        this.shells.add(hx, hy, hz, 0, yaw, 0, size, size, size, color);
+        this.lids.add(hx, hy, hz, -gape, yaw, 0, size, size, size, color, 'YXZ');
         if (ripe > 0.3) {
-          const pearl = size * (ripe - 0.3) / 0.7;
-          this.pearls.add(wx, ty + TOP + 0.16 * size, wz + 0.08 * size, 0, 0, 0, pearl, pearl, pearl,
-            vectorTint.setRGB(1, 0.9, 0.94));
+          const pearl = size * (ripe - 0.3) / 0.7, out = PEARL[2] * size;
+          this.pearls.add(hx + out * Math.sin(yaw), hy + PEARL[1] * size, hz + out * Math.cos(yaw), 0, 0, 0, pearl, pearl, pearl, vectorTint.setRGB(1, 1, 1));
         }
         gauge = ripe < 1 ? ripe : -1;
       } else {

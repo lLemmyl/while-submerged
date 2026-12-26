@@ -8,7 +8,7 @@ const out = process.argv[2], only = process.argv[3]?.split(',');
 fs.mkdirSync(out, { recursive: true });
 const g = await open({ name: 'drawings', lang: 'de', mission: 'every_row', speed: '1', size: '900x700', minutes: 5 });
 const names = await g.ev(`(async () => {
-  const T = await import('/vendor/three.js'), M = await import('/js/models.js'), N = await import('/js/nature.js'), W = await import('/js/whale.js'), Y = (await import('/js/meridian.js')).YARD, { Station } = await import('/js/station.js');
+  const T = await import('/vendor/three.js'), M = await import('/js/models.js'), N = await import('/js/nature.js'), W = await import('/js/whale.js'), SH = await import('/js/shell.js'), Y = (await import('/js/meridian.js')).YARD, { Station } = await import('/js/station.js');
   const W = 1600, H = 1200, renderer = new T.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
   renderer.setSize(W, H, false); renderer.setClearColor(0, 0);
   const mesh = (geometry, { at = [0, 0, 0], turn = [0, 0, 0], size = 1 } = {}) => {
@@ -72,7 +72,7 @@ const names = await g.ev(`(async () => {
     drill: () => [drill(), 0.6, 0.28],
     crystal: () => [mesh(M.crystalGeometry()), 0.5, 0.25],
     fleet: () => [group(drone(), drone({ at: [-0.72, 0.12, -0.35] }), drone({ at: [0.62, 0.22, -0.7] })), 0.45, 0.25],
-    mussel: () => [mesh(M.musselShell()), 0.5, 0.45],
+    mussel: () => [mesh(SH.shellModel(0.7, 0.75)), 0.5, 0.45],
     // Für die Einträge im Logbuch: was in diesem Abschnitt an der Meridian dazukommt
     lantern: () => [yard('lantern'), 0.5, 0.15], plans: () => [yard('plans'), 0.5, 0.4], posts: () => [yard('posts'), 0.35, 0.2], yard: () => [yard('yard'), 0.6, 0.25],
     buoy: () => { const g = yard('buoy', (y) => y > 2.7); return [g, 0.5, 0.12]; },
