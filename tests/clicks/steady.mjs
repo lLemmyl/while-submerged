@@ -195,8 +195,9 @@ if (part === '3') {
   const seen = [], left = () => ev(`document.querySelector('#sea').hidden ? null : Number(getComputedStyle(document.querySelector('#sea')).getPropertyValue('--left')) * 45`);
   for (let i = 0; i < 24; i++) { seen.push([await ev('window.sc.state.time'), await left()]); await sleep(330); }
   await api('stop');
-  const shown = seen.filter(([, l]) => l !== null), sums = shown.map(([t, l]) => t + l);
-  T('Der Balken läuft gleichmäßig mit', shown.length > 8 && shown.length < 24 && Math.max(...sums) - Math.min(...sums) < 2.5, seen);
+  const shown = seen.filter(([, l]) => l !== null), sums = shown.map(([t, l]) => t + l).sort((a, b) => a - b), middle = sums[sums.length >> 1];
+  // Zeit und Balken werden nacheinander abgefragt: Auf einem langsamen Rechner liegt dazwischen einmal ein Bild, danach muss es wieder stimmen
+  T('Der Balken läuft gleichmäßig mit', shown.length > 8 && shown.length < 24 && sums.filter((s) => Math.abs(s - middle) > 1.3).length < 2 && Math.abs(sums.at(-1) - middle) < 5 && Math.abs(sums[0] - middle) < 5, seen);
   T('Danach ist das Schild weg', seen.at(-1)[1] === null, seen.at(-1));
 }
 await close();
