@@ -116,18 +116,25 @@ function dialog({ title, text, ok = 'OK', cancel = tr('Abbrechen', 'Cancel'), in
 // ------------------------------------------------------------- Fremder Code
 // Was im Spiel kopiert wurde (Handbuch, Lösungen, eigene Skripte), ist nicht fremd
 const copied = [], plain = (text) => text.replace(/\s+/g, ' ').trim();
-const POWER = /\b(?:import|from)\s+(os|shutil|subprocess|socket|ctypes|winreg|urllib|http|ftplib|smtplib|requests|pathlib|webbrowser)\b|\b(exec|eval|__import__)\s*\(/;
+// Damit kommt ein Programm an Dateien, andere Programme oder ins Internet. Auch hinten in „import random, os“
+const POWER = new RegExp(`\\b(?:import[^\\n#;]*?|from\\s+)\\b(${['os', 'shutil', 'subprocess', 'pathlib', 'glob', 'tempfile', 'fileinput', 'zipfile', 'tarfile', 'pickle', 'shelve', 'sqlite3', 'socket', 'socketserver', 'ssl', 'urllib',
+  'http', 'ftplib', 'smtplib', 'imaplib', 'poplib', 'xmlrpc', 'asyncio', 'requests', 'httpx', 'aiohttp', 'webbrowser', 'ctypes', 'winreg', 'signal', 'multiprocessing', 'importlib', 'runpy', 'pty', 'nt', 'posix', 'psutil', 'pyautogui',
+  'keyboard', 'pynput', 'win32api', 'win32con', 'win32gui'].join('|')})\\b|\\b(exec|eval|compile|__import__)\\s*\\(`);
 function remember(text) {
   if (!plain(text)) return;
   copied.push(plain(text));
   if (copied.length > 30) copied.shift();
 }
-document.addEventListener('copy', (e) => remember(e.clipboardData?.getData('text/plain') || String(getSelection())));
+document.addEventListener('copy', (e) => {
+  const text = e.clipboardData?.getData('text/plain') || String(getSelection());
+  // Im Handbuch steht „import os“ nur als Warnung. Wer das kopiert, soll beim Einfügen trotzdem gefragt werden
+  if (!POWER.test(text) || e.target.closest?.('.cm-editor')) remember(text);
+});
 document.addEventListener('cut', (e) => remember(e.clipboardData?.getData('text/plain') || String(getSelection())));
 function checkPaste(text) {
   const wanted = plain(text), lines = text.split('\n').filter((line) => line.trim() && !line.trim().startsWith('#')).length, power = POWER.exec(text);
   if (lines < 6 && !power || store.get('foreign') === 'known') return;
-  const own = [...copied, ...Object.values(scripts).map(plain), plain(editor.text), ...game.handbook.map(([, page]) => plain(page))];
+  const own = [...copied, ...Object.values(scripts).map(plain), plain(editor.text), ...(power ? [] : game.handbook.map(([, page]) => plain(page)))];
   if (own.some((known) => known.includes(wanted))) return;
   setTimeout(async () => {   // erst einfügen lassen
     const word = power && (power[1] ?? power[2]), more = word ? tr(`\n\nDarin steht „${word}“. Damit kommt ein Programm an Dateien, andere Programme oder ins Internet.`, `\n\nIt contains “${word}”. With that, a program can reach files, other programs or the internet.`) : '';
@@ -457,7 +464,9 @@ function buildResources() {
     const box = el('div', { className: 'resource' }, icon(ICONS[item.key]), el('div', {}, amount, name, spoken, rate),
       el('span', { className: 'in-code' }, tr(`${item.name} im Code: `, `${item.name} in code: `), el('code', { textContent: item.code }), flow));
     box.style.setProperty('--c', item.color);
+    box.onpointerenter = () => placeLabel(box);
     box.onclick = () => {   // für Touch, mit der Maus reicht Zeigen
+      placeLabel(box);
       box.classList.add('named');
       clearTimeout(box.timer);
       box.timer = setTimeout(() => box.classList.remove('named'), 3000);
@@ -469,6 +478,13 @@ function buildResources() {
     resources[item.key] = { ...item, box, amount, spoken, rate, flow, coin };
     shown[item.key] = null;
   }
+}
+
+/** Das Schild unter einem Zähler ist breiter als er. Am Rand rückt es nach innen, damit es immer ganz zu lesen ist. */
+function placeLabel(box) {
+  const label = box.querySelector('.in-code'), left = box.getBoundingClientRect().left + box.clientLeft, room = $('#panel').getBoundingClientRect().left;
+  label.style.maxWidth = `${room - 16}px`;
+  label.style.left = `${Math.round(Math.max(8 - left, Math.min(0, room - 8 - left - label.offsetWidth)))}px`;
 }
 
 /** Zählwerk: Jede Ziffer ist eine eigene Walze. Nur was sich ändert, dreht sich weiter. */
@@ -518,7 +534,6 @@ function placeCounters() {
     box.classList.toggle('tight', tight);
     for (const key in shown) shown[key] = null;
   }
-  return columns;
 }
 
 // Die Belohnung kommt erst sichtbar dazu, wenn man die Meldung gelesen hat. Sonst zeigt der Zähler etwas anderes als das eigene Programm
@@ -637,7 +652,7 @@ function drawFloaters(dt) {
 }
 
 function drawTip() {
-  const info = scene.describe(), tip = $('#tip');
+  const info = scene.pointer && scene.describe(), tip = $('#tip');   // Das Feld darunter stammt vom letzten Bild, die Maus kann seitdem weg sein
   put(tip, 'hidden', !info);
   if (!info) return;
   const key = `${info.title}|${info.x}|${info.y}|${info.info}`;
@@ -1059,7 +1074,7 @@ function offerNews() {
   if (!m || state.training || explained(m) || game.experienced || view !== 'play' || tour.active) return;
   if (m.key === 'first_run' && !store.get('tour')) return;   // gleich beginnt die Einführung
   if (typed > missionSince + 800) return;   // Wer schon weiterschreibt, wird nicht unterbrochen. Der Knopf „Erklärung“ leuchtet
-  if (now - missionSince < 2600 || now - typed < 1500 || hand.down || now - hand.at < 700 || document.querySelector('dialog[open]')) return;
+  if (reading() || now - missionSince < 2600 || now - typed < 1500 || hand.down || now - hand.at < 700 || document.querySelector('dialog[open]')) return;
   if (!$('#upgrades').hidden || !$('#handbook').hidden || !$('#menu').hidden) return;
   if (program().paused !== null) return;   // wer gerade Schritt für Schritt zusieht, wird nicht unterbrochen
   openNews(mission, true);
@@ -1160,7 +1175,7 @@ function drawAnswers(opened = false) {
   if (drawAnswers.key !== key && asked.length && !(running && paused === null)) {
     answered = {};
     for (const [file, line, yes, reason, again] of asked) {
-      const text = `← ${yes ? tr('Ja', 'Yes') : tr('Nein', 'No')}${again ? tr(' (zuletzt)', ' (last time)') : ''}${reason ? `: ${reason}` : ''}`;
+      const text = yes === null ? `← ${reason}` : `← ${yes ? tr('Ja', 'Yes') : tr('Nein', 'No')}${again ? tr(' (zuletzt)', ' (last time)') : ''}${reason ? `: ${reason}` : ''}`;   // null: Es fehlen Klammern
       (answered[file] ??= { source: file === current ? editor.text : scripts[file], lines: [] }).lines.push([line, text]);
     }
   }
@@ -1223,26 +1238,45 @@ function rewardText(indices) {
   return Object.entries(sum).map(([item, amount]) => `+${amountOf(item, amount)}`).join(', ');
 }
 
-function notify(kind, title, text, reward = '', sign = null) {
-  const toast = $('#toast');
+const messages = { list: [], since: 0, hold: 0, timer: null };
+/** Alle Einblendungen warten in einer Reihe, und jede bleibt so lange, dass man sie lesen kann. */
+function notify(kind, title, text, reward = '', sign = null) { post({ kind, title, text, reward, sign, rank: 0 }); }
+/** Erfolge und Sterne: Sie kommen nach der Mission und nur, solange man wirklich spielt. */
+function cheer(kind, title, text, reward = '', sign = null, extra = false) { post({ kind, title, text, reward, sign, extra, rank: 1 }); }
+function post(message) {
+  messages.list.push({ ...message, at: performance.now() });
+  messages.list.sort((a, b) => a.rank - b.rank);
+  nextMessage();
+}
+function forgetMessages() { messages.list = []; $('#toast').hidden = true; }
+/** Gerade erst aufgegangen und noch nicht gelesen? */
+const reading = () => !$('#toast').hidden && performance.now() - messages.since < messages.hold;
+function nextMessage() {
+  clearTimeout(messages.timer);
+  const [first] = messages.list, now = performance.now();
+  if (!first) return;
+  // Ein Erfolg kommt oft einen Augenblick vor der Mission, zu der er gehört. Die soll zuerst zu sehen sein
+  const wait = reading() ? messages.since + messages.hold - now : first.rank ? first.at + 700 - now : 0;
+  if (wait > 0 || tour?.active || document.querySelector('dialog[open]') || (first.rank && view !== 'play')) { messages.timer = setTimeout(nextMessage, Math.max(60, Math.min(wait || 400, 400))); return; }
+  let message = messages.list.shift();
+  const more = messages.list.filter((m) => m.sign);
+  if (message.sign && more.length > 1) {   // viele Erfolge auf einmal: eine gemeinsame Meldung
+    const all = [message, ...more];
+    messages.list = messages.list.filter((m) => !m.sign);
+    message = { ...message, kind: tr(`${all.length} Erfolge auf einmal`, `${all.length} achievements at once`), title: all.map((m) => m.title).join(', '), signs: all.map((m) => m.sign),
+      text: all.some((m) => m.extra) ? tr('Neues für deine Drohne ist auch dabei. Schau ins Spielmenü.', 'There is something new for your drone, too. Look in the game menu.') : message.text };
+  }
+  const { kind, title, text, reward, sign, signs = sign ? [sign] : [], rank } = message, toast = $('#toast');
   toast.classList.remove('done'); void toast.offsetWidth; toast.classList.add('done');
-  toast.replaceChildren(...(sign ? [badge(sign, true)] : []), el('small', { textContent: kind }), el('strong', { textContent: title }), ...(reward ? [el('em', { textContent: reward })] : []), el('span', { textContent: text }));
+  toast.classList.toggle('many', title.length > 40);
+  toast.replaceChildren(...(signs.length > 1 ? [el('div', { className: 'signs' }, ...signs.slice(0, 6).map((name) => badge(name, true)))] : signs.map((name) => badge(name, true))), el('small', { textContent: kind }), el('strong', { textContent: title }), ...(reward ? [el('em', { textContent: reward })] : []), el('span', { textContent: text }));
   toast.hidden = false;
+  if (rank) sound.upgrade();
+  messages.since = now;
+  messages.hold = Math.max(2800, Math.min(4600, 1500 + 32 * `${kind}${title}${text}${reward}`.length));
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { toast.hidden = true; }, 5000);
-}
-
-// Erfolge und Sterne warten, bis die Meldung davor weg ist
-const cheers = [];
-function cheer(...message) {
-  cheers.push(message);
-  if (cheers.length === 1) nextCheer();
-}
-function nextCheer() {
-  if (!$('#toast').hidden || view !== 'play' || document.querySelector('dialog[open]')) { setTimeout(nextCheer, 600); return; }
-  notify(...cheers.shift());
-  sound.upgrade();
-  if (cheers.length) setTimeout(nextCheer, 5200);
+  if (messages.list.length) messages.timer = setTimeout(nextMessage, messages.hold);
 }
 
 /** Die beiden freiwilligen Sterne einer Mission, siehe game/feats.py */
@@ -1830,7 +1864,7 @@ function chapterFacts(key) {
 function receive(next) {
   // Ein anderer Spielstand oder ein Sprung im Entwicklermodus: Dann gibt es nichts zu feiern
   const place = (s) => s.reset.split(':')[0], fresh = !state || place(state) !== place(next), won = state?.won, station = state?.station, known = state?.update;
-  if (state && next.reset !== state.reset) { mission = undefined; $('#toast').hidden = true; for (const k in shown) shown[k] = null; }
+  if (state && next.reset !== state.reset) { mission = undefined; if (fresh) forgetMessages(); for (const k in shown) shown[k] = null; }
   if (state && next.size !== state.size && !next.cells) return;   // unvollständig, das nächste Bild kommt gleich
   state = { ...state, ...next };
   scene.apply(next);
@@ -1839,7 +1873,7 @@ function receive(next) {
     const old = receive.earned;
     for (const key of next.earned.filter((k) => !old.includes(k))) {
       const extra = unlockedAt(next.earned.indexOf(key) + 1);
-      cheer(tr('Erfolg', 'Achievement'), game.feats[key], extra || tr('Alle stehen im Spielmenü unter „Statistik und Erfolge“.', 'See them all in the game menu under “Statistics and achievements”.'), '', key);
+      cheer(tr('Erfolg', 'Achievement'), game.feats[key], extra || tr('Alle stehen im Spielmenü unter „Statistik und Erfolge“.', 'See them all in the game menu under “Statistics and achievements”.'), '', key, Boolean(extra));
     }
     if (next.training) {   // sonst stehen die Sterne in der Meldung zur geschafften Mission
       const { key, title } = tasks()[next.training.index], stars = newStars(next.stars[key], receive.stars[key]);
@@ -2256,7 +2290,7 @@ function askSoon(end = false) {
   const asked = store.get('asked', '');
   if (game.developer || asked === 'sent' || asked === 'end' || (asked && !end) || askSoon.waiting) return;
   askSoon.waiting = setInterval(() => {
-    const busy = view !== 'play' || tour.active || document.hidden || document.querySelector('dialog[open]') || !$('#toast').hidden || state.training || cheers.length
+    const busy = view !== 'play' || tour.active || document.hidden || document.querySelector('dialog[open]') || !$('#toast').hidden || state.training || messages.list.length
       || ['#upgrades', '#handbook', '#menu', '#coach'].some((id) => !$(id).hidden) || performance.now() - lastTouch < 6000;
     if (busy) return;
     clearInterval(askSoon.waiting);
@@ -2355,7 +2389,8 @@ async function start() {
     buy: () => sheet('#upgrades', true),
     seen: guard((key) => api('peeked', { key })),
     copy: guard(async (text) => { remember(text); await navigator.clipboard.writeText(text); return true; }) });
-  tour = new Tour({ area: () => scene.free, expert: () => { skipAhead.offer = true; return setExperienced(true); },
+  scene.patient = () => tour.active;
+  tour = new Tour({ area: () => scene.free, started: () => program().start, expert: () => { skipAhead.offer = true; return setExperienced(true); },
     done: (finished, single) => {
       if (single) { editor.focus(); return; }
       if (!finished) store.set('tips', '');   // wer überspringt, will auch später keine Hinweise
@@ -2426,14 +2461,13 @@ async function start() {
       drawConsole();
       drawTree();
       hidden = ['#upgrades', '#handbook'].find((id) => covers($(id)));
-      const columns = placeCounters();
+      placeCounters();
       fitControls();
-      let place = 0;
       for (const [key, r] of Object.entries(resources)) {
         const rate = state.rates[key];
-        r.box.classList.toggle('last', state.known.includes(key) && (++place % columns === 0 || place === state.known.length));   // ihr Schild klappt nach links auf
         put(r.rate, 'textContent', `${number(rate)}/min`);
         put(r.flow, 'textContent', `, ${r.rate.textContent}`);
+        if (r.box.matches(':hover, .named')) placeLabel(r.box);
         const spoken = `${amountOf(key, Math.floor(state.items[key]))}, `;
         put(r.spoken, 'textContent', spoken);
         r.box.classList.toggle('empty', !state.items[key] && !state.rates[key]);

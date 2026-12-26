@@ -1155,6 +1155,11 @@ def _grow(kind, seconds):
 
 def why_nothing(world, session):
     """Das Programm ist fertig, aber es ist nichts passiert, oder ein Gerät wurde nicht gebaut. Warum? None, wenn alles geklappt hat."""
+    bare = next((question for question in session.asked if question[2] is None), None)
+    if bare and not session.visible:   # geht vor: „Es war noch nichts reif“ passt nicht zu einer Frage, die nie gestellt wurde
+        command = bare[3].split(': ')[1]
+        return tr(f"Es ist nichts passiert. Schau in Zeile {bare[1]}, dort fehlen die Klammern: {command}. Ohne Klammern führt dein Programm den Befehl nicht aus, die Frage bekommt also keine echte Antwort.",
+                  f"Nothing happened. Look at line {bare[1]}, the brackets are missing there: {command}. Without brackets your program does not carry out the command, so the question gets no real answer.")
     failed = session.unbuilt or (None if session.visible else session.futile)
     if failed:
         op, args, kind, seconds = failed

@@ -49,7 +49,6 @@ svg.solid { fill: currentColor; stroke: none; }
 .tight .resource { padding: 7px 8px 6px; } .tight .resource svg { display: none; } .tight .resource small { letter-spacing: -.02em; } :root[data-font=dyslexic] .tight .resource small { letter-spacing: -.08em; }
 .resource { position: relative; } .resource .in-code { position: absolute; left: 0; top: calc(100% + 5px); z-index: 3; padding: 5px 10px; border-radius: 8px; background: var(--sheet); border: 1px solid var(--edge-strong); color: var(--text); font-size: calc(13px * var(--type)); white-space: nowrap; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .15s; }
 .resource:is(:hover, .named) .in-code { opacity: 1; visibility: visible; } .in-code code, .node > code, #concept .names code { font-family: var(--mono); color: var(--glow); }
-.resource.last .in-code { left: auto; right: 0; }
 .resource.gain svg { animation: gain .45s ease-out; }
 @keyframes gain { 30% { transform: scale(1.28); filter: drop-shadow(0 0 14px var(--c)); } }
 

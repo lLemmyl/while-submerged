@@ -78,6 +78,15 @@ def run(speed):
                 "practice": bool(m and m.bench is not None), "solution": m and solutions.spoken(m.key, m.solution), "files": m and m.files,
                 "goals": m.goals(world) if m else [], "running": game.running}
 
+    def poke(game, code):
+        """Stellt den Spielstand für einen Test. code: Python mit game, world, missions und B, out ist die Antwort."""
+        from game import balance
+        with game.lock:
+            scope = {"game": game, "world": game.world, "missions": missions, "B": balance}
+            exec(code, scope)
+            return {"out": scope.get("out")}
+
+    server.Game.cmd_poke = poke
     engine.time, engine.threading = Time(), Threads()
     server.Game.cmd_grant, server.Game.cmd_peek, server.Game.cmd_pace = grant, peek, change
     server.main(window=False)

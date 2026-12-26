@@ -192,6 +192,12 @@ jobs:
         if: "!cancelled() && matrix.part == 'safety'"
       - run: node tests/clicks/desk.mjs ${{ matrix.lang }} 960x600
         if: "!cancelled() && matrix.part == 'safety'"
+      - run: node tests/clicks/steady.mjs ${{ matrix.lang }} 1
+        if: "!cancelled() && matrix.part == 'safety'"
+      - run: node tests/clicks/steady.mjs ${{ matrix.lang }} 2
+        if: "!cancelled() && matrix.part == 'safety'"
+      - run: node tests/clicks/steady.mjs ${{ matrix.lang }} 3
+        if: "!cancelled() && matrix.part == 'safety'"
       - run: node tests/clicks/learn.mjs ${{ matrix.lang }} 1
         if: "!cancelled() && matrix.part == 'safety'"
       - run: node tests/clicks/learn.mjs ${{ matrix.lang }} 2

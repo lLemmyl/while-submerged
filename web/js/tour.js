@@ -74,9 +74,9 @@ const steps = () => [
 ];
 
 export class Tour {
-  /** area() liefert den Ausschnitt der Welt, expert() läuft, wenn jemand schon programmieren kann, done(finished) am Ende. */
-  constructor({ area, expert, done }) {
-    Object.assign(this, { area, expert, done, active: false });
+  /** area() liefert den Ausschnitt der Welt, started() die Nummer des letzten Programmstarts, expert() läuft, wenn jemand schon programmieren kann, done(finished) am Ende. */
+  constructor({ area, started, expert, done }) {
+    Object.assign(this, { area, started, expert, done, active: false });
     const make = (tag, props) => Object.assign(document.createElement(tag), props);
     this.shade = make('div', { id: 'tour-shade', hidden: true });
     this.light = make('div', { id: 'tour-light', hidden: true });
@@ -132,7 +132,7 @@ export class Tour {
     this.next.textContent = this.single ? tr('Verstanden', 'Got it') : step.last ? tr('Los geht’s', 'Let’s go') : index === 0 ? tr('Zeig es mir', 'Show me') : tr('Weiter', 'Next');
     this.next.className = 'primary';
     this.next.hidden = Boolean(step.run);
-    if (step.run) Object.assign(this, { before: null, since: null, got: false });
+    if (step.run) Object.assign(this, { before: this.started(), since: null, got: false });   // Wer sofort klickt, ist oft schneller als die nächste Meldung des Spiels
     clearTimeout(this.leaving);
     this.leaving = null;
     document.querySelector('#panel').inert = !step.run;
@@ -144,7 +144,6 @@ export class Tour {
   /** Bei „Probier es aus“ mit jeder Meldung des Spiels aufrufen. got: Gerade wurde etwas eingesammelt. */
   watch({ start, running }, got) {
     if (!this.running) return;
-    this.before ??= start;
     if (start === this.before) { this.next.hidden = !running; return; }   // Läuft schon ein Programm, ist „Start“ gesperrt: Dann geht es mit „Weiter“
     this.next.hidden = true;
     this.got ||= got;

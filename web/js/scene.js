@@ -118,6 +118,7 @@ export class Scene {
     this.glow = new Float32Array(CELLS);
     this.rings = [];
     this.hover = null;
+    this.refills = new Map();   // Felder, die der Server gleich wieder gefüllt hat, siehe refill()
     this.orbit = { yaw: 0, pitch: 0.6, zoom: 1, goalYaw: 0, goalPitch: 0.6, goalZoom: 1, own: false };   // own: Der Spieler hat den Blick selbst gedreht
     this.free = { x: 0, y: 90, w: 700, h: 600 };
     this.distance = 26;
@@ -543,6 +544,8 @@ export class Scene {
         this.kinds[i] = null;
       }
     }
+    this.seen = first ? state.time : this.state.time;   // bis hierhin war die Zeit schon zu sehen
+    if (first) this.refills.clear();
     this.state = { ...this.state, ...state };
     this.times.nodule = state.grow;   // das Upgrade „Nährstoffe“ verkürzt die Zeit
     if (this.clock === null) this.clock = state.time;
@@ -603,6 +606,7 @@ export class Scene {
       return;
     }
     const flash = kind === 'flash', amount = flash ? 12 : 9;
+    if (kind === 'gain' && text.startsWith('+')) this.refill(y * this.state.size + x);
     for (let i = 0; i < amount; i++) {
       const a = Math.random() * 6.283, s = 0.4 + Math.random() * (flash ? 1.8 : 0.9);
       this.particles.spawn(wx, 0.3, wz, Math.cos(a) * s, 0.8 + Math.random() * 1.6, Math.sin(a) * s,
@@ -619,6 +623,25 @@ export class Scene {
           0.42, 0.13, c.clone().multiplyScalar(3), 1);
       }
     }
+  }
+
+  /**
+   * Nach der allerersten Ernte ist das Feld für den Server sofort wieder reif, damit collect() in Mission 2 nicht ins Leere greift.
+   * Zu sehen ist es trotzdem richtig: Die Knollen sind weg, und erst wenn die Einführung zu Ende ist, wachsen neue nach.
+   */
+  refill(i) {
+    const [kind, t0] = this.state.cells[i];
+    this.refills.delete(i);
+    if (kind === 'n' && t0 < this.seen - 1 && this.state.time - t0 >= this.times.nodule - 0.01) this.refills.set(i, { at: performance.now() / 1000, from: null });
+  }
+
+  refilled(i, now) {
+    const r = this.refills.get(i);
+    if (!r) return 1;
+    if (r.from === null && (this.state.running ? now - r.at > 1.5 : now - r.at > 2.2 && !this.patient?.())) r.from = now;
+    const part = r.from === null ? 0 : (now - r.from) / 2.4;
+    if (part >= 1) this.refills.delete(i);
+    return Math.min(1, part);
   }
 
   ring(x, y, z, tint, size, life, delay = 0) {
@@ -935,7 +958,7 @@ export class Scene {
       const ring = color;
 
       if (kind === 'n') {
-        const ripe = clamp(age / T0.nodule, 0, 1);
+        const ripe = this.refills.size ? Math.min(clamp(age / T0.nodule, 0, 1), this.refilled(i, now)) : clamp(age / T0.nodule, 0, 1);
         for (const [k, [ox, oz, r, a, b]] of this.seeds[i].entries()) {
           const g = clamp(ripe * 1.6 - k * 0.15, 0, 1), size = r * (0.25 + 0.75 * g);
           if (g <= 0) continue;

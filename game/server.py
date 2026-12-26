@@ -781,6 +781,7 @@ class Game:
                 if self.training not in (None, exercise):
                     raise UserError(tr("Gerade ist eine andere Übung offen.", "Another exercise is open right now."))
                 self._prepare_lab(exercise)
+                practice.supply(exercise, self.script_folder)
                 slot, world, mission = self.lab, self.lab_world, exercise
             slot.forget()
             ran = self.scripts()
@@ -1290,9 +1291,10 @@ class Game:
             offer = None if self.training or self.experienced else practice.refresh(world)
             name = practice.file_name(self.focus) if self.focus else None
             tried = self.lab_world if self.training else world   # dort stehen Probelauf und Zusehen
+            clock = slot.session.view_time() if slot.running else shown.time
             state = {
                 "reset": f"{self.reset}{f':{self.training.key}' if self.on_field else ''}", "update": self.updater.found,
-                "time": round(slot.session.view_time() if slot.running else shown.time, 4),
+                "time": round(clock, 4),
                 "pace": slot.session.pace if slot.running else 1, "fast": [self._pace(), world.fastest],
                 "speed": shown.speed, "size": shown.size, "items": dict(shown.items),
                 "rates": shown.rates(), "levels": dict(shown.levels), "won": world.won_at,
@@ -1307,7 +1309,7 @@ class Game:
                 "ready": bool(focus and focus.trial and focus.key in tried.proven and focus.key not in tried.shown),
                 "training": {"index": numbers[self.training.key], "done": self.trained, "field": self.on_field} if self.training else None,
                 "refresh": numbers[offer.key] if offer else None, "skipped": sorted(numbers[k] for k in world.skipped if k in numbers),
-                "earned": list(world.record.earned), "stars": dict(world.record.stars), "riddles": sorted(world.riddles), "projects": sorted(world.projects), "free": freeplay.view(world), "sea": sea.view(shown),
+                "earned": list(world.record.earned), "stars": dict(world.record.stars), "riddles": sorted(world.riddles), "projects": sorted(world.projects), "free": freeplay.view(world), "sea": sea.view(shown, clock),
                 "drones": [[d.id, d.x, d.y] for d in shown.drones.values()],
                 "cells": [[c.kind[0], round(c.t0, 3), round(c.heat, 2), round(c.heat_t, 3),
                            round(c.rate, 4), c.freq] for row in shown.cells for c in row],

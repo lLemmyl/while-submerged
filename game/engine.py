@@ -40,7 +40,7 @@ class Session:
         self.bench, self.answers, self.trace = bench, list(answers), trace
         self.tested = None                   # Ergebnis des Prüfstands: [[Aufruf, soll, ist, richtig], ...]
         self.line = None                     # (Datei, Zeile) der Hauptdrohne
-        self.paused = None                   # im Einzelschritt: Variablen der Zeile
+        self.paused = None                   # angehalten: die Variablen, wie sie in dieser Zeile sind
         self.running = True
         self.harvests = 0                    # wie oft collect() etwas gebracht hat
         self.asked = []               # wie die Fragen von if und while ausgingen, siehe runner._answers
@@ -52,12 +52,14 @@ class Session:
         self.ended = None                    # wann es zu Ende war (time.monotonic)
         self.stopped = False                 # vom Spieler angehalten, nicht von selbst zu Ende
         self.stops = stops or {}
-        self._want_step = False
-        self._stop = threading.Event()
+        self._want = "next" if step else None   # "now": sofort anhalten, "next": vor der nächsten Zeile
+        self._tracing = step                 # meldet das Programm gerade jede Zeile?
+        self._busy = False                   # Wartet das Programm auf das Spiel? Dann kann es selbst nicht anhalten
+        self._stop, self._go, self._wake = threading.Event(), threading.Event(), threading.Event()
         self._alive, self._pending, self._parked, self._finished = {0}, {}, {}, set()
         self._next_id = 1
         self.pace = pace
-        self._pacing = threading.Lock()      # schützt pace, _target und _anchor, wenn der Spieler mittendrin umschaltet
+        self._pacing = threading.Lock()      # schützt pace, _target, _anchor und _want, wenn der Spieler mittendrin umschaltet oder anhält
         self._target = time.perf_counter()
         self._anchor = (world.time, self._target, 0.0)
 
@@ -85,22 +87,32 @@ class Session:
     def stop(self):
         self.stopped = True
         self._stop.set()
+        self._go.set()
+        self._wake.set()
         self.process.kill()
         self.thread.join(2 if self.realtime else 20)
 
     def step(self):
-        """Pausiert das laufende Programm oder führt eine Zeile aus."""
-        if self.paused is not None:
-            self.paused = None
-            self._reply(0, step=True)
-        else:
-            self._want_step = True
+        """Hält das laufende Programm sofort an, auch mitten in einem Befehl, oder führt eine Zeile aus."""
+        with self._pacing:
+            if self.paused is not None:
+                self.paused, self._want = None, "next"
+                self._go.set()
+                return
+            # Wer F10 schnell hintereinander drückt, will weiter Schritte machen und nicht mitten in einem davon anhalten
+            soon = self._target - time.perf_counter() < 1 and 0 not in self._parked and self.asking is None
+            if self._want == "next" and soon:
+                return
+            self._want = "now"
+            self._wake.set()
+            computing = not self._busy
+        if computing:
+            self._write({"halt": True})
 
     def resume(self):
-        self._want_step = False
-        if self.paused is not None:
-            self.paused = None
-            self._reply(0)
+        with self._pacing:
+            self._want = self.paused = None
+            self._go.set()
 
     def set_stops(self, stops):
         """Haltepunkte ändern, während das Programm läuft."""
@@ -117,6 +129,7 @@ class Session:
                 self._anchor = (sim + done, now, span - done)
                 self._target = now + (span - done) / pace
             self.pace = pace
+            self._wake.set()
 
     def answer(self, text):
         """Antwort des Spielers auf input()."""
@@ -155,12 +168,7 @@ class Session:
                 message = json.loads(raw)
                 if "q" in message:
                     self.asked = message["q"]
-                if message["op"] == "line":
-                    self.line = (message["f"], message["l"])
-                    self._target = time.perf_counter()
-                    self._want_step = False   # sonst zählt schnelles F10 doppelt
-                    self.paused = message["vars"]
-                    continue
+                self._busy = True
                 self._pending[message["d"]] = message
                 while (self._pending and not self._stop.is_set()
                        and len(self._pending) + len(self._parked) == len(self._alive)):
@@ -171,6 +179,11 @@ class Session:
                     self._fail(tr("Alle Drohnen warten aufeinander. So geht es nie weiter.",
                                   "All drones are waiting for each other. This will never end."))
                     break
+                with self._pacing:
+                    self._busy = False
+                    late = self._want == "now"   # der Wunsch kam, als es für diesen Befehl zu spät war
+                if late:
+                    self._write({"halt": True})
             else:
                 if not self._stop.is_set():
                     self._fail(tr("Das Programm wurde unerwartet beendet.",
@@ -211,35 +224,85 @@ class Session:
             self._target = max(self._target, now - 0.1)
             self._anchor = (self.world.time, self._target, delta)
             self._target += delta / self.pace
-        # In Häppchen schlafen: Schaltet der Spieler den Zeitraffer um, rückt das Ziel näher oder weiter weg
-        while (left := self._target - time.perf_counter()) > 0 and not self._stop.wait(min(left, 0.2)):
-            pass
+        while not self._stop.is_set() and (left := self._target - time.perf_counter()) > 0:
+            if self._want == "now":
+                self._hold(False)
+                continue
+            self._wake.wait(min(left, 0.2))   # wacht auf, sobald der Spieler anhält, abbricht oder den Zeitraffer umschaltet
+            self._wake.clear()
+
+    def _hold(self, current, values=None, always=False):
+        """Hält die Zeit an, bis der Spieler weitermacht. Danach vergeht genau der Rest des Befehls, der gerade läuft.
+
+        current: Das Programm steht vor einem Befehl. Sonst steckt es noch in einem, dann gelten die Variablen von dort."""
+        with self._pacing:
+            now, (sim, wall, span) = time.perf_counter(), self._anchor
+            done = min(span, max(0.0, now - wall) * self.pace)
+            self._anchor = (sim + done, now, 0.0)
+        if values is None:
+            values = self._look(current)
+        with self._pacing:
+            wanted = self._want or always    # der Spieler kann es sich inzwischen anders überlegt haben
+            if wanted:
+                self._want = None
+                self._go.clear()
+                self.paused = values
+        if wanted and not self._stop.is_set():
+            self._go.wait()
+        with self._pacing:
+            now = time.perf_counter()
+            self._anchor = (sim + done, now, span - done)
+            self._target = now + (span - done) / self.pace
+
+    def _look(self, current):
+        """Fragt das Programm nach seinen Variablen. Es wartet gerade auf das Spiel, also kommt als Nächstes diese Antwort."""
+        self._write({"look": current})
+        try:
+            return json.loads(self.process.stdout.readline()).get("vars", {})
+        except (OSError, ValueError):
+            return {}   # Prozess wurde gerade beendet
 
     def _advance(self):
         world = self.world
         drone_id = min(self._pending, key=lambda i: (world.drones[i].time, i))
         message = self._pending[drone_id]
-        drone = world.drones[drone_id]
+        drone, op = world.drones[drone_id], message["op"]
         self._sleep_until(drone.time)
         if self._stop.is_set():
             return
         if self.max_time is not None and drone.time > self.max_time:
             self._stop.set()
             return
-        del self._pending[drone_id]
         with self.lock:
             world.time = max(world.time, drone.time)
             self._anchor = (world.time, self._target, 0.0)
+            if drone_id == 0 and message.get("l") and (op == "line" or self._want):
+                self.line = (message["f"], message["l"])
+        if op == "line":   # Das Programm steht vor dieser Zeile, im Einzelschritt oder an einem Haltepunkt
+            if self._want or message["b"]:
+                self._hold(True, message["vars"], message["b"])
+            del self._pending[drone_id]
+            self._tracing = self._want == "next"
+            self._reply(drone_id, **({"step": True} if self._tracing else {}))
+            return
+        if op != "finish" and (self._want == "now" or self._want and drone_id == 0 and not self._tracing):
+            self._hold(True)
+        if self._stop.is_set():
+            return
+        del self._pending[drone_id]
+        with self.lock:
             self.passes = max(self.passes, message.get("p", 0))
             self.visible = self.visible or "w" in message
             if drone_id == 0 and message.get("l"):
                 self.line = (message["f"], message["l"])
             handle = self._handle if self.trace is None else self._record
-            reply = handle(drone, message["op"], message["a"])
+            reply = handle(drone, op, message["a"])
         if reply is not None:
-            if drone_id == 0 and self._want_step:
-                self._want_step = False
-                reply["step"] = True
+            if drone_id == 0:
+                if self._want == "next" and not self._tracing:
+                    self._tracing = reply["step"] = True
+                if self.realtime and (drone.time - world.time) / self.pace > 0.1:
+                    reply["slow"] = True   # Hier kann der Spieler mittendrin anhalten und will die Variablen von jetzt sehen
             self._reply(drone_id, **reply)
 
     def _record(self, drone, op, args):

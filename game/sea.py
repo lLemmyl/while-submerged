@@ -35,11 +35,11 @@ def load(data, world):
     return {"seed": data["seed"], "since": since, "taken": data["taken"]}
 
 
-def now(world):
-    """Was gerade los ist: {"kind", "number", "left" und "x", "y" oder "item"}. Sonst None."""
+def now(world, at=None):
+    """Was gerade los ist (oder zur Spielzeit at): {"kind", "number", "left" und "x", "y" oder "item"}. Sonst None."""
     if world.sea is None or not world.levels["lookout"]:
         return None
-    number, inside = divmod(world.time - world.sea["since"], CYCLE)
+    number, inside = divmod((world.time if at is None else at) - world.sea["since"], CYCLE)
     number = int(number)
     rng = random.Random(f"{world.sea['seed']} {number}")
     age = inside - (rng.uniform(FIRST, CYCLE - LASTS) if number else FIRST)
@@ -88,7 +88,7 @@ def catch(world, x, y):
     return "data", TURTLE * B.PUZZLE_REWARD[world.levels["beacons"]]
 
 
-def view(world):
-    """Für die Oberfläche"""
-    event = now(world)
+def view(world, at):
+    """Für die Oberfläche. at: Spielzeit, die gerade zu sehen ist. Mitten in einem langen Befehl ist sie weiter als world.time"""
+    event = now(world, at)
     return event and {**event, "left": round(event["left"], 1)}

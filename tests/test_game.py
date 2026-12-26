@@ -143,6 +143,84 @@ class LanguageTests(CodeCase):
             self.assertEqual(session.paused["b"], "2")
             session.stop()
 
+    def test_pause_inside_a_command(self):
+        """Pause wirkt mitten im wait(): Die Zeit steht, danach vergeht genau der Rest, und die Variablen stimmen für diese Zeile."""
+        world, paused = World(), lambda: session.paused is not None
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            with open(os.path.join(folder, "main.py"), "w", encoding="utf-8") as f:
+                f.write("n = 1\nseen = [1]\nwait(4)\nseen.append(2)\nn = 2\nwait(2)\nprint(get_time())")
+            session = Session(world, folder, "main.py", pace=2)
+            self.wait(lambda: session.view_time() > 0.5)
+            begin = time.time()
+            session.step()
+            self.wait(paused)
+            self.assertLess(time.time() - begin, 1)
+            self.assertEqual((session.line[1], session.paused), (3, {"n": "1", "seen": "[1]"}))
+            before = session.view_time()
+            time.sleep(0.4)
+            session.set_pace(4)
+            self.assertEqual((session.view_time(), session.silent()), (before, 0))
+            session.step()   # führt den angefangenen Befehl zu Ende und hält vor dem nächsten
+            self.wait(paused)
+            self.assertEqual((session.line[1], session.paused), (6, {"n": "2", "seen": "[1, 2]"}))
+            self.assertAlmostEqual(session.view_time(), 4, delta=0.001)
+            session.resume()
+            self.wait(lambda: not session.running)
+            self.assertEqual((session.output[0][1], session.error), ("6.0", None))
+            session = Session(world, folder, "main.py")
+            start = world.time
+            self.wait(lambda: session.view_time() > start + 0.3)
+            session.step()
+            self.wait(paused)
+            before = session.view_time()
+            session.stop()
+            self.assertAlmostEqual(world.time, before, delta=0.01)
+
+    def test_pauses_change_nothing(self):
+        """Viele Pausen und Schritte, mit zwei Drohnen und im Zeitraffer: Das Programm macht genau dasselbe wie ohne."""
+        code = ("def rounds():\n    for i in range(5):\n        move(East)\n        wait(0.3)\n    print('b', get_time())\nother = launch(rounds)\n"
+                "for i in range(4):\n    move(North)\n    wait(0.7)\nwait_for(other)\nprint(get_time())")
+        results = []
+        for seed in (0, 1, 2):
+            world, chance, pauses = World(seed=1), random.Random(seed), 0
+            world.levels.update(fleet=1, size=2, drive=1)
+            with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+                with open(os.path.join(folder, "main.py"), "w", encoding="utf-8") as f:
+                    f.write(code)
+                session, end = Session(world, folder, "main.py", pace=2), time.time() + 60
+                while seed and session.running and time.time() < end:
+                    time.sleep(chance.random() * 0.15)
+                    session.step()
+                    halt = time.time() + 0.1
+                    while session.paused is None and time.time() < halt:
+                        time.sleep(0.002)
+                    pauses += session.paused is not None
+                    session.step() if seed == 2 and chance.random() < 0.4 else session.resume()
+                session.thread.join(30)
+                results.append(([text for _, text in session.output], round(world.time, 6), session.error))
+                self.assertTrue(pauses > 3 or not seed, pauses)
+        self.assertEqual(results[0], results[1])
+        self.assertEqual(results[0], results[2])
+
+    def test_pause_while_computing(self):
+        """Auch wenn das Programm nur rechnet und der Drohne nichts befiehlt, sogar in einer einzigen Zeile."""
+        for code, name in (("n = 0\nwhile True:\n    n += 1\n", "n"), ("n = 0\nwhile True: n += 1\n", "n"), ("def f():\n    k = 0\n    while True:\n        k += 1\nf()", "k")):
+            with self.subTest(code), tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+                with open(os.path.join(folder, "main.py"), "w", encoding="utf-8") as f:
+                    f.write(code)
+                session, last = Session(World(), folder, "main.py"), -1
+                time.sleep(0.5)
+                for _ in range(2):
+                    session.step()
+                    self.wait(lambda: session.paused is not None)
+                    now = int(session.paused.get(name, 0))
+                    self.assertGreater(now, last)
+                    last = now
+                    session.resume()
+                    time.sleep(0.2)
+                    self.assertIsNone(session.paused)
+                session.stop()
+
     def test_fast_forward(self):
         """Der Zeitraffer wirkt sofort, auch mitten in einer langen Pause, und die Spielzeit springt dabei nicht."""
         world = World()
@@ -269,6 +347,28 @@ class AnswerTests(CodeCase):
                 ("look() == Thing.NODULE", True, "look() war Thing.NODULE")):
             with self.subTest(question):
                 self.assertEqual(self.asked(f"if {question}:\n    pass"), [(1, yes, reason)])
+
+    def test_forgotten_brackets(self):
+        """can_collect ohne Klammern zählt in Python als Ja. Die Notiz sagt dann, was fehlt, statt etwas Falsches zu bestätigen."""
+        def noted(code, command, line=1):
+            with self.subTest(code):
+                self.assertIn((line, None, f"die Klammern fehlen: {command}()"), self.asked(code))
+        noted("if can_collect:\n    collect()", "can_collect")
+        noted("while can_collect:\n    if collect():\n        break\n    wait(3)", "can_collect")
+        noted("if not can_collect:\n    collect()", "can_collect")
+        noted("if can_collect and count(Item.NODULE) > 5:\n    pass", "can_collect")
+        noted("if count(Item.NODULE) > 500 or can_collect:\n    pass", "can_collect")
+        noted("if False:\n    pass\nelif can_collect:\n    pass", "can_collect", 3)
+        noted("if look == Thing.NODULE:\n    pass", "look")
+        noted("ripe = can_collect\nif ripe:\n    collect()", "can_collect", 2)
+        noted("def ready():\n    return True\nif ready:\n    pass", "ready", 3)
+        noted("class T:\n    def full(self):\n        return True\nt = T()\nif t.full:\n    pass", "full", 5)
+        self.assertIn("Zeile 1, dort fehlen die Klammern: can_collect()", self.why("if can_collect:\n    collect()"))
+        # Hier steckt mit Absicht ein Befehl in der Variable
+        self.assertEqual(self.asked("job = collect\nif job:\n    job()"), [(2, True, "")])
+        self.assertEqual(self.asked("def do(job=None):\n    if job:\n        job()\ndo(collect)"), [(2, True, "")])
+        self.assertEqual(self.asked("if can_collect():\n    collect()", ripe=True), [(1, True, "das war vor dem Einsammeln")])
+        self.assertEqual(self.asked("if can_collect():\n    print(1)", ripe=True), [(1, True, "")])
 
     def test_loops_functions_and_files(self):
         self.assertEqual(self.asked("n = 0\nwhile n < 3:\n    n += 1\n    if n == 9:\n        pass\nwhile True:\n    wait(1)"),
@@ -629,6 +729,45 @@ class MissionTests(CodeCase):
     def worlds(self):
         """Zu jeder Mission ein Spielstand, wie er in diesem Moment aussieht."""
         return ((mission, practice.field(mission, seed=4)) for mission in missions.MISSIONS)
+
+    def test_every_solution_works_on_its_practice_field(self):
+        """„Noch einmal machen“, „Nachholen“ und die Auffrischung: Auf dem Übungsfeld steht alles, was die Lösung braucht, auch beim zweiten Start."""
+        from concurrent.futures import ThreadPoolExecutor
+        from game import projects
+
+        def attempt(mission):
+            wrong, world = [], practice.field(mission, seed=3)
+            world.proven.add(mission.key), world.shown.add(mission.key), world.passed.add(mission.key)
+            files = {**dict(mission.files), "practice.py": mission.solution}
+            code = missions.analyse(files)
+            for number in (1, 2):
+                with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+                    practice.supply(mission, folder)
+                    for name, text in files.items():
+                        with open(os.path.join(folder, name), "w", encoding="utf-8") as f:
+                            f.write(text)
+                    begin = world.time
+                    session, end, done = Session(world, folder, "practice.py", realtime=False, max_time=world.time + 900, answers=[str(n % 20 + 1) for n in range(60)]), time.time() + 60, False
+                    while session.running and not done and time.time() < end:
+                        with session.lock:
+                            done = world.time > begin + 60 and mission.done(world, code)   # Schleifen ohne Ende: eine Minute lang ohne Fehler
+                        time.sleep(0.003)
+                    session.stop()
+                    if session.error or not (done or mission.done(world, code)):
+                        wrong.append((mission.key, number, session.error, mission.goals(world)))
+            return wrong
+
+        with ThreadPoolExecutor(min(4, os.cpu_count() or 1)) as pool:
+            found = [problem for wrong in pool.map(attempt, [m for m in (*missions.MISSIONS, *projects.PROJECTS) if not m.upgrade]) for problem in wrong]
+        self.assertEqual(found, [])
+
+    def test_a_greeting_is_fine(self):
+        """Zahlenraten: Was vor dem ersten Versuch dasteht, zählt nicht als Antwort."""
+        mission = next(m for m in missions.MISSIONS if m.key == "guess")
+        greeting = 'print("Rate eine Zahl von 1 bis 20")\nprint()\nprint("Los!")\n'
+        self.assertIsNone(trials.attempt(mission, {"main.py": greeting + mission.solution}, "main.py"))
+        same = 'import random\nsecret = random.randint(1, 20)\nguess = 0\nprint("Hallo")\nwhile guess != secret:\n    guess = int(input("?"))\n    print("falsch" if guess != secret else "richtig")'
+        self.assertIn("dasselbe", trials.attempt(mission, {"main.py": greeting + same}, "main.py"))
 
     def test_missions_pay_a_reward_once(self):
         """Jede Mission außer den Käufen bringt etwas, aber nur beim ersten Mal, und nichts, was man noch nicht kennt."""
@@ -1607,6 +1746,14 @@ class SeaEventTests(CodeCase):
         self.assertTrue(self.world.unlock("lookout"))
         return self.world
 
+    def test_the_sign_runs_during_a_long_wait(self):
+        """Mitten in einem langen Befehl ist die gezeigte Zeit weiter als die Welt. Das Schild geht mit ihr."""
+        world = self.buy()
+        begins = world.sea["since"] + self.sea.FIRST
+        lefts = [self.sea.view(world, begins + age) for age in (0.1, 20, 44.9, 45.1)]
+        self.assertEqual([event and event["left"] for event in lefts], [44.9, 25.0, 0.1, None])
+        self.assertIsNone(self.sea.now(world))   # für das Programm ist es noch nicht so weit
+
     def happen(self, kind):
         """Spult zum nächsten Ereignis dieser Art vor."""
         while (self.sea.now(self.world) or {}).get("kind") != kind:
@@ -2504,6 +2651,38 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(self.game.run, first)                    # derselbe Spielstand wie vorher, kein zweiter
         self.call("developer", on=False)
         self.game.cmd_delete_game(first)
+
+    def test_every_feat_can_be_reached(self):
+        """Und keiner zu früh: einen Schritt davor fehlt er noch."""
+        from game import feats, projects, puzzles, riddles
+        smart = [m.key for m in missions.MISSIONS if m.challenge]
+        self.assertEqual(len(smart), 29)
+
+        def missions_left(world, n):   # n Köpfchen-Missionen geschafft, alle anderen übersprungen
+            world.mission = len(missions.MISSIONS)
+            world.skipped = {m.key for m in missions.MISSIONS} - set(smart[:n])
+        kinds = [str(i) for i in range(sum(map(len, puzzles.TASKS.values())))]
+        counts = {"starts": "starts", "fixed": "fixed", "fixer": "fixed", "stops": "stops", "lines": "lines", "crew": "crew"}
+        steps = {**{feat: (lambda w, n, name=name: w.record.counts.update({name: n})) for feat, name in counts.items()},
+                 "files": lambda w, n: w.record.most("files", n + 1), "steady": lambda w, n: w.record.most("longest", n * 60),
+                 "minute": lambda w, n: w.record.gain(5, "ore", n), "built": lambda w, n: w.levels.update(speed=len(B.UPGRADES["speed"][3]) - 1 + n),
+                 "own": lambda w, n: w.record.stars.update({str(i): "o" for i in range(n)}), "short": lambda w, n: w.record.stars.update({str(i): "s" for i in range(n)}),
+                 "again": lambda w, n: w.practised.update({str(i): (1, 1) for i in range(n)}), "smart": missions_left,
+                 "riddles": lambda w, n: w.riddles.update(r.key for r in riddles.RIDDLES[:n]), "projects": lambda w, n: w.projects.update(p.key for p in projects.PROJECTS[:n]),
+                 "signals": lambda w, n: w.kinds.update(kinds[:n]), "surface": lambda w, n: setattr(w, "won_at", 1.0 if n else None),
+                 "station": lambda w, n: setattr(w, "station_at", 1.0 if n else None), "duty": lambda w, n: w.free.counts.__setitem__(0, n)}
+        self.assertEqual(set(steps), {feat[0] for feat in feats.FEATS})
+        for key, _, _, need, have in feats.FEATS:
+            for amount in (need - 1, need):
+                with self.subTest(key, amount=amount):
+                    world = World(seed=1)
+                    steps[key](world, amount)
+                    world.record.look(world)
+                    self.assertEqual(key in world.record.earned, amount == need, have(world, world.record))
+        missions_left(world := World(seed=1), 5)   # ein Spielstand von früher, in dem sie schon gelöst waren
+        again = World.from_dict(json.loads(json.dumps(world.to_dict())))
+        again.record.look(again)
+        self.assertIn("smart", again.record.earned)
 
     def test_feats(self):
         """Statistik, Erfolge und Sterne: Sie zählen richtig, überleben einen Neustart, und die Lösung kostet den Stern."""

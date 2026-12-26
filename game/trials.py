@@ -55,6 +55,11 @@ class Run:
                 with open(os.path.join(folder, name), encoding="utf-8", errors="replace") as f:
                     self.files[name] = f.read()
 
+    def lines_after(self, op):
+        """Was das Programm anzeigt, nachdem dieser Befehl zum ersten Mal dran war."""
+        start = next((i for i, e in enumerate(self.events) if e["op"] == op), len(self.events))
+        return [line for e in self.events[start:] if e["op"] == "print" for line in e["args"][0].split("\n") if line.strip()]
+
     def all(self, *ops, drone=0):
         return [e for e in self.events if e["op"] in ops and e["drone"] == drone]
 
@@ -219,7 +224,7 @@ def attempt(mission, sources, name, cancelled=lambda: False, runs=None):
     """Probiert das Programm aus. None: alles erfüllt. Sonst ein Satz, was noch nicht stimmt. runs: Liste für die Probeläufe"""
     plan, runs = CHECKS[mission.key], [] if runs is None else runs
     for number, scene in enumerate(plan.scenes):
-        world = practice.field(mission, seed=number + 1)
+        world = practice.field(mission, seed=number + 1, bare=True)
         if scene:
             scene(world)
         world.total.update(world.items)
@@ -1406,7 +1411,8 @@ def guess(runs, _):
     ends(*runs)
     want(all(len(r.lines) >= len(r.all("input")) for r in runs), "Nach jedem Versuch soll dein Programm etwas dazu sagen.", "Your program should say something after every try.")
     want(len({len(r.all("input")) for r in runs}) > 1, "Die gesuchte Zahl soll jedes Mal eine andere sein.", "The number to guess should be different each time.")
-    low, high = ({line for r in runs[start::2] for line in r.lines[:-1] if len(r.all("input")) > 1} for start in (0, 1))
+    # Was vor dem ersten Versuch steht, ist eine Begrüßung und sagt nichts darüber, ob die Zahl zu klein oder zu groß war
+    low, high = ({line for r in runs[start::2] for line in r.lines_after("input")[:-1] if len(r.all("input")) > 1} for start in (0, 1))
     want(not low & high, "Dein Programm sagt dasselbe, egal ob die Zahl zu klein oder zu groß war.", "Your program says the same, whether the number was too small or too big.")
 
 
