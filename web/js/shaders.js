@@ -115,7 +115,7 @@ void main() {
   c = mix(c, vec3(0.030, 0.045, 0.055) * (0.5 + facing), smoothstep(0.84, 0.88, r));   // Fassung
   float lid = max(pow(max(0.0, sin(uTime * 0.43 + 1.0)), 90.0), 1.0 - uWake);   // uWake: im Einstiegsfilm geht es zum ersten Mal auf
   c *= 0.04 + 0.96 * smoothstep(0.0, 0.25, uWake); c *= 1.0 - 0.92 * lid * smoothstep(0.02, 0.0, abs(vPart.y) - 1.0 + lid * 1.02);
-  vec3 h = normalize(normalize(vV) + normalize(vec3(-0.35, 0.8, 0.45))); c += vec3(1.6, 1.9, 1.9) * pow(max(dot(normalize(vN), h), 0.0), 130.0) + vec3(0.10, 0.28, 0.30) * pow(1.0 - facing, 3.0);
+  vec3 h = normalize(normalize(vV) + normalize(vec3(-0.35, 0.8, 0.45))); c += vec3(1.6, 1.9, 1.9) * pow(max(dot(normalize(vN), h), 0.0), 130.0) + vec3(0.10, 0.28, 0.30) * pow(max(1.0 - facing, 0.0), 3.0);
   gl_FragColor = vec4(c, 1.0);
 }`;
 

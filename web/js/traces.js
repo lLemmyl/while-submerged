@@ -315,7 +315,7 @@ export class Traces {
       diffuseColor.rgb *= b; }`);
     const beams = glow({ transparent: true, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide, fog: false }, 'diffuseColor.rgb *= 0.16 * pow(clamp(1.0 - vSpan / 2.7, 0.0, 1.0), 1.6) * smoothstep(0.02, 0.85, vFace);');
     const glass = seaMaterial(new T.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.03, metalness: 0.1, transparent: true, opacity: 0.16, envMapIntensity: 4, depthWrite: false }), { ...look, uniforms: this.look, caustics: '0.0',
-      fragment: '{ float edge = pow(1.0 - abs(dot(normalize(vViewPosition), normalize(vNormal))), 2.0); diffuseColor.rgb *= vec3(0.62, 0.90, 0.93); diffuseColor.a = 0.06 + 0.40 * edge; }' });
+      fragment: '{ float edge = pow(max(1.0 - abs(dot(normalize(vViewPosition), normalize(vNormal))), 0.0), 2.0); diffuseColor.rgb *= vec3(0.62, 0.90, 0.93); diffuseColor.a = 0.06 + 0.40 * edge; }' });
     this.group = new T.Group();
     this.group.add(...[['steel', hull], ['light', lamps], ['glass', glass], ['beam', beams]].map(([name, material], i) => { const mesh = new T.Mesh(join(all[name]), material); mesh.frustumCulled = false; mesh.receiveShadow = i === 0; mesh.renderOrder = [0, 0, 3, 4][i]; return mesh; }));
   }

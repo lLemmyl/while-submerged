@@ -139,12 +139,13 @@ export function sponge(seed) {
 }
 
 export function anemone() {
-  const parts = [part(new T.CylinderGeometry(0.16, 0.2, 0.18, 18), '#665', { at: [0, 0.06, 0] })];
-  for (let i = 0; i < 46; i++) {
-    const a = i * 2.39996, q = Math.sqrt((i + 0.5) / 46), r = q * 0.16, h = 0.34 - q * 0.1, o = 0.05 + q * 0.2;
-    const x = Math.cos(a), z = Math.sin(a);
-    parts.push(tube([V(x * r, 0.13, z * r), V(x * (r + o * 0.4), 0.13 + h * 0.6, z * (r + o * 0.4)), V(x * (r + o), 0.13 + h, z * (r + o))],
-      0.017, 0.013, '#3a3a3a', '#ffffff', 4, 4));
+  const parts = [part(new T.CylinderGeometry(0.16, 0.2, 0.18, 18), '#665', { at: [0, 0.06, 0] })], rand = random(61), COUNT = 58;
+  for (let i = 0; i < COUNT; i++) {
+    const a = i * 2.39996 + (rand() - 0.5) * 0.35, q = Math.sqrt((i + 0.5) / COUNT), r = q * 0.16, h = (0.35 - q * 0.13) * (0.84 + rand() * 0.32), o = (0.03 + q * 0.21) * (0.8 + rand() * 0.4);
+    const x = Math.cos(a), z = Math.sin(a), side = (rand() - 0.5) * 0.11, hang = q * q * 0.05;   // jeder Arm biegt sich anders, die äußeren hängen etwas
+    const g = tube([V(x * r, 0.12, z * r), V(x * (r + o * 0.35) - z * side * 0.3, 0.13 + h * 0.52, z * (r + o * 0.35) + x * side * 0.3), V(x * (r + o * 0.8) - z * side, 0.13 + h * 0.93, z * (r + o * 0.8) + x * side),
+      V(x * (r + o * 1.15) - z * side * 0.6, 0.13 + h - hang, z * (r + o * 1.15) + x * side * 0.6)], 0.019, 0.0125, '#2e2e2e', '#ffffff', 5, 6, 0.55);
+    parts.push(g);
   }
   return T.mergeGeometries(parts);
 }

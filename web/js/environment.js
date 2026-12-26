@@ -304,8 +304,11 @@ export class Environment {
       return mesh;
     };
     const near = CLEAR + 0.5;
+    // An den Kanten der Dreiecke liegt vTip manchmal knapp unter 0. Eine Potenz davon ist keine Zahl und wurde zum grellen Punkt, deshalb die Grenzen.
+    // Weiches Gewebe lässt am Rand Licht durch, wo es dünn ist. Von vorn und von oben gesehen leuchtet es kaum, und tief unten nicht mehr als doppelt so stark
+    const soft = 'float tip = clamp(vTip, 0.0, 1.0), rim = clamp(1.0 - abs(dot(nw, normalize(cameraPosition - vWorld))), 0.0, 1.0), thin = min(uGlow, 1.0 + 0.45 * log(max(uGlow, 1.0))) * (0.10 + 0.55 * rim * rim);';
     const glow = (k) => ({ ...TIP, vertex: 'vTip = color.r;', relief: true,
-      fragment: `${porous} totalEmissiveRadiance += diffuseColor.rgb * pow(vTip, 6.0) * uGlow * (${k} + 0.5 * sin(uTime * 1.1 + vWorld.x * 1.7 + vWorld.z));` });
+      fragment: `${porous} ${soft} totalEmissiveRadiance += diffuseColor.rgb * pow(tip, 6.0) * thin * (${k} + 0.3 * sin(uTime * 1.1 + vWorld.x * 1.7 + vWorld.z));` });
     add(branching(3), 26, ['#d8643c', '#c98a4a', '#b5486a'], near, 18, [0.7, 1.5], { extra: glow('0.9'), tall: true });
     add(branching(8, { depth: 5, ways: 2, spread: 0.6, thick: 0.035, length: 0.26 }), 24, ['#7a5bd0', '#3fa7a0', '#d05a8c'], near, 18, [0.7, 1.4], { extra: glow('1.6'), tall: true });
     add(branching(5, { depth: 5, flat: 0.1, ways: 3, spread: 0.62, thick: 0.035, length: 0.27 }), 30, ['#b8304e', '#d9772f', '#8a3fa8'], near, 20, [0.9, 1.9], { tall: true });
@@ -314,11 +317,12 @@ export class Environment {
       fragment: /* glsl */`{ ${pale} vec2 r = rockRelief(vWorld * 1.5, nw, 1.1);   // Wuchsringe und Poren
         float rings = 0.5 + 0.5 * sin(vTip * 95.0 + r.y * 9.0); diffuseColor.rgb *= (0.30 + 0.75 * r.x) * (0.6 + 0.5 * rings);
         nw = normalize(nw + vec3(0.0, 0.0, cos(vTip * 95.0 + r.y * 9.0) * 0.12)); }`, thin: '0.05' } });
-    add(sponge(4), 26, ['#d0a52e', '#b04a7c', '#4a78c8', '#c8582c'], near, 18, [0.7, 1.5], { tall: true });
-    add(starfish(), 34, ['#d8552c', '#c83a52', '#d89a3c', '#5a6fc0'], CLEAR - 0.4, 14, [0.6, 1.3], { sink: -0.02, cast: false });
-    const tentacles = (k) => ({ ...TIP, vertex: sway('0.35', 'vTip = color.r;'),
-      fragment: `${pale} totalEmissiveRadiance += diffuseColor.rgb * pow(vTip, 5.0) * uGlow * ${k};` });
-    const homes = add(anemone(), 34, ['#39c6b4', '#e26aa4', '#8f7bff', '#e8b24a'], near, 15, [0.7, 1.6], { extra: tentacles('2.2') });
+    add(sponge(4), 26, ['#d0a52e', '#b04a7c', '#4a78c8', '#c8582c'], near, 18, [0.7, 1.5], { tall: true, extra: { caustics: '0.6' } });
+    add(starfish(), 34, ['#d8552c', '#c83a52', '#d89a3c', '#5a6fc0'], CLEAR - 0.4, 14, [0.6, 1.3], { sink: -0.02, cast: false, extra: { caustics: '0.5' } });
+    const tentacles = (k) => ({ ...TIP, caustics: '0.7', vertex: sway('0.35', 'vTip = color.r;'),
+      fragment: `${pale} ${soft} diffuseColor.rgb = pow(max(diffuseColor.rgb, 0.0), vec3(1.5 - 0.5 * tip)) * (0.92 - 0.22 * smoothstep(0.75, 1.0, tip));   // unten satter, die Spitzen nicht weiß
+        totalEmissiveRadiance += diffuseColor.rgb * tip * thin * ${k};` });
+    const homes = add(anemone(), 34, ['#39c6b4', '#e26aa4', '#8f7bff', '#e8b24a'], near, 15, [0.7, 1.6], { extra: tentacles('0.9') });
     ANEMONES.forEach(([x, z, size], i) => {
       dummy.position.set(x, height(x, z), z); dummy.rotation.set(0, i * 2, 0); dummy.scale.setScalar(size); dummy.updateMatrix();
       homes.setMatrixAt(i, dummy.matrix);

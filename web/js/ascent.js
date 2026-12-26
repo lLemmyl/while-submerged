@@ -34,7 +34,7 @@ const CEILING = /* glsl */`
     vec3 n = normalize(vec3(slope.x, -1.0, slope.y)), out_ = refract(ray, n, 1.33), c;
     vec3 deep = waterColor(reflect(ray, n) * vec3(1.0, 0.35, 1.0)) * uWater * vec3(1.5, 1.7, 1.45) + vec3(0.03, 0.20, 0.20) * texture2D(tCaustic, p * 0.10).r;
     if (dot(out_, out_) > 0.5) {
-      float s = max(0.0, dot(out_, normalize(vec3(-0.42, 0.62, -0.62)))), edge = pow(1.0 - max(0.0, dot(out_, -n)), 2.4);
+      float s = max(0.0, dot(out_, normalize(vec3(-0.42, 0.62, -0.62)))), edge = pow(max(1.0 - max(0.0, dot(out_, -n)), 0.0), 2.4);
       c = mix(vec3(0.95, 0.60, 0.34), vec3(0.22, 0.55, 0.78), smoothstep(0.05, 0.75, out_.y)) * 0.95 + vec3(1.0, 0.70, 0.36) * (pow(s, 7.0) * 0.75 + pow(s, 90.0) * 9.0);
       c = mix(c, vec3(0.055, 0.085, 0.115) + vec3(0.55, 0.72, 1.05) * uBolt * (0.35 + 0.65 * texture2D(tCaustic, p * 0.05).g), uStorm);   // Sturmnacht: grau, bei jedem Blitz hell
       c = mix(c, deep, edge);
