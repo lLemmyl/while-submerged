@@ -2662,7 +2662,13 @@ async function showRuns(resetting) {
 }
 
 /** Zeigt hinter „Automatisch“, welche Stufe gerade läuft, und merkt sie sich fürs nächste Mal. */
-function showQuality({ auto, level, id }) {
+function showQuality({ auto, level, id, failed }) {
+  if (failed) {   // „Ultra Ultra“ war zu viel: ehrlich sagen und „Ultra“ nehmen, auch beim nächsten Start
+    $('#quality').value = 'ultra';
+    $('#quality').onchange({ target: $('#quality') });
+    notify(tr('Grafik', 'Graphics'), tr('„Ultra Ultra“ ist zu viel für diesen Rechner', '“Ultra Ultra” is too much for this computer'), tr('Damit alles flüssig bleibt, läuft das Spiel jetzt mit „Ultra“.', 'To keep everything smooth, the game now runs on “Ultra”.'));
+    return;
+  }
   if (auto) store.set('quality-auto', id);
   const select = $('#quality'), name = select.querySelector(`[value=${level}]`).textContent.replace(/ …$/, '');
   select.querySelector('[value=auto]').textContent = tr('Automatisch', 'Automatic') + (auto ? ` (${name})` : '');
