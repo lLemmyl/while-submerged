@@ -1,19 +1,24 @@
-// Der Anfang der Geschichte, ein kurzer Film vor dem ersten Logbuch-Eintrag: Vor sechzig Jahren sinkt in einer Sturmnacht ein
+// Der Anfang der Geschichte, ein Film vor dem ersten Logbuch-Eintrag: Vor sechzig Jahren sinkt in einer Sturmnacht ein
 // U-Boot (storm.js), kommt am Grund zur Ruhe, und das Meer überwächst es im Zeitraffer. Dann kommt das eigene kleine Boot, das
 // nach ihm sucht. Dicht davor fällt der Strom aus, es sackt ab. Alles wird dunkel, nur die Lichter der Drohne gehen an, sie schwimmt auf ihr Feld, und genau dort beginnt das Spiel.
-// Die Zeit s läuft in Sekunden seit dem Anfang. Texte, Blenden und Ton liegen in main.js, siehe opening().
+// Die Zeit s läuft in Sekunden seit dem Anfang. Worte und Blenden liegen in main.js, siehe opening().
 import * as T from '../vendor/three.js';
 import { uniforms } from './shaders.js';
-import { bolt, STORM, Storm } from './storm.js';
+import { bolt, BOLTS, LIP, SHOTS, STORM, Storm } from './storm.js';
 
 /** Wann welcher Abschnitt anfängt. dark: Das Licht des eigenen Boots geht aus, wake: Die Drohne schaltet sich ein */
-export const CUT = { sink: STORM, years: 20.6, boat: 30.6, fail: 34.5, dark: 39.0, wake: 41.0, home: 42.8, end: 48.1 };
+export const CUT = { ...SHOTS, sink: STORM, ground: 43.6, years: 51.4, boat: 63.6, fail: 69.4, dark: 74.8, wake: 77.4, home: 79.6, end: 85.2 };
 /** „Weniger Bewegung“: lauter Standbilder an diesen Stellen, je SHOWN Sekunden, dazwischen wird abgeblendet */
-export const STILLS = [4.1, 19.6, 30.2, 34.0, 38.2, 42.6], SHOWN = 4.2;
+export const STILLS = [4.1, 25.0, 48.6, 62.6, 68.0, 73.6, 79.2], SHOWN = 4.2;
+const TOUCH = CUT.sink + 10.2, FALL = CUT.fail + 2.1;   // da setzen die beiden auf
+/** Was gesagt wird, gehört zu dem, was man gerade sieht: von, bis. Die Worte stehen in main.js, siehe filmTexts() */
+export const SAID = { storm: [CUT.wide, CUT.bow - 1.2], wave: [CUT.inside + 0.8, CUT.wave - 0.3], call: [CUT.after + 1.2, CUT.sink - 1.4], rest: [TOUCH - 1.6, CUT.years - 0.4], years: [CUT.years + 1.6, CUT.boat - 1.6], search: [CUT.boat + 1.1, CUT.fail + 0.2], fail: [CUT.fail + 0.8, CUT.dark - 0.2], dark: [CUT.dark + 0.9, CUT.home - 0.5], drone: [CUT.home + 0.5, CUT.end - 0.6] };
+/** Und was man hört: Sekunde, Klang, Stärke. Der Donner kommt je nach Entfernung später, unter Wasser nur noch dumpf */
+export const HEARD = [[CUT.wide, 'storm'], [CUT.bow, 'bow'], [CUT.inside, 'inside'], [CUT.wave, 'rise'], [LIP, 'lip'], [LIP + 1.6, 'wave'], [CUT.after, 'after'], [CUT.after + 2.2, 'call'], [CUT.sink, 'under'], [TOUCH, 'ground'], [CUT.years + 0.2, 'years'], [CUT.boat, 'boat'], [CUT.fail, 'fail'], [FALL, 'crash'], [CUT.dark, 'dark'], [CUT.wake, 'wake'], [CUT.home, 'home'],
+  ...BOLTS.map(([at, light, , near]) => [at + (near ? 0.55 : 1.6), 'thunder', (at < CUT.sink ? light * (near ? 1 : 0.6) : light * 0.3)])].sort((a, b) => a[0] - b[0]);
 const CRAWL = 0.125, ENOUGH = 2.5;   // Bilder, die länger als CRAWL Sekunden brauchen, ruckeln. Kommen sie ENOUGH Sekunden lang, geht es mit Standbildern weiter
 const smooth = T.MathUtils.smoothstep, soft = T.MathUtils.smootherstep, lerp = T.MathUtils.lerp, clamp = T.MathUtils.clamp, V = () => new T.Vector3();
 const v = V(), w = V(), look = V(), tint = new T.Color(), either = () => Math.random() - 0.5;
-const TOUCH = CUT.sink + 5.9, FALL = CUT.fail + 2.1;   // da setzen die beiden auf
 
 export class Prologue {
   constructor(scene) {
@@ -70,7 +75,7 @@ export class Prologue {
       this.s = STILLS[Math.min(STILLS.length - 1, Math.floor(this.shown / SHOWN))];
       if (this.shown > STILLS.length * SHOWN) this.s = CUT.end;
     } else this.s = Math.min(CUT.end, this.s + Math.min(dt, 0.25));
-    this.storm.clock = this.s;
+    this.storm.clock = this.s; this.storm.calm = this.calm;
     this.scene.above = this.s < CUT.sink ? this.storm : null;
     this.scene.environment.meridian.look.uWet.value = Number(Boolean(this.scene.above));
     if (this.s > CUT.dark + 1.6) this.scene.wonders.settle(null);   // es ist dunkel, da fällt der Wechsel zur echten Uhrzeit nicht auf
@@ -97,12 +102,15 @@ export class Prologue {
     this.along ??= V().set(Math.cos(m.turn), 0, -Math.sin(m.turn)); this.out ??= V().set(Math.sin(m.turn), 0, Math.cos(m.turn));
     const { along, out } = this, home = w.set(m.x, m.ground, m.z).clone(), y = this.drop();
     const at = (a, o, h, base = home) => v.copy(base).addScaledVector(along, a).addScaledVector(out, o).setY(home.y + h).clone();
-    const down = smooth(s, CUT.sink + 1, TOUCH + 0.4), turn = soft(s, CUT.years - 0.6, CUT.boat + 0.8), close = soft(s, CUT.fail - 0.9, CUT.dark + 1.2), back = soft(s, CUT.home, CUT.end - 0.2);
+    const down = smooth(s, CUT.ground, TOUCH + 0.4), turn = soft(s, CUT.years - 0.6, CUT.boat + 0.8), close = soft(s, CUT.fail - 0.9, CUT.dark + 1.2), back = soft(s, CUT.home, CUT.end - 0.2);
     const shake = 0.05 * Math.exp(-Math.max(0, s - TOUCH) * 2.2) * Number(s > TOUCH) + 0.045 * Math.exp(-Math.max(0, s - FALL) * 2.6) * Number(s > FALL);
     const from = at(5.4 - 1.2 * down, 7.6 * far, 0.35 + 0.35 * down).lerp(at(6.6, 8.6 * far, 1.7), turn), to = at(-0.4, 0, y * (0.92 - 0.14 * down) + 0.7).lerp(at(1.7, 1.0, 0.45 + 0.75 * smooth(s, CUT.boat - 2, CUT.boat) * (1 - smooth(s, CUT.fail, FALL))), turn);
     const boat = this.skiff.home, near = v.set(boat.x + 2.7 * Math.max(1, far * 0.8), boat.y + 1.25, boat.z + 4.3 * far).clone();
     from.lerp(near, close); to.lerp(v.set(boat.x - 0.15, boat.y + 0.62, boat.z), close);
     from.x += Math.sin(s * 37) * shake; from.y += Math.sin(s * 43 + 1) * shake;
+    if (s < CUT.ground) {   // von unten: Sie fällt aus dem Gewitterlicht, an uns vorbei und hinab ins Dunkle
+      const u = clamp((s - CUT.sink) / (CUT.ground - CUT.sink), 0, 1); from.copy(at(2.9 - 0.8 * u, 4.9 * far, 9.6 - 1.5 * u)); to.copy(at(-0.16 * y * 0.4 + 0.2, 0, y + 0.35 - 0.5 * u));
+    }
     if (s > CUT.home) { const d = this.scene.drones.get(0).group.position; to.lerp(v.copy(d).divideScalar(z), smooth(s, CUT.home, CUT.home + 1.4) * 0.8); }   // der Blick folgt der Drohne
     eye.lerp(from.multiplyScalar(z), 1 - back); goal.lerp(to.multiplyScalar(z), 1 - back);
     return 1 - back;
@@ -162,7 +170,7 @@ export class Prologue {
     // --- Licht: Sturmnacht, dann ziehen Tage und Jahre vorbei, zuletzt ist es ganz dunkel und wird mit der Drohne wieder hell
     const [flash] = bolt(s, calm), night = 1 - smooth(s, CUT.years, CUT.years + 1.6), days = smooth(s, CUT.years + 1, CUT.years + 2) * (1 - smooth(s, CUT.boat - 1.4, CUT.boat - 0.4)), dusk = smooth(s, CUT.boat - 0.6, CUT.boat + 0.8);
     const wave = calm ? 1 : 0.80 + 0.30 * Math.sin(s * 5.2), black = smooth(s, CUT.dark + 0.1, CUT.dark + 1.5) * (1 - soft(s, CUT.home + 0.2, CUT.end - 0.3));
-    const level = lerp(lerp(1, 0.30 + 1.6 * flash, night), wave, days) * lerp(1, 0.52, dusk * (1 - smooth(s, CUT.home + 0.5, CUT.end))) * (1 - 0.985 * black);
+    const level = lerp(lerp(1, 0.24 + 1.6 * flash, night), wave, days) * lerp(1, 0.52, dusk * (1 - smooth(s, CUT.home + 0.5, CUT.end))) * (1 - 0.985 * black);
     sun.color.multiplyScalar(level); sky.color.multiplyScalar(Math.max(level, 0.012)); scene.scene.environmentIntensity *= Math.max(level, 0.012);
     scene.scene.fog.color.multiplyScalar(Math.max(0.02, level ** 0.8)); scene.post.shared.uBeam.value.multiplyScalar(level); env.snowMaterial.uniforms.uTint.value.multiplyScalar(Math.max(0.05, level));
     uniforms.uGlow.value *= 1 - 0.985 * black; uniforms.uCaustics.value = 1 - black; uniforms.uDim.value = Math.max(0.012, level);

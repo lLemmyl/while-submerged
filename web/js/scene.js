@@ -718,9 +718,10 @@ export class Scene {
       top.update(this.reduced ? 3 : uniforms.uTime.value, top.clock ?? (this.reduced ? 12 : this.age), this.width / this.height);
       top.scale.value = this.particles.material.uniforms.uScale.value;
       this.post.focus(0, 1e3, 1);
-      this.post.shared.uShafts.value = 0;
+      this.post.shared.uShafts.value = 0; this.post.shared.uCrease.value = top.crease ?? 1;   // Schatten in Ecken: nicht dort, wo dichter Dunst davor hängt, sonst scheinen sie hindurch
       this.post.shared.uTint.value.setScalar(1);
     }
+    else this.post.shared.uCrease.value = 1;
     uniforms.uCaustics.value = top ? 0 : 1;
     this.renderer.shadowMap.needsUpdate = this.turn++ % 2 === 0;   // Schatten in jedem zweiten Bild: sieht gleich aus und spart viel Arbeit
     const { haze } = this.wonders.eruption, spot = this.post.shared.uHaze.value; spot.w = 0;   // flimmerndes Wasser über einem Ausbruch

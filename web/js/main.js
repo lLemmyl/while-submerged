@@ -2178,17 +2178,17 @@ const finale = guard(async (key, again = false) => {
   if (key === 'station' && !again) askSoon(true);
 });
 
-/** Der Film, mit dem ein neues Spiel beginnt, siehe prologue.js. Er endet genau dort, wo es losgeht. Was darin steht: von, bis, Text */
-const filmTexts = () => [
-  [0, 5.2, tr('Vor sechzig Jahren. Die „Meridian“ gerät in einen Sturm.', 'Sixty years ago. The “Meridian” is caught in a storm.')],
-  [6.6, 10.6, tr('Sie funkt noch einmal. Dann bleibt es still.', 'She sends one last call. Then there is silence.')],
-  [13.4, 19.6, tr('Tief unten kommt sie zur Ruhe.', 'Deep down, she comes to rest.')],
-  [22.2, 29.6, tr('Die Lichter gehen aus. Das Meer hat Zeit.', 'The lights go out. The sea has time.')],
-  [31.7, 35.0, tr('Jahrelang suchst du nach ihr. Heute bist du ganz nah.', 'For years you have been looking for her. Today you are close.')],
-  [35.6, 39.6, tr('Da fällt dir der Strom aus.', 'Then your power fails.')],
-  [40.2, 42.8, tr('Kein Licht. Kein Funk.', 'No light. No radio.')],
-  [43.4, 47.6, tr('Nur die Drohne antwortet noch.', 'Only the drone still answers.')]];
-const FILM_SOUNDS = [[0, 'storm'], [1.5, 'thunder', 0.8], [4.7, 'thunder', 0.4], [4.6, 'wave'], [6.1, 'thunder', 1], [9.4, 'thunder', 0.7], [11.2, 'under'], [13.2, 'thunder', 0.22], [16.4, 'thunder', 0.15], [17.1, 'ground'], [20.8, 'years'], [30.6, 'boat'], [34.5, 'fail'], [36.6, 'crash'], [39.0, 'dark'], [41.0, 'wake'], [42.8, 'home']];
+/** Der Film, mit dem ein neues Spiel beginnt, siehe prologue.js. Er endet genau dort, wo es losgeht. Was darin steht. Wann, sagt dort SAID */
+const filmTexts = () => ({
+  storm: tr('Vor sechzig Jahren. Die „Meridian“ gerät in einen Sturm.', 'Sixty years ago. The “Meridian” is caught in a storm.'),
+  wave: tr('Von Backbord kommt eine Welle, höher als ihr Turm.', 'From port comes a wave, taller than her tower.'),
+  call: tr('Sie funkt noch einmal. Dann bleibt es still.', 'She sends one last call. Then there is silence.'),
+  rest: tr('Tief unten kommt sie zur Ruhe.', 'Deep down, she comes to rest.'),
+  years: tr('Die Lichter gehen aus. Das Meer hat Zeit.', 'The lights go out. The sea has time.'),
+  search: tr('Jahrelang suchst du nach ihr. Heute bist du ganz nah.', 'For years you have been looking for her. Today you are close.'),
+  fail: tr('Da fällt dir der Strom aus.', 'Then your power fails.'),
+  dark: tr('Kein Licht. Kein Funk.', 'No light. No radio.'),
+  drone: tr('Nur die Drohne antwortet noch.', 'Only the drone still answers.') });
 /** Ein neues Spiel, in dem noch nichts passiert ist. Wer die Geschichte abgeschaltet hat, fängt gleich an */
 const untouched = () => state.mission === 0 && !state.running && !state.training && !Object.values(state.items).some(Boolean) && game.story && !game.developer && store.get('opening') !== game.run_id;
 
@@ -2201,7 +2201,7 @@ const opening = guard(async (again = false) => {
   for (const id of ['#upgrades', '#coach', '#handbook']) sheet(id, false);
   tour.end(true);
   // Der erste Satz steht schon da, während der Film noch vorbereitet wird
-  line.textContent = filmTexts()[0][2]; line.classList.add('on'); years.classList.remove('on'); count.replaceChildren(); years.querySelector('small').textContent = tr('Jahre zuvor', 'years earlier');
+  line.textContent = filmTexts().storm; line.classList.add('on'); years.classList.remove('on'); count.replaceChildren(); years.querySelector('small').textContent = tr('Jahre zuvor', 'years earlier');
   veil.style.opacity = 1;
   box.classList.toggle('stills', calm);
   box.hidden = false;
@@ -2211,20 +2211,20 @@ const opening = guard(async (again = false) => {
   try {
     await Promise.race([scene.preparePrologue(), (async () => { while (!skipped) await pause(60); })()]);
     if (!skipped) {
-      const { prologue } = scene, { CUT, SHOWN } = await import('./prologue.js'), texts = filmTexts(), near = (s, at, half) => Math.max(0, 1 - Math.abs(s - at) / half);
+      const { prologue } = scene, { CUT, HEARD, SAID, SHOWN } = await import('./prologue.js'), words = filmTexts(), texts = Object.entries(SAID).map(([key, [from, to]]) => [from, to, words[key]]), near = (s, at, half) => Math.max(0, 1 - Math.abs(s - at) / half);
       prologue.begin(scene.reduced);
       await animate(1e9, () => {
         const { s } = prologue, part = prologue.shown % SHOWN;
         if (prologue.calm && !calm) { calm = true; box.classList.add('stills'); sound.film('stop'); }
         // Schwarzblenden an den Schnitten. Bei „Weniger Bewegung“ zwischen allen Bildern
-        veil.style.opacity = (calm ? Math.max(0, 1 - part / 0.7, 1 - (SHOWN - part) / 0.7) : Math.max(1 - s / 1.6, near(s, CUT.sink, 0.7) * 1.4, near(s, CUT.boat - 0.1, 0.55) * 1.3)).toFixed(3);
+        veil.style.opacity = (calm ? Math.max(0, 1 - part / 0.7, 1 - (SHOWN - part) / 0.7) : Math.max(1 - s / 1.6, near(s, CUT.wave, 0.22) * 1.2, near(s, CUT.after, 0.55) * 1.35, near(s, CUT.sink, 0.7) * 1.4, near(s, CUT.ground, 0.35) * 1.25, near(s, CUT.boat - 0.1, 0.55) * 1.3)).toFixed(3);
         const text = calm ? texts.findLast(([at]) => at <= s + 1.4) : texts.find(([at, to]) => s >= at && s < to);
         line.classList.toggle('on', Boolean(text) && (!calm || (part > 0.5 || prologue.shown < SHOWN) && part < SHOWN - 0.6));
         if (text && line.textContent !== text[2]) line.textContent = text[2];
         const rolling = s > CUT.years + 0.7 && s < CUT.boat - 0.45;
         years.classList.toggle('on', rolling);
         if (rolling) flaps(count, String(calm ? 0 : prologue.years).padStart(2, '0'), 2);
-        while (cue < FILM_SOUNDS.length && FILM_SOUNDS[cue][0] <= s) { const [at, name, level] = FILM_SOUNDS[cue++]; if (!calm && s - at < 1) sound.film(name, level); if (name === 'years') sound.quiet(false); }
+        while (cue < HEARD.length && HEARD[cue][0] <= s) { const [at, name, level] = HEARD[cue++]; if (!calm && s - at < 1) sound.film(name, level); if (name === 'years') sound.quiet(false); }
       }, () => skipped || prologue.over || prologue !== scene.prologue);
     }
   } finally {
