@@ -18,6 +18,7 @@ import { Residents } from './residents.js';
 import { Studio } from './studio.js';
 import { Surroundings } from './surroundings.js';
 import { dressed, loadSkins } from './skins.js';
+import { loadForms } from './sculpt.js';
 import { bakeTextures } from './textures.js';
 import { Visitors } from './visitors.js';
 import { DEEP, LOW, PEARL, pearlMaterial, shellBowl, shellLid, shellMaterial, shellTone } from './shell.js';
@@ -296,7 +297,7 @@ export class Scene {
    * nebenbei übersetzt hat. Die Stufe gilt dafür nur kurz, danach wird wieder mit der aktuellen gezeichnet.
    */
   async compile(level, scene = this.scene, camera = this.camera, calm = level !== this.level) {
-    if (QUALITY[level].rich) await loadSkins(this.renderer);
+    if (QUALITY[level].rich) { const [forms] = await Promise.all([loadForms(), loadSkins(this.renderer)]); this.forms = forms; this.environment.refine(forms, true); if (this.level !== level) this.environment.refine(forms, false); }
     const r = this.renderer, q = QUALITY[level], programs = new Set(), objects = [], post = this.post.materials(q);
     const parallel = Boolean(r.extensions.get('KHR_parallel_shader_compile'));
     const sample = this.sample ??= createDrone(0).group;   // Drohnen kommen erst später dazu
@@ -337,7 +338,7 @@ export class Scene {
     if (this.level !== level) {
       this.level = level;
       this.environment.meridian.cheap = level === 'low';
-      frugal.on = level === 'low'; this.enrich(q.rich);
+      frugal.on = level === 'low'; this.enrich(q.rich); if (this.forms) this.environment.refine(this.forms, Boolean(q.rich));
       this.renderer.shadowMap.enabled = this.sun.castShadow = q.shadow > 0;
       this.turn = 0;
       if (q.shadow) {

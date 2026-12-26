@@ -134,7 +134,7 @@ vec3 stuck, sides; float stain, blot;
 void dress(float layer, float scale, float own, float deep, inout vec4 color, inout vec3 n, inout float rough, out float high) {
   Skin s = skin(layer, stuck * scale, sides), t = skin(layer, stuck.yzx * scale * 3.7 + 0.3, sides.yzx); int i = int(layer);
   float near = 1.0 - smoothstep(4.0, 16.0, distance(cameraPosition, vWorld));
-  vec3 drawn = s.color / uMean[i], close = mix(vec3(1.0), t.color / uMean[i], 0.45 * near);
+  vec3 drawn = min(s.color / uMean[i], vec3(2.0)), close = mix(vec3(1.0), vec3(min(dot(t.color / uMean[i], vec3(0.333)), 2.0)), 0.45 * near);
   color.rgb = mix(color.rgb * mix(vec3(1.0), vec3(dot(drawn, vec3(0.33))), 0.85), s.color, own) * close * mix(1.0, s.shade * s.shade, 0.8);
   n = normalize(n + vTurned * (s.slope + t.slope.zxy * 0.45 * near) * deep);
   rough = clamp(rough + (s.rough - 0.7) * 0.8, 0.05, 1.0); high = s.high;

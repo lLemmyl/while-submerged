@@ -8,6 +8,7 @@ import { BERTHS, Meridian } from './meridian.js';
 import { random, weld } from './models.js';
 import { anemone, brain, branching, fish, grass, kelp, manta, rock, sponge, starfish, table }
   from './nature.js';
+import { lush } from './lush.js';
 import { Station, TOP } from './station.js';
 import { Traces } from './traces.js';
 import { SKY_FRAGMENT, SNOW_FRAGMENT, SNOW_VERTEX, seaMaterial, uniforms } from './shaders.js';
@@ -90,7 +91,7 @@ class Crowd {
     this.away = Float32Array.from({ length: this.count }, (_, i) => Math.hypot(this.matrices[i * 16 + 12], this.matrices[i * 16 + 14] - 9));   // so weit weg vom üblichen Platz der Kamera
     this.first = Float32Array.from({ length: this.count }, (_, i) => { const x = this.matrices[i * 16 + 12], z = this.matrices[i * 16 + 14]; return -0.94 + 0.62 * clamp(0.5 + 0.30 * Math.sin(x * 0.9 + 1.3 * Math.sin(z * 0.6)) + 0.30 * Math.sin(z * 1.1 - x * 0.4 + 2) + 0.35 * (((i * 0.618) % 1) - 0.5), 0, 1); });   // Leben kommt in Inseln, die zusammenwachsen
     mesh.geometry.computeBoundingSphere();
-    const { center, radius } = mesh.geometry.boundingSphere, m = new T.Matrix4();
+    const { center, radius } = mesh.geometry.boundingSphere, m = new T.Matrix4(); this.near = [];
     this.spheres = Array.from({ length: this.count }, (_, i) => {
       m.fromArray(this.matrices, i * 16);
       return new T.Sphere(center.clone().applyMatrix4(m), radius * m.getMaxScaleOnAxis() + 0.5);
@@ -110,21 +111,49 @@ class Crowd {
     this.shown = -1;
   }
 
-  update(frustum) {
+  /** Stufe „Ultra Ultra“: Was nah ist, bekommt die feine Form, dahinter kommt die mittlere und ganz weit weg die alte */
+  refine(forms, on) {
+    const { form, forms: own, reach = [6.5, 17] } = this.mesh.userData, names = own ?? form;
+    if (!names) return;
+    if (on && !this.near.length) {
+      // Mehrere Sorten wechseln sich ab, jede hat ihre Entfernungen. Bei dem, was es nur hier gibt, ist die Reihe schon fertig
+      const kinds = own ? [own] : names.map((name) => [name, ...(forms[`${name}-s`] ? [`${name}-s`] : [])]);
+      this.kinds = kinds.length;
+      kinds.forEach((list, kind) => list.forEach((name, step) => {
+        const mesh = new T.InstancedMesh(forms[name], this.mesh.material, this.count); mesh.instanceColor = new T.InstancedBufferAttribute(new Float32Array(this.count * 3), 3);
+        mesh.count = 0; mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.castShadow = this.mesh.castShadow || Boolean(this.mesh.userData.cast) || this.mesh.userData.sturdy && step === 0; mesh.name = name;
+        this.near.push({ mesh, kind, from: step ? reach[step - 1] : 0, to: reach[Math.min(step, reach.length - 1)] * (list.length === 1 && !own ? 1.6 : 1), last: new Uint16Array(this.count), shown: -1 }); this.mesh.parent.add(mesh);
+      }));
+    }
+    // Echte Korallen leuchten nicht wie frisch gestrichen: ein Schuss Braun und Oliv, aus dem die Farbe herausschaut
+    if (!this.muted && this.colors) { this.muted = this.colors.slice(); if (this.alive && !own) for (let i = 0; i < this.count; i++) { const c = this.muted, k = i * 3, l = c[k] * 0.32 + c[k + 1] * 0.55 + c[k + 2] * 0.13, warm = (i * 0.618) % 1; [0.30 + 0.12 * warm, 0.24, 0.13].forEach((v, j) => { c[k + j] = c[k + j] * 0.50 + (l * 1.25 * v / 0.25) * 0.50; c[k + j] *= 1.45; }); } }
+    this.fine = on; this.shown = -1; for (const t of this.near) { t.shown = -1; if (!on) t.mesh.visible = false; }
+  }
+
+  update(frustum, eye) {
+    if (!this.fine) { if (!this.mesh.userData.lush) this.fill(this, this.mesh, frustum, () => true); else this.mesh.visible = false; return; }
+    this.far ??= new Float32Array(this.count);
+    for (let i = 0; i < this.count; i++) this.far[i] = this.spheres[i].center.distanceTo(eye) - this.spheres[i].radius * 0.6;
+    const most = Math.max(...this.near.map((t) => t.to));
+    for (const t of this.near) this.fill(t, t.mesh, frustum, (i) => i % this.kinds === t.kind && this.far[i] >= t.from && this.far[i] < t.to);
+    if (this.mesh.userData.lush) this.mesh.visible = false; else this.fill(this, this.mesh, frustum, (i) => this.far[i] >= most);
+  }
+
+  fill(note, mesh, frustum, fits) {
     let n = 0, same = true;
     for (let i = 0; i < this.count; i++) {
-      if (!this.size[i] || !frustum.intersectsSphere(this.spheres[i])) continue;
-      if (this.last[n] !== i) { this.last[n] = i; same = false; }
+      if (!this.size[i] || !fits(i) || !frustum.intersectsSphere(this.spheres[i])) continue;
+      if (note.last[n] !== i) { note.last[n] = i; same = false; }
       n++;
     }
-    if (same && n === this.shown) return;
-    this.shown = this.mesh.count = n;
-    this.mesh.visible = n > 0;
-    const { instanceMatrix, instanceColor } = this.mesh;
+    if (same && n === note.shown) return;
+    note.shown = mesh.count = n;
+    mesh.visible = n > 0;
+    const { instanceMatrix, instanceColor } = mesh;
     for (let k = 0; k < n; k++) {
-      const i = this.last[k];
+      const i = note.last[k];
       for (let j = 0; j < 16; j++) instanceMatrix.array[k * 16 + j] = this.matrices[i * 16 + j] * (j > 11 ? 1 : j > 3 && j < 8 ? this.size[i] : this.wide[i]);
-      if (instanceColor) for (let j = 0; j < 3; j++) instanceColor.array[k * 3 + j] = this.colors[i * 3 + j];
+      if (instanceColor) for (let j = 0; j < 3; j++) instanceColor.array[k * 3 + j] = (this.fine ? this.muted : this.colors)[i * 3 + j];
     }
     instanceMatrix.needsUpdate = true;
     if (instanceColor) instanceColor.needsUpdate = true;
@@ -190,6 +219,29 @@ export class Environment {
     this.giants();
     this.jellies(rnd);
     this.snow(rnd);
+  }
+
+  /** Zeichnet nur, was diese Kamera sieht, und so fein, wie es für sie nötig ist */
+  look(camera) {
+    camera.updateMatrixWorld();
+    this.skyMesh.position.copy(camera.position);
+    frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(this.group.matrixWorld));
+    const eye = this.eye ??= new T.Vector3(); this.group.worldToLocal(eye.copy(camera.position));
+    for (const c of this.crowds) c.update(frustum, eye);
+  }
+
+  /** Stufe „Ultra Ultra“ an oder aus. forms: siehe sculpt.js */
+  refine(forms, on) {
+    this.forms ??= forms;
+    if (on && !this.wild) {
+      this.wild = true;
+      const big = this.crowds.filter((c) => c.mesh.userData.large).map((c) => ({ matrices: c.matrices, count: c.count, form: c.mesh.userData.form[0] }));
+      const list = lush(forms, { height, clear: CLEAR, rocks: big, stone: this.group.children.find((m) => m.userData.large).material, coral: this.coral, free: (x, z) => !KEEP.some(([kx, kz, r]) => Math.hypot(x - kx, z - kz) < r * 0.6) });
+      for (const mesh of list) { this.group.add(mesh); const c = new Crowd(mesh); c.level = undefined; this.crowds.push(c); }
+      this.crisp = this.vents.map((v) => ({ mesh: v.mesh, old: v.mesh.geometry, form: 'chimney' }));
+    }
+    for (const c of this.crowds) c.refine(forms, on);
+    for (const { mesh, old, form } of this.crisp ?? []) mesh.geometry = on ? forms[form] : old;
   }
 
   /** Räumt die belegten Plätze: Pflanzen und Steine rücken vom Feld weg nach außen, bis nichts mehr im Weg ist. Kies darf bleiben, er liegt im Sand. */
@@ -298,7 +350,7 @@ export class Environment {
         mesh.setColorAt(i, tones[Math.floor(rnd() * 3)]);
         if (large && s > 0.7) this.solids.push({ at: o.position.toArray(), r: o.scale.toArray().map((v) => v * 1.02), turn: o.rotation.y });
       }, large ? {} : { clump: 6, spread: 1.6 });
-      mesh.castShadow = !large;
+      mesh.castShadow = !large; Object.assign(mesh.userData, { form: [`rock${kind + 1}`], large, sturdy: true, reach: large ? [9, 30] : [6, 16] });
       mesh.receiveShadow = true;
       this.group.add(mesh);
     }
@@ -309,7 +361,7 @@ export class Environment {
       o.scale.set(s * 1.3, s * 0.7, s);
       pebbles.setColorAt(i, tint.setHSL(0.08 + rnd() * 0.08, 0.15, 0.12 + rnd() * 0.26));
     }, { clump: 18, spread: 1.4, free: 0.5 });
-    pebbles.receiveShadow = true;
+    pebbles.receiveShadow = true; pebbles.userData.form = ['pebble'];
     this.group.add(pebbles);
   }
 
@@ -324,7 +376,7 @@ export class Environment {
         o.position.y -= 0.03;
         meadow.setColorAt(i, tint.setHSL(0.24 + rnd() * 0.10, 0.55, 0.20 + rnd() * 0.10));
       }, { clump: 30, spread: 1.9, free: 0.75 });
-      meadow.userData.alive = true;
+      meadow.userData.alive = true; Object.assign(meadow.userData, { form: [`grass${kind + 1}`], reach: [16] });
       this.group.add(meadow);
       const forest = new T.InstancedMesh(weld(kelp(kind + 1)), seaMaterial(standard({ side: T.DoubleSide, roughness: 0.5 }),
         { vertex: sway('0.022'), thin: '0.35' }), 34);
@@ -336,7 +388,7 @@ export class Environment {
         o.position.y -= 0.05;
         forest.setColorAt(i, tint.setHSL(0.16 + rnd() * 0.07, 0.62, 0.24 + rnd() * 0.08));
       }, { clump: 6, spread: 1.4 });
-      forest.userData.alive = forest.userData.kelp = true;
+      forest.userData.alive = forest.userData.kelp = true; Object.assign(forest.userData, { form: [`kelp${kind + 1}`], reach: [9, 24] });
       this.group.add(forest);
     }
   }
@@ -346,7 +398,7 @@ export class Environment {
     const pale = 'diffuseColor.rgb = mix(dot(diffuseColor.rgb, vec3(0.34, 0.50, 0.16)) * vec3(1.18, 1.08, 0.92), diffuseColor.rgb, uReef);';
     const porous = `{ vec2 r = rockRelief(vWorld * 1.7, nw, 0.7); diffuseColor.rgb *= 0.65 + 0.7 * r.x; ${pale} }`;
     const tint = new T.Color(), young = random(29);
-    const add = (geometry, first, colors, near, far, scale, { extra = {}, material = {}, group = {}, sink = 0, cast = true, tall = false } = {}) => {
+    const add = (geometry, first, colors, near, far, scale, { extra = {}, material = {}, group = {}, sink = 0, cast = true, tall = false, form = null } = {}) => {
       const count = first + Math.ceil(first * 0.6 / 4) * 4, since = new Float32Array(count);
       const mesh = new T.InstancedMesh(weld(geometry), seaMaterial(standard({ roughness: 0.72, ...material }), { relief: true, silt: '0.12', skin: dress('CRUST', '1.6', '0.0', '0.8'), fragment: porous, ...extra }), count);
       const place = (rnd) => (o, i) => {
@@ -358,7 +410,7 @@ export class Environment {
       scatter(mesh, first, near, far, rnd, place(rnd), { clump: 4, spread: 1.5, ...group });
       scatter(mesh, count, near, 11.5, young, place(young), { clump: 4, spread: 1.5, ...group, start: first, arc: [Math.PI * 0.93, Math.PI * 2.07] });   // hinten und an den Seiten, wo man es sieht
       for (let i = 0; i < count; i++) since[i] = i < first ? (i % 4 && (i >> 2) % 5 < 2 ? 0 : 0.06 + 0.5 * young()) : 0.2 + 0.78 * young();
-      Object.assign(mesh.userData, { since, tall, alive: true });
+      Object.assign(mesh.userData, { since, tall, alive: true, form });
       mesh.castShadow = cast;
       mesh.receiveShadow = true;
       this.group.add(mesh);
@@ -370,20 +422,20 @@ export class Environment {
     const soft = 'float tip = clamp(vTip, 0.0, 1.0), rim = clamp(1.0 - abs(dot(nw, normalize(cameraPosition - vWorld))), 0.0, 1.0), thin = min(uGlow, 1.0 + 0.45 * log(max(uGlow, 1.0))) * (0.10 + 0.55 * rim * rim);';
     const glow = (k) => ({ ...TIP, vertex: 'vTip = color.r;', relief: true,
       fragment: `${porous} ${soft} totalEmissiveRadiance += diffuseColor.rgb * pow(tip, 6.0) * thin * (${k} + 0.3 * sin(uTime * 1.1 + vWorld.x * 1.7 + vWorld.z));` });
-    add(branching(3), 26, ['#d8643c', '#c98a4a', '#b5486a'], near, 18, [0.7, 1.5], { extra: glow('0.9'), tall: true });
-    add(branching(8, { depth: 5, ways: 2, spread: 0.6, thick: 0.035, length: 0.26 }), 24, ['#7a5bd0', '#3fa7a0', '#d05a8c'], near, 18, [0.7, 1.4], { extra: glow('1.6'), tall: true });
-    add(branching(5, { depth: 5, flat: 0.1, ways: 3, spread: 0.62, thick: 0.035, length: 0.27 }), 30, ['#b8304e', '#d9772f', '#8a3fa8'], near, 20, [0.9, 1.9], { tall: true });
-    add(brain(), 30, ['#8f8a4c', '#a0643c', '#5f8a6a'], near, 18, [0.45, 1.5], { sink: 0.06 });
-    add(table(2), 22, ['#56688a', '#8a6a3c', '#7c4a80', '#3f7a70'], near + 0.6, 20, [0.6, 1.25], { tall: true, extra: { ...TIP, vertex: 'vTip = length(position.xz);', relief: true,
+    add(branching(3), 26, ['#d8643c', '#c98a4a', '#b5486a'], near, 18, [0.7, 1.5], { extra: glow('0.9'), tall: true, form: ['branch1'] });
+    add(branching(8, { depth: 5, ways: 2, spread: 0.6, thick: 0.035, length: 0.26 }), 24, ['#7a5bd0', '#3fa7a0', '#d05a8c'], near, 18, [0.7, 1.4], { extra: glow('1.6'), tall: true, form: ['branch2'] });
+    add(branching(5, { depth: 5, flat: 0.1, ways: 3, spread: 0.62, thick: 0.035, length: 0.27 }), 30, ['#b8304e', '#d9772f', '#8a3fa8'], near, 20, [0.9, 1.9], { tall: true, form: ['fan'] });
+    add(brain(), 30, ['#8f8a4c', '#a0643c', '#5f8a6a'], near, 18, [0.45, 1.5], { sink: 0.06, form: ['brain', 'star'] });
+    add(table(2), 22, ['#56688a', '#8a6a3c', '#7c4a80', '#3f7a70'], near + 0.6, 20, [0.6, 1.25], { tall: true, form: ['table'], extra: { ...TIP, vertex: 'vTip = length(position.xz);', relief: true,
       fragment: /* glsl */`{ ${pale} vec2 r = rockRelief(vWorld * 1.5, nw, 1.1);   // Wuchsringe und Poren
         float rings = 0.5 + 0.5 * sin(vTip * 95.0 + r.y * 9.0); diffuseColor.rgb *= (0.30 + 0.75 * r.x) * (0.6 + 0.5 * rings);
         nw = normalize(nw + vec3(0.0, 0.0, cos(vTip * 95.0 + r.y * 9.0) * 0.12)); }`, thin: '0.05' } });
-    add(sponge(4), 26, ['#d0a52e', '#b04a7c', '#4a78c8', '#c8582c'], near, 18, [0.7, 1.5], { tall: true, extra: { caustics: '0.6' } });
-    add(starfish(), 34, ['#d8552c', '#c83a52', '#d89a3c', '#5a6fc0'], CLEAR - 0.4, 14, [0.6, 1.3], { sink: -0.02, cast: false, extra: { caustics: '0.5' } });
+    add(sponge(4), 26, ['#d0a52e', '#b04a7c', '#4a78c8', '#c8582c'], near, 18, [0.7, 1.5], { tall: true, form: ['sponge'], extra: { caustics: '0.6' } });
+    add(starfish(), 34, ['#d8552c', '#c83a52', '#d89a3c', '#5a6fc0'], CLEAR - 0.4, 14, [0.6, 1.3], { sink: -0.02, cast: false, form: ['starfish'], extra: { caustics: '0.5' } });
     const tentacles = (k) => ({ ...TIP, caustics: '0.7', vertex: sway('0.35', 'vTip = color.r;'),
       fragment: `${pale} ${soft} diffuseColor.rgb = pow(max(diffuseColor.rgb, 0.0), vec3(1.5 - 0.5 * tip)) * (0.92 - 0.22 * smoothstep(0.75, 1.0, tip));   // unten satter, die Spitzen nicht weiß
         totalEmissiveRadiance += diffuseColor.rgb * tip * thin * ${k};` });
-    const homes = add(anemone(), 34, ['#39c6b4', '#e26aa4', '#8f7bff', '#e8b24a'], near, 15, [0.7, 1.6], { extra: tentacles('0.9') });
+    const homes = add(anemone(), 34, ['#39c6b4', '#e26aa4', '#8f7bff', '#e8b24a'], near, 15, [0.7, 1.6], { form: ['anemone'], extra: tentacles('0.9') });
     // Die drei mit den Clownfischen sieht man sich aus der Nähe an, sie sind deshalb viel feiner. Dafür fallen drei andere weg
     const fine = new T.InstancedMesh(weld(anemone(true)), homes.material, ANEMONES.length);
     ANEMONES.forEach(([x, z, size], i) => {
@@ -393,7 +445,7 @@ export class Environment {
       homes.userData.since[i] = 9;
     });
     homes.userData.keep = ANEMONES.length;
-    Object.assign(fine.userData, { since: new Float32Array(ANEMONES.length), alive: true, keep: ANEMONES.length });
+    Object.assign(fine.userData, { since: new Float32Array(ANEMONES.length), alive: true, keep: ANEMONES.length, form: ['anemone'], reach: [11, 24] });
     fine.castShadow = fine.receiveShadow = true;
     this.group.add(fine);
     this.anemones = ANEMONES.map(([x, z, size]) => [x, height(x, z), z, size]);
@@ -431,7 +483,7 @@ export class Environment {
       mesh.scale.setScalar(s);
       this.group.add(mesh);
       this.solids.push({ at: [x, height(x, z), z], r: [1.2 * s, 3.1 * s, 1.2 * s] });
-      return { at: [x, z], s, wide: i ? s : 1.5,   // der vordere wirft Wolke und Brocken weit nach vorn, sonst sähe man über den Schildern nichts davon
+      return { mesh, at: [x, z], s, wide: i ? s : 1.5,   // der vordere wirft Wolke und Brocken weit nach vorn, sonst sähe man über den Schildern nichts davon
         top: new T.Vector3(x, height(x, z) + 2.45 * s, z), uniforms: flow };
     });
   }
@@ -593,10 +645,7 @@ export class Environment {
     }
     this.group.scale.setScalar(scale);
     this.group.updateMatrixWorld();
-    camera.updateMatrixWorld();
-    this.skyMesh.position.copy(camera.position);
-    frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(this.group.matrixWorld));
-    for (const c of this.crowds) c.update(frustum);
+    this.look(camera);
     this.back = this.visit ?? 0;   // schaut man die Station an, ziehen die Schwärme dahinter vorbei statt vor der Kamera
     this.home.k = this.built;
     this.swimlanes(dt);

@@ -132,7 +132,7 @@ def tube(points, radii, sides=8, tips=None, cap=True):
 
 def colonize(targets, starts, step, reach, kill, rounds=400, seed=1, lift=0.0):
     """Wächst wie eine Koralle dem Licht entgegen: Jeder Punkt im Raum zieht den nächsten Ast an"""
-    rnd = Dice(seed); nodes = [np.array(s, float) for s in starts]; parent = [-1] * len(nodes); left = np.asarray(targets, float)
+    rnd = Dice(seed); nodes = [np.array(s, float) for s in starts]; parent = list(range(-1, len(nodes) - 1)); left = np.asarray(targets, float)
     for _ in range(rounds):
         if not len(left): break
         n = np.array(nodes); d = np.linalg.norm(left[:, None] - n[None], axis=2); near = d.argmin(1); far = d.min(1); fresh = []
@@ -388,7 +388,22 @@ def make_shell():   # Lambis-Schnecke als echter Scan, die Farbe wandert in die 
     p -= (p.min(0) + p.max(0)) / 2; p /= np.abs(p).max(); save("shell", Mesh(p, f), np.clip(c, 0, 1) ** 2.2)
 
 
+def make_twig(kind):   # abgebrochenes Stück einer Koralle, wie es überall im Sand liegt
+    rnd = random.Random(kind + 40); q = [np.array([-0.5, 0, 0.0])]; w = np.array([1.0, 0, 0.1])
+    for _ in range(6): w = w + np.array([0, rnd.uniform(-1, 1), rnd.uniform(-1, 1)]) * 0.16; w /= np.linalg.norm(w); q.append(q[-1] + w * 0.17)
+    parts = [tube(q, np.linspace(0.12, 0.075, 7), 12)]
+    for k in rnd.sample(range(1, 6), 2 + kind % 2):
+        a = rnd.uniform(0, TAU); d = w * 0.5 + np.array([0.2, math.cos(a), math.sin(a)]); d /= np.linalg.norm(d); h = rnd.uniform(0.18, 0.42); parts.append(tube([q[k], q[k] + d * h * 0.5, q[k] + d * h + [0.05, 0, 0]], [0.085, 0.07, 0.05], 10))
+    m = melt(join(parts), 0.017, carry=False); m.tip = np.zeros(len(m.p)); deep = polyps(m, 0.072, 0.022, kind); push(m, fbm(m.p * 7, 3, 4) * 0.02); m, deep = two(m, deep, 3200); save(f"twig{kind + 1}", m, (0.55 + 0.45 * deep) * (0.4 + 0.6 * shade(m, reach=0.2, floor=False)))
+
+
+def small(name, triangles):
+    """Dieselbe Form für die mittlere Entfernung"""
+    d = np.load(f"{OUT}/{name}.npz"); m = Mesh(d["p"], d["f"].astype(int)); m.tip = np.arange(len(m.p), dtype=float); m = slim(m, triangles); save(f"{name}-s", m, d["c"][m.tip.astype(int)])
+
+
 for item in list(bpy.data.objects): bpy.data.objects.remove(item)
 for name in NAMES:
+    if ":" in name: small(name.split(":")[0], int(name.split(":")[1])); continue
     if name[-1].isdigit() and f"make_{name}" not in globals(): globals()[f"make_{name[:-1]}"](int(name[-1]) - 1)
     else: globals()[f"make_{name}"]()
