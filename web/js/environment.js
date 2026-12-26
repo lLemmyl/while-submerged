@@ -12,6 +12,19 @@ import { Station, TOP } from './station.js';
 import { Traces } from './traces.js';
 import { SKY_FRAGMENT, SNOW_FRAGMENT, SNOW_VERTEX, seaMaterial, uniforms } from './shaders.js';
 
+// Der Meeresboden auf der höchsten Stufe: Sand, Rippeln, Muschelbruch, Korallenschutt und an steilen Stellen Fels
+const GROUND = /* glsl */`
+      { Skin a = skin(SAND, stuck * 0.50, sides), b = skin(RIPPLES, stuck * 0.33 + 0.2, sides), c = skin(SHELLS, stuck * 0.62, sides), d = skin(REEF, stuck * 0.45, sides), e = skin(ROCK, stuck * 0.30, sides), f = skin(SAND, stuck.zyx * 1.9, sides);
+        float bareRock = smoothstep(0.84, 0.70, vWorldNormal.y), k = smoothstep(4.0, 26.0, distance(cameraPosition, vWorld));
+        a.color *= vec3(1.10, 1.16, 1.32); b.color *= vec3(1.50, 1.58, 1.80); c.color *= vec3(0.95, 0.98, 1.06);   // heller Meeressand statt Strandboden
+        Skin s = blend(blend(a, b, smoothstep(0.44, 0.62, stain)), c, smoothstep(0.46, 0.64, blot * 0.55 + wide.b * 0.5));
+        s = blend(s, d, smoothstep(0.54, 0.70, fine.a * 0.35 + wide.a * 0.35 + wide.g * 0.35)); s = blend(s, e, bareRock);
+        s.color = mix(s.color, s.color * (0.55 + 0.9 * f.high), 0.7 * (1.0 - k)); s.slope += f.slope * 0.35 * (1.0 - k);
+        float was = dot(diffuseColor.rgb, vec3(0.33)) / 0.16;
+        diffuseColor.rgb = s.color * mix(1.0, clamp(was, 0.35, 1.5), 0.55) * mix(1.0, s.shade, 0.8);
+        nw = normalize(nw + s.slope * mix(0.95, 0.5, k)); roughnessFactor = 0.97; high = s.high; }`;
+const dress = (layer, scale, own, deep) => `dress(${layer}, ${scale}, ${own}, ${deep}, diffuseColor, nw, roughnessFactor, high);`;
+
 const CLEAR = 5.6;   // Radius, der für das Spielfeld frei bleibt (bei Skalierung 1)
 const WRECK = BERTHS[0].at, STATION = [4.05, -9.75];
 // Hier wächst nichts: U-Boot mit seinem Hof, Station, Sicht der Kamera von vorn (x, z, Radius)
@@ -215,7 +228,7 @@ export class Environment {
       p.setXYZ(i, x, height(x, z), z);
     }
     g.computeVertexNormals();
-    const mesh = new T.Mesh(g, seaMaterial(new T.MeshStandardMaterial({ roughness: 0.92 }), { relief: true, caustics: '1.15', uniforms: { uHollow: this.hollow = { value: 0 } }, vertexHead: 'varying vec3 vPart;', vertex: 'vPart = position;', fragmentHead: 'varying vec3 vPart; uniform float uHollow;', fragment: /* glsl */`
+    const mesh = new T.Mesh(g, seaMaterial(new T.MeshStandardMaterial({ roughness: 0.92 }), { relief: true, caustics: '1.15', skin: GROUND, uniforms: { uHollow: this.hollow = { value: 0 } }, vertexHead: 'varying vec3 vPart;', vertex: 'vPart = position;', fragmentHead: 'varying vec3 vPart; uniform float uHollow;', fragment: /* glsl */`
       {
         vec2 p = vWorld.xz; const mat2 R = mat2(0.6, 0.8, -0.8, 0.6);
         float wide = texture2D(tSand, p * 0.023 + 0.3).a, soft = texture2D(tSand, p * 0.071).a;
@@ -231,6 +244,9 @@ export class Environment {
         vec2 outward = normalize(bed / vec2(11.9, 1.04) + 1e-4); outward = vec2(outward.x * ${Math.cos(BERTHS[0].turn).toFixed(4)} + outward.y * ${Math.sin(BERTHS[0].turn).toFixed(4)}, -outward.x * ${Math.sin(BERTHS[0].turn).toFixed(4)} + outward.y * ${Math.cos(BERTHS[0].turn).toFixed(4)});
         float keel = sunk * smoothstep(0.10, 0.03, abs(abs(bed.y + 0.05 * sin(bed.x * 2.3)) - 0.34));
         nw = normalize(nw + vec3(outward.x, 0.0, outward.y) * (lip * 0.55 - wall * 0.75) + vec3(0.0, 0.0, keel * 0.25));
+        #ifdef RICH
+          slope *= 0.45;
+        #endif
         nw = normalize(nw - vec3(slope.x, 0.0, slope.y) * mix(1.0, 2.6, calm));
         if (uQuake.z > 0.0) { vec2 from = vWorld.xz - uQuake.xy; float far = length(from); nw = normalize(nw + vec3(from.x, 0.0, from.y) / max(far, 0.1) * uQuake.z * exp(-far * 0.13) * (0.13 * sin(far * 8.5 - uQuake.w * 11.0) + 0.09 * sin(far * 13.7 - uQuake.w * 15.0 + soft * 4.0))); }   // das Beben läuft in feinen Ringen durch den Sand
         nw = normalize(mix(nw, stone, bare));
@@ -252,7 +268,7 @@ export class Environment {
 
   rocks(rnd) {
     this.height = height;
-    this.stone = { relief: true, silt: '0.55', fragment: /* glsl */`
+    this.stone = { relief: true, silt: '0.9', skin: `if (stain > 0.5) { ${dress('LIME', '0.42', '0.8', '1.1')} } else { ${dress('ROCK', '0.42', '0.65', '1.1')} }`, fragment: /* glsl */`
       {
         float up = nw.y;
         vec2 r = rockRelief(vWorld * 0.31, nw, 1.7), f = rockRelief(vWorld * 1.1, nw, 0.8);
@@ -332,7 +348,7 @@ export class Environment {
     const tint = new T.Color(), young = random(29);
     const add = (geometry, first, colors, near, far, scale, { extra = {}, material = {}, group = {}, sink = 0, cast = true, tall = false } = {}) => {
       const count = first + Math.ceil(first * 0.6 / 4) * 4, since = new Float32Array(count);
-      const mesh = new T.InstancedMesh(weld(geometry), seaMaterial(standard({ roughness: 0.72, ...material }), { relief: true, silt: '0.22', fragment: porous, ...extra }), count);
+      const mesh = new T.InstancedMesh(weld(geometry), seaMaterial(standard({ roughness: 0.72, ...material }), { relief: true, silt: '0.12', skin: dress('CRUST', '1.6', '0.0', '0.8'), fragment: porous, ...extra }), count);
       const place = (rnd) => (o, i) => {
         const s = scale[0] + (scale[1] - scale[0]) * rnd() ** 1.6;
         o.scale.set(s, s * (0.85 + rnd() * 0.35), s);
@@ -405,7 +421,7 @@ export class Environment {
       }
       g.computeVertexNormals();
       const flow = FLOW.uniforms(); flow.uShare.value = s > 0.9 ? 1 : 0.8;
-      const mesh = new T.Mesh(g, seaMaterial(new T.MeshStandardMaterial({ color: '#2c2a2c', roughness: 1 }), { relief: true, silt: '0.4', uniforms: flow, vertexHead: 'varying vec3 vRock;', fragmentHead: `varying vec3 vRock; ${FLOW.head}`,
+      const mesh = new T.Mesh(g, seaMaterial(new T.MeshStandardMaterial({ color: '#2c2a2c', roughness: 1 }), { relief: true, silt: '0.4', skin: dress('ROCK', '0.5', '0.5', '1.3'), uniforms: flow, vertexHead: 'varying vec3 vRock;', fragmentHead: `varying vec3 vRock; ${FLOW.head}`,
         vertex: 'vRock = position;', fragment: /* glsl */`
           { vec2 r = rockRelief(vWorld * 0.7, nw, 2.2); diffuseColor.rgb *= 0.4 + 1.6 * r.x;
             diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.28, 0.06), smoothstep(0.55, 0.7, r.y) * 0.7);
@@ -421,7 +437,7 @@ export class Environment {
   }
 
   wreck() {
-    this.rust = seaMaterial(standard({ roughness: 0.75, metalness: 0.35 }), { relief: true, silt: '0.9', fragment: /* glsl */`
+    this.rust = seaMaterial(standard({ roughness: 0.75, metalness: 0.35 }), { relief: true, silt: '0.9', skin: dress('PEELED', '0.45', '0.8', '1.0'), fragment: /* glsl */`
       { float up = nw.y; vec2 r = rockRelief(vWorld * 0.55, nw, 0.65);
         float worn = smoothstep(0.35, 0.65, r.y + (r.x - 0.5) * 0.5);
         diffuseColor.rgb = mix(diffuseColor.rgb * vec3(0.55, 0.62, 0.66), vec3(0.20, 0.075, 0.028) * (0.4 + r.x * 1.3), worn * 0.75);
@@ -430,10 +446,10 @@ export class Environment {
         metalnessFactor *= 1.0 - max(worn, moss); roughnessFactor = mix(0.5, 0.95, max(worn, moss)); }` });
 
     const base = height(...STATION) + 0.05, home = this.station = (this.base = new Station((x, z) => height(STATION[0] + x, STATION[1] + z) - base)).group;
-    this.steel = seaMaterial(standard({ roughness: 0.4, metalness: 0.45 }), { relief: true, silt: '0.6',
+    this.steel = seaMaterial(standard({ roughness: 0.4, metalness: 0.45 }), { relief: true, silt: '0.6', skin: dress('RUSTY', '0.4', '0.25', '0.6'),
       fragment: '{ vec2 r = rockRelief(vWorld * 0.8, nw, 0.12); diffuseColor.rgb *= 0.55 + 0.7 * r.x; }' });
     this.light = new T.MeshBasicMaterial({ vertexColors: true, color: new T.Color(1.25, 1.15, 1.0) });
-    this.coral = seaMaterial(standard({ roughness: 0.75, side: T.DoubleSide }), { relief: true, silt: '0.3', fragment: '{ vec2 r = rockRelief(vWorld * 1.7, nw, 0.7); diffuseColor.rgb *= 0.65 + 0.7 * r.x; }' });
+    this.coral = seaMaterial(standard({ roughness: 0.75, side: T.DoubleSide }), { relief: true, silt: '0.15', skin: dress('CRUST', '1.6', '0.0', '0.8'), fragment: '{ vec2 r = rockRelief(vWorld * 1.7, nw, 0.7); diffuseColor.rgb *= 0.65 + 0.7 * r.x; }' });
     this.meridian = new Meridian(this, STATION);
     this.group.add((this.traces = new Traces(height)).group);
     home.position.set(STATION[0], base, STATION[1]);

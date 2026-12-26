@@ -191,7 +191,7 @@ let letters;
 /** Lack auf Blech. crash: 0 fahrbereit, 1 abgestürzt, mit Beulen, Schrammen und Sand */
 export function hide(crash = { value: 1 }) {
   letters ??= lettering();
-  return seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.1 }), { relief: true, silt: '0.4', fine: '0.6', caustics: '0.62', uniforms: { uCrash: crash, tLetters: { value: letters } }, vertexHead: 'attribute vec3 aPart; varying vec3 vPart;', vertex: 'vPart = aPart;',
+  return seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.1 }), { relief: true, silt: '0.4', caustics: '0.62', uniforms: { uCrash: crash, tLetters: { value: letters } }, vertexHead: 'attribute vec3 aPart; varying vec3 vPart;', vertex: 'vPart = aPart;',
     fragmentHead: /* glsl */`varying vec3 vPart; uniform float uCrash; uniform sampler2D tLetters;
       float dent(vec3 p, vec3 at, float r) { float d = 1.0 - min(1.0, dot(p - at, p - at) / (r * r)); return d * d; }`, fragment: /* glsl */`
       { float kind = floor(vPart.x / 10.0 + 0.5); vec3 p = vec3(vPart.x - kind * 10.0, vPart.yz), still = nw;

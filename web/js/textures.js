@@ -51,25 +51,6 @@ const ROCK = /* glsl */`
   float tint(vec2 p) { return 0.5 + 1.2 * fbm(p + 0.2, 3.0); }
   const float SLOPE = 0.014;`;
 
-// Nur für die höchste Stufe. Feines: Körner, Poren, Haarrisse. Kruste: Flecken aus Bewuchs mit scharfem Rand
-const FINE = /* glsl */`
-  float height(vec2 p) {
-    vec2 w = p + 0.012 * vec2(fbm(p, 9.0), fbm(p + 0.5, 9.0));
-    vec3 c = cells(w, 46.0), d = cells(w + 0.3, 110.0), e = cells(w + 0.05 * fbm(p, 6.0), 9.0);
-    float pores = smoothstep(0.05, 0.34, c.x) * 0.5 + smoothstep(0.04, 0.40, d.x) * 0.3, hair = smoothstep(0.0, 0.035, e.y - e.x);
-    return 0.18 + 0.42 * pores + 0.22 * hair + fbm(p, 60.0) * 0.55 + fbm(p, 14.0) * 0.35;
-  }
-  float tint(vec2 p) { return 0.5 + 1.3 * fbm(p + 0.41, 7.0); }
-  const float SLOPE = 0.0075;`;
-const CRUST = /* glsl */`
-  float height(vec2 p) {
-    vec2 w = p + 0.06 * vec2(fbm(p, 5.0), fbm(p + 0.5, 5.0));
-    vec3 c = cells(w, 7.0), d = cells(w, 19.0);
-    return 0.5 + fbm(w, 5.0) * 0.9 + (0.5 - c.x) * 0.26 * step(0.45, c.z) + (0.45 - d.x) * 0.16 + fbm(p, 70.0) * 0.22;
-  }
-  float tint(vec2 p) { return 0.5 + 1.25 * fbm(p + 0.77, 3.0) + 0.4 * fbm(p, 21.0); }
-  const float SLOPE = 0.011;`;
-
 function bake(renderer, code, size) {
   const target = new T.WebGLRenderTarget(size, size, { depthBuffer: false, generateMipmaps: true,
     wrapS: T.RepeatWrapping, wrapT: T.RepeatWrapping, minFilter: T.LinearMipmapLinearFilter });
@@ -93,6 +74,4 @@ function bake(renderer, code, size) {
   return target.texture;
 }
 
-/** Kosten Speicher und Zeit, deshalb erst, wenn jemand die Stufe wählt */
-export const bakeRich = (renderer) => ({ fine: bake(renderer, FINE, 2048), crust: bake(renderer, CRUST, 2048) });
 export const bakeTextures = (renderer) => ({ sand: bake(renderer, SAND, 1024), rock: bake(renderer, ROCK, 1024) });

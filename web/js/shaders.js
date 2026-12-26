@@ -3,7 +3,7 @@ import * as T from '../vendor/three.js';
 
 export const SUN = new T.Vector3(-0.7, 2.4, -0.5).normalize();   // Richtung zur Sonne
 export const uniforms = { uTime: { value: 0 }, uCaustics: { value: 1 }, tCaustic: { value: null },
-  tSand: { value: null }, tRock: { value: null }, tFine: { value: null }, tCrust: { value: null }, uSunDir: { value: SUN }, uGlow: { value: 1 }, uReef: { value: 1 }, uWake: { value: 1 }, uDim: { value: 1 },
+  tSand: { value: null }, tRock: { value: null }, tSkin: { value: null }, tBump: { value: null }, uMean: { value: Array.from({ length: 16 }, () => new T.Vector3(1, 1, 1)) }, uSunDir: { value: SUN }, uGlow: { value: 1 }, uReef: { value: 1 }, uWake: { value: 1 }, uDim: { value: 1 },
   uEmber: { value: new T.Vector4(0, 0, 0, 0) },   // Schein der ausbrechenden Quelle: Ort und Stärke, siehe eruption.js
   uQuake: { value: new T.Vector4(0, 0, 0, 0) },   // Beben: Ort des Ausbruchs und Stärke, Ringe laufen durch den Sand
   uShade: { value: new T.Vector4(0, 0, 1, 0) }, uShadeSize: { value: new T.Vector3(1, 1, 0) },   // weicher Schatten des großen Wals: Ort, Richtung, halbe Länge und Breite, Stärke
@@ -106,39 +106,61 @@ vec2 rockRelief(vec3 p, inout vec3 n, float strength) {
 }
 #endif`;
 
-// Nur auf der höchsten Stufe: Poren, Kratzer und Körner, die am Ding festsitzen, darüber Schlick, Kalkkrusten und Algenfilm
+// Nur auf der höchsten Stufe: fotografierte Oberflächen (siehe skins.js), die am Ding festsitzen, darüber Schlick, Kalkkrusten und Algenfilm
+const LAYERS = ['SAND', 'RIPPLES', 'SHELLS', 'CRUST', 'REEF', 'LIME', 'ROCK', 'MOSS', 'PAINT', 'RUSTY', 'PEELED', 'RUST', 'HIDE', 'STONE'];
 const RICH_HEAD = /* glsl */`
-#define RICH
-uniform sampler2D tFine, tCrust; varying vec3 vStick; varying mat3 vTurned;
-vec4 wrap(sampler2D t, vec3 p, vec3 w, out vec3 slope) {
-  vec4 a = texture2D(t, p.zy), b = texture2D(t, p.xz), c = texture2D(t, p.xy);
-  slope = w.x * vec3(0.0, a.y - 0.5, a.x - 0.5) + w.y * vec3(b.x - 0.5, 0.0, b.y - 0.5) + w.z * vec3(c.xy - 0.5, 0.0);
-  return a * w.x + b * w.y + c * w.z;
+precision mediump sampler2DArray;
+${LAYERS.map((name, i) => `#define ${name} ${i}.0`).join('\n')}
+uniform mediump sampler2DArray tSkin, tBump; uniform vec3 uMean[16]; varying vec3 vStick; varying mat3 vTurned;
+struct Skin { vec3 color, slope; float high, rough, shade; };
+vec3 lean(vec4 b) { return vec3(b.xy * 2.0 - 1.0, 0.0); }
+/** Eine Schicht von allen drei Seiten. p: Ort auf dem Ding in Metern mal Kacheln je Meter, w: Anteile der Seiten */
+Skin skin(float layer, vec3 p, vec3 w) {
+  vec4 ca = texture(tSkin, vec3(p.zy, layer)), cb = texture(tSkin, vec3(p.xz + 0.37, layer)), cc = texture(tSkin, vec3(p.xy + 0.71, layer));
+  vec4 ba = texture(tBump, vec3(p.zy, layer)), bb = texture(tBump, vec3(p.xz + 0.37, layer)), bc = texture(tBump, vec3(p.xy + 0.71, layer));
+  // Wo zwei Seiten ineinander übergehen, gewinnt die höhere, dann verschwimmt nichts
+  vec3 k = w * (0.25 + vec3(ca.a, cb.a, cc.a)); k = pow(k, vec3(3.0)); k /= k.x + k.y + k.z;
+  vec2 a = ba.xy * 2.0 - 1.0, b = bb.xy * 2.0 - 1.0, c = bc.xy * 2.0 - 1.0; Skin s;
+  s.color = ca.rgb * k.x + cb.rgb * k.y + cc.rgb * k.z; s.high = ca.a * k.x + cb.a * k.y + cc.a * k.z;
+  s.slope = k.x * vec3(0.0, a.y, a.x) + k.y * vec3(b.x, 0.0, b.y) + k.z * vec3(c, 0.0);
+  vec2 r = ba.zw * k.x + bb.zw * k.y + bc.zw * k.z; s.rough = r.x; s.shade = r.y; return s;
+}
+Skin blend(Skin a, Skin b, float t) {   // das Höhere liegt oben: Sand füllt die Fugen, Steine schauen heraus
+  float k = clamp((t * 2.0 - 1.0 + b.high - a.high) * 3.0 + 0.5, 0.0, 1.0) * smoothstep(0.0, 0.08, t); k = mix(k, 1.0, smoothstep(0.92, 1.0, t)); Skin s;
+  s.color = mix(a.color, b.color, k); s.slope = mix(a.slope, b.slope, k); s.high = mix(a.high, b.high, k); s.rough = mix(a.rough, b.rough, k); s.shade = mix(a.shade, b.shade, k); return s;
+}
+vec3 stuck, sides; float stain, blot;
+/** Zieht dem Ding eine Schicht über. own: 1 = Farbe des Fotos, 0 = eigene Farbe mit der Zeichnung des Fotos */
+void dress(float layer, float scale, float own, float deep, inout vec4 color, inout vec3 n, inout float rough, out float high) {
+  Skin s = skin(layer, stuck * scale, sides), t = skin(layer, stuck.yzx * scale * 3.7 + 0.3, sides.yzx); int i = int(layer);
+  float near = 1.0 - smoothstep(4.0, 16.0, distance(cameraPosition, vWorld));
+  vec3 drawn = s.color / uMean[i], close = mix(vec3(1.0), t.color / uMean[i], 0.45 * near);
+  color.rgb = mix(color.rgb * mix(vec3(1.0), vec3(dot(drawn, vec3(0.33))), 0.85), s.color, own) * close * mix(1.0, s.shade * s.shade, 0.8);
+  n = normalize(n + vTurned * (s.slope + t.slope.zxy * 0.45 * near) * deep);
+  rough = clamp(rough + (s.rough - 0.7) * 0.8, 0.05, 1.0); high = s.high;
 }`;
-const RICH_LOOK = (silt, fine) => /* glsl */`{
-  vec3 own = normalize(nw * vTurned), w = pow(abs(own), vec3(4.0)), s1, s2, s3; w /= w.x + w.y + w.z;
-  float far = distance(cameraPosition, vWorld), k1 = 1.0 - smoothstep(9.0, 30.0, far), k2 = 1.0 - smoothstep(2.5, 11.0, far);
-  vec4 big = wrap(tCrust, vStick * 0.42, w, s1), mid = wrap(tFine, vStick * 1.30, w, s2), tiny = wrap(tFine, vStick.yzx * 4.7, w.yzx, s3);
-  float strong = ${fine};
-  float shiny = 1.0 - smoothstep(0.30, 0.75, roughnessFactor);
-  vec3 bump = s2 * 0.95 * k1 + s3.zxy * 0.75 * k2;
-  nw = normalize(nw - vTurned * bump * strong * mix(1.0, 0.35, shiny));
-  float pit = mid.b * 0.6 + tiny.b * 0.4;
-  diffuseColor.rgb *= mix(1.0, mix(0.58, 1.40, pit), strong * mix(0.45, 1.0, k1)) * mix(0.88, 1.12, big.a);
-  roughnessFactor = clamp(roughnessFactor + (0.5 - pit) * 0.34 * strong + (big.a - 0.5) * 0.16, 0.04, 1.0);
+const RICH_LOOK = (silt, skin) => /* glsl */`{
+  vec3 own = normalize(nw * vTurned); sides = pow(abs(own), vec3(4.0)); sides /= sides.x + sides.y + sides.z; stuck = vStick; float high = 0.5;
+  vec4 wide = texture2D(tRock, vStick.xz * 0.23 + vStick.y * 0.17), fine = texture2D(tRock, vStick.zy * 0.71 + vStick.x * 0.53); stain = wide.a; blot = fine.a;
+  ${skin}
   float silt = ${silt};
   if (silt > 0.0) {
     // Krusten und Algenfilm wachsen, wo Licht hinkommt. Schlick bleibt auf allem liegen, was nach oben zeigt, und in jeder Vertiefung
-    float up = nw.y, lit = smoothstep(-0.35, 0.55, up), patch_ = smoothstep(0.50, 0.66, big.b + (mid.b - 0.5) * 0.35) * lit * silt;
-    vec3 crust = mix(vec3(0.150, 0.066, 0.078), vec3(0.150, 0.125, 0.070), smoothstep(0.40, 0.60, big.a));
-    diffuseColor.rgb = mix(diffuseColor.rgb, crust * mix(0.45, 1.35, tiny.b), patch_ * 0.62);
-    float film = smoothstep(0.42, 0.70, 1.0 - big.a + (mid.b - 0.5) * 0.4) * lit * silt;
-    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.036, 0.050, 0.022) * mix(0.6, 1.5, mid.b), film * 0.38);
-    float dust = smoothstep(0.62, 0.98, up + (0.5 - pit) * 0.55 + (big.b - 0.5) * 0.35) * silt;
-    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.205, 0.180, 0.135) * mix(0.72, 1.22, tiny.b), dust * 0.72);
-    float rough = max(max(patch_ * 0.62, film * 0.38), dust * 0.8); roughnessFactor = mix(roughnessFactor, 0.96, rough); metalnessFactor *= 1.0 - rough;
+    float up = nw.y, lit = smoothstep(-0.35, 0.55, vWorldNormal.y), grown = smoothstep(0.56, 0.70, wide.b * 0.6 + fine.b * 0.5 + (high - 0.5) * 0.4) * lit * silt;
+    Skin c = skin(CRUST, vStick * 1.3, sides);
+    vec3 tone = mix(vec3(0.62, 0.22, 0.30), vec3(0.75, 0.62, 0.40), smoothstep(0.40, 0.60, blot));
+    float k = grown * smoothstep(0.30, 0.55, c.high + grown * 0.35 - 0.1);
+    diffuseColor.rgb = mix(diffuseColor.rgb, c.color * tone, k * 0.85); nw = normalize(nw + vTurned * c.slope * k * 0.8);
+    float film = smoothstep(0.42, 0.66, stain + (0.5 - high) * 0.5) * lit * silt;
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.040, 0.052, 0.022) * (0.4 + 1.2 * high), film * 0.45);
+    Skin d = skin(SAND, vStick * 1.1, sides);
+    float dust = smoothstep(0.55, 0.95, vWorldNormal.y * 0.75 + nw.y * 0.25 + (0.5 - high) * 0.8 + (blot - 0.5) * 0.35) * silt;
+    diffuseColor.rgb = mix(diffuseColor.rgb, d.color * 0.85, dust * 0.85); nw = normalize(mix(nw, vWorldNormal + vTurned * d.slope, dust * 0.6));
+    float rough = max(max(k * 0.8, film * 0.4), dust * 0.85); roughnessFactor = mix(roughnessFactor, 0.96, rough); metalnessFactor *= 1.0 - rough;
   }
 }`;
+// Was kein eigenes Kleid hat, bekommt das von altem Lack: feine Dellen, Kratzer und Schmutz
+const PLAIN = 'dress(PAINT, 0.55, 0.0, 0.55, diffuseColor, nw, roughnessFactor, high);';
 
 const WORLD_VERTEX = /* glsl */`{
   vec4 wp = vec4(transformed, 1.0);
@@ -178,14 +200,14 @@ export function seaMaterial(material, extra = {}) {
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${extra.vertex || ''}\n${WORLD_VERTEX}`);
     const sun = 'getDirectionalLightInfo( directionalLight, directLight );';
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${frugal.on ? '#define FRUGAL' : ''}\n${rich.on ? RICH_HEAD : ''}\n${SEA}\n${extra.fragmentHead || ''}`)
+      .replace('#include <common>', `#include <common>\n${frugal.on ? '#define FRUGAL' : ''}\n${rich.on ? '#define RICH' : ''}\n${SEA}\n${rich.on ? RICH_HEAD : ''}\n${extra.fragmentHead || ''}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         vec3 nw = normalize(vWorldNormal);
         #ifdef DOUBLE_SIDED
           nw *= gl_FrontFacing ? 1.0 : -1.0;
         #endif
         ${extra.fragment || ''}
-        ${rich.on ? `vec3 plainNormal = nw; ${RICH_LOOK(extra.silt ?? '0.0', extra.fine ?? '1.0')}` : ''}
+        ${rich.on ? `vec3 plainNormal = nw; ${RICH_LOOK(extra.silt ?? '0.0', extra.skin ?? PLAIN)}` : ''}
         ${extra.relief ? 'normal = normalize(mat3(viewMatrix) * nw);' : rich.on ? 'normal = normalize(normal + mat3(viewMatrix) * (nw - plainNormal));' : ''}
         vec3 sunTint = mix(vec3(1.0), 0.15 + caustic(vWorld) * 7.5 * ${extra.caustics ?? '1.0'}, uCaustics);
         if (uShadeSize.z > 0.0) { vec2 to = vWorld.xz - uShade.xy; to = vec2(dot(to, uShade.zw), dot(to, vec2(-uShade.w, uShade.z))) / uShadeSize.xy; float shade = uShadeSize.z * exp(-dot(to, to)) * smoothstep(-1.0, 0.0, 3.0 - vWorld.y); sunTint *= 1.0 - 0.80 * shade; diffuseColor.rgb *= 1.0 - 0.35 * shade; }

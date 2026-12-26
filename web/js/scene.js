@@ -17,7 +17,8 @@ import { CHAPTERS } from './meridian.js';
 import { Residents } from './residents.js';
 import { Studio } from './studio.js';
 import { Surroundings } from './surroundings.js';
-import { bakeRich, bakeTextures } from './textures.js';
+import { dressed, loadSkins } from './skins.js';
+import { bakeTextures } from './textures.js';
 import { Visitors } from './visitors.js';
 import { DEEP, LOW, PEARL, pearlMaterial, shellBowl, shellLid, shellMaterial, shellTone } from './shell.js';
 import { Wonders } from './wonders.js';
@@ -219,7 +220,7 @@ export class Scene {
     tile.setAttribute('aState', this.tileState);
     tile.setAttribute('aColor', this.tileColor);
     const standard = (o) => new T.MeshStandardMaterial(o);
-    this.tiles = new Batch(this.scene, tile, seaMaterial(standard({ roughness: 0.5, metalness: 0.55 }), { ...TILE, silt: '0.35', fine: '0.7' }), CELLS);
+    this.tiles = new Batch(this.scene, tile, seaMaterial(standard({ roughness: 0.5, metalness: 0.55 }), { ...TILE, silt: '0.35', skin: 'dress(PEELED, 0.5, 0.0, 0.5, diffuseColor, nw, roughnessFactor, high);' }), CELLS);
     this.nodules = new Batch(this.scene, noduleGeometry(), seaMaterial(standard({ roughness: 0.42, metalness: 0.55 }), {
       relief: true, vertexHead: 'varying vec3 vRock;', vertex: 'vRock = position;', fragmentHead: 'varying vec3 vRock;',
       fragment: `float vein = sin(vRock.x * 9.0 + sin(vRock.y * 7.0) * 2.0) * sin(vRock.z * 8.0 + vRock.y * 5.0);
@@ -295,6 +296,7 @@ export class Scene {
    * nebenbei übersetzt hat. Die Stufe gilt dafür nur kurz, danach wird wieder mit der aktuellen gezeichnet.
    */
   async compile(level, scene = this.scene, camera = this.camera, calm = level !== this.level) {
+    if (QUALITY[level].rich) await loadSkins(this.renderer);
     const r = this.renderer, q = QUALITY[level], programs = new Set(), objects = [], post = this.post.materials(q);
     const parallel = Boolean(r.extensions.get('KHR_parallel_shader_compile'));
     const sample = this.sample ??= createDrone(0).group;   // Drohnen kommen erst später dazu
@@ -325,15 +327,12 @@ export class Scene {
   }
 
   /** Schaltet um, ob neue Shader die der höchsten Stufe sind */
-  enrich(on = false) {
-    rich.on = on;
-    if (on && !uniforms.tFine.value) { const { fine, crust } = bakeRich(this.renderer); uniforms.tFine.value = fine; uniforms.tCrust.value = crust; }
-  }
+  enrich(on = false) { rich.on = on; }
 
   applyQuality() {
     const { level, ratio, trim } = this.governor, q = QUALITY[level], less = TRIM[trim];
     // Noch nicht vorbereitet: Bis es so weit ist, läuft das Bild wie bisher weiter, statt stillzustehen
-    this.pending = this.ready && this.level !== level && !this.prepared.has(level) && Boolean(this.renderer.extensions.get('KHR_parallel_shader_compile'));
+    this.pending = this.ready && this.level !== level && !this.prepared.has(level) && (q.rich || Boolean(this.renderer.extensions.get('KHR_parallel_shader_compile')));
     if (this.pending) { this.prepare(level); return; }
     if (this.level !== level) {
       this.level = level;

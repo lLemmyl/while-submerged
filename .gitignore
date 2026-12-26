@@ -32,3 +32,6 @@ CLAUDE.md
 *.code-workspace
 Thumbs.db
 desktop.ini
+
+# Großes Bildpaket für die Stufe „Ultra Ultra“, wird mit richpack/ gebaut
+/web/rich/
