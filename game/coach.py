@@ -76,9 +76,10 @@ class Situation:
     watched: bool = None                            # gestartet und zugesehen. None: nachsehen, was die Welt weiß
 
 
-def finding(title, text, kind="problem", file=None, line=None, wrong=None, right=None, book=None, buy=False, form=None):
+def finding(title, text, kind="problem", file=None, line=None, wrong=None, right=None, book=None, buy=False, form=None, go=False):
+    """buy: mit Knopf zu den Upgrades. go: mit Knopf zu der Datei, in der es weitergeht"""
     return {"title": title, "text": text, "kind": kind, "file": file, "line": line,
-            "wrong": wrong, "right": right, "form": form, "book": book, "buy": buy}
+            "wrong": wrong, "right": right, "form": form, "book": book, "buy": buy, "go": go}
 
 
 # ------------------------------------------------------------- Schreibfehler
@@ -950,13 +951,23 @@ def written_out(mission, sources):
     Nur wenn sonst alles da ist, was die Mission verlangt."""
     code = mission.called(missions.analyse(sources))
     loose = [n for n in mission.looped if n not in code.looped]
-    if code.broken or not loose or set(mission.names) - code.names - {"range"} or set(mission.forms) - code.forms - {"for", "endless"}:
+    if code.broken or not loose or set(mission.names) - code.names - {"range"} or set(mission.insist or ()) - code.forms - {"for", "endless"}:
         return None
     return next(((n, times) for n in loose for times in [missions.spelled_out(sources, n)] if times > 1), None)
 
 
 def endless(mission):
     return "endless" in mission.forms or "while True:" in mission.solution
+
+
+def only_lacks(mission, code):
+    """Der Satz für die Missionskarte, wenn sonst alles da ist, nur ein Pflicht-Baustein noch nicht. Sonst None."""
+    lacking = mission.lacking(code)
+    if code.broken or not lacking or len(mission.missing(code)) > len(lacking):
+        return None
+    what = tr(*missions.FORMS[lacking[0]])
+    return tr(f"Fast! In dieser Mission geht es um etwas Bestimmtes, und das fehlt noch: {what}.",
+              f"Almost! This mission is about one particular thing, and that is still missing: {what}.")
 
 
 def praise(mission, name, times):
@@ -1047,26 +1058,27 @@ def explain_missing(s):
                           "Only what is indented below the loop gets repeated. Put the cursor at the start of this line and press "
                           "the Tab key."), file=where and where[0], line=where and where[1],
                        right=f"    {show(name)}" if name.islower() else None, book=missions.LOOPING)
-    if "twice" in m.forms and "twice" not in code.forms:
+    needed = m.lacking(code)
+    if "twice" in needed:
         return finding(tr("Es fehlt noch ein zweites collect()", "A second collect() is missing"),
                        tr("Nach dem Warten ist wieder eine Knolle da. Schreib collect() in eine neue Zeile darunter.",
                           "After waiting there is a nodule again. Write collect() on a new line below."), "todo",
                        book=missions.FIRST)
-    if "endless" in m.forms and "endless" not in code.forms:
+    if "endless" in needed:
         return finding(tr("Deine Schleife hört nach ein paar Runden auf", "Your loop stops after a few rounds"),
                        tr("for zählt mit und ist irgendwann fertig. Diesmal soll die Drohne nie aufhören. Dafür gibt es "
                           "while True: an Stelle der for-Zeile.",
                           "for counts and is done at some point. This time the drone should never stop. For that, use "
                           "while True: instead of the for line."), "todo", form=missions.pattern("endless"), book=missions.LOOPING)
-    if "if" in m.forms and "if" not in code.forms:
+    if "if" in needed:
         return finding(tr("Es fehlt noch eine Entscheidung", "There is no decision yet"),
                        tr("Mit if läuft etwas nur dann, wenn eine Bedingung stimmt.",
                           "With if something only runs when a condition is true."), "todo", form=missions.pattern("if"), book=missions.DECIDING)
-    if "variable" in m.forms and "variable" not in code.forms:
+    if "variable" in needed:
         return finding(tr("Es fehlt noch eine Variable", "There is no variable yet"),
                        tr("Leg einen Wert unter einem Namen ab und benutz den Namen danach noch einmal.",
                           "Store a value under a name and then use the name again."), "todo", form=missions.pattern("variable"), book=missions.VALUES)
-    left = [form for form in m.forms if form not in code.forms] + (["tours"] if m.tours and not code.tours else [])
+    left = needed + (["tours"] if m.tours and not code.tours else [])
     if left and left[0] in OWN_COMMANDS:   # vielleicht ist er nur erklärt, aber nie benutzt
         for file, text in s.scripts.items():
             for function in ast.walk(missions.parse(text) or ast.Module([], [])):
@@ -1234,22 +1246,33 @@ def explain_wrong_file(exercise):
     """Der Spieler hat eine Datei offen, die nicht zur Aufgabe gehört. exercise: Die Aufgabe hat eine Übungsdatei."""
     if exercise:
         return finding(tr("Diese Aufgabe löst du in der Übungsdatei", "You solve this task in the exercise file"),
-                       tr("Klick bei der Aufgabe auf „Übung öffnen“. Was dort steht, stört dein anderes Programm nicht.",
-                          "Click “Open exercise” next to the task. What you write there does not disturb your other program."), "todo")
+                       tr("Klick auf „Übung öffnen“, hier oder bei der Aufgabe. Was dort steht, stört dein anderes Programm nicht.",
+                          "Click “Open exercise”, here or next to the task. What you write there does not disturb your other program."), "todo", go=True)
     return finding(tr("Du bist noch in der alten Übung", "You are still in the old exercise"),
-                   tr("Für diese Mission arbeitest du wieder auf der Farm. Klick oben auf main.py.",
-                      "For this mission you are back on the farm. Click main.py at the top."), "todo")
+                   tr("Für diese Mission arbeitest du wieder auf der Farm, in deinem eigenen Programm.",
+                      "For this mission you are back on the farm, in your own program."), "todo", go=True)
+
+
+def _has_command(s):
+    """Steht der Befehl schon da, den der Prüfstand ausprobieren will?"""
+    return any(re.search(rf"^(def|class|from \w+ import .*|import)?\s*{s.mission.command}\b", text, re.M) for text in s.scripts.values())
+
+
+def explain_exercise(s):
+    """Die Mission hat eine Übungsdatei, offen ist aber das Programm der Farm. Wer die Aufgabe dort löst, hat auch recht, sonst geht es erst einmal hinüber."""
+    m = s.mission
+    if s.practising or not m or m.bench is None or not m.missing(s.code) and (not m.command or _has_command(s)):
+        return None
+    return finding(tr("Öffne zuerst die Übung", "Open the exercise first"),
+                   tr("Diese Aufgabe hat eine eigene Datei. Klick auf „Übung öffnen“, hier oder bei der Aufgabe. Dein anderer Code bleibt, wie er ist, und läuft weiter.",
+                      "This task has a file of its own. Click “Open exercise”, here or next to the task. Your other code stays as it is and keeps running."), "todo", go=True)
 
 
 def explain_command(s):
-    """Gibt es den Befehl schon, den der Prüfstand ausprobieren will?"""
+    """Was zu tun ist, wenn es den Befehl noch nicht gibt, den der Prüfstand ausprobieren will."""
     m = s.mission
-    if any(re.search(rf"^(def|class|from \w+ import .*|import)?\s*{m.command}\b", text, re.M) for text in s.scripts.values()):
+    if _has_command(s):
         return None
-    if not s.practising:
-        return finding(tr("Öffne zuerst die Übung", "Open the exercise first"),
-                       tr("Unter der Aufgabe steht der Knopf „Übung öffnen“. Sie hat eine eigene Datei, dein anderer Code bleibt, wie er ist, und läuft weiter.",
-                          "Below the task there is a button “Open exercise”. It has a file of its own, your other code stays as it is and keeps running."), "todo")
     kind = "class" if m.command[0].isupper() else "parameter"
     return finding(tr(f"Es gibt noch kein {m.command}", f"There is no {m.command} yet"),
                    tr(f"Der Name muss genau so heißen wie in der Aufgabe: {m.command}. Achte auf Groß und Klein. So ist er aufgebaut:",
@@ -1428,6 +1451,12 @@ def _finished(found, source):
     return found
 
 
+def _usual_way(s):
+    """Das Muster eines Bausteins, den die Lösung benutzt und der Spieler nicht. Pflicht ist er nicht mehr, aber vielleicht hilft er weiter."""
+    used = s.mission.called(s.code).forms
+    return next((form for form in map(missions.pattern, (f for f in s.mission.forms if f not in used)) if form), None)
+
+
 def diagnose(s):
     files = [s.current, *(f for f in s.scripts if f != s.current)]
     files = [f for f in files if f in s.scripts]
@@ -1450,6 +1479,9 @@ def diagnose(s):
         broken = used and syntax_error(file, s.scripts[file])
         if broken:
             return explain_syntax(file, s.scripts[file], broken)
+    elsewhere = explain_exercise(s)
+    if elsewhere:
+        return elsewhere
     if s.mission and s.mission.wants_code and s.mission.missing(s.code):
         missing = explain_missing(s)
         if missing:
@@ -1459,7 +1491,7 @@ def diagnose(s):
         return _known(broken, s.scripts) or explained
     if s.almost and s.mission and s.mission.trial:
         return finding(tr("Fast fertig: Dein Programm tut noch nicht ganz, was verlangt ist", "Almost done: your program does not quite do what is asked yet"),
-                       s.almost, "todo", book=s.mission.book)
+                       s.almost, "todo", form=_usual_way(s), book=s.mission.book)
     if s.mission and s.mission.unproven and s.ran == s.scripts and not s.running and not s.mission.proof(s.world):
         title, text, _ = s.mission.unproven
         return explain_habits(s) or finding(tr(*title), tr(*text), book=s.mission.book)

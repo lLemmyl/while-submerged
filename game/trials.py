@@ -408,6 +408,14 @@ def differ(some, others, german, english):
     want(not {r.text for r in some} & {r.text for r in others}, german, english)
 
 
+def apart(groups, german, english):
+    """Zu jedem Fall gehört ein Satz, der in keinem anderen erscheint. Eine Begrüßung in allen Fällen stört nicht."""
+    lines = [[set(r.lines) for r in group] for group in groups]
+    for i, group in enumerate(lines):
+        others = set().union(*(own for j, other in enumerate(lines) if j != i for own in other))
+        want(all(own - others for own in group), german, english)
+
+
 def shown(run, value, german, english):
     prints(run)
     want(run.shows(value), german, english)
@@ -567,6 +575,16 @@ def keep_asking(runs, _):
     want(waits, "Ist nichts da, soll die Drohne warten.", "If there is nothing, the drone should wait.")
     for e in waits:
         waited(tidy(e["args"][0]), 1)
+    asked = ""
+    for e in run.all("can_collect", "collect", "wait"):
+        if e["op"] == "wait":
+            want(asked != "found", "Hat die Drohne etwas gefunden, soll sie nicht warten, sondern gleich weiter nachsehen.",
+                 "When the drone has found something, it should not wait but check again right away.")
+            asked = ""
+        else:   # nach jedem Nein muss ein Warten kommen, bevor sie wieder fragt
+            want(asked != "nothing", "Ist nichts da, soll die Drohne eine Sekunde warten, bevor sie wieder nachsieht.",
+                 "If there is nothing, the drone should wait one second before it checks again.")
+            asked = "found" if e["value"] else "nothing"
 
 
 @check("sentence", scenes=(items(nodule=37),))
@@ -625,6 +643,8 @@ def check_build(runs, _):
     drilled(runs[0])
     speaks(*runs)
     differ(runs[:1], runs[1:], "Es erscheint immer derselbe Satz, egal ob das Bauen klappt.", "The same sentence always appears, whether building works or not.")
+    apart((runs[:1], runs[1:]), "Es soll immer nur einer der beiden Sätze erscheinen: der eine, wenn das Bauen klappt, der andere, wenn nicht.",
+          "Only one of the two sentences should appear each time: one if building works, the other if it does not.")
 
 
 @check("thermometer", scenes=(items(nodule=100),))
@@ -645,6 +665,8 @@ def compare(runs, _):
     speaks(*runs)
     differ(runs[:2], runs[2:], "Der Satz passt noch nicht immer. Der eine gehört zu mehr als 20 Knollen, der andere zu 20 oder weniger.",
            "The sentence is not always right yet. One belongs to more than 20 nodules, the other to 20 or fewer.")
+    apart((runs[:2], runs[2:]), "Es soll immer nur einer der beiden Sätze erscheinen: der eine bei mehr als 20 Knollen, der andere bei 20 oder weniger.",
+          "Only one of the two sentences should appear each time: one for more than 20 nodules, the other for 20 or fewer.")
 
 
 @check("both", scenes=(items(nodule=100), items(nodule=499), items(nodule=500), both(items(nodule=100), unripe)))
@@ -762,6 +784,8 @@ def stop_when(runs, _):
 def look(runs, _):
     speaks(*runs)
     differ(runs[:1], runs[1:], "Es erscheint immer derselbe Satz, egal ob dort ein Bohrer steht.", "The same sentence always appears, whether there is a drill or not.")
+    apart((runs[:1], runs[1:]), "Es soll immer nur einer der beiden Sätze erscheinen: der eine bei einem Bohrer, der andere sonst.",
+          "Only one of the two sentences should appear each time: one for a drill, the other otherwise.")
 
 
 # ------------------------------------------------------------- Kristalle
@@ -896,6 +920,7 @@ def choose(runs, _):
     want(all(runs[i].text == runs[i + 1].text for i in (0, 2, 4)) and len({r.text for r in runs}) == 3,
          "Es erscheint noch nicht immer das Richtige: unter 100 Knollen das Erste, sonst bei unter 100 Erz das Zweite, sonst das Dritte.",
          "The right thing does not always appear yet: below 100 nodules the first, otherwise below 100 ore the second, otherwise the third.")
+    apart((runs[:2], runs[2:4], runs[4:]), "Es soll immer nur eins von den dreien erscheinen.", "Only one of the three should appear each time.")
 
 
 # ------------------------------------------------------------- Bausteine der großen Programme (steps.py)
@@ -1094,6 +1119,8 @@ def stop_early(runs, _):
         now = abs(run.spot[0] - x) + abs(run.spot[1] - y)
         want(now <= min(run.values("sonar"), default=0), "Wird es kälter, soll die Drohne genau einen Schritt zurückfahren und dann aufhören.",
              "If it gets colder, the drone should go exactly one step back and then stop.")
+    want(any(run.spot == run.world.relic for run in runs), "Wird es wärmer, soll die Drohne weiterfahren und nicht umkehren.",
+         "If it gets warmer, the drone should keep going and not turn back.")
 
 
 # ------------------------------------------------------------- Vorausplanen

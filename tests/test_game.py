@@ -686,7 +686,8 @@ class MissionTests(CodeCase):
         for before, mission in zip(missions.MISSIONS, missions.MISSIONS[1:]):
             if mission.wants_code and before.solution and not mission.bench:   # der Prüfstand braucht einen eigenen Start
                 with self.subTest(mission.key):
-                    self.assertTrue(mission.missing(missions.analyse({"main.py": before.solution})))
+                    old = {"main.py": before.solution}
+                    self.assertTrue(mission.missing(missions.analyse(old)) or trials.attempt(mission, old, "main.py"))
 
     def test_every_mission_can_be_finished_in_order(self):
         world = World(seed=1)
@@ -968,10 +969,24 @@ class CoachTests(CodeCase):
         "build(3)": "build(Thing.DRILL)", "count(Thing.CRYSTAL)": "count(Item.CRYSTAL)", "build(Item.ORE)": None, "count(item.nodule)": "count(Item.NODULE)", "build(thing.drill)": "build(Thing.DRILL)",
         "build.Thing.DRILL()": "build(Thing.DRILL)", "zähle(Item.ORE)": "count(Item.ORE)",
         # Schreibweisen aus anderen Sprachen
-        "while True;\n    collect()": "while True:", "while (True) {\n    collect()\n}": "while (True):", "function greet():\n    wait()": "def greet():", "function greet() {\n    wait()\n}": "def greet():",
+        "while True;\n    collect()": "while True:",  "function greet():\n    wait()": "def greet():", "function greet() {\n    wait()\n}": "def greet():",
         "if 3 => 2:\n    wait()": "if 3 >= 2:", "if 3 =< 4\n    wait()": "if 3 <= 4:", "if 1 <> 2:\n    wait()": "if 1 != 2:", "if can_collect() && True:\n    collect()": "if can_collect() and True:",
         "if !can_collect():\n    wait()": "if not can_collect():", "let x = 5;": "x = 5", "console.log(\"Hi\")": "print(\"Hi\")", "wait(4) // warten": "wait(4)  # warten", "// Notiz": "# Notiz",
         "end": None, "}": None, "sleep(3)": "wait(3)", "zeige(\"Hi\")": "print(\"Hi\")",
+        "for (i = 0; i < 3; i++) {\n    collect()\n}": "for i in range(3):", "for (int i = 0; i < 3; i++) {\n    collect()\n}": "for i in range(3):",
+        "for (let runde = 1; runde <= 10; runde++) {\n    collect()\n}": "for runde in range(1, 11):", "for (var i = 10; i > 0; i--) {\n    collect()\n}": "for i in range(10, 0, -1):",
+        "for (i = 0; i < get_size(); i += 2) {\n    collect()\n}": "for i in range(0, get_size(), 2):",
+        "for (i = 0; i <= get_size(); ++i) {\n    collect()\n}": "for i in range(get_size() + 1):", "for (int i = 9; i >= 0; i = i - 3) {\n    collect()\n}": "for i in range(9, -1, -3):",
+        "for (let x of [1, 2]) {\n    collect()\n}": "for x in [1, 2]:", "for (int x : [1, 2]) {\n    collect()\n}": "for x in [1, 2]:", "while (true) {\n    collect()\n}": "while True:",
+        "while (True) {\n    collect()\n}": "while True:", "while(1){\n    collect()\n}": "while 1:",
+        "while (count(Item.ORE) < 5 && !can_collect()) {\n    collect()\n}": "while count(Item.ORE) < 5 and not can_collect():",
+        "if (count(Item.ORE) === 5) {\n    collect()\n}": "if count(Item.ORE) == 5:", "do {\n    collect()\n}": "while True:", "void greet() {\n    collect()\n}": "def greet():",
+        "public static void greet(int n, String name) {\n    collect()\n}": "def greet(n, name):", "const greet = () => {\n    collect()\n}": "def greet():",
+        "for i = 0; i < 3; i++:\n    collect()": "for i in range(3):", "for (i in range(3)):\n    collect()": "for i in range(3):",
+        "if (can_collect()) collect();": "if can_collect():\n    collect()", "if can_collect():\n    collect()\n} else if (measure() > 5) {\n    wait(1)\n}": "elif measure() > 5:",
+        "if can_collect():\n    collect()\n} else {\n    wait(1)\n}": "else:", "switch (3) {\n    case 1:\n        collect()\n}": None, "i = 0\ni++;": "i += 1", "i = 0\ni--": "i -= 1",
+        "i = 0\n++i": "i += 1", "i = 0\n--i;": "i -= 1", "x = can_collect() ? 1 : 2;": "x = 1 if can_collect() else 2", "cout << \"Hallo\" << endl;": "print(\"Hallo\")",
+        "echo \"Hallo\";": "print(\"Hallo\")", "String name = \"Ada\";": "name = \"Ada\"", "double x = 5;": "x = 5", "x = null": "x = None",
         # Texte
         "print('Ich hab's')": "print(\"Ich hab's\")", "print(\"Sag \"Hallo\" laut\")": "print('Sag \"Hallo\" laut')", "print(\"Hallo\nWelt\")": "print(\"Hallo Welt\")",
         "print(\"Ich habe \" + 5)": "print(\"Ich habe\", 5)", "print(5 + \"a\")": "print(5, \"a\")", "x = \"a\" + 5\nprint(x)": "x = \"a\" + str(5)", "print[\"Hallo\"]": "print(\"Hallo\")",
@@ -1164,6 +1179,22 @@ class CoachTests(CodeCase):
         for running in (False, True):
             found = coach.diagnose(self.look("wait_until", code, world, ran={"main.py": code}, running=running))
             self.assertEqual("besetzt" in found["title"], not running, found)
+
+    def test_the_exercise_comes_first(self):
+        """Ist statt der Übung das Programm der Farm offen, führt die Hilfe erst dorthin. Wer es in main.py löst, hat trotzdem recht."""
+        farm, seen = "while True:\n    collect()\n    wait(4)\n", 0
+        for mission in missions.MISSIONS:
+            if mission.bench is None or not (mission.missing(missions.analyse({"main.py": farm})) or mission.command):
+                continue
+            seen += 1
+            with self.subTest(mission.key):
+                found = coach.diagnose(self.look(mission.key, farm, practising=False))
+                self.assertIn("Öffne zuerst die Übung", found["title"])
+                self.assertTrue(found["go"])
+                self.assertFalse(coach.diagnose(self.look(mission.key, farm, practising=True)).get("go"), "Wer schon dort ist, wird nicht noch einmal hingeschickt")
+                solved = coach.diagnose(self.look(mission.key, {"main.py": mission.solution, **dict(mission.files)}, practising=False))
+                self.assertNotIn("Öffne zuerst die Übung", solved["title"] if solved else "")
+        self.assertGreater(seen, 25)
 
     def test_running_programs(self):
         code = "while True:\n    collect()"
@@ -1699,6 +1730,26 @@ class DeveloperTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.dev.jump(self.world, "unknown")
 
+    def test_solutions_run_after_the_jump(self):
+        """Wohin man auch springt: Die Lösung, die dann in der Datei steht, läuft ohne Fehler."""
+        from concurrent.futures import ThreadPoolExecutor
+        from game import practice
+
+        def run(mission):
+            world = self.dev.jump(World(), mission.key)
+            answer = self.dev.solve(world)
+            with tempfile.TemporaryDirectory() as folder:
+                for name, text in (("main.py", answer["text"]), *answer["files"]):
+                    with open(os.path.join(folder, name), "w", encoding="utf-8") as file:
+                        file.write(text)
+                practice.supply(mission, folder)
+                session = Session(world, folder, "main.py", realtime=False, max_time=world.time + 300, answers=[str(i) for i in range(1, 21)])
+                session.thread.join(60)
+                session.stop()
+                return mission.key, session.error
+        with ThreadPoolExecutor(4) as pool:
+            self.assertEqual([(key, error) for key, error in pool.map(run, missions.MISSIONS) if error], [])
+
     def test_levels(self):
         for key, (_, _, _, costs, _) in B.UPGRADES.items():
             for level in [*range(len(costs) + 1), 0]:
@@ -1727,11 +1778,12 @@ class DeveloperTests(unittest.TestCase):
         self.assertEqual(len(self.world.record.earned), len(feats.FEATS))
         self.dev.everything(self.world, False)
         self.assertEqual((self.world.riddles, self.world.projects, self.world.record.earned), (set(), set(), []))
-        end, seen = self.dev.jump(self.world, "end"), set()
-        for _ in range(20):
+        from game import freeplay
+        end, seen = self.dev.jump(self.world, "end"), []
+        for _ in range(8):
             self.dev.daily(end)
-            seen.add(end.free.task["kind"])
-        self.assertGreater(len(seen), 1)
+            seen.append(end.free.task["kind"])
+        self.assertEqual((set(seen[:4]), seen[4:]), (set(freeplay.ORDER), seen[:4]), "Jede Art kommt der Reihe nach einmal dran")
 
 
 class SeaEventTests(CodeCase):
@@ -2421,7 +2473,6 @@ class TrialTests(CodeCase):
         # Wer vor der Ausgabe noch einsammelt, hat mehr Knollen und zeigt trotzdem das Richtige (Meldung vom 21.12.2026)
         "sentence": ["collect()\nprint('Ich habe', count(Item.NODULE), 'Knollen.')"],
         "calculate": ["collect()\nprint(60 - count(Item.NODULE))"],
-        "swap_if": ["links = measure()\nmove(East)\nif links > measure():\n    swap(West)"],
         "ask_number": ["for i in range(int(input('Wie weit? '))):\n    move(East)\nprint('Da!')", "n = int(input())\nwhile n > 0:\n    move(East)\n    n -= 1"],
         "sorting": ["liste = []\nfor i in range(3):\n    liste.append(sonar())\n    move(East)\nliste = [*liste]\nprint('Entfernungen:', sorted(liste))"],
         "entry": ["karte = {}\nkarte[0] = look()\nmove(East)\nkarte[1] = look()\nmove(East)\nkarte['dort'] = look()\nprint('Karte:', karte)"],
@@ -2807,6 +2858,71 @@ class ServerTests(unittest.TestCase):
             self.call("delete_game", run=run)
         self.call("delete_script", name="helfer.py")
         self.call("desk", stops={}, order=[])
+
+    def test_help_belongs_to_the_game(self):
+        """„Ich kann schon programmieren“ und die Erklärungen gelten nur für den Spielstand, in dem man sie einstellt."""
+        from game import server
+        habits = lambda: tuple(self.call("init")[1][key] for key in ("experienced", "explain"))  # noqa: E731
+        first, before = self.game.run, {r["id"] for r in self.call("runs")[1]["runs"]}
+        file = lambda run: os.path.join(server.run_folder(run), "save.json")  # noqa: E731
+        try:
+            self.call("set_experienced", on=True)
+            self.call("set_explain", on=False)
+            self.assertEqual(habits(), (True, False))
+            self.assertEqual(self.call("new_game", name="Kind")[0], 200)
+            self.assertEqual(habits(), (False, True), "Ein neues Spiel beginnt mit aller Hilfe")
+            child = self.game.run
+            self.call("load_game", run=first)
+            self.assertEqual(habits(), (True, False), "Beim Laden gilt sofort die Einstellung dieses Spiels")
+            status, packed = self.call("export_game", run=first)
+            made = self.call("import_game", data=packed["data"])[1]["run"]
+            self.call("load_game", run=made)
+            self.assertEqual(habits(), (True, False), "Eine Datei nimmt sie mit")
+            self.call("reset_game", run=first)
+            self.call("load_game", run=first)
+            self.assertEqual(habits(), (True, False), "Zurückgesetzt wird nur der Fortschritt")
+            # Spielstände bis 1.1.12 kennen sie noch nicht. Für sie gilt, was damals für alle eingestellt war
+            old = json.loads(server.read_file(file(child)))
+            for key in server.HABITS:
+                del old[key]
+            server.write_file(file(child), json.dumps(old))
+            server.store_setting(experienced=True, explain=True)
+            self.call("load_game", run=child)
+            self.assertEqual(habits(), (True, True))
+            self.assertEqual(self.call("export_game", run=child)[0], 200)
+            self.call("developer", on=True)
+            self.assertEqual(habits(), (False, True))
+            self.call("developer", on=False)
+            self.assertEqual(habits(), (True, True))
+        finally:
+            server.store_setting(experienced=False, explain=True)
+            self.call("load_game", run=first)
+            self.call("set_experienced", on=False)
+            self.call("set_explain", on=True)
+            for run in {r["id"] for r in self.call("runs")[1]["runs"]} - before:
+                self.call("delete_game", run=run)
+
+    def test_every_game_has_its_own_name(self):
+        """Zwei gleiche Namen könnte man beim Laden nicht unterscheiden."""
+        first, before = self.game.run, {r["id"] for r in self.call("runs")[1]["runs"]}
+        try:
+            free = self.call("free_name")[1]["name"]
+            self.assertEqual(self.call("new_game", name="  Ada  ")[0], 200)
+            self.assertEqual(self.call("init")[1]["run"], "Ada")
+            for same in ("Ada", "ada", " ADA "):
+                status, answer = self.call("new_game", name=same)
+                self.assertEqual((status, "anderen Namen" in answer["error"]), (400, True), same)
+            self.assertEqual(self.call("free_name")[1]["name"], free, "Ein eigener Name verbraucht keine Nummer")
+            for _ in range(2):   # ohne Namen: der graue Vorschlag, jedes Mal ein anderer
+                free = self.call("free_name")[1]["name"]
+                self.assertEqual(self.call("new_game", name="   ")[0], 200)
+                self.assertEqual(self.call("init")[1]["run"], free)
+            names = [r["name"].casefold() for r in self.call("runs")[1]["runs"]]
+            self.assertEqual(len(names), len(set(names)))
+        finally:
+            self.call("load_game", run=first)
+            for run in {r["id"] for r in self.call("runs")[1]["runs"]} - before:
+                self.call("delete_game", run=run)
 
     def test_deleted_scripts_come_back(self):
         """Ein gelöschtes Skript kommt mit seinen früheren Fassungen zurück, auch wenn es mehrmals gelöscht wurde."""
@@ -3578,6 +3694,16 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(known(), ["nodule", "ore"])
         world.total["relic"] = 1   # schon einmal gehabt, etwa als Belohnung
         self.assertEqual(known(), ["nodule", "ore", "relic"])
+        # Was einmal da ist, verschwindet im ganzen Spiel nie wieder, auch nicht bei 0. Am Ende sind es alle zwölf
+        from game import developer
+        before = set()
+        for mission in missions.MISSIONS:
+            world = developer.jump(World(), mission.key)
+            world.items = dict.fromkeys(world.items, 0)
+            now = set(known())
+            self.assertLessEqual(before, now, mission.key)
+            before = now
+        self.assertEqual(before, set(World().items))
 
     def test_feedback(self):
         from game import desktop, server
@@ -3796,6 +3922,114 @@ class PlaythroughTest(CodeCase):
         # Kapitel 2 darf das erste Kapitel nicht in die Länge ziehen
         self.assertLess(world.won_at / 60, 58)
         self.assertEqual([m.key for m in missions.MISSIONS if m.upgrade and not m.done(world, None)], [])
+
+class OtherWaysTests(unittest.TestCase):
+    """Pflicht ist ein Baustein nur dort, wo er neu ist. Danach zählt jeder richtige Weg, und nur der."""
+    # Alle richtig, aber ohne mindestens einen Baustein der Lösung
+    RIGHT = {
+        "otherwise": "if can_collect():\n    collect()\nelse:\n    print('nix')",
+        "keep_asking": 'while True:\n    while not can_collect():\n        wait(1)\n    collect()',
+        "fix_name": 'print(count(Item.NODULE) + 5)',
+        "check_build": "ok = build(Thing.DRILL)\nif ok:\n    print('ja')\nif not ok:\n    print('nein')",
+        "compare": "n = count(Item.NODULE)\nif n > 20:\n    print('reicht')\nif n <= 20:\n    print('zu wenig')",
+        "both": 'while can_collect() and count(Item.NODULE) < 500:\n    collect()',
+        "either": "n = count(Item.NODULE)\no = count(Item.ORE)\nif not (n >= 20) or not (o >= 20):\n    print('Alarm')",
+        "wait_until": 'collect()\nbuild(Thing.DRILL)\nwhile not measure() > 80:\n    wait(0.5)\ncollect()',
+        "column": 'def spalte():\n    for i in range(get_size() - 1):\n        collect()\n        move(North)\n    for i in range(get_size() - 1):\n        collect()\n        move(South)\nspalte()',
+        "at_edge": 'if not move(East):\n    for i in range(get_size()):\n        move(West)',
+        "limit": 'while not get_level(Upgrade.SPEED) >= 3:\n    unlock(Upgrade.SPEED)',
+        "stop_when": "for i in range(100000):\n    collect()\n    if count(Item.NODULE) > 100:\n        break\nprint('Fertig')",
+        "look": "if look() == Thing.DRILL:\n    print('Bohrer')\nif not look() == Thing.DRILL:\n    print('nichts')",
+        "crystal_column": 'for i in range(get_size()):\n    collect()\n    build(Thing.CRYSTAL)\n    while measure() != 1:\n        tune()\n    if i < get_size() - 1:\n        move(North)\nwait(8)\ncollect()',
+        "way_back": 'for i in range(get_size()):\n    if move(South):\n        pass',
+        "count_from": 'n = 0\nfor i in range(1, 6):\n    n = n + 1\n    print(n)',
+        "fix_range": 'for number in range(2, 21, 2):\n    print(number)',
+        "tally_up": 'n = 0\nfor i in range(10):\n    while can_collect():\n        collect()\n        n += 1\n        break\n    wait(1)\nprint(n)',
+        "go_east": 'for i in range(2 - get_x()):\n    move(East)',
+        "all_tiles": 'while move(South):\n    pass\nwhile move(West):\n    pass\nfor x in range(get_size()):\n    for y in range(get_size()):\n        collect()\n        move(North)\n    while move(South):\n        collect()\n    move(East)',
+        "every_second": 'for i in range(5):\n    print(i * 2 + i % 1)',
+        "skip": 'n = -1\nwhile n < 9:\n    n = n + 1\n    if n in (0, 3, 6, 9):\n        continue\n    print(n)',
+        "clear": 'def frei():\n    if collect():\n        return\n    remove()\nfrei()',
+        "choose": "n = count(Item.NODULE)\nif n < 100:\n    print('Knollen')\nelif count(Item.ORE) < 100:\n    print('Erz')\nif n >= 100 and count(Item.ORE) >= 100:\n    print('Kristalle')",
+        "numbers": 'print(sum([3, 4, 5]), max([3, 4, 5]))',
+        "puzzle": "s = receive()\nanswers = {'sum': sum, 'max': max, 'reverse': lambda d: d[::-1]}\nsend(answers[s[0]](s[1]))",
+        "warmer": "a = sonar()\nmove(North)\nif a - sonar() > 0:\n    print('warm')\nelse:\n    print('kalt')",
+        "cost": 'kosten = get_cost(Upgrade.FLEET)\nprint(list(kosten.items()))\nfor item in kosten:\n    print(item, kosten[item])',
+        "supply": 'def hole(item, menge):\n    for i in range(100000):\n        if count(item) >= menge:\n            return\n        collect()\nhole(Item.NODULE, 30)',
+        "countdown": 'def runter(n):\n    print(n)\n    if n == 0:\n        return\n    runter(n - 1)\nrunter(5)',
+        "outside": 'n = 0\ndef ernte():\n    global n\n    collect()\n    n = n + 1\nernte()\nernte()\nernte()\nprint(n)',
+        "sorting": 'a = sonar()\nmove(East)\nb = sonar()\nmove(East)\nc = sonar()\nprint(sorted((a, b, c)))',
+        "each_letter": "kurs = {'n': North, 'e': East}\nfor b in 'nnee':\n    move(kurs[b])",
+        "split": "kurs = {'north': North, 'east': East}\nfor wort in 'north,east,north'.split(','):\n    move(kurs[wort])",
+        "is_prime": 'def is_prime(n):\n    for i in range(2, n):\n        if n // i * i == n:\n            return False\n    return True\nprint(is_prime(7))',
+        "sell": 'while True:\n    while not get_price(Item.ORE) > 0.01:\n        wait(1)\n    sell(Item.ORE, 1000)\n    wait(1)',
+        "ask_name": "print('Hallo', input('Name? '))",
+        "guess": "import random\nz = random.randint(1, 20)\nwhile True:\n    n = int(input('? '))\n    if n == z:\n        print('Treffer')\n        break\n    print('zu klein' if n < z else 'zu gross')",
+        "write_file": "with open('log.txt', 'w') as f:\n    f.write('Tag 1: ' + str(look()))",
+        "read_file": "f = open('log.txt')\nprint(f.read())\nf.close()",
+        "recipe": 'r = get_recipe(Item.ENGINE)\nfor item in r:\n    print(item, r[item])\nfor item, n in r.items():\n    pass',
+    }
+    # So hatten es die Bausteine früher allein verhindert, jetzt muss es der Probelauf merken
+    WRONG = {
+        "keep_asking": ['while True:\n    if can_collect():\n        collect()\n        wait(1)', 'while True:\n    if can_collect():\n        collect()\n    wait(1)'],
+        "check_build": ["if build(Thing.DRILL):\n    print('OK')\nprint('Nope')"],
+        "compare": ["if count(Item.NODULE) > 20:\n    print('OK')\nprint('Nope')"],
+        "choose": ["if count(Item.NODULE) < 100:\n    print('Knollen')\nelif count(Item.ORE) < 100:\n    print('Erz')\nprint('Kristalle')"],
+        "stop_early": ['def suche(hin, her):\n    vorher = sonar()\n    while move(hin):\n        move(her)\n        return\n        vorher = sonar()\n\nsuche(North, South)'],
+        "move": ['for i in range(20):\n    collect()\n    move(North)\n    collect()\n    move(North)\n    collect()\n    move(South)\n    collect()\n    move(South)'],
+        "outside": ['n = 0\n\ndef ernte():\n    global n\n    collect()\n    n = n + 2\n\nfor i in range(3):\n    ernte()\nprint(n)'],
+        "countdown": ['def runter(n):\n    if n == 0:\n        return\n    print(n)\n    runter(n - 1)\n\nrunter(5)'],
+        "sell": ['while True:\n    while get_price(Item.ORE) > 0.01:\n        wait(1)\n    sell(Item.ORE, 1000)\n    wait(1)'],
+    }
+    PARTS = ("part_get", "part_cipher", "part_answers", "part_relics", "part_pearls", "part_coins", "part_make")
+
+    @staticmethod
+    def judge(key, code):
+        mission = next(m for m in missions.MISSIONS if m.key == key)
+        files = {"main.py": code, **dict(mission.files)}
+        return mission, missions.analyse(files), mission.missing(missions.analyse(files)) or trials.attempt(mission, files, "main.py")
+
+    def test_every_right_way_counts(self):
+        for key, code in self.RIGHT.items():
+            with self.subTest(key):
+                self.assertFalse(self.judge(key, code)[2])
+
+    def test_wrong_programs_are_still_refused(self):
+        for key, codes in self.WRONG.items():
+            for code in codes:
+                with self.subTest(key, code=code):
+                    self.assertTrue(self.judge(key, code)[2])
+
+    def test_big_programs_without_elif(self):
+        for key in self.PARTS:
+            solution = next(m for m in missions.MISSIONS if m.key == key).solution
+            with self.subTest(key):
+                mission, code, verdict = self.judge(key, solution.replace("elif ", "if "))
+                self.assertNotIn("elif", code.forms)
+                self.assertFalse(verdict)
+                self.assertIn("elif", missions.shorter(mission, code))
+                self.assertIsNone(missions.shorter(mission, missions.analyse({"main.py": solution})))
+
+    def test_each_block_is_asked_for_where_it_is_new(self):
+        known = set()
+        for mission in missions.MISSIONS:
+            with self.subTest(mission.key):
+                self.assertLessEqual(set(mission.forms) - known, set(mission.insist))
+                self.assertLessEqual(set(mission.insist), set(mission.forms))
+            known |= set(mission.forms)
+        by_key = {m.key: m for m in missions.MISSIONS}
+        self.assertIn("add", by_key["tally_up"].insist)
+        self.assertIn("elif", by_key["choose"].insist)
+        self.assertNotIn("add", by_key["outside"].insist)
+        for key in missions.ASKED:
+            self.assertLessEqual(set(missions.ASKED[key]), set(by_key[key].forms))
+
+    def test_the_card_names_what_the_mission_is_about(self):
+        mission = next(m for m in missions.MISSIONS if m.key == "skip")
+        code = "for n in range(10):\n    if n % 3 != 0:\n        print(n)"
+        self.assertIn("continue", coach.only_lacks(mission, missions.analyse({"main.py": code})))
+        self.assertIsNone(coach.only_lacks(mission, missions.analyse({"main.py": mission.solution})))
+        self.assertIsNone(coach.only_lacks(mission, missions.analyse({"main.py": "x = 1"})))   # da fehlt noch viel mehr
 
 
 if __name__ == "__main__":

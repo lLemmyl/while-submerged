@@ -44,7 +44,7 @@ export function prose(text, paint) {
 }
 
 export class Coach {
-  /** actions: ask, paint, showLine, showBook, buy, copy, tour, brief, trouble. ask() fragt den Server nach dem Stand. */
+  /** actions: ask, paint, showLine, showBook, buy, go, place, copy, tour, brief, trouble. go() öffnet die Datei, in der es weitergeht, place() sagt, wie der Knopf dafür heißt. ask() fragt den Server nach dem Stand. */
   constructor(root, missions, actions) {
     Object.assign(this, { missions, ...actions, step: 0, mission: undefined, drawn: {} });
     this.now = el('div', { className: 'coach-now' });
@@ -115,6 +115,7 @@ export class Coach {
     const buttons = [];
     if (f.line) buttons.push(el('button', { type: 'button', textContent: tr(`Zeile ${f.line} zeigen`, `Show line ${f.line}`), onclick: () => this.showLine(f.file, f.line) }));
     if (f.buy) buttons.push(el('button', { type: 'button', className: f.kind === 'good' ? 'primary' : '', textContent: tr('Upgrades öffnen', 'Open upgrades'), onclick: this.buy }));
+    if (f.go) buttons.push(el('button', { type: 'button', className: 'primary', textContent: this.place(), onclick: this.go }));
     if (f.book != null) buttons.push(el('button', { type: 'button', textContent: tr('Mehr dazu im Handbuch', 'More in the handbook'), onclick: () => this.showBook(f.book) }));
     this.now.className = `coach-now ${f.kind}`;
     this.now.replaceChildren(...parts, el('div', { className: 'coach-buttons' }, ...buttons));

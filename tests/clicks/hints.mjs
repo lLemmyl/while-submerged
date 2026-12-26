@@ -170,7 +170,7 @@ if (part === '1') {
   await until(() => ev(`!document.querySelector('.console .mute')`), 8000);   // ein langsamer Rechner braucht einen Moment
   T('Abgeschaltet', await until(async () => (await notes()).length === 0 && !(await ev(`document.querySelector('.console .why') !== null`)), 8000), await notes());
   T('Sagt, wo man es wieder einschaltet', await until(async () => L(/Einstellungen/, /Settings/).test(await text('.console')), 5000), await text('.console'));
-  T('Gespeichert', JSON.parse(fs.readFileSync(data + '/settings.json')).explain === false);
+  T('Gespeichert', JSON.parse(fs.readFileSync(data + '/save.json')).explain === false);
   await start(both);
   T('Bleibt abgeschaltet', (await notes()).length === 0 && !(await ev(`document.querySelector('.console .why, .console .mute') !== null`)), await text('.console'));
   await click('#open-menu');

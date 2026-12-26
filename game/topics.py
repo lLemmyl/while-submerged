@@ -79,9 +79,9 @@ AFTER = {
         "stop_when",
         ("Hör auf, wenn es reicht", "Stop when it is enough"),
         ("Auch die längste Schicht hat ein Ende. Die Drohne soll ohne Ende sammeln, aber aufhören, sobald du mehr als 100 Knollen hast. Danach "
-         "soll sie „Fertig“ melden.",
+         "soll sie „Fertig“ melden. Ein neues Wort beendet die Schleife.",
          "Even the longest shift comes to an end. The drone should collect forever, but stop as soon as you have more than 100 nodules. Then it "
-         "should report “Done”."),
+         "should report “Done”. A new word ends the loop."),
         [("Fang mit deiner Endlosschleife an. Nach dem Sammeln kommt die Frage, ob es schon reicht.", "Start with your endless loop. After collecting, ask whether it is enough."),
          ("Unter dem if steht nur ein einziges Wort: break. Die Meldung steht ganz unten und ist nicht eingerückt.",
           "Below the if there is just a single word: break. The message goes at the very bottom and is not indented.")],
@@ -102,9 +102,9 @@ AFTER = {
         "tally_up",
         ("Zähl selbst mit", "Keep count yourself"),
         ("Strichliste führen: Lass die Drohne zehn Runden lang nachsehen, ob etwas reif ist, und es dann einsammeln. Zähl mit, wie oft es geklappt "
-         "hat, und zeig am Ende die Zahl.",
+         "hat, und zeig am Ende die Zahl. Nimm dafür das neue Zeichen fürs Dazuzählen.",
          "Keep a tally: let the drone check for ten rounds whether something is ripe and collect it if so. Count how often it worked and show the "
-         "number at the end."),
+         "number at the end. Use the new sign for adding."),
         [("Vor der Schleife legst du eine Variable mit dem Wert 0 an. Das ist deine Strichliste.", "Before the loop, create a variable with the value 0. That is your tally sheet."),
          ("Im if steht erst das Einsammeln und dann eine Zeile, die 1 dazuzählt. Warte in jeder Runde eine Sekunde. Das print() kommt nach der Schleife.",
           "Inside the if, first collect and then add 1 on the next line. Wait one second in every round. The print() goes after the loop.")],
@@ -122,9 +122,9 @@ AFTER = {
     "every_second": [Mission(
         "skip",
         ("Überspring eine Runde", "Skip a round"),
-        ("Jede dritte Wache ist frei. Zeig die Zahlen von 0 bis 9 an, aber lass alle aus, die sich durch 3 teilen lassen.", "Every third watch is free. Show the numbers from "
+        ("Jede dritte Wache ist frei. Zeig die Zahlen von 0 bis 9 an, aber lass alle aus, die sich durch 3 teilen lassen. Ein neues Wort überspringt solche Runden.", "Every third watch is free. Show the numbers from "
                                                                                                 "0 to 9, but leave out all that can be divided by "
-                                                                                                "3."),
+                                                                                                "3. A new word skips those rounds."),
         [("Die Frage nach dem Rest kennst du aus der letzten Mission. Diesmal ist es der Rest bei 3.", "You know the question about the remainder from the last mission. This time it is the remainder of 3."),
          ("Bleibt kein Rest, schreib continue. Das print() steht darunter in der Schleife, aber nicht im if.", "If there is no remainder, write continue. The print() goes below, inside the loop but not inside the if.")],
         "for n in range(10):\n    if n % 3 == 0:\n        continue\n    print(n)",

@@ -64,6 +64,7 @@
     <div id="split" role="separator" tabindex="0" aria-orientation="horizontal" aria-label="Größe der Ausgabe ändern" data-en-label="Change output size"></div>
     <div id="console" class="console" role="log" aria-label="Ausgabe" data-en-label="Output"></div>
     <div id="console-lab" class="console" role="log" aria-label="Ausgabe der Übung" data-en-label="Exercise output" hidden></div>
+    <div id="tail" hidden><button type="button"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v11M5 9.500l5 5 5-5M4 17h12"/></svg><span data-en="To the end">Zum Ende</span><b></b></button></div>
     <div id="slow" hidden><button type="button"></button><span data-en="Runs line by line, all by itself">Läuft Zeile für Zeile von selbst</span></div>
     <form id="ask" hidden><label for="ask-field"></label><input id="ask-field" type="text" autocomplete="off" spellcheck="false"><button type="submit" data-en="Answer">Antworten</button></form>
     <div id="outdated" role="status" hidden><span></span><button type="button"><span></span><kbd>F5</kbd></button><button class="close" type="button" aria-label="Hinweis schließen" data-en-label="Close note">×</button></div>
@@ -140,9 +141,9 @@
     <label><span data-en="Music">Musik</span><input id="music" type="range" min="0" max="100" step="5"></label>
     <label><span data-en="Sounds">Effekte</span><input id="effects" type="range" min="0" max="100" step="5"></label>
     <h3 data-en="Game">Spiel</h3>
-    <label><span data-en="I can already program">Ich kann schon programmieren</span><input id="experienced" type="checkbox"></label>
+    <label class="noted"><span><span data-en="I can already program">Ich kann schon programmieren</span><small data-en="Applies to this game only">Gilt nur für dieses Spiel</small></span><input id="experienced" type="checkbox"></label>
     <button id="open-head" type="button" data-en="Skip ahead …">Weiter vorn einsteigen …</button>
-    <label><span data-en="Explain why nothing happened">Erklären, warum nichts passiert ist</span><input id="explain" type="checkbox"></label>
+    <label class="noted"><span><span data-en="Explain why nothing happened">Erklären, warum nichts passiert ist</span><small data-en="Applies to this game only">Gilt nur für dieses Spiel</small></span><input id="explain" type="checkbox"></label>
     <label><span data-en="Tell the story">Geschichte erzählen</span><input id="story" type="checkbox"></label>
     <label id="auto-update" hidden><span data-en="Automatic updates">Automatische Updates</span><input type="checkbox"></label>
     <button id="open-scripts" type="button" data-en="Open script folder">Skript-Ordner öffnen</button>
@@ -157,7 +158,7 @@
   </section>
 
   <dialog id="dialog" aria-labelledby="dialog-title"><form method="dialog">
-    <h2 id="dialog-title"></h2><p></p><input type="text" spellcheck="false" autocomplete="off">
+    <h2 id="dialog-title"></h2><p></p><input type="text" spellcheck="false" autocomplete="off" aria-describedby="dialog-oops"><p id="dialog-oops" role="alert" hidden></p>
     <label class="check" hidden><input type="checkbox"><span></span></label>
     <div class="dialog-buttons"><button value="cancel" type="button" data-cancel>Abbrechen</button><button value="ok" class="primary">OK</button></div>
   </form></dialog>

@@ -153,6 +153,7 @@ if (PART === 1) {
   await sleep(700);
   await until(async () => /läuft|running/.test(await st()), 10000); // der Zustand wechselt auf langsamen Rechnern verzögert
   T('F5 startet', /läuft|running/.test(await st()), await st());
+  await until(() => ev(`/wait/.test(document.querySelector('.cm-line.running')?.textContent)`), 10000);   // vorher gibt es noch keine Variablen
   await click('#step');
   await until(async () => /x = \d/.test((await $t('#variables')) || ''), 6000);
   await until(async () => /pausiert|paused/.test(await st()), 10000); // der Zustand wechselt auf langsamen Rechnern verzögert
@@ -448,11 +449,11 @@ if (PART === 3) {
   await click('#open-menu');
   await sleep(250);
   await click('#experienced');
-  T('Könner-Schalter', await until(() => JSON.parse(fs.readFileSync(d + '/settings.json')).experienced === true, 10000));
+  T('Könner-Schalter', await until(() => JSON.parse(fs.readFileSync(d + '/save.json')).experienced === true, 10000));
   T('Könner werden einmal nach den Erklärungen gefragt', await until(() => vis('#dialog'), 10000));
   await shot('explain');
   await click('#dialog [data-cancel]');
-  const explains = on => until(async () => JSON.parse(fs.readFileSync(d + '/settings.json')).explain === on && (await ev(`document.querySelector('#explain').checked`)) === on, 10000);
+  const explains = on => until(async () => JSON.parse(fs.readFileSync(d + '/save.json')).explain === on && (await ev(`document.querySelector('#explain').checked`)) === on, 10000);
   T('Erklärungen aus', await explains(false));
   await click('#explain');
   T('Erklärungen wieder an', await explains(true));
@@ -460,7 +461,7 @@ if (PART === 3) {
   await sleep(300);
   await click('#experienced');
   await sleep(500);
-  T('Nur einmal gefragt', !(await vis('#dialog')) && JSON.parse(fs.readFileSync(d + '/settings.json')).explain === true);
+  T('Nur einmal gefragt', !(await vis('#dialog')) && JSON.parse(fs.readFileSync(d + '/save.json')).explain === true);
   await click('#experienced');
   await sleep(300);
   await key('Escape');

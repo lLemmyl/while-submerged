@@ -68,11 +68,17 @@ def read_file(path, encoding="utf-8", errors="strict", attempts=20):
             time.sleep(0.05)
 
 
+# Was zu einem Spielstand gehört und nicht zum Rechner, denn dort spielen vielleicht mehrere. So beginnt jedes neue Spiel:
+# experienced: kann schon programmieren, also keine Übungen und weniger Hilfe von selbst.
+# explain: neben if und while zeigen, wie die Frage ausging, und erklären, warum nichts passiert ist
+HABITS = {"experienced": False, "explain": True}
+
+
 def load_settings():
-    """language: "auto", "de" oder "en", updates: automatisch aktualisieren? experienced: kann schon programmieren?
-    explain: neben if und while zeigen, wie die Frage ausging, und erklären, warum nichts passiert ist?
+    """language: "auto", "de" oder "en", updates: automatisch aktualisieren?
     story: am Anfang jedes Abschnitts einen Logbuch-Eintrag zeigen?
-    run: welcher Spielstand gerade gespielt wird"""
+    run: welcher Spielstand gerade gespielt wird
+    experienced, explain: siehe HABITS, gehören inzwischen zum Spielstand und gelten hier nur noch für die, in denen sie noch nicht stehen"""
     settings = {"language": "auto", "updates": True, "experienced": False, "explain": True, "story": True, "run": FIRST_RUN}
     try:
         settings.update(json.loads(read_file(os.path.join(DATA, "settings.json"))))
@@ -207,8 +213,6 @@ class Game:
         self.offered = None                 # heute angebotene Auffrischung
         self.run = None                     # Kennung des Spielstands, siehe run_folder
         self.crashed = crash.pending()   # was beim letzten Mal schiefging
-        self.experienced = load_settings()["experienced"]
-        self.explain = bool(load_settings()["explain"])
         self.pace = 1                       # Zeitraffer der Farm, beginnt bei jedem Spielstart wieder normal
         self.rush = 1                       # noch schneller, nur im Entwicklermodus
         runs, last = run_ids(), load_settings()["run"]
@@ -237,6 +241,7 @@ class Game:
                 self.run = before
                 raise
             self.name = None                # vom Spieler vergeben
+            self.habits = dict(HABITS)
             self.developer = False          # ob das der Spielstand des Entwicklermodus ist, siehe developer.py
             self.world = self._load()
             self.farm, self.lab = Slot(), Slot()
@@ -248,7 +253,7 @@ class Game:
             self.lab_code = None            # was in der Übungsdatei steht
             self.lab_files = {}             # sie und was sie importiert
             self.broken = set()             # Skripte, die zuletzt mit einem Fehler stehen blieben
-            self.long_ways = {}             # Programme, die ohne Schleife auskommen: Name -> (Skripte, Hinweis)
+            self.long_ways = {}             # Programme, denen nur noch der Baustein der Mission fehlt: Name -> (Skripte, Hinweis)
             self.farm_files = None          # (Name, Skripte) des Programms, in dem alles Verlangte vorkommt
             self.examiner = trials.Examiner(self.lock)
             self._code_state = None
@@ -301,6 +306,7 @@ class Game:
             world = World.from_dict(data)
             self.name = data.get("name")
             self.developer = data.get("developer") is True
+            self.habits = self._habits(data)
             return world
         except Exception:   # beschädigte Dateien können überall im Aufbau scheitern
             backup = free_path(self.save_file, ".defekt")
@@ -313,15 +319,34 @@ class Game:
                 f"The save file was damaged, so a new game begins. The old file is here:\n\n{backup}")
             return World()
 
+    @property
+    def experienced(self):
+        return self.habits["experienced"]
+
+    @property
+    def explain(self):
+        return self.habits["explain"]
+
     @staticmethod
-    def _save_data(name, world, dev=False):
-        return {"app": desktop.VERSION, "name": name, **({"developer": True} if dev else {}), **world.to_dict()}
+    def _habits(data):
+        """Bis 1.1.12 galt beides für alle Spielstände zusammen. Die von damals behalten, was eingestellt war."""
+        settings = load_settings()
+        return {key: bool(data.get(key, settings[key])) for key in HABITS}
+
+    def _change(self, **habits):
+        with self.lock:
+            self.habits.update(habits)
+        self.save()
+
+    @staticmethod
+    def _save_data(name, world, dev=False, habits=HABITS):
+        return {"app": desktop.VERSION, "name": name, **habits, **({"developer": True} if dev else {}), **world.to_dict()}
 
     def save(self):
         with self.saving:
             with self.lock:
                 path = self.save_file
-                data = json.dumps(self._save_data(self.name, self.world, self.developer))
+                data = json.dumps(self._save_data(self.name, self.world, self.developer, self.habits))
             write_file(path, data)
 
     def try_save(self):
@@ -431,7 +456,7 @@ class Game:
                     self.lab_code = missions.analyse(self.lab_files) if self.lab_files else None
                     self.world.record.most("lines", sum(bool(line.strip()) and not line.strip().startswith("#") for text in farm.values() for line in text.split("\n")))
                     self.farm_files = self._complete(farm, {n: changed for n, changed, _ in found})
-                    self.long_ways = self._without_loops(farm)
+                    self.long_ways = self._nearly(farm)
                     for slot in (self.farm, self.lab):
                         if slot.ran is not None:
                             slot.edited = [n for n in missions.changed(slot.ran, scripts) if n in slot.used or n in farm]
@@ -446,6 +471,7 @@ class Game:
             if not self.trained and self.lab_code and self.training.done(self.lab_world, self.lab_code):
                 self.trained = True
                 self._solved(self.training)
+                self._also(self.training, self.lab_code, self.lab)
                 if self.building:
                     projects.finish(world, self.training)
                 else:
@@ -457,6 +483,7 @@ class Game:
         elif self.lab_code and self.focus.done(world, self.lab_code):   # in der Übungsdatei gelöst
             world.learned(self.focus.key)
             self._solved(self.focus)
+            self._also(self.focus, self.lab_code, self.lab)
             world.record.star(self.focus, self.lab_files)
             world.mission += 1
             self._look_again()
@@ -468,6 +495,7 @@ class Game:
             self._solved(mission)
         if mission is not self.current and mission.key in world.proven and mission.key not in world.skipped:
             self._explain_zero(mission, self.farm)
+            self._also(mission, self.code, self.farm)
         if self.focus is not before:
             self._look_again()
 
@@ -532,15 +560,22 @@ class Game:
                     return name, files
         return None
 
-    def _without_loops(self, farm):
-        """Programme, die alles Verlangte tun, aber ausgeschrieben statt mit einer Schleife."""
+    def _nearly(self, farm):
+        """Programme, die schon laufen könnten, denen aber noch der Baustein fehlt, um den es in der Mission geht."""
         mission, found = self.training or self.current, {}
-        if mission and mission.looped:
+        if mission and mission.wants_code:
             for name, files in [*((n, {f: farm[f] for f in missions.used_files(farm, n)}) for n in farm), (practice.file_name(mission), self.lab_files)]:
-                often = files and coach.written_out(mission, files)
-                if often:
-                    found[name] = files, coach.praise(mission, *often)
+                often = files and mission.looped and coach.written_out(mission, files)
+                hint = coach.praise(mission, *often) if often else files and coach.only_lacks(mission, missions.analyse(files))
+                if hint:
+                    found[name] = files, hint
         return found
+
+    def _also(self, mission, code, slot):
+        """Geschafft, aber umständlicher als nötig: danach ein freundlicher Hinweis. Wer schon programmieren kann, braucht keinen."""
+        hint = slot.session and code and not self.experienced and missions.shorter(mission, code)
+        if hint:
+            slot.session.output.append(("info", tr(f"Dein Weg stimmt! {hint}", f"Your way is right! {hint}")))
 
     def _long_way(self):
         """Der Hinweis dazu, aber erst, wenn das Programm so gestartet wurde. Wer noch tippt, wird nicht gestört."""
@@ -900,14 +935,12 @@ class Game:
         lang.use(language)
 
     def cmd_set_experienced(self, on):
-        """Wer schon programmieren kann, überspringt die Übungen."""
-        store_setting(experienced=bool(on))
-        self.experienced = bool(on)
+        """Wer schon programmieren kann, überspringt die Übungen. Gilt nur für diesen Spielstand."""
+        self._change(experienced=bool(on))
 
     def cmd_set_explain(self, on):
-        """Zeigen, wie die Fragen von if und while ausgingen, und warum nichts passiert ist."""
-        store_setting(explain=bool(on))
-        self.explain = bool(on)
+        """Zeigen, wie die Fragen von if und while ausgingen, und warum nichts passiert ist. Gilt nur für diesen Spielstand."""
+        self._change(explain=bool(on))
 
     def cmd_set_story(self, on):
         store_setting(story=bool(on))
@@ -1008,13 +1041,24 @@ class Game:
             raise UserError(tr("Diesen Spielstand gibt es nicht mehr.", "This game no longer exists."))
         return run
 
+    def _taken(self):
+        """Die Namen aller Spielstände, klein geschrieben: „Ada“ und „ada“ könnte man in der Liste nicht auseinanderhalten."""
+        return {r["name"].strip().casefold() for r in self._runs()}
+
+    def cmd_free_name(self):
+        """Der Name, den ein neues Spiel ohne eigenen bekommt."""
+        used, number = self._taken(), 1
+        while (name := tr(f"Spiel {number}", f"Game {number}")).casefold() in used:
+            number += 1
+        return {"name": name}
+
+    @staticmethod
+    def _tidy_name(name):
+        return "".join(c for c in " ".join(str(name or "").split()) if c.isprintable())[:40].strip()
+
     def _create(self, name="", dev=False):
         """Legt einen leeren Spielstand an, ohne zu ihm zu wechseln."""
-        name = "".join(c for c in " ".join(str(name or "").split()) if c.isprintable())[:40].strip()
-        if not name:
-            used, number = {r["name"] for r in self._runs()}, 1
-            while (name := tr(f"Spiel {number}", f"Game {number}")) in used:
-                number += 1
+        name = self._tidy_name(name) or self.cmd_free_name()["name"]
         folder = free_path(run_folder(time.strftime(TIME)))
         run = os.path.basename(folder)
         try:
@@ -1041,7 +1085,7 @@ class Game:
             for name in os.listdir(code) if os.path.isdir(code) else ():
                 if name.endswith(".py") and os.path.isfile(os.path.join(code, name)):
                     scripts[name] = read_file(os.path.join(code, name), "utf-8-sig", "replace")
-            packed = parcel.pack({**data, "name": run_name(run, data)}, self._load_desk(run), scripts)
+            packed = parcel.pack({**data, "name": run_name(run, data), **self._habits(data)}, self._load_desk(run), scripts)
         return {"name": run_name(run, data), "data": base64.b64encode(packed).decode()}
 
     def cmd_programs(self):
@@ -1075,11 +1119,12 @@ class Game:
             raise
         except Exception:   # auch ein Spielstand voller Unsinn darf hier überall scheitern
             raise UserError(tr("Diese Datei ist kein Spielstand oder beschädigt.", "This file is not a saved game or is damaged.")) from None
-        taken = {r["name"] for r in self._runs()}
-        plain, number = name, 1
-        while name in taken:
+        taken = self._taken()
+        name = plain = self._tidy_name(name)
+        number = 1
+        while name.casefold() in taken:
             number += 1
-            name = f"{plain[:34]} ({number})"
+            name = f"{plain[:34].rstrip()} ({number})"
         run = self._create(name)
         folder = run_folder(run)
         try:
@@ -1088,7 +1133,7 @@ class Game:
                     write_file(os.path.join(folder, "scripts", file), text)
             write_file(os.path.join(folder, "desk.json"), json.dumps(desk.clean(order, scripts)))
             made = json.loads(read_file(os.path.join(folder, "save.json")))
-            write_file(os.path.join(folder, "save.json"), json.dumps({"app": desktop.VERSION, "name": made["name"], **world.to_dict()}))
+            write_file(os.path.join(folder, "save.json"), json.dumps(self._save_data(made["name"], world, habits={key: bool(save.get(key, usual)) for key, usual in HABITS.items()})))
         except OSError:
             shutil.rmtree(folder, ignore_errors=True)
             raise
@@ -1103,6 +1148,9 @@ class Game:
 
     def cmd_new_game(self, name=""):
         """Beginnt einen neuen Spielstand. Der bisherige bleibt, wie er ist."""
+        if self._tidy_name(name).casefold() in self._taken():
+            raise UserError(tr("So heißt schon ein anderes Spiel. Nimm einen anderen Namen, sonst kannst du sie beim Laden nicht unterscheiden.",
+                               "Another game already has this name. Pick a different one, otherwise you can’t tell them apart when loading."))
         self.cmd_stop()
         self.save()
         self._switch(self._create(name))
@@ -1244,13 +1292,13 @@ class Game:
             self.cmd_stop()
             self.save()
         with self.saving, self.lock:
-            name, dev = self.name, self.developer
+            name, dev, habits = self.name, self.developer, self.habits
             if not active:
                 try:
                     data = json.loads(read_file(save))
-                    name, dev = data.get("name"), data.get("developer") is True
-                except (OSError, ValueError, AttributeError):
-                    name, dev = None, False   # beschädigt
+                    name, dev, habits = data.get("name"), data.get("developer") is True, self._habits(data)
+                except (OSError, ValueError, AttributeError, TypeError):
+                    name, dev, habits = None, False, HABITS   # beschädigt
             shutil.copyfile(save, save + ".backup")
             if scripts:
                 target = free_path(os.path.join(folder, "scripts_backup", time.strftime(TIME)))
@@ -1265,7 +1313,7 @@ class Game:
                         pass   # gibt es noch nicht, oder ein anderes Programm hat etwas davon offen
                 os.makedirs(code, exist_ok=True)
                 write_file(os.path.join(code, "main.py"), texts().FIRST_SCRIPT)
-            write_file(save, json.dumps(self._save_data(name, World(), dev)))
+            write_file(save, json.dumps(self._save_data(name, World(), dev, habits)))
             if active:
                 self._open(run)
 
@@ -1317,8 +1365,8 @@ class Game:
         return {**state, **self.farm.state(self._drain, world, self.explain, self.examiner), "lab": self.lab.state(self._drain, self.lab_world, self.explain, self.examiner)}
 
     def _known(self, shown):
-        """Rohstoffe für die Leiste: jeder erst, wenn man ihn zum ersten Mal hatte oder das Upgrade dafür gekauft hat."""
-        source = {"nodule": True, "ore": "drills", "crystal": "crystals", "data": "beacons", "relic": "sonar"}
+        """Rohstoffe für die Leiste: jeder erst, wenn man ihn zum ersten Mal hatte oder das Upgrade dafür gekauft hat. Danach bleibt er immer da, auch mit 0."""
+        source = {"nodule": True, "ore": "drills", "crystal": "crystals", "data": "beacons", "relic": "sonar", "pearl": "mussels", "coin": "market", **dict.fromkeys(B.RECIPES, "workshop")}
         return [k for k in B.ITEMS if source.get(k) is True or any(w.total[k] or w.items[k] or w.levels.get(source.get(k)) for w in (shown, self.world))]
 
     @staticmethod

@@ -86,8 +86,9 @@ const guard = (action) => async (...args) => {
 };
 
 // ----------------------------------------------------------------- Dialoge
-function dialog({ title, text, ok = 'OK', cancel = tr('Abbrechen', 'Cancel'), input = null, check = null, careful = false }) {
-  const box = $('#dialog'), field = box.querySelector('input');
+/** hint: steht grau im leeren Feld. attempt(text): tut, worum es geht. Klappt das nicht, bleibt das Fenster offen und sagt, warum. */
+function dialog({ title, text, ok = 'OK', cancel = tr('Abbrechen', 'Cancel'), input = null, hint = '', attempt = null, check = null, careful = false }) {
+  const box = $('#dialog'), field = box.querySelector('input'), oops = $('#dialog-oops'), yes = box.querySelector('.primary');
   box.querySelector('h2').textContent = title;
   box.querySelector('p').textContent = text;
   box.querySelector('.primary').textContent = ok;
@@ -96,7 +97,17 @@ function dialog({ title, text, ok = 'OK', cancel = tr('Abbrechen', 'Cancel'), in
   no.hidden = cancel === null;
   field.hidden = input === null;
   field.value = input ?? '';
-  field.ariaLabel = title;
+  field.placeholder = hint;
+  field.ariaLabel = hint ? `${title}, ${tr('Vorschlag', 'suggestion')}: ${hint}` : title;
+  const complain = (reason = '') => { oops.textContent = reason; oops.hidden = !reason; field.ariaInvalid = String(Boolean(reason)); };
+  complain();
+  field.oninput = () => complain();
+  box.querySelector('form').onsubmit = attempt && (async (e) => {
+    e.preventDefault();
+    if (yes.disabled) return;
+    yes.disabled = true;   // zweimal Enter soll nicht zweimal anlegen
+    try { await attempt(field.value.trim() || hint); box.close('ok'); } catch (reason) { complain(reason.message); field.focus(); field.select(); } finally { yes.disabled = false; }
+  });
   const option = box.querySelector('.check'), tick = option.querySelector('input');
   option.hidden = check === null;
   option.querySelector('span').textContent = check ?? '';
@@ -156,12 +167,38 @@ const outputOf = (name) => (isPractice(name) ? labOutput : farmOutput);
 /** Das Programm, zu dem das offene Skript gehört. */
 const program = () => (isPractice(current) ? state.lab : state);
 
+// Die Ausgabe folgt neuen Zeilen, bis jemand nach oben rollt. Dann bleibt sie stehen, und ein Knopf führt wieder ans Ende
+const atEnd = (output) => output.scrollHeight - output.scrollTop - output.clientHeight < 30;
+function toEnd(output, always = false) {
+  if (always) { output.away = false; output.fresh = 0; }
+  if (!output.away) output.scrollTop = output.scrollHeight;
+  drawTail();
+}
+function emptyOutput(output) { output.replaceChildren(); toEnd(output, true); }
+function drawTail() {
+  const output = current ? outputOf(current) : farmOutput, tail = $('#tail'), count = output.fresh ?? 0, shows = Boolean(output.away && count);
+  if (tail.hidden === shows) tail.hidden = !shows;
+  const text = count > 99 ? '99+' : String(count), badge = tail.querySelector('b');
+  if (shows && badge.textContent !== text) {
+    badge.textContent = text;
+    tail.firstChild.ariaLabel = `${tr('Zum Ende der Ausgabe', 'To the end of the output')}, ${count === 1 ? tr('1 neue Zeile', '1 new line') : tr(`${text} neue Zeilen`, `${text} new lines`)}`;
+  }
+}
+for (const output of [farmOutput, labOutput]) {
+  output.tabIndex = -1;
+  output.addEventListener('scroll', () => { output.away = !atEnd(output); if (!output.away) output.fresh = 0; drawTail(); }, { passive: true });
+  // Schreibt das Programm gerade viel, käme das Rollen sonst nie gegen die neuen Zeilen an
+  output.addEventListener('wheel', (e) => { if (e.deltaY < 0 && output.scrollHeight > output.clientHeight) output.away = true; }, { passive: true });
+  new ResizeObserver(() => { if (output.clientHeight) toEnd(output); }).observe(output);
+}
+$('#tail').firstChild.onclick = () => { const output = outputOf(current); toEnd(output, true); output.focus({ preventScroll: true }); };
+
 function log(text, kind = 'out', output = outputOf(current)) {
-  const end = output.scrollHeight - output.scrollTop - output.clientHeight < 30;
   output.append(el('div', { className: kind, textContent: text || ' ' }));
-  while (output.childElementCount > 1000) output.firstChild.remove();
+  while (output.childElementCount > (output.away ? 4000 : 1000)) output.firstChild.remove();   // was jemand gerade liest, verschwindet nicht so schnell
   drawConsole();   // sofort, sonst rutscht ein Knopf darin gleich nach dem Erscheinen weg
-  if (end) output.scrollTop = output.scrollHeight;
+  if (output.away) output.fresh = (output.fresh ?? 0) + 1;
+  toEnd(output);
 }
 
 function showError(error, output = farmOutput) {
@@ -182,7 +219,7 @@ function showError(error, output = farmOutput) {
         if ((await api('versions', { name })).versions.some((v) => !v.open && !sameCode(v.text, editor.text)) && current === name) back.style.visibility = '';
       })();
     }
-    output.scrollTop = output.scrollHeight;
+    toEnd(output, true);   // einen Fehler soll niemand übersehen
   }
   if (here) setTimeout(() => tip('help'), 1200);
   if (!here) {   // niemanden aus der Übung reißen
@@ -278,6 +315,7 @@ function openScript(name) {
   if (!isPractice(name)) store.set('farm', name);
   farmOutput.hidden = isPractice(name);
   labOutput.hidden = !isPractice(name);
+  setTimeout(drawTail);
   editor.open(name, scripts[name]);
   drawFiles();
   drawAnswers(true);
@@ -317,10 +355,14 @@ function drawFiles() {
 }
 
 async function createScript() {
-  const wanted = await dialog({ title: tr('Neues Skript', 'New script'), input: '', ok: tr('Anlegen', 'Create'),
-    text: tr('Wie soll die Datei heißen? Mit „import name“ benutzt du sie in anderen Skripten.', 'What should the file be called? Use “import name” to use it in other scripts.') });
-  if (!wanted) return;
-  const { name } = await api('create_script', { name: wanted });
+  const plain = tr('werkzeug', 'tools'), taken = new Set(Object.keys(scripts).map((name) => name.toLowerCase()));
+  let hint = `${plain}.py`, name;
+  for (let n = 2; taken.has(hint); n++) hint = `${plain}_${n}.py`;
+  await dialog({ title: tr('Neues Skript', 'New script'), input: '', hint, ok: tr('Anlegen', 'Create'),
+    text: tr('Wie soll die Datei heißen? Mit „import name“ benutzt du sie in anderen Skripten. Lässt du das Feld leer, gilt der graue Name.',
+      'What should the file be called? Use “import name” to use it in other scripts. If you leave the field empty, the grey name is used.'),
+    attempt: async (wanted) => { ({ name } = await api('create_script', { name: wanted })); } });
+  if (!name) return;
   scripts[name] = disk[name] = '';
   openScript(name);
   editor.focus();
@@ -388,7 +430,7 @@ async function deleteScript() {
     log(tr(`${name} ist wieder da.`, `${name} is back.`), 'info', farmOutput);
   }) });
   farmOutput.append(back);
-  farmOutput.scrollTop = farmOutput.scrollHeight;
+  toEnd(farmOutput, true);
   editor.focus();
 }
 
@@ -438,7 +480,7 @@ const run = guard(async () => {
     else if (drawOutdated.file) await restartProgram();
     return;
   }
-  outputOf(current).replaceChildren();
+  emptyOutput(outputOf(current));
   editor.mark({ failed: null });
   forgetAnswers();
   await save();
@@ -448,7 +490,7 @@ const run = guard(async () => {
 const step = guard(async () => {
   if (!state) return;
   autoStep.on = false;
-  if (!program().running) { outputOf(current).replaceChildren(); editor.mark({ failed: null }); forgetAnswers(); await save(); }
+  if (!program().running) { emptyOutput(outputOf(current)); editor.mark({ failed: null }); forgetAnswers(); await save(); }
   await api('step', { name: current });
 });
 const stop = guard(async () => { if (state && program().running) { await api('stop', { name: current }); sound.halt(); log(tr('Gestoppt.', 'Stopped.'), 'info'); } });
@@ -460,9 +502,9 @@ let floaters = [];
 function buildResources() {
   for (const item of game.items) {
     // Die Walzen sind einzelne Zeichen. Vorgelesen wird stattdessen die ganze Zahl mit ihrem Namen
-    const amount = el('b', { textContent: '0', ariaHidden: 'true' }), name = el('small', { textContent: item.name, ariaHidden: 'true' }), spoken = el('span', { className: 'sr' }), rate = el('small', { className: 'rate' }), flow = el('span', { className: 'flow' });
-    const box = el('div', { className: 'resource' }, icon(ICONS[item.key]), el('div', {}, amount, name, spoken, rate),
-      el('span', { className: 'in-code' }, tr(`${item.name} im Code: `, `${item.name} in code: `), el('code', { textContent: item.code }), flow));
+    const amount = el('b', { textContent: '0', ariaHidden: 'true' }), name = el('small', { textContent: item.name, ariaHidden: 'true' }), spoken = el('span', { className: 'sr' }), rate = el('small', { className: 'rate' }), flow = el('span', { className: 'flow' }), last = el('span', { className: 'last' }), told = el('span', { className: 'sr' });
+    const box = el('div', { className: 'resource' }, icon(ICONS[item.key]), el('div', {}, amount, name, spoken, rate, told),
+      el('span', { className: 'in-code' }, tr(`${item.name} im Code: `, `${item.name} in code: `), el('code', { textContent: item.code }), flow, last));
     box.style.setProperty('--c', item.color);
     box.onpointerenter = () => placeLabel(box);
     box.onclick = () => {   // für Touch, mit der Maus reicht Zeigen
@@ -475,7 +517,7 @@ function buildResources() {
     const coin = el('span');
     coin.style.setProperty('--c', item.color);
     $('#wallet').append(coin);
-    resources[item.key] = { ...item, box, amount, spoken, rate, flow, coin };
+    resources[item.key] = { ...item, box, amount, spoken, rate, flow, last, told, coin };
     shown[item.key] = null;
   }
 }
@@ -803,8 +845,7 @@ function settle() {
   drawOutdated();
   drawConsole();
   refit();
-  const output = outputOf(current);
-  output.scrollTop = output.scrollHeight;
+  toEnd(outputOf(current), true);
 }
 
 // input(): Das Programm wartet, bis hier eine Antwort steht
@@ -835,7 +876,7 @@ const openPractice = guard(async (index = null) => {
   await save();
   const missed = index !== null && state.skipped.includes(index);
   const { name, content } = await api('practice', index === null ? {} : { key: tasks()[index].key });
-  if (index !== null) { labOutput.replaceChildren(); drawPractice.missed = missed ? index : null; drawPractice.paid = state.projects.includes(tasks()[index].key); }
+  if (index !== null) { emptyOutput(labOutput); drawPractice.missed = missed ? index : null; drawPractice.paid = state.projects.includes(tasks()[index].key); }
   if (scripts[name] !== content) {
     scripts[name] = disk[name] = content;
     if (name === current) editor.text = content; else editor.forget(name);
@@ -847,7 +888,7 @@ const openPractice = guard(async (index = null) => {
 const endPractice = guard(async () => {
   toFarm();
   await api('end_practice');
-  labOutput.replaceChildren();
+  emptyOutput(labOutput);
 });
 
 function drawPractice() {
@@ -1071,6 +1112,7 @@ for (const kind of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'])
 /** Öffnet das Fenster von selbst, aber nie mitten im Tippen oder Klicken und nicht über etwas anderem. */
 function offerNews() {
   const m = game.missions[mission], now = performance.now();
+  if (state.reset === offerNews.stale) return;
   if (!m || state.training || explained(m) || game.experienced || view !== 'play' || tour.active) return;
   if (m.key === 'first_run' && !store.get('tour')) return;   // gleich beginnt die Einführung
   if (typed > missionSince + 800) return;   // Wer schon weiterschreibt, wird nicht unterbrochen. Der Knopf „Erklärung“ leuchtet
@@ -1118,8 +1160,8 @@ const setExperienced = guard(async (on) => {
   await api('set_experienced', { on });
   game.experienced = $('#experienced').checked = on;
   // Alle anderen brauchen die Erklärungen, sie werden deshalb gar nicht erst gefragt
-  if (!on || !game.explain || store.get('asked-explain')) return;
-  store.set('asked-explain', '1');
+  if (!on || !game.explain || store.get('asked-explain') === game.run_id) return;
+  store.set('asked-explain', game.run_id);
   const keep = await dialog({ title: tr('Erklärungen anzeigen?', 'Show explanations?'), ok: tr('Ja, zeigen', 'Yes, show them'), cancel: tr('Nein danke', 'No thanks'),
     text: tr('Neben if und while zeigt das Spiel, wie die Frage ausging, und es erklärt, warum nichts passiert ist. Das lässt sich in den Einstellungen jederzeit ändern.',
       'Next to if and while the game shows how the question was answered, and it explains why nothing happened. You can change this in the settings at any time.') });
@@ -1157,7 +1199,7 @@ function offerMute(output) {
     await setExplain(false);
     if (!game.explain) log(tr('Gut, das Spiel erklärt das nicht mehr. Wieder einschalten: Einstellungen, „Erklären, warum nichts passiert ist“.', 'Okay, the game will no longer explain this. To switch it back on: Settings, “Explain why nothing happened”.'), 'info', output);
   } }));
-  output.scrollTop = output.scrollHeight;
+  toEnd(output);
 }
 
 // Wie die Fragen von if und while beim letzten Lauf ausgingen. Sie gelten nur für den Text, der dabei lief
@@ -1313,7 +1355,7 @@ function missionDone(from, to) {
   if (done.better && passed.includes(from)) {
     const output = isPractice(current) ? labOutput : farmOutput;
     output.append(el('button', { type: 'button', className: 'back', textContent: tr('Geschafft! Geht auch so …', 'Done! Another way …'), onclick: () => showBetter(done) }));
-    output.scrollTop = output.scrollHeight;
+    toEnd(output);
   }
   payLater(passed);
   notify(tr('Mission geschafft', 'Mission complete'), done.title,
@@ -2011,11 +2053,11 @@ async function changeRun(command, body) {
 }
 
 async function newGame() {
-  const name = await dialog({ title: tr('Neues Spiel', 'New game'), ok: tr('Beginnen', 'Start'), input: '',
-    text: tr('Dein bisheriges Spiel bleibt erhalten. Du findest es unter „Spiel laden“.\n\nWie soll das neue heißen? Du kannst das Feld auch leer lassen.',
-      'Your current game is kept. You can find it under “Load game”.\n\nWhat should the new one be called? You can also leave this empty.') });
-  if (name === null) return;
-  await changeRun('new_game', { name });
+  const { name: hint } = await api('free_name');
+  if (!await dialog({ title: tr('Neues Spiel', 'New game'), ok: tr('Beginnen', 'Start'), input: '', hint,
+    text: tr('Dein bisheriges Spiel bleibt erhalten. Du findest es unter „Spiel laden“.\n\nWie soll das neue heißen? Lässt du das Feld leer, gilt der graue Name.',
+      'Your current game is kept. You can find it under “Load game”.\n\nWhat should the new one be called? If you leave the field empty, the grey name is used.'),
+    attempt: (name) => changeRun('new_game', { name }) })) return;
   store.set('script', 'main.py');
   reload();
 }
@@ -2049,11 +2091,13 @@ function buildDeveloper() {
     dev, state: () => state, folded: store.get('dev') === 'folded', remember: (folded) => store.set('dev', folded ? 'folded' : ''),
     jump: guard(async (key) => {
       await save();
-      for (const seen of ['explained', 'told']) store.set(seen, '');
       if (isPractice(current)) toFarm();
-      await api('dev', { action: 'jump', key });
-      farmOutput.replaceChildren();
-      labOutput.replaceChildren();
+      offerNews.stale = state.reset;   // sonst ginge noch die Erklärung der Mission auf, von der man wegspringt
+      try { await api('dev', { action: 'jump', key }); } catch (e) { offerNews.stale = null; throw e; }
+      $('#concept').close();
+      for (const seen of ['explained', 'told']) store.set(seen, '');
+      emptyOutput(farmOutput);
+      emptyOutput(labOutput);
       play();
     }),
     solve: guard(async (start) => {
@@ -2387,6 +2431,7 @@ async function start() {
     ask: async () => { await save(); return api('help', { name: current }); },
     showLine: (file, line) => { openScript(file); editor.show(line); },
     buy: () => sheet('#upgrades', true),
+    go: guard(async () => { await $('#mission-file').onclick(); await coach.refresh(); }), place: () => $('#mission-file').textContent,
     seen: guard((key) => api('peeked', { key })),
     copy: guard(async (text) => { remember(text); await navigator.clipboard.writeText(text); return true; }) });
   scene.patient = () => tour.active;
@@ -2463,8 +2508,16 @@ async function start() {
       hidden = ['#upgrades', '#handbook'].find((id) => covers($(id)));
       placeCounters();
       fitControls();
+      // Die Zeit steht, also kommt gerade nichts dazu: Die Zahl bleibt, sieht aber aus wie eine alte. Zwischen zwei kurzen Programmen flackert nichts
+      const now = state.training?.field ? state.lab : state, busy = now.running && now.paused === null;
+      if (busy) drawResources.busy = performance.now();
+      const still = !busy && performance.now() - (drawResources.busy ?? -1e9) > 900;
+      $('#resources').classList.toggle('halted', still);
+      const last = still ? now.running ? tr('angehalten', 'paused') : tr('Stand vom letzten Lauf', 'value from the last run') : '';
       for (const [key, r] of Object.entries(resources)) {
         const rate = state.rates[key];
+        put(r.last, 'textContent', last && rate ? ` · ${number(rate)}/min, ${last}` : '');
+        put(r.told, 'textContent', last && rate ? `, ${last}` : '');
         put(r.rate, 'textContent', `${number(rate)}/min`);
         put(r.flow, 'textContent', `, ${r.rate.textContent}`);
         if (r.box.matches(':hover, .named')) placeLabel(r.box);

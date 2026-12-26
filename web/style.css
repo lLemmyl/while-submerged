@@ -31,7 +31,7 @@ svg.solid { fill: currentColor; stroke: none; }
 ::-webkit-scrollbar-corner { background: transparent; }
 
 #world { position: fixed; left: 0; top: 0; width: calc(100vw - var(--panel)); height: 100vh; touch-action: none; cursor: grab; }
-#world:active { cursor: grabbing; }
+#world:active { cursor: grabbing; } body:is(.menu, .ending) #world { cursor: default; }   /* da lässt sich nichts ziehen */
 
 /* ------------------------------------------------------------ Rohstoffe */
 #resources { position: fixed; top: var(--gap); left: var(--gap); right: calc(var(--panel) + var(--gap)); display: grid; grid-template-columns: repeat(var(--columns, 5), minmax(0, 176px)); gap: 8px; pointer-events: none; }
@@ -150,6 +150,7 @@ svg.solid { fill: currentColor; stroke: none; }
 .cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected] { background: #14566a; color: #fff; }
 .cm-editor .cm-completionMatchedText { text-decoration: none; color: var(--glow); }
 .cm-editor li.locked:not([aria-selected]) { opacity: .55; }
+.cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul > completion-section { padding: 7px 10px 3px; border: 0; border-top: 1px solid var(--edge); font: 600 calc(13px * var(--type)) var(--ui); color: var(--muted); opacity: 1; } .cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul > completion-section:first-child { border-top: 0; }
 .api-tip small { display: block; margin-top: 3px; color: var(--sun); }
 .cm-editor .cm-completionDetail { color: var(--muted); font-style: normal; }
 .cm-editor .cm-tooltip .cm-completionInfo, .api-tip { padding: 9px 12px; max-width: 330px; }
@@ -168,6 +169,7 @@ svg.solid { fill: currentColor; stroke: none; }
 .console { flex: 0 1 var(--console, 24%); min-height: 70px; overflow: auto; padding: 10px 16px; border-top: 1px solid var(--edge); background: none; font: calc(13px * var(--code))/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 .quiet .console { flex-basis: calc(21px + 21px * var(--code)); min-height: 0; overflow: hidden; } .quiet .console:empty::before { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }   /* solange nichts darin steht, gehört der Platz dem Code */
 .console[hidden] { display: none; }
+#tail { flex: none; position: relative; z-index: 3; height: 0; } #tail button { position: absolute; right: calc(var(--side, 0px) + 40px); bottom: 30px; display: flex; align-items: center; gap: 7px; min-height: 32px; padding: 4px 12px; font-size: calc(13px * var(--type)); font-weight: 600; } #tail b { min-width: 1.6em; padding: 0 .4em; border-radius: 1em; background: var(--key-ink); color: #fff; font-size: .9em; text-align: center; text-shadow: none; }
 .console:empty::before { content: attr(data-empty); content: attr(data-empty) / ""; color: var(--muted); }
 .console .err { color: var(--warm); } .console .error { color: var(--danger); } .console .error::before { content: "✕ "; } .console .info { color: var(--muted); }
 .console .why { color: var(--soft); border-left: 3px solid var(--glow); padding: 2px 0 2px 10px; margin: 4px 0; }
@@ -274,7 +276,7 @@ body:has(#upgrades:not([hidden])) #panel > * { visibility: hidden; }
 .node.ready button { background: var(--go); color: var(--go-ink); }
 
 #menu { position: fixed; z-index: 15; top: 62px; right: 24px; width: min(270px * var(--type), 100vw - 48px); max-height: calc(100vh - 76px); overflow-y: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 14px; background: var(--sheet); border: 1px solid var(--edge-strong); border-radius: 12px; box-shadow: 0 18px 50px rgba(0, 8, 14, .7); }
-#menu label { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+#menu label { display: flex; justify-content: space-between; align-items: center; gap: 12px; } #menu .noted small { display: block; color: var(--muted); font-weight: 400; }
 #menu :is(select, input[type=range]) { flex: none; width: min(calc(118px + 32px * var(--type)), 52%); }
 #version { opacity: .6; text-align: center; }
 #menu button { justify-content: space-between; }
@@ -282,6 +284,7 @@ body:has(#upgrades:not([hidden])) #panel > * { visibility: hidden; }
 dialog { border: 1px solid var(--edge-strong); border-radius: 14px; background: var(--sheet); color: var(--text); padding: 22px 24px; width: min(440px, 90vw); box-shadow: 0 30px 90px #000a; }
 dialog::backdrop { background: rgba(0, 10, 16, .66); }
 dialog p { color: var(--soft); white-space: pre-line; overflow-wrap: anywhere; } dialog input { width: 100%; margin-bottom: 16px; padding: 9px 12px; font-family: var(--mono); }
+#dialog input::placeholder { color: var(--faint, var(--soft)); opacity: .75; } #dialog-oops { margin: -8px 0 16px; color: var(--text); font-weight: 600; } #dialog-oops::before { content: '! '; }
 .check { display: flex; gap: 10px; align-items: center; min-height: 36px; margin-bottom: 10px; cursor: pointer; } #menu label:has([type=checkbox]) { min-height: 34px; cursor: pointer; } dialog .check input { width: auto; margin: 0; accent-color: var(--sun); }
 .dialog-buttons { display: flex; justify-content: flex-end; gap: 8px; }
 #news { width: min(520px, 94vw); } #news > small { color: var(--sun); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; font-size: calc(12.5px * var(--type)); }
