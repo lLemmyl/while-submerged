@@ -73,15 +73,15 @@ T('Eintrag ist noch offen', await until(() => shows('#concept'), 10000));
 await api('unlock', { key: end });
 T('Szene beginnt', await until(() => has('ending'), 15000));
 T('Nichts liegt über der Szene', !(await ev(`document.querySelector('dialog[open]') !== null`)));
-await sleep(calm ? 700 : one ? 3300 : 2500);
+await sleep(calm ? 700 : 2500);
 await shot('scene_1');
-if (!calm && one) {
-  await sleep(2600);
-  await shot('scene_2');
-  await sleep(3500);
-  await shot('scene_3');
+const film = Date.now();
+if (!calm && one) for (const [i, wait] of [8000, 7000, 8000, 7000, 7000, 8000, 7000].entries()) {   // unter Wasser vier Einstellungen, darüber drei
+  await sleep(wait);
+  await shot(`scene_${i + 2}`);
 }
-T('Fenster am Ende', await until(() => shows('#ending'), 40000));
+T('Fenster am Ende', await until(() => shows('#ending'), 90000));
+if (!calm && one) T('Der Film ist nicht plötzlich vorbei', Date.now() - film > 45000, Date.now() - film);
 await sleep(600);
 T('Geschichte zu Ende erzählt', (await text('#ending h2')) === (one ? L('Aufgetaucht!', 'Surfaced!') : L('Die Station steht!', 'The station is built!')), await text('#ending h2'));
 await fits('Seite 1 passt');

@@ -2148,20 +2148,23 @@ const finale = guard(async (key, again = false) => {
   show('ending');
   try {
     if (key === 'surface') {
-      const ready = scene.prepareAbove();
-      if (!scene.reduced) {
-        sound.rise();
-        await animate(10000, (t) => { scene.surface = 0.001 + t * 10; flash(Math.max(0, t - 0.93) / 0.07 * 0.95); }, () => skipped);
+      const ready = scene.prepareAbove(), { reduced } = scene, [{ SECONDS }, { OVER }, reel] = await Promise.all([import('./ascent.js'), import('./horizon.js'), sound.film('dawn').catch(() => null)]);
+      if (!reduced) {   // Bild und Ton folgen derselben Filmzeit. Stockt der Rechner, warten beide
+        let s = 0.001, last = performance.now();
+        await animate(1e9, () => {
+          const now = performance.now();
+          s = Math.min(SECONDS, s + Math.min(0.12, (now - last) / 1000)); last = now;
+          scene.surface = s; reel?.follow(s); flash(Math.max(0, s - SECONDS + 0.8) / 0.8 * 0.95);
+        }, () => skipped || s >= SECONDS);
       }
       await Promise.race([ready, pause(8000)]);
       scene.surface = 0;
       scene.showAbove(true);
-      if (!scene.reduced && !skipped) {
-        sound.breach();
-        await animate(900, (t) => flash(0.95 * (1 - t) ** 2), () => skipped);
-      }
+      if (reduced) reel?.picture();
+      else if (!skipped) await animate(75000, () => { flash(0.95 * Math.max(0, 1 - scene.age / 1.1) ** 2); reel?.follow(SECONDS + scene.age); }, () => skipped || scene.age >= OVER.end);
       flash(0);
-      await (scene.reduced ? watch(1500) : watch(6000, 25000, () => scene.age > 10));
+      if (reduced) await watch(1500);
+      else if (skipped) { scene.age = OVER.end; await pause(120); }   // hinter dem Fenster und auf der Urkunde ist immer das letzte Bild
     } else {   // Kamerafahrt zur Station, während sie aus dem Boden wächst
       scene.mode = 'station';
       scene.environment.parade = 'go';
@@ -2169,8 +2172,11 @@ const finale = guard(async (key, again = false) => {
       await (scene.reduced ? watch(2000) : watch(6000, 30000, () => scene.environment.lit === 1 && scene.visit > 0.999));
       if (!scene.reduced) await watch(1200);
     }
-    await ending.open({ ...chapterFacts(key), picture: await scene.photo() });
+    const picture = await scene.photo();
+    if (sound.reel) sound.filmed(skipped);
+    await ending.open({ ...chapterFacts(key), picture });
   } finally {
+    if (sound.reel) sound.filmed(skipped);
     flash(0);
     scene.surface = 0;
     scene.environment.parade = null;
@@ -2209,7 +2215,7 @@ const opening = guard(async (again = false) => {
   box.hidden = false;
   show('ending');
   $('#skip').focus();
-  const tape = sound.film().catch(() => null);   // die Tonspur rechnet ihre Klänge aus, während der Film vorbereitet wird
+  const tape = sound.film('reel').catch(() => null);   // die Tonspur rechnet ihre Klänge aus, während der Film vorbereitet wird
   try {
     await Promise.race([scene.preparePrologue(), (async () => { while (!skipped) await pause(60); })()]);
     if (!skipped) {
@@ -2314,6 +2320,7 @@ function receive(next) {
   tour?.watch(program(), !fresh && next.events.some(([kind]) => kind === 'gain'));
   if (next.update && !known) notify('Update', tr(`Version ${next.update.version} ist da`, `Version ${next.update.version} is here`), next.update.auto
     ? tr('Sie wird beim Schließen des Spiels installiert.', 'It will be installed when you close the game.') : tr('Lade sie dort herunter, wo du das Spiel herhast.', 'Download it where you got the game.'));
+  if (next.mission != null && game.missions[next.mission].key === 'surface') sound.warm('dawn');   // der Film kommt bald
   if (!fresh && next.won !== null && won === null) finale('surface');
   if (!fresh && next.station !== null && station === null) { scene.environment.parade = 'wait'; finale('station'); }
 }

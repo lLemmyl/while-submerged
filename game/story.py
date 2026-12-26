@@ -148,10 +148,10 @@ STORY = {
 ENDINGS = {
     "surface": (("Kapitel 1 geschafft", "Chapter 1 complete"), ("Aufgetaucht!", "Surfaced!"), (
         "Tag 40. Ein Ruck, und die Meridian löst sich vom Grund. Nach sechzig Jahren bricht sie durch die Wellen. Ich öffne die Luke und rieche zum "
-        "ersten Mal seit Langem wieder Wind. Neben uns schaukelt die Drohne im Sonnenlicht.\n\n„Willkommen zurück“, sagt die Leitstelle, „ihr alle "
+        "ersten Mal seit Langem wieder Wind. Neben uns schaukelt die Drohne im Sonnenlicht, und am Horizont kommt das Schiff.\n\n„Willkommen zurück“, sagt die Leitstelle, „ihr alle "
         "drei.“ Ich habe uns nach Hause gebracht, Zeile für Zeile.",
         "Day 40. A jolt, and the Meridian breaks free from the ground. After sixty years she bursts through the waves. I open the hatch, and for "
-        "the first time in ages I can smell the wind. The drone is bobbing beside us in the sunlight.\n\n“Welcome back,” says control, “all three "
+        "the first time in ages I can smell the wind. The drone is bobbing beside us in the sunlight, and the ship is coming over the horizon.\n\n“Welcome back,” says control, “all three "
         "of you.” I have brought us home, line by line.")),
     "station": (("Kapitel 2 geschafft", "Chapter 2 complete"), ("Die Station steht!", "The station is built!"), (
         "Zweite Fahrt, letzter Eintrag. Hinter den runden Fenstern geht Licht an, eins nach dem anderen. Sechzig Jahre lang war diese Station nur "

@@ -76,14 +76,14 @@ export class Shoal {
   }
 
   /** seconds: seit Beginn, null = er ist nicht da. drones: [x, z] in den Maßen der Umgebung */
-  update(seconds, drones = []) {
+  update(seconds, drones = [], moving = this.environment.yields) {
     if (!(this.mesh.visible = seconds !== null)) return;
     const { lane, uniforms, nodes, environment } = this, { uAt, uSize } = uniforms;
     for (let i = 0; i < NODES; i++) { nodes[i * 4] = lane.now[i * 3]; nodes[i * 4 + 1] = lane.now[i * 3 + 1]; nodes[i * 4 + 2] = lane.now[i * 3 + 2]; }
     this.way.needsUpdate = true;
     uniforms.uClock.value = seconds; uniforms.uPace.value = (1 + LENGTH / lane.long) / SHOAL_SECONDS;
     // Was seiner Bahn am nächsten kommt, dazu alle Drohnen und alles, was sich gerade bewegt
-    const list = [...drones.slice(0, 6).map(([x, z]) => ({ at: [x, environment.height(x, z) + 0.6, z], r: [0.55, 0.9, 0.55] })), ...environment.yields, ...environment.travellers.slice(0, 2).map((t) => ({ at: t.mesh.position.toArray(), r: [1.3 * t.size, 0.6 * t.size, 1.0 * t.size] })), ...this.reefs(), ...environment.jellyList.filter((j) => j.g.visible).map((j) => { const { x, y, z } = j.g.position, s = j.g.scale.x; return { at: [x, y - 0.45 * j.long * s, z], r: [0.55 * s, (0.35 + 0.5 * j.long) * s, 0.55 * s] }; })].slice(0, BLOCKS);
+    const list = [...drones.slice(0, 6).map(([x, z]) => ({ at: [x, environment.height(x, z) + 0.6, z], r: [0.55, 0.9, 0.55] })), ...moving, ...environment.travellers.slice(0, 2).map((t) => ({ at: t.mesh.position.toArray(), r: [1.3 * t.size, 0.6 * t.size, 1.0 * t.size] })), ...this.reefs(), ...environment.jellyList.filter((j) => j.g.visible).map((j) => { const { x, y, z } = j.g.position, s = j.g.scale.x; return { at: [x, y - 0.45 * j.long * s, z], r: [0.55 * s, (0.35 + 0.5 * j.long) * s, 0.55 * s] }; })].slice(0, BLOCKS);
     for (let k = 0; k < BLOCKS; k++) { const o = list[k]; if (o) uAt.value[k].set(...o.at, o.turn ?? 0); uSize.value[k].set(...(o ? o.r.map((v) => v + 0.18) : [0, 0, 0]), 0); }
     uSize.value[0].w = 1 / lane.long;
   }

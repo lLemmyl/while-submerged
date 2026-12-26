@@ -1,18 +1,15 @@
 // Die Tonspur zum Film am Anfang (prologue.js): Sturm, Untergang, das kleine Boot und die Musik dazu. Mit geschlossenen Augen soll man wissen, was geschieht.
-// Alles hängt an der Filmzeit s, nicht an der Uhr: Läuft der Film langsamer, läuft auch der Ton langsamer. Die Schläge der Wellen kommen aus derselben
-// Rechnung, nach der sich das Boot bewegt (seaway.js), und der Donner kommt um so später und dumpfer, je weiter der Blitz weg war.
+// Wie sie abläuft, steht in tape.js. Die Schläge der Wellen kommen aus derselben Rechnung, nach der sich das Boot bewegt (seaway.js), und
+// der Donner kommt um so später und dumpfer, je weiter der Blitz weg war.
 import { CUT, FALL, STILLS, TOUCH } from './prologue.js';
 import { BOLTS, LIP, voyages } from './storm.js';
 import { FALL as TOPPLE, HIT, swell } from './seaway.js';
-import { forget, Kit, prepare } from './kit.js';
+import { clamp, line, smooth, Tape } from './tape.js';
 
 /** Nur für den Film, danach wird der Speicher wieder frei */
 const ONLY = ['rain', 'tin', 'gush', 'crack', 'rolling', 'rolling2', 'slap', 'crash', 'sweep', 'moan', 'buckle', 'spark'];
 /** In der Reihenfolge, in der man sie zuerst braucht */
 export const FILM = ['pink', 'rain', 'celli', 'violas', 'crack', 'slap', 'rolling', 'tin', 'creak', 'clang', 'knock', 'motor', 'violins', 'sweep', 'crash', 'buckle', 'moan', 'gush', 'bubbles', 'rolling2', 'bell', 'harplow', 'harp', 'glass', 'piano', 'pianohigh', 'spark', 'drop', 'choir'];
-const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), smooth = (v, a, b) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); }, hertz = (note) => 440 * 2 ** ((note - 69) / 12);
-/** Gerade Linie durch [Zeit, Wert] */
-const line = (...points) => (s) => { if (s <= points[0][0]) return points[0][1]; for (let i = 1; i < points.length; i++) if (s < points[i][0]) { const [a, v] = points[i - 1], [b, w] = points[i]; return v + (w - v) * (s - a) / (b - a); } return points.at(-1)[1]; };
 const CRASH = LIP + TOPPLE, { bow, inside, wave, after, sink, ground, years, boat, fail, dark, wake, home, end } = CUT;
 
 // ------------------------------------------------------------------------------------------------ Was dauernd zu hören ist, als Linien über den Film
@@ -28,32 +25,14 @@ const DEEP = line([sink - 0.2, 0], [sink + 0.8, 0.75], [ground, 0.62], [TOUCH + 
 const MOTOR = line([bow - 0.01, 0], [bow, 0.05], [inside - 0.01, 0.05], [inside, 0.16], [wave - 0.01, 0.16], [wave, 0], [boat - 0.4, 0], [boat + 0.5, 0.34], [fail, 0.30], [fail + 0.5, 0.18], [FALL - 0.4, 0]), TURNS = line([wave, 0.62], [wave + 0.01, 1.25], [boat, 1.25], [fail - 0.6, 1.0], [fail, 0.96], [fail + 0.45, 0.72], [fail + 0.8, 0.8], [FALL - 0.3, 0.22]);
 const HELPER = line([wake + 0.7, 0], [home, 0.03], [home + 1.4, 0.075], [end - 0.6, 0.04], [end, 0]);   // der Antrieb der Drohne
 
-export class Reel {
+export default class Reel extends Tape {
   /** rides: die beiden Fahrten aus storm.js, wenn es sie schon gibt */
-  constructor(sound, rides = voyages()) {
-    const c = this.ctx = sound.ctx, bus = (to) => { const g = c.createGain(); g.connect(to); return g; };
-    this.sound = sound; this.kit = new Kit(c); this.hall = sound.effectHall;
-    this.near = bus(sound.effects); this.far = c.createBiquadFilter(); this.far.type = 'lowpass'; this.far.frequency.value = 17000; this.far.Q.value = 0.3; this.far.connect(this.near);
-    this.space = bus(sound.effectHall);          // was in den Raum geht, wird mit abgestellt
-    this.music = bus(sound.music); this.echo = bus(sound.musicHall);
-    this.running = {}; this.cue = 0; this.still = -1;
-    this.list = [...this.noises(rides), ...this.score()].sort((a, b) => a[0] - b[0]);
-    prepare(FILM, true);
-  }
+  constructor(sound, rides = voyages()) { super(sound, FILM, ONLY); this.still = -1; this.plan(this.noises(rides), this.score()); }
 
   // ---------------------------------------------------------------------------------------------- Dauernde Klänge
-  /** Führt einen laufenden Klang. Er fängt an, sobald er gebraucht wird, und hört auf, wenn er lange still war */
-  bed(key, name, level, cut, options = {}, speed) {
-    let one = this.running[key];
-    if (!one) { if (level < 0.002) return; one = this.running[key] = this.kit.bed(name, { to: this.near, cut, ...options }); if (!one) { delete this.running[key]; return; } }
-    one.set(level, cut, options.soon, speed);
-    one.idle = level < 0.002 ? (one.idle ?? 0) + 1 : 0;
-    if (one.idle > 90) { one.source.stop(); one.side.disconnect(); delete this.running[key]; }
-  }
-
   beds(s, calm) {
     const gust = clamp(0.46 + 0.62 * (Math.sin(s * 0.9 - 1.2) + Math.sin(s * 0.53 + 1) + Math.sin(s * 1.71 + 2)) / 2.2), storm = STORMY(s) * (calm ? 0.35 : 0.5), near = NEAR(s), { far } = this, cutting = Math.abs(s - inside) < 0.3 || Math.abs(s - wave) < 0.3;
-    const ear = EAR(s); if (Math.abs(ear - (this.ear ?? 0)) > ear * 0.03) { this.ear = ear; far.frequency.setTargetAtTime(ear, this.ctx.currentTime, cutting ? 0.02 : 0.12); }
+    this.open(EAR(s), cutting ? 0.02 : 0.12);
     const lift = s < sink ? swell(2, 4, s) - swell(2, 4, s - 0.7) : 0, crest = clamp(0.5 + lift * 0.55);   // steigt das Wasser, rauscht es heran
     this.bed('wind', 'pink', storm * (0.09 + 0.62 * gust ** 1.6), 300 + 420 * gust, { to: far, type: 'bandpass', q: 0.9, pan: -0.35, rate: 1.07 });
     this.bed('wind2', 'pink', storm * (0.06 + 0.30 * (1 - gust) ** 1.5), 560 + 380 * (1 - gust), { to: far, type: 'bandpass', q: 1.4, pan: 0.45, rate: 0.93 });
@@ -73,7 +52,7 @@ export class Reel {
 
   // ---------------------------------------------------------------------------------------------- Einzelne Geräusche: [Filmzeit, was]
   noises(rides) {
-    const { kit } = this, out = [], hit = (at, name, options = {}) => out.push([at, () => kit.play(name, { to: options.outside ? this.far : this.near, hall: this.space, ...options })]);
+    const out = [], hit = (at, ...rest) => out.push([at, () => this.hit(...rest)]);
     const beep = (at, f, length, level, more = {}) => out.push([at, () => this.sound.tone(this.near, this.space, { f, length, level, ...more })]);
     for (const [at, light, side, near] of BOLTS) {
       if (at > sink) hit(at + 1.2, 'rolling', { outside: true, level: 0.9 * light, wet: 0.2 });
@@ -115,9 +94,6 @@ export class Reel {
   }
 
   // ---------------------------------------------------------------------------------------------- Die Musik, in d-Moll wie das ganze Spiel
-  strings(notes, hold, level, { attack = 1.4, release = 2.2, cut = 2600, voice } = {}) { notes.forEach((n, i) => this.kit.play(voice ?? (n < 52 ? 'celli' : n < 65 ? 'violas' : 'violins'), { to: this.music, hall: this.echo, wet: 0.55, note: n, level: level * (n < 52 ? 1.15 : n < 65 ? 0.8 : 0.55), attack, hold, release, cut, offset: i * 0.9, pan: notes.length > 1 ? (i / (notes.length - 1) - 0.5) * 0.9 : 0 })); }
-  note(name, n, level, more = {}) { this.kit.play(name, { to: this.music, hall: this.echo, wet: 0.7, note: n, level, ...more }); }
-
   score() {
     const out = [], play = (at, action) => out.push([at, action]), chord = (at, ...rest) => play(at, () => this.strings(...rest)), note = (at, ...rest) => play(at, () => this.note(...rest));
     // Sturm: ein tiefer Ton, der wächst. Darüber zum ersten Mal die kleine Melodie, die später das ganze Spiel verbindet
@@ -160,22 +136,10 @@ export class Reel {
     if (i === 6) [74, 81, 79, 84].forEach((n, k) => this.note('glass', n, 0.1, { at: 0.4 + k * 0.36 }));
   }
 
-  // ---------------------------------------------------------------------------------------------- Ablauf
-  /** Mit jedem Bild: Bei Sekunde s ist der Film. calm: Er zeigt Standbilder */
+  /** calm: Der Film zeigt Standbilder */
   follow(s, calm = false) {
-    if (this.done) return;
-    if (Math.abs(s - (this.at ?? -1)) > 0.045 || calm) { this.at = s; this.beds(s, calm); }
-    if (calm) { const i = STILLS.findIndex((at) => Math.abs(at - s) < 0.01); if (i !== this.still) { this.still = i; this.picture(i); } this.cue = this.list.length; return; }
-    while (this.cue < this.list.length && this.list[this.cue][0] <= s) { const [at, action] = this.list[this.cue++]; if (s - at < 0.8) action(); }
-  }
-
-  /** skipped: sofort Ruhe. Sonst klingt die Musik in die des Spiels hinein aus */
-  stop(skipped = true) {
-    if (this.done) return;
-    this.done = true;
-    const t = this.ctx.currentTime, soon = skipped ? 0.12 : 0.5, late = skipped ? 0.18 : 2.4;
-    for (const g of [this.near, this.space]) g.gain.setTargetAtTime(0, t, soon);
-    for (const g of [this.music, this.echo]) g.gain.setTargetAtTime(0, t, late);
-    setTimeout(() => { for (const one of Object.values(this.running)) one.source.stop(); for (const g of [this.near, this.space, this.music, this.echo]) g.disconnect(); this.running = {}; this.list = []; this.kit.buffers = {}; forget(ONLY); }, skipped ? 1500 : 12000);
+    if (!calm || this.done) { super.follow(s); return; }
+    this.beds(s, true); this.cue = this.list.length;
+    const i = STILLS.findIndex((at) => Math.abs(at - s) < 0.01); if (i !== this.still) { this.still = i; this.picture(i); }
   }
 }

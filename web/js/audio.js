@@ -402,38 +402,24 @@ export class Sound {
     this.play({ at: 0.62, f: 73.4, length: 1.8, level: 0.20, wet: 0.5 });
   }
 
-  rise() {
-    if (!this.ready('rise', 1)) return;
-    this.burst(70, 240, 3.4, 0.9);     // die Tanks werden ausgeblasen, der Rumpf ächzt
-    this.burst(520, 2600, 9.6, 0.55);
-    for (const [at, f] of [[0.7, 58], [1.6, 49], [2.3, 65]]) this.play({ at, f, length: 1.3, level: 0.16, type: 'sawtooth', wet: 0.8 });
-    for (let i = 0; i < 20; i++) this.play({ at: 2.7 + i * 0.35, f: hertz(note(i)), length: 1.7, level: 0.028 + i * 0.0016, type: 'triangle', wet: 1 });
-  }
-
-  /** Die Tonspur zum Film am Anfang, siehe reel.js. Solange sie läuft, schweigen Meer und Musik des Spiels. rides: die Fahrten des Boots, siehe storm.js */
-  async film(rides) {
+  /** Die Tonspur zu einem Film: 'reel' der Anfang, 'dawn' das Auftauchen, siehe tape.js. Solange sie läuft, schweigen Meer und Musik des Spiels */
+  async film(name, ...rest) {
     if (!this.ctx) return null;
-    const { Reel } = await import('./reel.js');
+    const { default: Film } = await import(`./${name}.js`);
     this.ambient.gain.setTargetAtTime(0, this.ctx.currentTime, 0.4);
-    return this.reel = new Reel(this, rides);
+    return this.reel = new Film(this, ...rest);
   }
+  /** Bald kommt dieser Film: Seine Klänge rechnet der Computer schon einmal nebenher aus */
+  async warm(name) { if (!this.ctx || this.warmed === name) return; this.warmed = name; const [{ FILM }, { prepare }] = await Promise.all([import(`./${name}.js`), import('./kit.js')]); prepare(FILM); }
 
   /** Der Film ist zu Ende: Das Meer kommt zurück, und die Musik macht mit dem Akkord weiter, der auf den letzten des Films folgt */
   filmed(skipped) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
-    this.reel?.stop(skipped); this.reel = null;
+    const rest = this.reel?.rest ?? 0;   // so lange klingt der letzte Akkord noch allein
+    this.reel?.stop(skipped); this.reel = null; this.warmed = null;
     this.ambient.gain.setTargetAtTime(1, t, skipped ? 0.6 : 2.5);
     [this.phrase] = MOODS[this.mood].phrases; this.queue = this.phrase.slice(skipped ? 0 : 1); this.notes = this.phrase[0]; this.resting = false;
-    this.nextChord = t + (skipped ? 0.6 : 1.2); this.nextBell = t + (skipped ? 1.5 : 6); this.nextPulse = t;
-  }
-
-  /** Die Meridian bricht durch die Wellen und schlägt auf, siehe horizon.js */
-  breach() {
-    if (!this.ready('breach', 1)) return;
-    this.burst(900, 3200, 1.6, 0.9);
-    setTimeout(() => { this.burst(2400, 260, 2.6, 1.3); this.play({ f: 46, length: 1.2, level: 0.30, wet: 0.4 }); }, 2450);
-    setTimeout(() => this.burst(3200, 1200, 4, 0.16), 3300);
-    [0, 4, 7, 11, 12, 16].forEach((k, i) => this.play({ at: 2.7 + i * 0.16, f: hertz(note(k + 5)), length: 3.2, level: 0.05, type: 'triangle', wet: 1 }));
+    this.nextChord = t + (skipped ? 0.6 : 1.2 + rest); this.nextBell = t + (skipped ? 1.5 : 6 + rest); this.nextPulse = t;
   }
 }

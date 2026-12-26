@@ -16,7 +16,7 @@ export class Pages {
     page.after(this.bar);
     new ResizeObserver(() => this.fit()).observe(page);
     page.addEventListener('toggle', () => this.draw(), true);   // eine Frage klappt auf: Der Text wird länger
-    page.addEventListener('load', () => this.draw(), true);     // eine Zeichnung ist da: Jetzt braucht sie ihren Platz, und es können mehr Seiten sein
+    this.sizes = new ResizeObserver(() => this.draw());         // eine Zeichnung ist da und braucht ihren Platz: Jetzt können es mehr Seiten sein. Das Ereignis „load“ käme zu spät
     document.fonts?.addEventListener('loadingdone', () => this.draw());
     let sum = 0;
     page.addEventListener('wheel', (e) => {
@@ -71,6 +71,7 @@ export class Pages {
   draw() {
     this.bar.hidden = !this.on;
     if (!this.on) return;
+    for (const image of this.page.querySelectorAll('img')) this.sizes.observe(image);
     const count = this.count;
     this.at = Math.min(this.at, count - 1);
     this.page.scrollLeft = Math.round(this.at * this.step);

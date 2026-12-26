@@ -5,7 +5,7 @@ import { tr } from './lang.js';
 import * as T from '../vendor/three.js';
 import { Ascent } from './ascent.js';
 import { Environment } from './environment.js';
-import { Horizon } from './horizon.js';
+import { Horizon, OVER } from './horizon.js';
 import { beaconBody, cornerPost, createDrone, crystalGeometry, dress, drillBit, drillBody, drillCore, droneDetails, hullColor, noduleGeometry, random, weld }
   from './models.js';
 import { Particles } from './particles.js';
@@ -450,7 +450,7 @@ export class Scene {
     if (this.surface) this.ascent.film(this.surface, z, w / h, this.camera.position, vector);
     const film = this.prologue?.active ? this.prologue.film(z, w / h, this.camera.position, vector) : 0;   // 1: Der Film bestimmt den Blick, 0: wieder wie immer
     if (free) { this.lens.clear(this.camera.position, dt, vector); this.aside = null; }
-    else if (this.surface < 5 && !film) {   // um Felsen herum, aber weich, damit es beim Drehen nie ruckt
+    else if (this.surface < 2.4 && !film) {   // um Felsen herum, aber weich, damit es beim Drehen nie ruckt
       const p = this.camera.position, raw = p.toArray();
       this.environment.keepClear(p);
       const goal = p.toArray().map((q, k) => q - raw[k]);
@@ -690,6 +690,7 @@ export class Scene {
     this.ascent.update(this.surface, step, scale, time);
     this.residents.update(step, [...this.drones.values()].filter((d) => d.group.visible).map((d) => [d.group.position.x, d.group.position.z]), scale, this.reduced);
     this.environment.update(time, scale, step, this.state?.stands != null, this.camera);
+    this.ascent.meet(this.surface, step, time);
     this.land(scale);
     if (this.state?.yard) {
       this.environment.traces.set(this.state.yard);
@@ -715,7 +716,7 @@ export class Scene {
   draw() {
     const top = this.above;
     if (top) {
-      top.update(this.reduced ? 3 : uniforms.uTime.value, top.clock ?? (this.reduced ? 12 : this.age), this.width / this.height);
+      top.update(this.reduced ? 3 : uniforms.uTime.value, top.clock ?? (this.reduced ? OVER.end : this.age), this.width / this.height);
       top.scale.value = this.particles.material.uniforms.uScale.value;
       this.post.focus(0, 1e3, 1);
       this.post.shared.uShafts.value = 0; this.post.shared.uCrease.value = top.crease ?? 1;   // Schatten in Ecken: nicht dort, wo dichter Dunst davor hängt, sonst scheinen sie hindurch

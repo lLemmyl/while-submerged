@@ -124,6 +124,26 @@ function motor(rate, rand) {
 /** Ein Kurzschluss: Es knistert und brummt */
 function spark(rate, rand) { const d = make(rate, 1.6), n = d.length; let on = 0; for (let i = 0; i < n; i++) { const t = i / rate; if (rand() < 22 / rate) on = 0.4 + rand() * 0.6; on *= 1 - 60 / rate; d[i] = (rand() < 0.05 ? rand() * 2 - 1 : 0) * on * 3 + on * 0.35 * tanh(4 * sin(TAU * 100 * t)) * 0.5; } return level(0.85, low(high(d, rate, 260), rate, 5200, 1)); }
 
+/** Ein Schiffshorn: zwei tiefe Töne, die erst Luft holen, dann stehen sie wie eine Wand */
+function shiphorn(rate, rand, tones) {
+  const n = floor(rate * 4.4), d = new Float32Array(n), air = low(high(white(rand, n), rate, 300), rate, 1600, 1);
+  for (const [f, gain] of tones) { let p = rand(); for (let i = 0; i < n; i++) { const t = i / rate, up = smooth(t, 0, 0.28), bend = 0.965 + 0.035 * up - 0.02 * smooth(t, 3.0, 3.6); p += f * bend * (1 + 0.0015 * sin(TAU * 5.3 * t)) / rate; p -= floor(p); d[i] += (tanh(3.2 * sin(TAU * p) + 1.1) - 0.45 + 0.35 * sin(TAU * 3 * p) + 0.22 * sin(TAU * 5 * p + 1)) * gain; } }
+  for (let i = 0; i < n; i++) { const t = i / rate; d[i] = (d[i] + air[i] * 0.10) * smooth(t, 0, 0.16) * (1 - smooth(t, 3.0, 3.5)); }
+  return level(0.9, low(d, rate, (t) => 340 + 1500 * smooth(t, 0.05, 0.5), 1));
+}
+/** Möwen: Jeder Ruf steigt kurz an und fällt dann ab, heiser vom vielen Schreien. calls: [Beginn, Länge, Höhe] */
+function gull(rate, rand, calls) {
+  const d = make(rate, calls.at(-1)[0] + calls.at(-1)[1] + 0.2), rough = low(white(rand, d.length), rate, 90, 1); level(1, rough);
+  for (const [at, long, f] of calls) { let p = 0; const from = floor(at * rate), n = floor(long * rate); for (let i = 0; i < n; i++) { const u = i / n, pitch = f * (0.72 + 0.42 * smooth(u, 0, 0.22) - 0.40 * smooth(u, 0.30, 1)) * (1 + 0.035 * rough[from + i]); p += TAU * pitch / rate; d[from + i] += (sin(p) + 0.75 * sin(2 * p + 0.4) + 0.55 * sin(3 * p) + 0.28 * sin(4 * p) + 0.15 * sin(5 * p)) * sin(Math.PI * u ** 0.6) ** 0.8 * (0.8 + 0.25 * rough[from + i]); } }
+  return level(0.8, high(low(d, rate, 4800, 1), rate, 500));
+}
+/** Ein Wal singt: lange Bögen, die nach oben gleiten und wieder fallen. path: [Zeit, Tonhöhe] */
+function whale(rate, rand, path) {
+  const n = floor(rate * (path.at(-1)[0] + 0.3)), d = new Float32Array(n), breath = low(pink(rand, n), rate, 900, 1); let p = 0, k = 0;
+  for (let i = 0; i < n; i++) { const t = i / rate; while (k < path.length - 2 && t > path[k + 1][0]) k++; const [a, f, g] = path[k], [b, h, m] = path[k + 1], u = smooth(t, a, b), pitch = f * (h / f) ** u, loud = g + (m - g) * u; p += TAU * pitch * (1 + 0.006 * sin(TAU * 4.1 * t)) / rate; d[i] = (sin(p) + 0.42 * sin(2 * p + 0.6) + 0.20 * sin(3 * p + 1) + 0.09 * sin(4 * p) + breath[i] * 0.35) * loud; }
+  return level(0.85, d);
+}
+
 // ------------------------------------------------------------------------------------------------ Instrumente. Jedes ist auf den Ton gestimmt, der in RECIPES dabeisteht
 const hertz = (note) => 440 * 2 ** ((note - 69) / 12);
 /** Gestrichene Saiten: mehrere Geigen oder Celli, jede etwas anders gestimmt und mit eigenem Beben. Schleife */
@@ -135,6 +155,15 @@ function strings(rate, rand, note) {
   for (let v = 0; v < 6; v++) { const off = 2 ** ((v - 2.5) * 4.2 / 1200 + (rand() - 0.5) * 0.001), beat = 4.6 + rand() * 1.3, deep = 0.0022 + rand() * 0.0014, start = rand() * TAU, pan = v / 5; let p = rand();
     for (let i = 0; i < n; i++) { const t = i / rate; p += f * off * (1 + deep * sin(TAU * beat * t + start)) / rate; p -= floor(p); const q = p * size, j = floor(q), s = wave[j] + (wave[j + 1] - wave[j]) * (q - j), swell = 0.86 + 0.14 * sin(t * (0.9 + v * 0.23) + start); sides[0][i] += s * swell * (1 - pan * 0.75); sides[1][i] += s * swell * (0.25 + pan * 0.75); } }
   return level(0.7, ...sides.map((d) => seam(d, floor(rate * 1.2))));
+}
+/** Hörner: rund und warm, zu viert. Schleife */
+function brass(rate, rand, note) {
+  const f = hertz(note), size = 2048, wave = new Float32Array(size + 1), top = min(40, floor(5000 / f));
+  for (let h = 1; h <= top; h++) { const fh = f * h, colour = 1 / h ** 0.75 * (0.6 + 1.1 * exp(-(((fh - 420) / 260) ** 2))) / (1 + (fh / 1250) ** 2.6); for (let i = 0; i < size; i++) wave[i] += sin(TAU * h * i / size + h * 0.35) * colour; }
+  wave[size] = wave[0];
+  const n = floor(rate * 4.6), sides = [new Float32Array(n), new Float32Array(n)];
+  for (let v = 0; v < 4; v++) { let p = rand(), drift = 0; const off = 2 ** ((v - 1.5) * 4 / 1200), start = rand() * TAU, pan = v / 3; for (let i = 0; i < n; i++) { const t = i / rate; if (i % 512 === 0) drift = drift * 0.92 + (rand() - 0.5) * 0.0007; p += f * off * (1 + drift + 0.0011 * sin(TAU * 4.7 * t + start)) / rate; p -= floor(p); const q = p * size, j = floor(q), s = (wave[j] + (wave[j + 1] - wave[j]) * (q - j)) * (0.92 + 0.08 * sin(t * 1.9 + start)); sides[0][i] += s * (0.9 - pan * 0.6); sides[1][i] += s * (0.3 + pan * 0.6); } }
+  return level(0.7, ...sides.map((d) => seam(d, floor(rate * 1.1))));
 }
 /** Stimmen, die „u“ singen. Schleife */
 function choir(rate, rand, note) {
@@ -194,9 +223,14 @@ export const RECIPES = {
   knock: [32000, (r, q) => strike(r, q, { seconds: 1.4, base: 236, parts: HULL, ring: 0.7, soft: 0.002, thud: 0.4 }), {}],
   motor: [22050, (r, q) => motor(r, q), { loop }],
   spark: [32000, spark, {}],
+  horn: [22050, (r, q) => shiphorn(r, q, [[73.42, 1], [110, 0.7], [146.83, 0.35]]), {}],
+  gull: [32000, (r, q) => gull(r, q, [[0.02, 0.42, 1180], [0.55, 0.30, 1260], [0.92, 0.24, 1290], [1.22, 0.22, 1270], [1.50, 0.26, 1180]]), {}],
+  gull2: [32000, (r, q) => gull(r, q, [[0.02, 0.62, 980], [0.86, 0.50, 1010]]), {}],
+  whale: [22050, (r, q) => whale(r, q, [[0, 118, 0], [0.7, 128, 0.7], [1.9, 330, 1], [2.6, 262, 0.75], [3.4, 172, 0.45], [3.9, 196, 0.2], [4.6, 410, 0.85], [5.4, 300, 0.6], [6.6, 128, 0]]), {}],
   celli: [22050, (r, q) => strings(r, q, 45), { loop, ...at(45) }],
   violas: [32000, (r, q) => strings(r, q, 57), { loop, ...at(57) }],
   violins: [32000, (r, q) => strings(r, q, 71), { loop, ...at(71) }],
+  brass: [22050, (r, q) => brass(r, q, 57), { loop, ...at(57) }],
   choir: [22050, (r, q) => choir(r, q, 62), { loop, ...at(62) }],
   harplow: [32000, (r, q) => harp(r, q, 50, { bright: 0.4 }), at(50)],
   harp: [32000, (r, q) => harp(r, q, 64), at(64)],
