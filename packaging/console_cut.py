@@ -62,15 +62,19 @@ def turned(a):
     return a.transpose(1, 0, 2)
 
 
-def frame(name, slice_, fade=16, quality=86, solid=False):
-    """Rahmen mit neun Feldern: oben und unten, links und rechts wiederholt sich die Mitte"""
+def frame(name, slice_, fade=16, quality=86, shade=True):
+    """Rahmen mit neun Feldern: oben und unten, links und rechts wiederholt sich die Mitte. shade: Sein Schatten läuft außen und innen aus"""
     a = load(name)
     n, s = a.shape[0], slice_ * 2
     band = loop(a.copy(), s, n - s, fade)
     a[:s], a[-s:] = band[:s], band[-s:]
     band = turned(loop(turned(a.copy()), s, n - s, fade))
     a[:, :s], a[:, -s:] = band[:, :s], band[:, -s:]
-    save(name, a, quality, solid)
+    if shade:
+        a, i = soft(a, 12), np.minimum(np.arange(n), np.arange(n)[::-1])
+        t = np.clip((s - np.minimum(i[:, None], i[None])) / (s * .3), 0, 1)
+        a[..., 3] *= t * t * (3 - 2 * t)
+    save(name, a, quality)
 
 
 def tile(name, size, quality=80):
@@ -85,7 +89,7 @@ if OUT == "dial":
     dial()
     sys.exit()
 tile("wall", 1024)
-frame("porthole", 150)
+frame("porthole", 150, shade=False)
 frame("screen", 60)
 frame("card", 40)
 frame("sheet", 75)

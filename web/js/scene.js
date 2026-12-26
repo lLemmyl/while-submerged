@@ -15,6 +15,7 @@ import { CRYSTAL, BASE, RAY_VERTEX, RING_FRAGMENT, SUN, TILE, WATER, seaMaterial
 import { CHAPTERS } from './meridian.js';
 import { Residents } from './residents.js';
 import { LANDINGS } from './station.js';
+import { Studio } from './studio.js';
 import { Surroundings } from './surroundings.js';
 import { bakeTextures } from './textures.js';
 import { Visitors } from './visitors.js';
@@ -548,25 +549,18 @@ export class Scene {
     }
   }
 
-  /** Malt die erste Drohne aus der Nähe in ein anderes Bild. Sie steht dafür, wo sie gerade ist. */
-  portrait(target) {
-    const d = this.drones.get(0), c = this.camera, { height: h, width: w } = this.canvas;
-    if (!d || !this.state || this.above || !w || !h) return;
-    // Ausgeschnitten wird die Mitte. Der Abstand richtet sich danach, damit die Drohne in jedem Fenster ganz hineinpasst
-    const share = target.width / target.height, take = Math.min(w, h * share), away = 0.84 / (2 * Math.tan(c.fov * Math.PI / 360) * (take / share / h));
-    const a = d.yaw + 0.85, at = d.group.position;
-    c.clearViewOffset();
-    c.position.set(at.x + Math.sin(a) * 0.88 * away, at.y + 0.47 * away, at.z + Math.cos(a) * 0.88 * away);
-    vector.set(at.x, at.y + 0.02, at.z);
-    c.lookAt(vector);
-    this.post.focus(0, 1e3, 1);
-    const marks = [...this.drones.values()].map((one) => one.mark).filter((mark) => mark.visible);
-    for (const mark of marks) mark.visible = false;   // der Ring hilft beim Finden, hier läge er quer durchs Bild
-    this.draw();
-    for (const mark of marks) mark.visible = true;
-    target.getContext('2d').drawImage(this.canvas, (w - take) / 2, (h - take / share) / 2, take, take / share, 0, 0, target.width, target.height);
-    this.moveCamera(0, uniforms.uTime.value);   // gleich wieder das gewohnte Bild, sonst blitzt es kurz auf
-    this.draw();
+  /** Was vom Meer durchs Bullauge auf den Stahl fällt: Farbe, wie hell es draußen ist (1: heller Tag) und der Schein eines Ausbruchs */
+  seep() {
+    const { water, sun } = this.environment.life, top = Math.max(...water) ** 0.55, [r, g, b] = [0.16, 0.62, 0.70].map((v, i) => Math.min(1, v * water[i] ** 0.55 / top ** 0.6)), ember = Math.min(1, uniforms.uEmber.value.w / 3.2);
+    return { color: [r + (1 - r) * ember * 0.9, g + (0.42 - g) * ember * 0.9, b + (0.10 - b) * ember * 0.9], bright: clamp((0.3 * sun[0] + 0.6 * sun[1] + 0.1 * sun[2]) / 2.4, 0.12, 1.25), ember };
+  }
+
+  /** Zeigt die erste Drohne aus der Nähe in einem anderen Bild, solange das offen ist. null: wieder nur das Meer. Siehe studio.js */
+  portrait(canvas) {
+    this.studio?.close();
+    this.studio = canvas ? new Studio(this, canvas, this.reduced) : null;
+    this.due = 0;
+    return this.studio;
   }
 
   effect([kind, x, y, text, tint]) {
@@ -646,7 +640,7 @@ export class Scene {
       else if (dt >= 0.03) this.quick = 0;
     }
     if (this.governor.tired && now < this.resume) return;
-    const hidden = this.cover > 1, rate = hidden ? 10 : this.cover ? Math.min(this.limit || 30, 30) : this.limit, limited = rate && !this.governor.tired;
+    const hidden = this.cover > 1, rate = hidden ? 10 : this.studio ? Math.min(this.limit || 60, 60) : this.cover ? Math.min(this.limit || 30, 30) : this.limit, limited = rate && !this.governor.tired;
     if (limited) {   // Wunsch des Spielers. Gemessen wird trotzdem jedes Bild des Bildschirms, sonst hielte die Automatik die Pausen für Ruckeln
       if (!hidden) this.adapt(dt);
       if (now < this.due - 0.003) return;
@@ -704,7 +698,8 @@ export class Scene {
     this.environment.still = this.reduced;
     if (this.prologue?.active) this.prologue.update(step, scale, time);
     this.environment.visit = this.visit > 0.002 ? this.visit : 0;
-    if (!hidden) this.draw();
+    if (hidden) return;
+    if (this.studio) this.studio.frame(step, time); else this.draw();
   }
 
   /**

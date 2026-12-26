@@ -654,8 +654,8 @@ function drawPower(running) {
   if (drawPower.key === `${done} ${total}`) return;
   drawPower.key = `${done} ${total}`;
   box.style.setProperty('--v', done / total);
-  $('#deck').classList.toggle('faint', done < 3);   // am Anfang ist fast kein Strom da, die Lampe flackert
-  $('#deck').style.setProperty('--bright', Math.min(1, 0.55 + done / total).toFixed(2));
+  $('#bulkhead').classList.toggle('faint', done < 3);   // am Anfang ist fast kein Strom da, die Lampe flackert
+  $('#bulkhead').style.setProperty('--bright', Math.min(1, 0.55 + done / total).toFixed(2));
   box.querySelector('.value').textContent = `${percent} %`;
   box.title = box.ariaLabel = tr(`Bordstrom: ${percent} %. ${percent < 100 ? 'Am Ende der Skala ist eine kleine Sonne eingeritzt.' : 'Genug, um aufzutauchen.'}`, `Power on board: ${percent} %. ${percent < 100 ? 'A small sun is scratched in at the end of the scale.' : 'Enough to surface.'}`);
 }
@@ -2697,10 +2697,14 @@ async function start() {
   scene.onBuild = () => sound.build();
   // Licht auf dem Stahl: wandert in kleinen Schritten. Als Animation in jedem Bild halbierte es ohne Grafikkarte die Geschwindigkeit
   const light = $('#water-light');
-  let drift = 0;
+  const walls = [light, $('#seep')];
+  let drift = 0, seen = '';
   setInterval(() => {
-    put(light, 'hidden', scene.level === 'low');
-    if (light.hidden || scene.reduced || document.hidden || scene.mode !== 'play') return;
+    light.classList.toggle('dull', scene.level === 'low');
+    if (document.hidden || scene.mode !== 'play') return;
+    const { color, bright, ember } = scene.seep(), now = [`rgb(${color.map((v) => Math.round(v * 51) * 5).join(' ')})`, bright.toFixed(2), ember.toFixed(2)];   // in Stufen, damit nur dann etwas neu gemalt wird, wenn man es sieht
+    if (seen !== (seen = now.join())) for (const wall of walls) ['--sea', '--bright', '--ember'].forEach((key, i) => wall.style.setProperty(key, now[i]));
+    if (scene.reduced || scene.level === 'low') return;
     drift = (drift + 0.7) % 260;
     light.style.setProperty('--drift', `${drift.toFixed(1)}px`);
   }, 100);

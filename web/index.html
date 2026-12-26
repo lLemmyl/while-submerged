@@ -17,7 +17,9 @@
   <i id="sight-pin" hidden></i>
   <aside id="sight" role="status" hidden><h2></h2><p></p></aside>
 
-  <div id="deck" aria-hidden="true"><i id="bulkhead"></i></div>
+  <div id="deck" aria-hidden="true"></div>
+  <div id="seep" aria-hidden="true"></div>
+  <i id="bulkhead" aria-hidden="true"></i>
   <header id="resources" aria-label="Rohstoffe" data-en-label="Resources"></header>
   <button id="sea" type="button" title="Im Handbuch nachlesen" data-en-label="Read about it in the handbook" hidden><i></i><span role="status"></span></button>
   <button id="clock" type="button" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 3h10M5 17h10M6 3c0 4 4 5 4 7s-4 3-4 7M14 3c0 4-4 5-4 7s4 3 4 7"/></svg><span></span></button>
@@ -220,8 +222,11 @@
   </dialog>
   <dialog id="look" aria-labelledby="look-title">
     <div class="missions-head"><h2 id="look-title" data-en="Your drone">Deine Drohne</h2><button class="close" type="button" aria-label="Schließen" data-en-label="Close">×</button></div>
+    <div class="look-stage">
+      <canvas width="600" height="600" tabindex="0" role="application" aria-label="So sieht deine Drohne aus. Mit den Pfeiltasten drehst du sie" data-en-label="This is what your drone looks like. Turn it with the arrow keys"></canvas>
+      <p><span data-en="Drag to turn it.">Zieh am Bild, dann dreht sie sich.</span> <button class="look-front" type="button" data-en="From the front">Von vorn</button></p>
+    </div>
     <div class="look-body" tabindex="-1">
-      <canvas width="900" height="400" role="img" aria-label="So sieht deine Drohne aus" data-en-label="This is what your drone looks like"></canvas>
       <p><span data-en="Every achievement unlocks something new. Bought upgrades show up on the drone by themselves.">Jeder Erfolg schaltet etwas Neues frei. Gekaufte Upgrades sieht man ihr von selbst an.</span> <b class="look-count"></b></p>
       <div class="look-groups"></div>
     </div>

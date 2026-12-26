@@ -62,16 +62,28 @@ function picture(shapes, color) {
   return svg;
 }
 
-/** look(): jetziges Aussehen, earned(): Anzahl der Erfolge, choose(neues Aussehen), portrait(canvas): malt die Drohne hinein */
+/** look(): jetziges Aussehen, earned(): Anzahl der Erfolge, choose(neues Aussehen), portrait(canvas): zeigt die Drohne darin, bis portrait(null) kommt, siehe studio.js */
 export class LookWindow {
   constructor(box, actions) {
     Object.assign(this, { box, ...actions });
+    this.canvas = box.querySelector('canvas');
     box.querySelector('.close').onclick = () => box.close();
+    box.querySelector('.look-front').onclick = () => { this.studio?.front(); this.canvas.focus(); };
+    box.addEventListener('close', () => { this.studio = null; this.portrait(null); });
+    new ResizeObserver(() => this.fit()).observe(this.canvas);
+  }
+
+  /** So viele Bildpunkte, wie der Bildschirm dort zeigt */
+  fit() {
+    const { clientWidth: w, clientHeight: h } = this.canvas, k = Math.min(2, devicePixelRatio);
+    if (w && h) Object.assign(this.canvas, { width: Math.round(w * k), height: Math.round(h * k) });
   }
 
   open() {
     this.box.showModal();
     this.draw();
+    this.fit();
+    this.studio = this.portrait(this.canvas);
     this.box.querySelector('.look-body').scrollTop = 0;
   }
 
@@ -79,7 +91,7 @@ export class LookWindow {
     const now = this.look(), earned = this.earned();
     this.box.querySelector('.look-groups').replaceChildren(...GROUPS.flatMap(([kind, all, title]) => [el('h3', { textContent: tr(...title) }),
       el('div', { className: 'look-row', role: 'group', ariaLabel: tr(...title) }, ...Object.entries(all).map(([key, [color, need, name, shapes]]) => {
-        const open = need <= earned, button = el('button', { type: 'button', disabled: !open, onclick: () => { this.choose({ ...now, [kind]: key }); this.draw(`${kind} ${key}`); } },
+        const open = need <= earned, button = el('button', { type: 'button', disabled: !open, onclick: () => { this.choose({ ...now, [kind]: key }); this.draw(`${kind} ${key}`); if (kind === 'sticker' && key !== 'none') this.studio?.sticker(); } },
           kind === 'sticker' && shapes.length ? picture(shapes, color) : el('i'), el('span', {}, tr(...name), ...(open ? [] : [el('small', { textContent: tr(`ab ${need} ${need === 1 ? 'Erfolg' : 'Erfolgen'}`, `from ${need} ${need === 1 ? 'achievement' : 'achievements'}`) })])));
         button.style.setProperty('--c', color || 'transparent');
         button.ariaPressed = String(now[kind] === key);
@@ -88,6 +100,5 @@ export class LookWindow {
       }))]));
     this.box.querySelector('.look-count').textContent = tr(`Du hast ${earned} ${earned === 1 ? 'Erfolg' : 'Erfolge'}.`, `You have ${earned} ${earned === 1 ? 'achievement' : 'achievements'}.`);
     if (focus) this.box.querySelector(`[data-pick="${focus}"]`)?.focus();
-    this.portrait(this.box.querySelector('canvas'));
   }
 }
