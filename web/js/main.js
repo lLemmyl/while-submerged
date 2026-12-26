@@ -579,6 +579,8 @@ function buildResources() {
     resources[item.key] = { ...item, box, amount, spoken, rate, flow, last, told, coin };
     shown[item.key] = null;
   }
+  $('#resources').append($('#all-counters'));
+  $('#all-counters').onclick = () => openCounters(!$('#resources').classList.contains('open'));
 }
 
 /** Das Schild unter einem Zähler ist breiter als er. Am Rand rückt es nach innen, damit es immer ganz zu lesen ist. */
@@ -645,28 +647,63 @@ function counterWidth(names, compact, tight) {
   const amount = el('b');
   flaps(amount, number(tight ? 888888 : 8888888), 0);
   const probe = el('div', { className: `probe${compact ? ' compact' : ''}${tight ? ' tight' : ''}`, ariaHidden: 'true' },
-    el('div', { className: 'resource' }, icon(ICONS.nodule), el('div', {}, amount, ...[...names, `${number(8888)}/min`].map((textContent) => el('small', { textContent })))));
+    el('div', { className: 'resource' }, icon(ICONS.nodule), el('div', {}, amount, ...names.map((textContent) => el('small', { textContent })), el('small', { className: 'rate', textContent: `${number(8888)}/min` }))));
   document.body.append(probe);
   const width = Math.ceil(probe.firstChild.getBoundingClientRect().width);
   probe.remove();
   return (counterWidth[key] = width);
 }
 
-/** Zähler anordnen: Name und Zahl müssen immer ganz zu lesen sein. Wird es eng, werden erst die Schilder kleiner, damit eine Reihe reicht. Dann gibt es weniger Spalten, dann kein Symbol, zuletzt kleinere Schrift. */
+/** Zähler anordnen: immer nur eine Reihe, damit das Bullauge groß bleibt. Name und Zahl müssen ganz zu lesen sein. Passen nicht alle nebeneinander,
+ *  stehen dort die, um die es gerade geht (siehe chooseCounters), und die Taste daneben klappt die Tafel mit allen herunter. */
 function placeCounters() {
-  const box = $('#resources'), known = state.known, n = known.length, names = known.map((key) => resources[key].name), room = (columns) => (box.clientWidth - 8 * (columns - 1)) / columns;
-  // Spalten, kleine Schilder, ohne Symbol
-  const ways = n > 5 ? [[6, 1, 0], [6, 1, 1], [5, 1, 0], [5, 1, 1], [4, 1, 0], [4, 1, 1], [3, 1, 0], [3, 1, 1]] : [[n, 0, 0], [n, 1, 0], [n, 1, 1], [4, 0, 0], [3, 0, 0], [3, 1, 0], [3, 1, 1]].filter(([columns]) => columns <= n);
-  const [columns, compact, tight] = (ways.find(([columns, ...how]) => room(columns) >= counterWidth(names, ...how)) ?? ways.at(-1)).map((v, i) => (i ? Boolean(v) : v));
+  const box = $('#resources'), known = state.known, n = known.length, names = known.map((key) => resources[key].name), KEY = 70;
+  const room = (columns, spare) => (box.clientWidth - spare - 8 * (columns - 1)) / columns, fits = (columns, compact, tight, spare) => room(columns, spare) >= counterWidth(names, compact, tight);
+  let columns = n, [compact, tight] = [[false, false], [true, false], [true, true]].find((way) => fits(n, ...way, 0) && (!way[1] || n < 5)) ?? [];
+  const more = compact === undefined;
+  if (more) {
+    const most = (...way) => { let c = n - 1; while (c > 1 && !fits(c, ...way, KEY)) c--; return c; };
+    [columns, compact, tight] = [[false, false], [true, false], [true, true]].map((way) => [most(...way), ...way]).find(([c, , last]) => c >= 3 || last);
+    columns = Math.max(2, columns);
+  }
   box.classList.toggle('compact', compact);
-  box.classList.toggle('low', n > columns && innerHeight < 1000);   // mehrere Reihen und wenig Höhe: Die Menge je Minute steht dann nur im Schild, das aufklappt
+  box.classList.toggle('low', compact && innerHeight < 700);   // schmale Zähler und wenig Höhe: Die Menge je Minute steht dann nur im Schild, das aufklappt
+  box.classList.toggle('more', more);
   box.style.setProperty('--columns', columns);
-  box.style.setProperty('--fit', Math.max(0.72, Math.min(1, (room(columns) - 16) / (counterWidth(names, compact, tight) - 12))).toFixed(2));
+  box.style.setProperty('--fit', Math.max(0.72, Math.min(1, (room(columns, more ? KEY : 0) - 16) / (counterWidth(names, compact, tight) - 12))).toFixed(2));
   if (tight !== Boolean(drawResources.tight)) {
     drawResources.tight = tight;
     box.classList.toggle('tight', tight);
     for (const key in shown) shown[key] = null;
   }
+  const all = $('#all-counters');
+  put(all, 'hidden', !more);
+  put(all.querySelector('b'), 'textContent', String(n));
+  if (!more) openCounters(false);
+  chooseCounters(more ? columns : n);
+}
+/** Welche Rohstoffe in die eine Reihe kommen: die der Mission, dann die, die das Programm gerade sammelt, dann die zuletzt geänderten.
+ *  Wer schon dort steht, bleibt möglichst, und die Reihenfolge ist immer dieselbe. */
+function chooseCounters(places) {
+  const now = performance.now(), wanted = new Set((state.goals ?? []).map(([item]) => item));
+  const score = (key, i) => { const r = resources[key]; return (held[key] > 0 || r.urgent > now ? 2000 : 0) + (wanted.has(key) ? 1000 : 0) + (state.rates[key] > 0 ? 300 : 0) + Math.max(0, 200 - (now - (r.moved ?? -1e9)) / 500) + (r.box.classList.contains('off') ? 0 : 60) + (state.items[key] > 0 ? 30 : 0) - i * 0.1; };
+  const chosen = new Set(state.known.map((key, i) => [key, score(key, i)]).sort((a, b) => b[1] - a[1]).slice(0, places).map(([key]) => key));
+  const open = $('#resources').classList.contains('open');
+  let place = 0;
+  for (const key of state.known) {
+    const { box } = resources[key], off = !chosen.has(key);
+    box.classList.toggle('off', off);
+    if (open || !off) { const column = String(place++ % places + 1); if (box.style.gridColumn !== column) box.style.gridColumn = column; }   // die letzte Spalte gehört der Taste
+  }
+}
+/** Die Tafel mit allen Rohstoffen klappt vor dem Bullauge herunter und wieder hoch. */
+function openCounters(on) {
+  const box = $('#resources'), all = $('#all-counters');
+  if (box.classList.contains('open') === on && all.title) return;
+  box.classList.toggle('open', on);
+  all.ariaExpanded = String(on);
+  if (state?.known.length > 0) chooseCounters(Number(box.style.getPropertyValue('--columns')));
+  all.title = all.ariaLabel = on ? tr('Wieder nur die wichtigsten Rohstoffe zeigen', 'Show only the most important resources again') : tr('Alle Rohstoffe zeigen', 'Show all resources');
 }
 
 // Die Belohnung kommt erst sichtbar dazu, wenn man die Meldung gelesen hat. Sonst zeigt der Zähler etwas anderes als das eigene Programm
@@ -680,7 +717,8 @@ function lootOf(indices) {
 /** Die Belohnung zählt oben erst mit, wenn sie dort ankommt: Die Meldung ruft land(item), sobald sie hinübergeflogen ist, siehe flyLoot(). Spätestens nach wait Millisekunden kommt sie von selbst. */
 function payLater(indices, wait = 1300) {
   const sum = lootOf(indices), reset = state.reset, open = new Set(Object.keys(sum));
-  for (const [item, amount] of Object.entries(sum)) held[item] = (held[item] ?? 0) + amount;
+  for (const [item, amount] of Object.entries(sum)) { held[item] = (held[item] ?? 0) + amount; resources[item].urgent = performance.now() + wait + 6000; }
+  if (state.known.length) placeCounters();   // die Belohnung braucht ihr Schild, bevor sie losfliegt
   const land = (item) => {
     if (!open.delete(item)) return;
     held[item] -= sum[item];
@@ -723,6 +761,7 @@ function drawResources(dt) {
   for (const [key, r] of Object.entries(resources)) {
     const goal = Math.max(0, state.items[key] - (held[key] ?? 0)), value = shown[key];
     if (value === goal) continue;
+    if (value !== null) r.moved = performance.now();
     if (value !== null && goal > value && !r.box.classList.contains('gain')) {
       r.box.classList.add('gain');
       setTimeout(() => r.box.classList.remove('gain'), 450);
@@ -1719,8 +1758,8 @@ function buildTree() {
     const price = el('div', { className: 'price' });
     const picture = el('button', { type: 'button', className: 'picture', ariaLabel: tr(`${u.title}: ansehen`, `${u.title}: look at it`), onclick: () => pickPart(u.key) }, thing(u.key));
     const button = el('button', { type: 'button', className: 'buy', onclick: () => buy(u.key) });
-    node.append(picture, el('h3', { textContent: u.title }), codeName(u.code), pips, price, button);
-    node.addEventListener('focusin', () => pickPart(u.key));
+    node.append(picture, el('h3', { textContent: u.title, className: u.title.length > 10 ? 'long' : '' }), codeName(u.code), pips, price, button);
+    node.addEventListener('focusin', (e) => { if (e.target.matches(':focus-visible')) pickPart(u.key); });
     node.addEventListener('click', () => pickPart(u.key));
     node.dataset.goal = tr('Deine Mission', 'Your mission');
     $('#tree').append(node);
@@ -1806,30 +1845,49 @@ function drawChapter() {
   nodes.outer_field.node.hidden = state.station === null;
 }
 
-/** Rohrplan wie auf den Schautafeln in echten Booten: rechte Winkel, leere Rohre für das, was noch fehlt, und gefüllte in der Farbe ihres Systems. */
-const PIPES = { drive: '#c23b2b', drills: '#c98a1b', nodules: '#4f8f3a', size: '#c98a1b', crystals: '#2f74b5', tuner: '#7a57a8', beacons: '#1f8f86', sonar: '#2f74b5', fleet: '#c23b2b' };
+/** Rückt die Schalttafel aufs Raster: Module sind ganze Kacheln breit, und ihre Mitte liegt auf der Mitte einer Kachel, damit die Leitungen mitten durch die Kacheln laufen. */
+const TILE = 20, ROWS = 12;   // Kachel und Abstand der Reihen, in Bildpunkten
+function fitBoard() {
+  const tree = $('#tree'), view = $('.tree-scroll'), type = parseFloat(document.documentElement.style.getPropertyValue('--type')) || 1;
+  if (!view.clientWidth) return;
+  const wide = Math.max(138 * type, Math.min(280, (view.clientWidth - 26 - 5 * 2 * TILE) / 6));
+  tree.style.setProperty('--cell', `${Math.floor(wide / TILE + 0.12) * TILE}px`);
+  tree.style.setProperty('--high', 'auto');
+  tree.classList.add('bare');   // zum Messen ohne die Fenster
+  const cards = Object.values(nodes).filter((n) => n.node.offsetHeight), flat = cards.filter((n) => n.node.querySelector('code').offsetHeight < 24 * type);   // ein Name über zwei Zeilen darf sein Fenster kleiner machen
+  const least = Math.max(...(flat.length ? flat : cards).map((n) => n.node.offsetHeight)), room = (view.clientHeight - 24) / READABLE;   // least: so hoch ist ein Modul ohne sein Fenster
+  // Alle drei Reihen sollen ganz zu sehen sein. Was an Höhe übrig ist, bekommt das Fenster mit dem Teil. Von Reihe zu Reihe sind es immer ganze Kacheln
+  const step = Math.max(Math.ceil((Math.max(least + 46, $('#legend').offsetHeight) + ROWS) / TILE), Math.floor(Math.min(least + 170 + ROWS, (room + ROWS) / 3) / TILE)) * TILE, high = step - ROWS;
+  tree.classList.remove('bare');
+  tree.style.setProperty('--shelf', `${high - least}px`);
+  tree.style.setProperty('--high', `${high}px`);
+  fitBoard.shift = (high / 2 + TILE / 2) % TILE;   // die Leitungen laufen auf halber Höhe der Module, dort muss die Mitte einer Kachel sein
+}
+/** Blindschaltbild: Leuchtstreifen mit rechten Winkeln, jeder in der Farbe seines Systems. Hinter einem eingebauten Teil steht das Ventil offen, der Streifen leuchtet, und es fließt. */
+const PIPES = { drive: '#e2402c', drills: '#e8a01c', nodules: '#58b03f', size: '#e8a01c', crystals: '#2d8be0', tuner: '#9a6be0', beacons: '#17b3a4', sonar: '#2d8be0', fleet: '#e2402c', surface: '#2d8be0', mussels: '#9a6be0', market: '#e8a01c', workshop: '#58b03f', station: '#17b3a4' };
 function drawLinks() {
-  const paths = [], add = (d, kind, color) => {
-    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    path.setAttribute('d', d);
-    path.setAttribute('class', kind);
-    if (color) path.style.setProperty('--pipe-color', color);
-    paths.push(path);
-  }, all = [];
+  fitBoard();
+  const parts = [], svg = (tag, attributes) => { const node = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [k, v] of Object.entries(attributes)) node.setAttribute(k, v); parts.push(node); return node; };
+  const add = (d, kind, color, shift) => svg('path', { d, class: kind, ...(shift ? { transform: `translate(${shift} ${shift})` } : {}) }).style.setProperty('--pipe-color', color);
+  const pipes = [], taps = new Map();
   for (const n of Object.values(nodes)) for (const need of n.node.hidden ? [] : n.needs) {
-    const a = nodes[need].node, b = n.node;
-    const x1 = a.offsetLeft + a.offsetWidth, y1 = a.offsetTop + a.offsetHeight / 2;
-    const x2 = b.offsetLeft, y2 = b.offsetTop + b.offsetHeight / 2, gap = parseFloat(getComputedStyle($('#tree')).columnGap), m = x2 - gap / 2, way = Math.sign(y2 - y1), r = Math.min(9, Math.abs(y2 - y1) / 2);
-    all.push([way ? `M${x1} ${y1}H${m - r}Q${m} ${y1} ${m} ${y1 + way * r}V${y2 - way * r}Q${m} ${y2} ${m + r} ${y2}H${x2}` : `M${x1} ${y1}H${x2}`, state.levels[need] > 0, PIPES[need] ?? '#2f74b5', x2, y2]);
+    const a = nodes[need].node, b = n.node, on = state.levels[need] > 0;
+    const x1 = a.offsetLeft + a.offsetWidth, y1 = a.offsetTop + a.offsetHeight / 2, x2 = b.offsetLeft, y2 = b.offsetTop + b.offsetHeight / 2;
+    pipes.push({ d: y1 === y2 ? `M${x1} ${y1}H${x2}` : `M${x1} ${y1}H${x2 - TILE / 2}V${y2}H${x2}`, on, color: PIPES[need] ?? '#2d8be0' });
+    taps.set(need, [x1, y1 - TILE / 2, on]);
   }
-  all.sort((a, b) => a[1] - b[1]);   // gefüllte Rohre liegen über leeren
-  for (const [d] of all) add(d, 'case');
-  for (const [d, on, color, x, y] of all) {
-    add(d, on ? 'core on' : 'core', on && color);
-    if (on) add(d, 'flow');
-    add(`M${x - 10} ${y - 6.5}L${x - 1} ${y}L${x - 10} ${y + 6.5}Z`, 'arrow');
+  pipes.sort((a, b) => a.on - b.on);   // was leuchtet, liegt über dem, was aus ist
+  for (const { d } of pipes) add(d, 'dent', '', 1);
+  for (const { d, on, color } of pipes) if (on) add(d, 'halo', color);
+  for (const { d, on, color } of pipes) {
+    add(d, on ? 'core on' : 'case', color);
+    if (on) add(d, 'glow', color);
+    add(d, 'edge', color, -4);
+    add(d, 'joint', color);
+    if (on) add(d, 'flow', color);
   }
-  $('#links').replaceChildren(...paths);
+  for (const [x, y, on] of taps.values()) svg('image', { href: `surfaces/tap${on ? '-on' : ''}.webp`, x, y, width: TILE, height: TILE });
+  $('#links').replaceChildren(...parts);
 }
 
 function sheet(id, open = $(id).hidden) {
@@ -1837,94 +1895,138 @@ function sheet(id, open = $(id).hidden) {
   for (const other of ['#upgrades', '#handbook', '#coach']) $(other).hidden = other !== id || !open;
   $('#menu').hidden = true;
   $('#open-handbook').classList.toggle('active', !$('#handbook').hidden);
-  if (!$('#upgrades').hidden && state) { drawChapter(); pickPart(($('.node.goal') && Object.values(nodes).find((n) => n.node.matches('.goal')) || Object.values(nodes).find((n) => !n.node.hidden && partOf(n).able) || nodes[drawPart.key] || nodes.drive).key); drawTree(true); drawLinks(); setZoom(store.get('zoom', null)); centerTree(); }
+  if (!$('#upgrades').hidden && state) { drawChapter(); pickPart(($('.node.goal') && Object.values(nodes).find((n) => n.node.matches('.goal')) || Object.values(nodes).find((n) => !n.node.hidden && partOf(n).able) || nodes[drawPart.key] || nodes.drive).key); drawTree(true); drawLinks(); homeBoard(); }
 }
 
-// Größe der Karten: verkleinert wird nur das Bild, die Karten selbst merken nichts davon
-let zoom = 1;
-const READABLE = 0.93;   // 13 Pixel große Schrift bleibt so bei 12
-const fitZoom = () => { const view = $('.tree-scroll'), tree = $('#tree'); return Math.min(1, (view.clientWidth - 40) / tree.offsetWidth, (view.clientHeight - 40) / tree.offsetHeight); };
-/** null: von selbst so, dass keine Reihe abgeschnitten ist, solange die Schrift lesbar bleibt. Sonst verschiebt man den Baum */
-function setZoom(value) {
-  const tree = $('#tree'), rows = ($('.tree-scroll').clientHeight - 40) / tree.offsetHeight, least = Math.min(0.5, fitZoom());
-  zoom = Math.max(least, Math.min(1.3, Number(value) || Math.max(READABLE, Math.min(1, rows))));
-  tree.style.transform = `scale(${zoom})`;
-  tree.style.margin = `0 ${tree.offsetWidth * (zoom - 1)}px ${tree.offsetHeight * (zoom - 1)}px 0`;
+// Der Blick auf die Schalttafel. Man führt ihn wie den in die Welt (lens.js): Mausrad oder zwei Finger holen heran, worauf man zeigt, Ziehen verschiebt, Doppelklick stellt alles zurück.
+const READABLE = 0.93, CLOSEST = 2, EDGE = 13;   // 13 Pixel große Schrift bleibt so bei 12; so nah kommt man heran; Rand um die Tafel
+const look = { x: 0, y: 0, z: 1 }, aim = { x: 0, y: 0, z: 1 };   // wo die Tafel gerade liegt und wohin sie unterwegs ist: linke obere Ecke und Maßstab
+let own = false, pace = 12, gliding = 0;   // own: selbst bewegt, dann bleibt der Blick, wo er ist
+const boardSize = () => { const view = $('.tree-scroll'), tree = $('#tree'); return { W: view.clientWidth, H: view.clientHeight, w: tree.offsetWidth, h: tree.offsetHeight }; };
+const fitZoom = ({ W, H, w, h } = boardSize()) => Math.min(1, (W - 2 * EDGE) / w, (H - 24) / h);
+/** Ohne Wunsch so, dass keine Reihe abgeschnitten ist, solange die Schrift lesbar bleibt. Sonst verschiebt man die Tafel */
+function limitZoom(value, b = boardSize()) {
+  const rows = Math.min((b.H - 24) / b.h, $('#tree').classList.contains('short') ? (b.W - 2 * EDGE) / b.w : 1);
+  return Math.max(Math.min(0.5, fitZoom(b)), Math.min(CLOSEST, Number(value) || Math.max(READABLE, Math.min(1, rows))));
+}
+/** Zeichnet die Tafel dort, wo sie gerade liegt. Die Kacheln sind der Hintergrund des Fensters und reichen bis an den Rand, ihr Raster wandert mit. */
+function placeBoard() {
+  const view = $('.tree-scroll'), dots = gliding ? 1000 : devicePixelRatio, at = (v) => Math.round(v * dots) / dots;   // in Ruhe liegt alles auf ganzen Bildpunkten und ist scharf
+  const x = at(look.x), y = at(look.y);
+  $('#tree').style.transform = `translate(${x}px, ${y}px) scale(${look.z})`;
+  view.style.backgroundPosition = `${x}px ${y + (fitBoard.shift ?? 0) * look.z}px`;
+  view.style.backgroundSize = `${8 * TILE * look.z}px`;
+}
+/** Bewegt den Blick. gentle: weich, sonst sofort. free: So weit darf man ziehen, sonst bleibt kein leerer Rand */
+function lookAt(to, { gentle = false, free = true, speed = 12 } = {}) {
+  const b = boardSize(), z = limitZoom(to.z ?? aim.z, b);
+  const hold = (v, size, room) => {
+    if (free) return Math.max(room / 2 - size, Math.min(room / 2, v));   // die Mitte des Fensters bleibt immer über der Tafel
+    const [low, high] = [EDGE, room - EDGE - size].sort((p, q) => p - q);
+    return Math.max(low, Math.min(high, v));
+  };
+  Object.assign(aim, { z, x: hold(to.x, b.w * z, b.W), y: hold(to.y, b.h * z, b.H) });
   const [less, , more] = $('#zoom').children;
-  less.disabled = zoom <= least + 0.001;
-  more.disabled = zoom >= 1.299;
+  less.disabled = z <= limitZoom(0.001, b) + 0.001;
+  more.disabled = z >= CLOSEST - 0.001;
+  pace = speed;
+  if (gentle && !scene.reduced) { gliding ||= requestAnimationFrame(glide); return; }
+  cancelAnimationFrame(gliding);
+  gliding = 0;
+  Object.assign(look, aim);
+  placeBoard();
 }
-/** Ändert die Größe. Was unter (x, y) liegt, bleibt dort, ohne Angabe die Mitte. */
-function zoomTo(value, x, y) {
-  const view = $('.tree-scroll'), tree = $('#tree'), a = view.getBoundingClientRect(), before = tree.getBoundingClientRect(), old = zoom;
-  x ??= a.left + a.width / 2;
-  y ??= a.top + a.height / 2;
-  setZoom(value);
-  store.set('zoom', zoom);
-  const after = tree.getBoundingClientRect();
-  view.scrollBy(after.left + (x - before.left) / old * zoom - x, after.top + (y - before.top) / old * zoom - y);
+function glide(now) {
+  const step = Math.min(0.05, (now - (glide.last ?? now - 16)) / 1000), k = 1 - Math.exp(-pace * step), { z } = look;
+  glide.last = now;
+  for (const key of ['x', 'y', 'z']) look[key] += (aim[key] - look[key]) * k;   // alle drei im gleichen Takt: So bleibt beim Zoomen genau das unter der Maus, was dort war
+  if ($('#upgrades').hidden || (Math.hypot(aim.x - look.x, aim.y - look.y) < 0.3 && Math.abs(aim.z - z) < 0.0006)) { gliding = 0; glide.last = null; Object.assign(look, aim); } else gliding = requestAnimationFrame(glide);
+  $('.tree-scroll').classList.toggle('moving', gliding > 0);
+  placeBoard();
 }
-function zoomTree() {
+/** Der gewohnte Blick: die ganze Tafel. Passt sie nicht hinein, dann der Teil mit der aktuellen Mission. */
+function homeBoard(gentle = false) {
+  const b = boardSize(), z = limitZoom(store.get('zoom', null), b), goal = $('.node.goal') ?? $('#tree .node');
+  const middle = (size, center, room) => (size + 2 * EDGE <= room ? (room - size) / 2 : room / 2 - center);
+  own = false;
+  lookAt({ z, x: middle(b.w * z, (goal.offsetLeft + goal.offsetWidth / 2) * z, b.W), y: middle(b.h * z, (goal.offsetTop + goal.offsetHeight / 2) * z, b.H) }, { gentle, free: false });
+}
+/** Zoomt. Was unter (x, y) liegt, bleibt dort, ohne Angabe die Mitte. */
+function zoomBoard(by, x, y, gentle = true) {
+  const a = $('.tree-scroll'), box = a.getBoundingClientRect(), px = x === undefined ? a.clientWidth / 2 : x - box.left - a.clientLeft, py = y === undefined ? a.clientHeight / 2 : y - box.top - a.clientTop;
+  const z = limitZoom(aim.z * by), k = z / look.z;
+  own = true;
+  lookAt({ z, x: px - (px - look.x) * k, y: py - (py - look.y) * k }, { gentle, free: by > 1 });
+}
+function steerBoard() {
+  $('#lamp-test').onclick = () => { $('#tree').classList.add('testing'); clearTimeout(steerBoard.test); steerBoard.test = setTimeout(() => $('#tree').classList.remove('testing'), 1400); };   // wie an echten Tafeln: zeigt, dass jede Lampe geht
+  const view = $('.tree-scroll'), [less, all, more] = $('#zoom').children;
   // Kommt ein Rohstoff dazu, wird die Zeile oben höher. Dann rechnet das Fenster neu, wie viel Platz den Karten bleibt
   let size = '';
   new ResizeObserver(() => {
-    const now = [$('.tree-scroll').clientWidth, $('.tree-scroll').clientHeight, $('#tree').offsetWidth, $('#tree').offsetHeight].join();
+    const now = Object.values(boardSize()).join();
     if ($('#upgrades').hidden || now === size) return;
     size = now;
     drawLinks();
-    setZoom(store.get('zoom', null));
-  }).observe($('.tree-scroll'));
-  const view = $('.tree-scroll'), [less, all, more] = $('#zoom').children, fingers = new Map();
-  less.onclick = () => zoomTo(zoom / 1.2);
-  more.onclick = () => zoomTo(zoom * 1.2);
-  all.onclick = () => { zoomTo(fitZoom()); centerTree(); };
-  view.addEventListener('wheel', (e) => { if (e.ctrlKey || e.metaKey) { e.preventDefault(); zoomTo(zoom * Math.exp(-e.deltaY / 400), e.clientX, e.clientY); } }, { passive: false });
-  // Mit zwei Fingern auseinander- und zusammenziehen
-  const spread = () => { const [a, b] = [...fingers.values()]; return [Math.hypot(a.x - b.x, a.y - b.y), (a.x + b.x) / 2, (a.y + b.y) / 2]; };
-  let start = null;
-  view.addEventListener('touchstart', (e) => { fingers.clear(); for (const t of e.touches) fingers.set(t.identifier, { x: t.clientX, y: t.clientY }); start = fingers.size === 2 ? [spread()[0], zoom] : null; }, { passive: true });
-  view.addEventListener('touchmove', (e) => {
-    if (!start || e.touches.length !== 2) return;
-    e.preventDefault();
-    for (const t of e.touches) fingers.set(t.identifier, { x: t.clientX, y: t.clientY });
-    const [wide, x, y] = spread();
-    zoomTo(start[1] * wide / start[0], x, y);
-  }, { passive: false });
-  for (const type of ['touchend', 'touchcancel']) view.addEventListener(type, () => { start = null; });
-}
-
-/** Zeigt den ganzen Baum. Passt er nicht hinein, dann den Teil mit der aktuellen Mission. */
-function centerTree() {
-  const view = $('.tree-scroll'), tree = $('#tree'), goal = $('.node.goal') ?? tree.querySelector('.node');
-  const place = (start, size, center, room) => (size + 40 <= room ? start + (size - room) / 2
-    : Math.max(start - 20, Math.min(start + center - room / 2, start + size + 20 - room)));
-  const a = view.getBoundingClientRect(), b = tree.getBoundingClientRect();
-  view.scrollTo(
-    place(b.left - a.left + view.scrollLeft, tree.offsetWidth * zoom, (goal.offsetLeft + goal.offsetWidth / 2) * zoom, view.clientWidth),
-    place(b.top - a.top + view.scrollTop, tree.offsetHeight * zoom, (goal.offsetTop + goal.offsetHeight / 2) * zoom, view.clientHeight));
-}
-
-/** Verschieben mit gedrückter Maustaste. Ein Klick ohne Bewegung bleibt ein Klick. */
-function dragTree() {
-  const view = $('.tree-scroll');
-  let from = null;
+    if (own) lookAt(aim); else homeBoard();
+  }).observe(view);
+  // Die Tasten oben merken sich die Größe für das nächste Mal
+  less.onclick = () => { zoomBoard(1 / 1.2); store.set('zoom', aim.z); };
+  more.onclick = () => { zoomBoard(1.2); store.set('zoom', aim.z); };
+  all.onclick = () => { store.set('zoom', fitZoom()); homeBoard(true); };
+  view.addEventListener('wheel', (e) => { e.preventDefault(); if (!hand) zoomBoard(Math.exp(-e.deltaY * (e.deltaMode ? 33 : 1) * (e.ctrlKey ? 0.004 : 0.0012)), e.clientX, e.clientY); }, { passive: false });
+  view.addEventListener('dblclick', (e) => { if (!e.target.closest('.node, button')) homeBoard(true); });
+  // Mit der Maus oder einem Finger ziehen, mit zwei Fingern ziehen und zoomen. Ein Klick ohne Bewegung bleibt ein Klick
+  const fingers = new Map();
+  let hand = null;
+  const grip = () => { const all = [...fingers.values()], [p, q = p] = all; return { n: all.length, x: (p.x + q.x) / 2, y: (p.y + q.y) / 2, gap: Math.max(1, Math.hypot(p.x - q.x, p.y - q.y)) }; };
   view.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0 || e.pointerType === 'touch') return;   // Finger scrollen von selbst
-    from = { x: e.clientX, y: e.clientY, left: view.scrollLeft, top: view.scrollTop };
+    if (e.pointerType === 'mouse' && e.button > 2) return;
+    if (e.button === 1) e.preventDefault();   // sonst rollt der Browser von selbst
+    if (fingers.size < 2) fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    hand = { ...grip(), moved: hand?.moved ?? false, trail: [] };
   });
   view.addEventListener('pointermove', (e) => {
-    if (!from) return;
-    if (!(e.buttons & 1)) { from = null; return; }
-    const dx = e.clientX - from.x, dy = e.clientY - from.y;
-    if (!view.classList.contains('dragging')) {
-      if (Math.hypot(dx, dy) < 5) return;
-      view.classList.add('dragging');
-      view.setPointerCapture(e.pointerId);   // auch außerhalb weiter, und kein Kauf beim Loslassen
+    if (!hand || !fingers.has(e.pointerId)) return;
+    if (!e.buttons) { drop(e); return; }
+    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const now = grip(), dx = now.x - hand.x, dy = now.y - hand.y;
+    if (!hand.moved) {
+      if (now.n < 2 && Math.hypot(dx, dy) < (e.pointerType === 'touch' ? 9 : 5)) return;
+      hand.moved = true;
+      view.classList.add('dragging', 'moving');
     }
-    view.scrollTo(from.left - dx, from.top - dy);
+    if (!view.hasPointerCapture(e.pointerId)) view.setPointerCapture(e.pointerId);   // auch außerhalb weiter, und kein Kauf beim Loslassen
+    own = true;
+    if (now.n === 2) zoomBoard(now.gap / hand.gap, now.x, now.y, false);
+    lookAt({ z: look.z, x: look.x + dx, y: look.y + dy });
+    Object.assign(hand, now);
+    hand.trail = [...hand.trail.filter((p) => e.timeStamp - p.t < 90), { t: e.timeStamp, x: now.x, y: now.y }];
   });
-  const end = () => { from = null; view.classList.remove('dragging'); };
-  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) view.addEventListener(type, end);
+  const drop = (e) => {
+    if ((e.type === 'lostpointercapture' && e.target !== view) || !fingers.delete(e.pointerId)) return;   // ein Finger wechselt nur vom Teil zur Tafel
+    if (fingers.size) { Object.assign(hand, grip(), { trail: [] }); return; }
+    const { moved, trail } = hand, [first] = trail, last = trail.at(-1), time = first && Math.max(16, last.t - first.t);
+    hand = null;
+    view.classList.remove('dragging', 'moving');
+    if (moved && first && e.type === 'pointerup' && e.timeStamp - last.t < 60) lookAt({ z: look.z, x: look.x + (last.x - first.x) / time * 1000 / 6, y: look.y + (last.y - first.y) / time * 1000 / 6 }, { gentle: true, speed: 6 });   // rollt aus
+    else if (moved) placeBoard();
+  };
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) view.addEventListener(type, drop);
+  view.addEventListener('contextmenu', (e) => e.preventDefault());
+  // Wer mit der Tabulatortaste durch die Teile geht, sieht immer, wo er ist
+  view.addEventListener('focusin', (e) => {
+    const node = e.target.closest('.node');
+    if (!node || !e.target.matches(':focus-visible')) return;
+    const b = boardSize(), into = (from, size, at, room) => Math.max(EDGE + 14 - from, Math.min(room - EDGE - 14 - from - size, at));
+    lookAt({ x: into(node.offsetLeft * aim.z, node.offsetWidth * aim.z, aim.x, b.W), y: into(node.offsetTop * aim.z, node.offsetHeight * aim.z, aim.y, b.H) }, { gentle: true });
+  });
+  addEventListener('keydown', (e) => {
+    if ($('#upgrades').hidden || document.querySelector('dialog[open]') || e.ctrlKey || e.altKey || e.metaKey || e.target.closest('#part, input, textarea, [contenteditable=true]')) return;
+    const way = { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
+    if (way) { own = true; lookAt({ x: aim.x + way[0] * 130, y: aim.y + way[1] * 130 }, { gentle: true }); } else if (e.key === '+' || e.key === '-') zoomBoard(e.key === '+' ? 1.18 : 0.85); else if (e.key === '0') homeBoard(true); else return;
+    e.preventDefault();
+  });
 }
 
 // ---------------------------------------------------------------- Handbuch
@@ -2209,7 +2311,7 @@ function receive(next) {
 }
 
 function layout() {
-  const head = Math.round($('#resources').getBoundingClientRect().bottom) + 10, ring = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ring'));
+  const first = [...$('#resources').children].find((n) => n.offsetWidth), head = $('#resources').offsetTop + (first ? first.offsetTop + first.offsetHeight : 0) + 10, ring = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ring'));
   const signs = [...$('#resources').children].filter((n) => n.offsetWidth).at(-1);
   $('#bulkhead').hidden = !signs || $('#deck').clientWidth - signs.offsetLeft - $('#resources').offsetLeft - signs.offsetWidth < 124;   // die Lampe nur, wenn neben den Zählwerken Platz ist
   if (view === 'play' && layout.head !== head) document.documentElement.style.setProperty('--head', `${layout.head = head}px`);   // unter den Zählwerken fängt das Bullauge an
@@ -2540,7 +2642,7 @@ function showKeys() {
     [tr('Fenster', 'Windows'), [['F11', tr('Vollbild', 'Full screen')], ['F2', tr('Fotomodus', 'Photo mode')], ['Esc', tr('Schließen, was gerade offen ist', 'Close whatever is open')]]],
     [tr('Maus und Finger', 'Mouse and fingers'), [[tr('Ziehen', 'Drag'), tr('Ansicht drehen', 'Turn the view')], [tr('Mausrad, zwei Finger', 'Wheel, two fingers'), tr('Näher heran an das, worauf du zeigst, oder weiter weg', 'Closer to what you point at, or further away')], [tr('Rechts ziehen, zwei Finger', 'Drag with right button, two fingers'), tr('Nah am Feld die Ansicht verschieben', 'Move the view when close to the field')], [tr('Doppelklick', 'Double-click'), tr('Ansicht zurücksetzen', 'Reset the view')],
       [tr('Auf ein Feld zeigen', 'Point at a tile'), tr('Temperatur, Frequenz und Ertrag sehen', 'See temperature, frequency and yield')],
-      [tr('Auf ein Ding zeigen oder tippen', 'Point at a thing or tap it'), tr('Lesen, was da auf dem Meeresgrund steht', 'Read what is standing on the seabed')], [tr('Pfeiltasten im Bild', 'Arrow keys in the view'), tr('Von einem Ding zum nächsten schauen', 'Look from one thing to the next')], [`${ctrl}+${tr('Mausrad', 'wheel')}`, tr('Upgrades größer oder kleiner', 'Upgrades larger or smaller')]]]];
+      [tr('Auf ein Ding zeigen oder tippen', 'Point at a thing or tap it'), tr('Lesen, was da auf dem Meeresgrund steht', 'Read what is standing on the seabed')], [tr('Pfeiltasten im Bild', 'Arrow keys in the view'), tr('Von einem Ding zum nächsten schauen', 'Look from one thing to the next')], [tr('Schalttafel ziehen', 'Drag the upgrade board'), tr('Upgrades verschieben, das Mausrad holt sie heran', 'Move the upgrades, the wheel brings them closer')]]]];
   const box = $('#keys');
   box.querySelector('.keys-list').replaceChildren(...groups.flatMap(([title, rows]) => [el('h3', { textContent: title }), el('dl', {}, ...rows.map(([keys, what]) => el('div', {}, el('dt', {}, ...(keys.includes('+') ? keys.split('+') : keys.split(/, (dann|then) /)).map((key) => (/^(dann|then)$/.test(key) ? el('small', { textContent: key }) : el('kbd', { textContent: key })))), el('dd', { textContent: what }))))]));
   box.querySelector('.close').onclick = () => box.close();
@@ -2697,8 +2799,7 @@ async function start() {
   buildResources();
   buildPower();
   buildTree();
-  dragTree();
-  zoomTree();
+  steerBoard();
   buildSplit();
   buildFeedback();
   buildHandbook();
@@ -2970,7 +3071,7 @@ async function start() {
     restart();
   });
   addEventListener('pointerdown', (e) => { if (!e.target.closest('#menu, #open-menu, #start-settings, #dialog')) $('#menu').hidden = true; });
-  addEventListener('resize', () => { if (!$('#upgrades').hidden) { drawLinks(); setZoom(store.get('zoom', null)); centerTree(); } });
+  addEventListener('resize', () => { if (!$('#upgrades').hidden) { drawLinks(); if (own) lookAt(aim); else homeBoard(); } });
   addEventListener('focus', guard(syncScripts));
   // Vor dem Schließen des Fensters soll kein gerade getippter Buchstabe verloren gehen
   const flush = () => { if (saveTimer) guard(save)(); };
@@ -3018,6 +3119,7 @@ async function start() {
     const action = { F1: () => toggleHelp(), F2: () => show('photo'), F5: run, 'Shift+F5': stop, F9: () => toggleStop(), F10: step, 'Strg+s': guard(save) }[key];
     if (action) { e.preventDefault(); if (!e.repeat || key === 'F10') action(); }
     else if (key === 'Strg+f' && !$('#handbook').hidden && !e.target.closest('#editor')) { e.preventDefault(); $('#handbook-search').select(); }
+    else if (key === 'Escape' && $('#resources').classList.contains('open') && !['#upgrades', '#handbook', '#coach'].some((id) => !$(id).hidden)) openCounters(false);
     else if (key === 'Escape' && !(e.target.id === 'handbook-search' && e.target.value)) { sheet('#upgrades', false); }
   }, true);
 }

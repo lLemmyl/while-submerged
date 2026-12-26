@@ -106,6 +106,14 @@ frame("card", 40)
 frame("sheet", 75)
 for name in ("key", "key-down", "go", "go-down", "halt", "halt-down", "slot", "niche", "lip", "meter"):
     save(name, soft(load(name), 5), 88)
+save("mosaic", load("mosaic"), 84, True)
+for name in ("module", "cover"):
+    save(name, soft(load(name), 11))
+for name in ("label", "label-white"):
+    save(name, soft(load(name), 5), 90)
+for name in ("bulb", "bulb-green", "bulb-amber", "tap", "tap-on"):
+    a = Image.fromarray(np.clip((soft(load(name), 30) if "bulb" in name else load(name)) + .5, 0, 255).astype("uint8"), "RGBA")
+    save(name, np.asarray(a.resize((a.width // 2, a.height // 2), 3)).astype(float), 92)
 save("counter", soft(load("counter"), 11))
 save("flap", load("flap"), 90, True)
 for name in ("gauge", "needle", "lamp", "lamp-on", "valve", "valve2", "bend", "bolts", "lever-off", "lever-on", "knob"):

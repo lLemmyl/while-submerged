@@ -35,7 +35,7 @@ svg.solid { fill: currentColor; stroke: none; }
 #world:active { cursor: grabbing; } body:is(.menu, .ending) #world { cursor: default; }   /* da lässt sich nichts ziehen */
 
 /* ------------------------------------------------------------ Rohstoffe */
-#resources { position: fixed; top: var(--gap); left: var(--gap); right: calc(var(--panel) + var(--gap)); display: grid; grid-template-columns: repeat(var(--columns, 5), minmax(0, 176px)); gap: 8px; pointer-events: none; }
+#resources { position: fixed; top: var(--gap); left: var(--gap); right: calc(var(--panel) + var(--gap)); display: grid; grid-template-columns: repeat(var(--columns, 5), minmax(0, 204px)); gap: 8px; pointer-events: none; }
 .resource { --c: #fff; min-width: 0; pointer-events: auto; display: flex; gap: 10px; align-items: center; padding: 8px 12px 7px; background: linear-gradient(180deg, rgba(5, 30, 42, .84), rgba(2, 16, 24, .84)); border: 1px solid var(--edge); border-bottom-color: color-mix(in srgb, var(--c) 45%, transparent); border-radius: 10px; box-shadow: 0 6px 22px rgba(0, 10, 16, .35); }
 .resource > div { min-width: 0; } .resource small { display: block; overflow: hidden; text-overflow: ellipsis; }
 .resource > * { transition: opacity .5s; } .resource.empty > * { opacity: .5; }
@@ -258,9 +258,10 @@ details[open] > summary { color: var(--sun); } details > :not(summary) { margin-
 #wallet { flex: 1; display: flex; flex-wrap: wrap; gap: 2px 20px; font: 600 calc(15px * var(--type)) var(--display); font-variant-numeric: tabular-nums; }
 #wallet span { color: var(--c); }
 /* Der breite Rand gibt Platz zum Verschieben, auch wenn der ganze Baum ins Fenster passt. Höher als das Fenster darf er zusammen nicht sein, sonst ragt es unten heraus */
-.tree-scroll { flex: 1; min-height: 0; overflow: auto; scrollbar-width: none; display: grid; place-items: safe center; padding: 24px 28px; cursor: grab; user-select: none; }
+.tree-scroll { flex: 1; min-height: 0; position: relative; overflow: hidden; overflow: clip; touch-action: none; cursor: grab; user-select: none; }
 .tree-scroll.dragging, .tree-scroll.dragging * { cursor: grabbing; }
-#tree { position: relative; transform-origin: 0 0; display: grid; grid-template-columns: repeat(9, calc(var(--card) * var(--type))); grid-template-rows: repeat(3, auto); column-gap: 24px; row-gap: 20px; --card: clamp(148px, (100vw - var(--part-width) - 236px) / 6, 270px); }
+.moving #tree { will-change: transform; }
+#tree { position: absolute; left: 0; top: 0; transform-origin: 0 0; display: grid; grid-template-columns: repeat(9, calc(var(--card) * var(--type))); grid-template-rows: repeat(3, auto); column-gap: 24px; row-gap: 20px; --card: clamp(148px, (100vw - var(--part-width) - 236px) / 6, 270px); }
 #tree.wide { grid-template-columns: repeat(10, calc(var(--card) * var(--type))); } #tree.short { grid-template-columns: repeat(6, calc(var(--card) * var(--type))); } .node[hidden] { display: none; }
 #zoom { flex: none; display: flex; gap: 4px; margin-left: auto; } #zoom button { min-width: 38px; min-height: 36px; padding: 4px 12px; border-radius: 9px; background: var(--raised); font-weight: 600; white-space: nowrap; }
 #zoom button:hover:enabled { background: var(--hover); } #zoom button:disabled { opacity: .4; } #upgrades .sheet-head .close { margin-left: 0; }

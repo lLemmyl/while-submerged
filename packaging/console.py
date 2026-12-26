@@ -246,6 +246,83 @@ def flap():
     shoot("flap", w, h, 4, floor=False)
 
 
+# ------------------------------------------------------------------ Schalttafel der Upgrades: Mosaik aus kleinen Kacheln wie in echten Leitständen, darauf Module, Schilder, Lampen
+@job
+def mosaic():
+    """8 x 8 Kacheln, wiederholt sich genau: Alles, was sich unterscheidet, wiederholt sich mit"""
+    u, pick = 44, random.Random(4)
+    tone = [plain(f"kachel{k}", tuple(c * f for c in (.60, .63, .52)), .42, coat=.25) for k, f in enumerate((.93, .97, 1, 1.03, 1.06))]
+    kind = [[pick.choice(tone) for _ in range(8)] for _ in range(8)]
+    box(-200, -200, 760, 760, -.3, -.012, plain("fuge", (.10, .105, .09), .8), .001, 1)
+    for y in range(-2, 10):
+        for x in range(-2, 10):
+            box(x * u + .5, y * u + .5, u - 1, u - 1, -.1, .012, kind[y % 8][x % 8], .022, 3)
+    shoot("mosaic", 8 * u, 8 * u, floor=False)
+
+
+@job
+def module():
+    """Aufgeschraubte Platte einer Station"""
+    n = 140
+    plate(corners(8, 7, n - 16, n - 17, 9), [], 0, .13, paint("modul", (.71, .70, .60), gloss=.3, wear=.55, grime=.4), .03)
+    for x in (18.5, n - 18.5):
+        for y in (17, n - 21):
+            screw(x, y, .125, M["steel"], M["dark"], 4.6)
+    shoot("module", n, n)
+
+
+@job
+def cover():
+    """Blindabdeckung: hier kommt später etwas hin"""
+    n = 140
+    plate(corners(8, 7, n - 16, n - 17, 9), [], 0, .09, metal("blech", (.44, .45, .43), .42, scratch=(.05, 1, 1), scale=18, tarnish=(.10, .10, .09)), .02)
+    for x in (18.5, n - 18.5):
+        for y in (17, n - 21):
+            screw(x, y, .085, M["steel"], M["dark"], 4.6)
+    shoot("cover", n, n)
+
+
+def label(name, color):
+    w, h = 170, 50
+    plate(corners(4, 4, w - 8, h - 9, 5), [], 0, .07, plain(name, color, .3, coat=.6), .018)
+    for x in (17, w - 17):
+        screw(x, h / 2 - .5, .066, M["steel"], M["dark"], 5)
+    shoot(name, w, h)
+
+
+JOBS["label"] = lambda: label("label", (.012, .013, .013))
+JOBS["label-white"] = lambda: label("label-white", (.72, .69, .58))
+
+
+def bulb(name, color, power):
+    """Kontrolllampe: verchromte Fassung, darin eine geriffelte Linse"""
+    n = 88   # rundherum Platz, damit der Schatten ganz auf dem Bild ist
+    lathe([(17, .02), (25, .02), (26.5, .06), (26.5, .14), (24, .20), (20, .20), (18.5, .15), (18.5, .05)], n / 2, n / 2, M["steel"], 96)
+    lens = plain(name, color, .16, coat=1, emission=color if power else None, power=power)
+    lathe([(0, .36), (6, .352), (12, .32), (16, .26), (18.5, .16), (18.5, .04)], n / 2, n / 2, lens, 64)
+    shoot(name, n, n, 3)
+
+
+JOBS["bulb"] = lambda: bulb("bulb", (.05, .058, .054), 0)
+JOBS["bulb-green"] = lambda: bulb("bulb-green", (.01, .72, .13), 1.0)
+JOBS["bulb-amber"] = lambda: bulb("bulb-amber", (1, .33, .008), 1.25)
+
+
+def tap(name, lit):
+    """Eine Kachel mit dem Zeichen für ein Ventil. Offen leuchtet es grün"""
+    n = 44
+    box(.7, .7, n - 1.4, n - 1.4, -.1, .05, plain("feld", (.80, .79, .70), .4, coat=.3), .022, 3)
+    lathe([(0, .09), (15.5, .09), (16.5, .075), (16.5, .02)], n / 2, n / 2, plain("scheibe", (.02, .75, .25), .25, coat=.8, emission=(.01, .62, .12), power=.5) if lit else plain("scheibe aus", (.62, .61, .54), .35, coat=.5), 64)
+    lathe([(14.5, .07), (17.5, .07), (17.5, .12), (14.5, .12), (14.5, .07)], n / 2, n / 2, M["dark"], 64)
+    for s in (-1, 1):
+        plate([(n / 2, n / 2 + .4 * s), (n / 2 + s * 11, n / 2 - 8.5 * s), (n / 2 + s * 11, n / 2 + 8.5 * s)][::1], [], .08, .13, M["dark"], .006)
+    shoot(name, n, n, 3, floor=False)
+
+
+JOBS["tap"] = lambda: tap("tap", False)
+JOBS["tap-on"] = lambda: tap("tap-on", True)
+
+
 # ------------------------------------------------------------------ Einzelteile
 @job
 def gauge():
