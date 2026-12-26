@@ -16,6 +16,8 @@ export class Pages {
     page.after(this.bar);
     new ResizeObserver(() => this.fit()).observe(page);
     page.addEventListener('toggle', () => this.draw(), true);   // eine Frage klappt auf: Der Text wird länger
+    page.addEventListener('load', () => this.draw(), true);     // eine Zeichnung ist da: Jetzt braucht sie ihren Platz, und es können mehr Seiten sein
+    document.fonts?.addEventListener('loadingdone', () => this.draw());
     let sum = 0;
     page.addEventListener('wheel', (e) => {
       if (!this.on || e.ctrlKey || e.target.closest('pre')?.scrollWidth > e.target.closest('pre')?.clientWidth && Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;

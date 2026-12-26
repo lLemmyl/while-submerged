@@ -952,8 +952,9 @@ function drawMission() {
 }
 
 /** Auf der Karte ist immer alles ganz zu sehen, auch in kleinen Fenstern mit großer Schrift: Erst rücken die Ziele zusammen, dann werden
- *  Kapitel und Knöpfe kürzer. Reicht das nicht, rollen Text und Ziele gemeinsam, und Überschrift und Knöpfe bleiben stehen. */
-const NEAR = ['near', 'brief', 'roll'];
+ *  Kapitel und Knöpfe kürzer. Reicht das nicht, rollen Text und Ziele gemeinsam, und Überschrift und Knöpfe bleiben stehen. Bleibt dafür
+ *  keine Höhe, weicht zuletzt die Zeile mit dem Kapitel (.bare): Wo man ist, steht auch unter „Alle Missionen“ */
+const NEAR = ['near', 'brief', 'roll', 'bare'];
 function fitMission() {
   const box = $('#mission'), text = $('#mission p'), root = document.documentElement;
   const key = [box.clientWidth, innerWidth, innerHeight, root.style.getPropertyValue('--type'), root.dataset.font, fonts(), box.className.includes('folded'), drawMission.card,
@@ -975,6 +976,7 @@ function fitMission() {
     }
     if (fits) break;
   }
+  if (box.classList.contains('roll') && $('#mission .mission-body').clientHeight < 2 * parseFloat(getComputedStyle(text).lineHeight)) box.classList.add('bare');
   text.scrollTop = top;
   fitMission.key = key.replace(long, 'Upgrades');
 }

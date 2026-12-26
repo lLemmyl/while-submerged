@@ -90,7 +90,7 @@ const behind = await light(await shot('ending_1'));
 T('Hinter dem Fenster sieht man die Welt', behind > 14, behind);
 await click('#ending .primary');
 await sleep(300);
-const facts = await ev(`[...document.querySelectorAll('.facts b')].map(n => n.textContent)`);
+const facts = await ev(`[...document.querySelectorAll('.facts b')].filter((n) => !n.closest('.leaf')).map(n => n.textContent)`);
 T('vier Zahlen', facts.length === 4 && facts.every(Boolean) && Number(facts[1]) === (one ? 145 : 178), facts);
 T('gelernte Themen', (await ev(`document.querySelectorAll('.topics li').length`)) >= 11, await text('.topics'));
 await fits('Seite 2 passt');
