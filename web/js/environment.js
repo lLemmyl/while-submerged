@@ -28,7 +28,7 @@ const dummy = new T.Object3D();
 const smooth = T.MathUtils.smoothstep, clamp = T.MathUtils.clamp;
 const standard = (o) => new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, ...o });
 
-function height(x, z) {
+export function height(x, z) {
   const r = Math.hypot(x, z), out = smooth(r, CLEAR, CLEAR + 12);
   const hills = Math.sin(x * 0.23 + 1) * Math.cos(z * 0.19) * 0.9 + Math.sin(x * 0.07 - z * 0.09) * 1.6
     + Math.sin(x * 0.51 + z * 0.33) * Math.sin(z * 0.47 - x * 0.2) * 0.45;
@@ -131,10 +131,12 @@ const TIP = { vertexHead: 'varying float vTip;', fragmentHead: 'varying float vT
 export function around(p, solids, margin = 0, sharp = 4) {
   for (const { at, r, turn = 0, k = 1 } of solids) {
     if (!k) continue;
-    const x = p[0] - at[0], y = p[1] - at[1], z = p[2] - at[2], c = Math.cos(turn), s = Math.sin(turn);
-    const d = Math.max(1e-3, Math.hypot((x * c - z * s) / (r[0] + margin), y / (r[1] + margin), (x * s + z * c) / (r[2] + margin)));
-    if (d > 2.5) continue;
-    const f = 1 + ((d ** sharp + 1) ** (1 / sharp) / d - 1) * k;
+    const x = p[0] - at[0], y = p[1] - at[1], z = p[2] - at[2], most = 2.5 * (Math.max(r[0], r[1], r[2]) + margin);
+    if (x * x + y * y + z * z > most * most) continue;   // viel zu weit weg
+    const c = Math.cos(turn), s = Math.sin(turn);
+    const a = (x * c - z * s) / (r[0] + margin), b = y / (r[1] + margin), e = (x * s + z * c) / (r[2] + margin), q = Math.max(1e-6, a * a + b * b + e * e);   // läuft für jeden Fisch in jedem Bild, deshalb ohne hypot und Potenzen
+    if (q > 6.25) continue;
+    const d = Math.sqrt(q), f = 1 + ((sharp === 4 ? Math.sqrt(Math.sqrt(q * q + 1)) : (d ** sharp + 1) ** (1 / sharp)) / d - 1) * k;
     p[0] = at[0] + x * f; p[1] = at[1] + y * f; p[2] = at[2] + z * f;
   }
   return p;

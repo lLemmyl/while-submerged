@@ -1,4 +1,5 @@
 // Spielfeld, Drohnen, Effekte, Kamera und Rendering.
+import { Lens } from './lens.js';
 import { Governor, guess, software } from './governor.js';
 import { tr } from './lang.js';
 import * as T from '../vendor/three.js';
@@ -169,7 +170,7 @@ export class Scene {
     this.residents = new Residents(this.environment, this.visitors.turtle);
     this.wonders = new Wonders(this.environment, this.particles);
     this.setQuality('auto');
-    this.controls(canvas);
+    this.lens = new Lens(this, canvas);
     // Gleich neu zeichnen, sonst blitzt ein leeres Bild auf
     new ResizeObserver(() => { this.resize(); if (this.state && this.ready) this.draw(); }).observe(canvas);
   }
@@ -345,41 +346,8 @@ export class Scene {
   }
 
   // ----------------------------------------------------------------- Kamera
-  controls(canvas) {
-    let drag = null, pinch = null;
-    const fingers = new Map();   // zwei Finger zoomen
-    const gap = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
-    canvas.addEventListener('pointerdown', (e) => {
-      if (e.pointerType === 'touch') fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      if (fingers.size === 2) { pinch = { gap: gap(), zoom: this.orbit.goalZoom }; drag = null; return; }
-      drag = { x: e.clientX, y: e.clientY, yaw: this.orbit.goalYaw, pitch: this.orbit.goalPitch };
-      canvas.setPointerCapture(e.pointerId);
-    });
-    canvas.addEventListener('pointermove', (e) => {
-      this.pointer = { x: e.clientX, y: e.clientY };
-      if (fingers.has(e.pointerId)) fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      if (pinch && fingers.size === 2) {
-        this.orbit.goalZoom = clamp(pinch.zoom * pinch.gap / Math.max(1, gap()), this.mode === 'photo' ? 0.2 : 0.45, 1.8);
-        return;
-      }
-      if (!drag) return;
-      this.orbit.own = true;
-      this.orbit.goalYaw = drag.yaw - (e.clientX - drag.x) * 0.006;
-      this.orbit.goalPitch = clamp(drag.pitch + (e.clientY - drag.y) * 0.005, this.mode === 'photo' ? 0.08 : 0.28, 1.45);
-    });
-    const stop = (e) => { fingers.delete(e.pointerId); drag = pinch = null; };
-    canvas.addEventListener('pointerup', stop);
-    canvas.addEventListener('pointercancel', stop);
-    canvas.addEventListener('pointerleave', () => { this.pointer = null; });
-    canvas.addEventListener('wheel', (e) => {
-      e.preventDefault();
-      this.orbit.goalZoom = clamp(this.orbit.goalZoom * Math.exp(e.deltaY * 0.0012), this.mode === 'photo' ? 0.2 : 0.45, 1.8);
-    }, { passive: false });
-    canvas.addEventListener('dblclick', () => (this.mode === 'photo' ? this.framePhoto() : this.lookHome()));
-  }
-
   /** Zurück zum gewohnten Blick auf das Feld */
-  lookHome() { Object.assign(this.orbit, { goalYaw: 0, goalPitch: this.frameField().pitch, goalZoom: 1, own: false }); }
+  lookHome() { Object.assign(this.orbit, { goalYaw: 0, goalPitch: this.frameField().pitch, goalZoom: 1, own: false }); this.lens.home(); }
 
   /**
    * Der gewohnte Blick im Spiel: das Feld so groß wie möglich und dahinter, frei von den Schildern der Rohstoffe, die Meridian mit
@@ -411,6 +379,7 @@ export class Scene {
 
   /** Erster Blick im Fotomodus: Farm, Drohne und Meridian ganz im Bild, bei jeder Feldgröße und Fensterform. Danach dreht man sich um dieselbe Mitte. */
   framePhoto() {
+    this.resize();   // das Bild ist jetzt so groß wie das Fenster
     const boat = this.environment.meridian.boat, half = this.state.size / 2 + 0.3, points = [];
     boat.updateWorldMatrix(true, true);
     const b = new T.Box3().setFromObject(boat), low = -1 + 2 * 78 / this.height;   // unten liegt die Leiste mit den Knöpfen
@@ -428,7 +397,7 @@ export class Scene {
       c.updateMatrixWorld();
       if (points.every((p) => { v.set(...p).project(c); return Math.abs(v.x) < 0.93 && v.y < 0.9 && v.y > low && v.z < 1; })) break;
     }
-    this.far = d;
+    this.far = d; this.lens.frame(middle);
     Object.assign(this.orbit, { goalYaw: yaw, goalPitch: pitch, goalZoom: 1 });
   }
 
@@ -450,11 +419,13 @@ export class Scene {
     this.intro = damp(this.intro, 0, 1.5, dt);
     const sway = this.reduced ? 0 : 1;
     const yaw = o.yaw + Math.sin(time * 0.11) * 0.035 * sway + this.intro * 1.1;
-    const pitch = clamp(o.pitch + Math.sin(time * 0.17) * 0.012 * sway - this.intro * 0.45, 0.08, 1.5);
+    const pitch = clamp(o.pitch + Math.sin(time * 0.17) * 0.012 * sway - this.intro * 0.45, this.mode === 'photo' ? -0.55 : 0.08, 1.5);
     const d = this.distance * o.zoom * (1 + this.intro * 0.9);
     this.camera.position.set(Math.sin(yaw) * Math.cos(pitch) * d, Math.sin(pitch) * d,
       Math.cos(yaw) * Math.cos(pitch) * d);
     vector.set(0, 0, 0);
+    const free = this.mode === 'photo' && this.framed > 0.97;   // im Fotomodus geht man frei umher, siehe lens.js
+    if (this.mode === 'photo') this.lens.walk(dt, this.look); else this.lens.drift(dt, vector);
     if (this.look && this.framed > 0.001) { size3.copy(this.look).multiplyScalar(this.framed); vector.add(size3); this.camera.position.add(size3); }
     // Im Hauptmenü gleitet die Kamera dicht über dem Grund am Wrack entlang
     this.cinema = this.reduced ? Number(this.mode === 'menu') : damp(this.cinema, this.mode === 'menu' ? 1 : 0, 2.4, dt);
@@ -477,7 +448,8 @@ export class Scene {
     }
     if (this.surface) this.ascent.film(this.surface, z, w / h, this.camera.position, vector);
     const film = this.prologue?.active ? this.prologue.film(z, w / h, this.camera.position, vector) : 0;   // 1: Der Film bestimmt den Blick, 0: wieder wie immer
-    if (this.surface < 5 && !film) {   // um Felsen herum, aber weich, damit es beim Drehen nie ruckt
+    if (free) { this.lens.clear(this.camera.position, dt, vector); this.aside = null; }
+    else if (this.surface < 5 && !film) {   // um Felsen herum, aber weich, damit es beim Drehen nie ruckt
       const p = this.camera.position, raw = p.toArray();
       this.environment.keepClear(p);
       const goal = p.toArray().map((q, k) => q - raw[k]);
@@ -490,11 +462,18 @@ export class Scene {
     this.middle = [damp(this.middle[0], mx, 5, dt), damp(this.middle[1], my, 5, dt)];
     // Im Hauptmenü rückt das Bild nach rechts, damit die Drohne nicht hinter Titel und Knöpfen schwebt. In schmalen Fenstern mehr
     this.camera.setViewOffset(w, h, w / 2 - this.middle[0] - e * w * clamp(0.13 + (1366 - w) * 0.00022, 0.13, 0.24), h / 2 - this.middle[1], w, h);
-    this.scene.fog.density = (0.4 / (d + 5)) * (1 - e) + e * 0.030 / z;
+    if (this.mode === 'play' && !(e > 0.01 || v > 0.01 || g > 0.01 || film)) this.lens.follow(); else this.lens.hold = null;
+    const close = free ? 1 - T.MathUtils.smoothstep(this.lens.sharp / this.far, 0.35, 0.85) : 0;   // je näher man etwas ist, desto mehr zählt nur noch das
+    this.shut = damp(this.shut ?? 0, close, 4, dt); this.camera.near = 0.5 - 0.44 * this.shut; this.camera.updateProjectionMatrix();
+    this.scene.fog.density = (0.4 / (Math.max(d, this.framed * (this.far ?? 0) * 0.6) + 5)) * (1 - e) + e * 0.030 / z;
     if (this.surface) this.scene.fog.density = T.MathUtils.lerp(this.scene.fog.density, 0.024 / z, T.MathUtils.smoothstep(this.surface, 0, 2));
     if (film) this.scene.fog.density = T.MathUtils.lerp(this.scene.fog.density, 0.026 / z, film);
     const mix = (a, b) => a + (b - a) * e;
-    if (this.surface || film > 0.5) this.post.focus(0, 1e3, 1); else this.post.focus(mix(d - s * 0.85 - 0.8, 1) * (1 - v), mix(d + s * 0.8 + 0.5, 21 * z) + v * 12 * z, mix(d * 1.1 + 3, 26 * z));
+    if (this.surface || film > 0.5) this.post.focus(0, 1e3, 1); else {
+      const off = Math.hypot(this.lens.aim.x, this.lens.aim.z), lens = [mix(d - s * 0.85 - 0.8 - off, 1) * (1 - v), mix(d + s * 0.8 + 0.5 + off, 21 * z) + v * 12 * z, mix(d * 1.1 + 3, 26 * z)];
+      if (this.shut > 0.001 && this.lens.sharp) { const at = this.lens.sharp, near = [at * 0.62 - 0.1, at * 1.45 + 0.5, at * 1.6 + 1.2]; lens.forEach((q, i) => { lens[i] = q + (near[i] - q) * this.shut; }); }
+      this.post.focus(...lens);
+    }
     this.post.shared.uShafts.value = mix(clamp(9 / (d + 2), 0.2, 0.9), 0.75);
     const r = s * 0.8 + 2.2, c = this.sun.shadow.camera;
     this.sun.position.copy(SUN).multiplyScalar(r * 2.55);

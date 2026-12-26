@@ -54,6 +54,7 @@ function head() {
   hide.setAttribute('aPale', new T.Float32BufferAttribute(new Float32Array(hide.attributes.position.count), 1));
   return [hide, weld(T.mergeGeometries(shiny.map((q) => { q = q.index ? q.toNonIndexed() : q; q.deleteAttribute('uv'); return q; })))];
 }
+const GRID = 0.025;   // Maschenweite der Höhenkarte, siehe surface()
 
 export class Octopus {
   constructor(env) {
@@ -85,8 +86,21 @@ export class Octopus {
     this.shape(0);
   }
 
-  /** Höhe von Sand oder Fels */
+  /** Höhe von Sand oder Fels. Die Arme fragen in jedem Bild hundertfach danach, deshalb liegt sie einmal ausgerechnet auf einer Karte */
   surface(x, z) {
+    const m = this.map ??= this.survey(), u = (x - m.x) / GRID, v = (z - m.z) / GRID, i = Math.floor(u), j = Math.floor(v);
+    if (i < 0 || j < 0 || i >= m.w - 1 || j >= m.d - 1) return this.measure(x, z);
+    const n = j * m.w + i, a = u - i, b = v - j, q = m.y;
+    return (q[n] * (1 - a) + q[n + 1] * a) * (1 - b) + (q[n + m.w] * (1 - a) + q[n + m.w + 1] * a) * b;
+  }
+
+  survey() {
+    const xs = this.seats.map((s) => s.x), zs = this.seats.map((s) => s.z), x = Math.min(...xs) - 1.1, z = Math.min(...zs) - 1.1, w = Math.ceil((Math.max(...xs) + 1.1 - x) / GRID) + 1, d = Math.ceil((Math.max(...zs) + 1.1 - z) / GRID) + 1, y = new Float32Array(w * d);
+    for (let j = 0; j < d; j++) for (let i = 0; i < w; i++) y[j * w + i] = this.measure(x + i * GRID, z + j * GRID);
+    return { x, z, w, d, y };
+  }
+
+  measure(x, z) {
     let y = this.env.height(x, z);
     for (const s of this.seats) { const dx = x - s.x, dz = z - s.z; if (dx * dx + dz * dz < 0.5) y = Math.max(y, s.y + s.size * dome((dx * s.c - dz * s.s) / s.size, (dx * s.s + dz * s.c) / s.size)); }
     return y;

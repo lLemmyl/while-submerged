@@ -8,6 +8,22 @@ const ray = new T.Raycaster(), spot = new T.Vector2(), v = new T.Vector3(), box 
 const twins = new WeakMap();   // Geometrie → Netz zum Antasten
 const twin = (geometry, matrix) => { let mesh = twins.get(geometry); if (!mesh) twins.set(geometry, mesh = new T.Mesh(geometry, solid)); mesh.matrixWorld = matrix; return mesh; };
 
+/** Alles Feste, was gerade dasteht: [Schlüssel oder nichts, Netze]. Auch die Kamera im Fotomodus stößt daran, siehe lens.js */
+export function props({ environment, surroundings }) {
+  const boat = environment.meridian, mark = surroundings.marks[surroundings.mark], list = [], whole = (group) => { const out = []; group.updateMatrixWorld(true); group.traverse((m) => { if (m.isMesh && !m.isInstancedMesh && m.visible) out.push(twin(m.geometry, m.matrixWorld)); }); return out; };
+  boat.yard.updateWorldMatrix(true, false); boat.boat.updateWorldMatrix(true, false);
+  for (const thing of boat.after) {
+    if (!thing.shapes) continue;
+    const matrix = boat[thing.where].matrixWorld, meshes = Object.entries(thing.shapes).filter(([name]) => name !== 'beam').map(([, g]) => twin(g, matrix));
+    if (thing.sight === 'sonar') { boat.dish.updateWorldMatrix(true, false); meshes.push(twin(boat.dish.geometry, boat.dish.matrixWorld)); }
+    if (meshes.length) list.push([thing.sight, meshes]);
+  }
+  list.push(['meridian', [twin(boat.ship.geometry, boat.boat.matrixWorld)]]);
+  if (mark?.up === 1) list.push([mark.sight, whole(mark.group)]);
+  if (environment.station.visible && environment.built === 1) list.push(['station', whole(environment.station)]);
+  return list;
+}
+
 export class Sights {
   /** card: der Zettel, pin: der kleine Ring am Ding, texts: siehe every() in game/sights.py, allowed(): gerade im Spiel?, top(): Unterkante der Schilder */
   constructor(scene, { card, pin, texts, allowed, top, onShow }) {
@@ -34,22 +50,8 @@ export class Sights {
 
   ready() { return Boolean(this.scene.state) && this.allowed() && this.scene.mode === 'play' && !this.scene.cover && !this.scene.environment.meridian.landing; }
 
-  /** Was gerade dasteht: [Schlüssel, Netze]. Ein Ding ohne Text gibt es für den Zettel nicht */
-  all() {
-    const { environment, surroundings } = this.scene, boat = environment.meridian, list = [], mark = surroundings.marks[surroundings.mark];
-    const add = (key, meshes) => { if (this.entry(key) && meshes.length) list.push([key, meshes]); };
-    boat.yard.updateWorldMatrix(true, false); boat.boat.updateWorldMatrix(true, false);
-    for (const thing of boat.after) {
-      if (!thing.sight || !thing.shapes) continue;
-      const matrix = boat[thing.where].matrixWorld, meshes = Object.entries(thing.shapes).filter(([name]) => name !== 'beam').map(([, g]) => twin(g, matrix));
-      if (thing.sight === 'sonar') { boat.dish.updateWorldMatrix(true, false); meshes.push(twin(boat.dish.geometry, boat.dish.matrixWorld)); }
-      add(thing.sight, meshes);
-    }
-    add('meridian', [twin(boat.ship.geometry, boat.boat.matrixWorld)]);
-    if (mark?.up === 1) { mark.group.updateMatrixWorld(true); add(mark.sight, mark.group.children.filter((m) => m.isMesh).map((m) => twin(m.geometry, m.matrixWorld))); }
-    if (environment.station.visible && environment.built === 1) { const rooms = []; environment.station.updateMatrixWorld(true); environment.station.traverse((m) => { if (m.isMesh && !m.isInstancedMesh && m.visible) rooms.push(twin(m.geometry, m.matrixWorld)); }); add('station', rooms); }
-    return list;
-  }
+  /** Was gerade dasteht und einen Text hat */
+  all() { return props(this.scene).filter(([key]) => key && this.entry(key)); }
 
   /** Name und Text, soweit man im Spiel ist */
   entry(key) { const now = Math.min(this.scene.environment.meridian.chapter, 23); return this.texts[key]?.findLast(([from]) => from <= now); }
