@@ -15,9 +15,9 @@ export function nameOf(g) {
 /** Alle Ecken stehen fest, sie ist ganz zu sehen und besteht aus einem Stück? */
 const fits = (g) => g.attributes.position && g.drawRange.count === Infinity && g.groups.length < 2 && !g.morphAttributes.position && Object.values(g.attributes).every((a) => a.isInstancedBufferAttribute || a.usage === T.StaticDrawUsage && !a.isInterleavedBufferAttribute);
 
-function unpack(old) {
+function unpack(old, e) {
   if (!fits(old)) return null;
-  const e = index[nameOf(old)]; if (!e || Object.entries(old.attributes).some(([k, a]) => !a.isInstancedBufferAttribute && !['position', 'normal', 'uv'].includes(k) && !e.a[k])) return null;
+  e ??= index[nameOf(old)]; if (!e || Object.entries(old.attributes).some(([k, a]) => !a.isInstancedBufferAttribute && !['position', 'normal', 'uv'].includes(k) && !e.a[k])) return null;
   const g = new T.BufferGeometry(), view = ([type, at], count) => new READ[type](data, at, count);
   for (const [name, { wide, low, size, at }] of Object.entries(e.a)) {
     const raw = view(at, e.n * wide), most = at[0] === 'u2' ? 65535 : 255, out = new Float32Array(e.n * wide);
@@ -29,6 +29,10 @@ function unpack(old) {
   g.setIndex(new T.BufferAttribute(view(e.f, e.i), 1)); g.computeBoundingSphere(); if (old.isInstancedBufferGeometry) Object.assign(g, { isInstancedBufferGeometry: true, instanceCount: old.instanceCount });
   old.addEventListener('dispose', () => g.dispose()); return g;
 }
+
+/** Eine neu gebaute Form, die es auf den anderen Stufen nicht gibt */
+const own = new Map();
+export function named(name) { if (!own.has(name)) own.set(name, index?.[name] ? unpack({ attributes: { position: new T.BufferAttribute(new Float32Array(3), 3) }, drawRange: { count: Infinity }, groups: [], morphAttributes: {}, addEventListener() {} }, index[name]) : null); return own.get(name); }
 
 /** Die genaue Form von heute, auch wenn das Ding gerade die feine trägt */
 export const plainOf = (g) => plain.get(g) ?? g;

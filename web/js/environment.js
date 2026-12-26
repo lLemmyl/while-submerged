@@ -11,7 +11,8 @@ import { anemone, brain, branching, fish, grass, kelp, manta, rock, sponge, star
 import { lush } from './lush.js';
 import { Station, TOP } from './station.js';
 import { Traces } from './traces.js';
-import { SKY_FRAGMENT, SNOW_FRAGMENT, SNOW_VERTEX, seaMaterial, uniforms } from './shaders.js';
+import { named } from './polish.js';
+import { FLESH, SCALY, SKY_FRAGMENT, SNOW_FRAGMENT, SNOW_VERTEX, seaMaterial, uniforms } from './shaders.js';
 
 // Der Meeresboden auf der höchsten Stufe: Sand, Rippeln, Muschelbruch, Korallenschutt und an steilen Stellen Fels
 const GROUND = /* glsl */`
@@ -241,6 +242,7 @@ export class Environment {
       this.crisp = this.vents.map((v) => ({ mesh: v.mesh, old: v.mesh.geometry, form: 'chimney' }));
     }
     for (const c of this.crowds) c.refine(forms, on);
+    this.species(on);
     for (const { mesh, old, form } of this.crisp ?? []) mesh.geometry = on ? forms[form] : old;
   }
 
@@ -432,7 +434,7 @@ export class Environment {
         nw = normalize(nw + vec3(0.0, 0.0, cos(vTip * 95.0 + r.y * 9.0) * 0.12)); }`, thin: '0.05' } });
     add(sponge(4), 26, ['#d0a52e', '#b04a7c', '#4a78c8', '#c8582c'], near, 18, [0.7, 1.5], { tall: true, form: ['sponge'], extra: { caustics: '0.6' } });
     add(starfish(), 34, ['#d8552c', '#c83a52', '#d89a3c', '#5a6fc0'], CLEAR - 0.4, 14, [0.6, 1.3], { sink: -0.02, cast: false, form: ['starfish'], extra: { caustics: '0.5' } });
-    const tentacles = (k) => ({ ...TIP, caustics: '0.7', vertex: sway('0.35', 'vTip = color.r;'),
+    const tentacles = (k) => ({ ...TIP, caustics: '0.7', silt: '0.0', skin: FLESH(2.2, 0.35), vertex: sway('0.35', 'vTip = color.r;'),
       fragment: `${pale} ${soft} diffuseColor.rgb = pow(max(diffuseColor.rgb, 0.0), vec3(1.5 - 0.5 * tip)) * (0.92 - 0.22 * smoothstep(0.75, 1.0, tip));   // unten satter, die Spitzen nicht weiß
         totalEmissiveRadiance += diffuseColor.rgb * tip * thin * ${k};` });
     const homes = add(anemone(), 34, ['#39c6b4', '#e26aa4', '#8f7bff', '#e8b24a'], near, 15, [0.7, 1.6], { form: ['anemone'], extra: tentacles('0.9') });
@@ -538,9 +540,21 @@ export class Environment {
     this.group.add(this.fishMesh);
   }
 
+  /** Auf der höchsten Stufe ist jeder Schwarm eine eigene Art. Die Matrizen sind dieselben, nur Form und Farbe gehören jedem selbst */
+  species(on) {
+    if (on && !this.kinds) {
+      const { array } = this.fishMesh.instanceMatrix; let from = 0;
+      const material = seaMaterial(standard({ metalness: 0.2, roughness: 0.32, envMapIntensity: 1.2, side: T.DoubleSide }), { relief: true, skin: SCALY(0.0068), vertex: 'transformed.x += sin(uTime * 9.0 + float(gl_InstanceID) * 1.7 - position.z * 9.0) * 0.035 * smoothstep(0.12, -0.2, position.z);' });
+      this.kinds = this.schools.map(([count], k) => { const mesh = new T.InstancedMesh(named(['chromis', 'fusilier', 'anthias', 'tang', 'jewel'][k]), material, count), tone = new T.Color(); mesh.instanceMatrix = new T.InstancedBufferAttribute(array.subarray(from * 16, (from + count) * 16), 16); mesh.instanceMatrix.setUsage(T.DynamicDrawUsage); from += count;
+        for (let i = 0; i < count; i++) mesh.setColorAt(i, tone.setScalar(0.78 + 0.44 * ((i * 0.618) % 1))); mesh.frustumCulled = false; mesh.castShadow = this.fishMesh.castShadow; this.group.add(mesh); return mesh; });
+    }
+    for (const mesh of this.kinds ?? []) mesh.visible = on;
+    this.fishMesh.visible = !on;
+  }
+
   /** Mantas und ein Wal ziehen weit draußen ihre Bahnen. */
   giants() {
-    const ray = seaMaterial(standard({ roughness: 0.85, envMapIntensity: 0.18 }), { relief: true,
+    const ray = seaMaterial(standard({ roughness: 0.85, envMapIntensity: 0.18 }), { relief: true, skin: FLESH(1.4, 0.6),
       vertexHead: 'varying vec3 vPart; varying float vBack;', fragmentHead: 'varying vec3 vPart; varying float vBack;', vertex: /* glsl */`
       { // Der Schlag läuft als Welle vom Körper zur Flügelspitze, die Hinterkante hinkt nach
         vPart = position; vBack = objectNormal.y;
@@ -662,7 +676,7 @@ export class Environment {
       dummy.updateMatrix();
       this.fishMesh.setMatrixAt(i, dummy.matrix);
     });
-    this.fishMesh.instanceMatrix.needsUpdate = true;
+    this.fishMesh.instanceMatrix.needsUpdate = true; if (this.kinds) for (const { instanceMatrix } of this.kinds) instanceMatrix.needsUpdate = true;
     for (const t of this.travellers) {
       if (t.whale) { t.whale.swim(dt, time, (d) => t.lane.at((time * t.speed) / (TWICE / 2) + d / t.lane.long)); continue; }   // seine Wirbelsäule folgt der Bahn
       const k = time * t.speed, on = k + Math.sign(t.speed) * 0.03, a = t.lane.at(k / (TWICE / 2)), b = t.lane.at(on / (TWICE / 2));

@@ -4,7 +4,7 @@
 import * as T from '../vendor/three.js';
 import { crystalGeometry, cylinder, lump, part, random, strut, weld } from './models.js';
 import { tube } from './nature.js';
-import { seaMaterial, uniforms } from './shaders.js';
+import { GEAR as OLD, seaMaterial, uniforms } from './shaders.js';
 
 const TAU = Math.PI * 2, V = (x, y, z) => new T.Vector3(x, y, z), flat = [Math.PI / 2, 0, 0], side = [0, 0, Math.PI / 2];
 const steel = '#8f9ea4', dark = '#27343c', brass = '#a86f2c', orange = '#b8601f', wood = '#7d5a38', cream = '#cfc6b0', blue = '#3f7f96', rubber = '#141b20';
@@ -295,7 +295,7 @@ export class Traces {
     for (const [g, push] of line.p) stamp('steel', g, slot, 0, 0, [-2.75, ground(-2.75, -4.4), -4.4], (z) => -push(z));
     for (const [g, push, phase] of line.light) stamp('light', g, slot, 0, 0, [-2.75, ground(-2.75, -4.4), -4.4], (z) => -push(z), 2 + phase);
 
-    const look = LOOK(SLOTS.length), hull = seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.4 }), { ...look, uniforms: this.look, relief: true, caustics: '0.55', fragment: /* glsl */`
+    const look = LOOK(SLOTS.length), hull = seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.4 }), { ...look, uniforms: this.look, relief: true, silt: '0.35', skin: OLD(1.0, 0.8), caustics: '0.55', fragment: /* glsl */`
       { float rough = step(vPhase, -0.5); vec2 r = rockRelief(vWorld * mix(0.8, 2.3, rough), nw, mix(0.10, 0.75, rough));   // Knollen und Erz sind Stein, der Rest lackiertes Blech
         diffuseColor.rgb *= mix(0.62 + 0.6 * r.x, 0.35 + 1.25 * r.x, rough); totalEmissiveRadiance += vColor.rgb * max(vPhase, 0.0);
         float pale = smoothstep(0.30, 0.50, min(vColor.r, vColor.b));

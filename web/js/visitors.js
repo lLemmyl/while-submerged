@@ -2,7 +2,7 @@
 import * as T from '../vendor/three.js';
 import { cylinder, part, soften, weld } from './models.js';
 import { tube, wing } from './nature.js';
-import { seaMaterial } from './shaders.js';
+import { FLESH, GEAR, seaMaterial } from './shaders.js';
 
 const V = (x, y, z) => new T.Vector3(x, y, z);
 const HALF = Math.PI / 2;
@@ -99,10 +99,10 @@ export class Visitors {
   /** Die Formen liegen von Anfang an unsichtbar bereit, dann sind ihre Shader schon übersetzt. */
   constructor(scene) {
     this.scene = scene;
-    const material = seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, metalness: 0.25, roughness: 0.42, side: T.DoubleSide }), { caustics: '0.4' });
+    const material = seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, metalness: 0.25, roughness: 0.42, side: T.DoubleSide }), { caustics: '0.4', silt: '0.5', skin: GEAR(2.2, 1.0) });
     this.chest = new T.Group();
     this.turtle = new T.Group();
-    const hide = seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, metalness: 0, roughness: 0.58, envMapIntensity: 0.6, side: T.DoubleSide }), { caustics: '0.45', relief: true, fragment: '{ vec2 r = rockRelief(vWorld * 1.6, nw, 0.35); diffuseColor.rgb *= 0.7 + 0.6 * r.x; }' });
+    const hide = seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, metalness: 0, roughness: 0.58, envMapIntensity: 0.6, side: T.DoubleSide }), { caustics: '0.45', relief: true, skin: FLESH(2.4, 0.8), silt: '0.06', fragment: '{ vec2 r = rockRelief(vWorld * 1.6, nw, 0.35); diffuseColor.rgb *= 0.7 + 0.6 * r.x; }' });
     const limb = (make, x, z) => [-1, 1].map((s) => { const m = new T.Mesh(make(s), hide); m.position.set(s * x, 0.02, z); return m; });
     this.flippers = limb(flipper, 0.185, 0.17);
     this.paddles = limb(paddle, 0.13, -0.27);

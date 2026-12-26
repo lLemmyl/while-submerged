@@ -3,7 +3,7 @@
 import * as T from '../vendor/three.js';
 import { part, random, weld } from './models.js';
 import { fbm } from './nature.js';
-import { seaMaterial } from './shaders.js';
+import { FLESH, seaMaterial } from './shaders.js';
 
 const TAU = Math.PI * 2, V = (x, y, z) => new T.Vector3(x, y, z), clamp = T.MathUtils.clamp;
 const smooth = (x, a, b) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -66,7 +66,7 @@ export class Octopus {
     this.tint = { uDark: { value: new T.Color(LIVELY[0]) }, uLight: { value: new T.Color(LIVELY[1]) }, uRough: { value: 0 } };
     const stone = seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), env.stone);
     this.seats = ROCKS.map(({ at: [x, z], size, turn, stone: tones, skin }) => { const y = env.height(x, z), mesh = new T.Mesh(boulder(tones, size, turn, 0), stone); mesh.position.set(x, y, z); mesh.receiveShadow = true; this.group.add(mesh); return { x, y, z, size, turn, skin, mesh, c: Math.cos(turn), s: Math.sin(turn) }; });
-    const skin = seaMaterial(new T.MeshStandardMaterial({ roughness: 0.50, metalness: 0.02, side: T.DoubleSide }), { relief: true, caustics: '0.6', uniforms: this.tint, vertexHead: 'attribute vec3 aRest; attribute float aPale; varying vec3 vRest; varying float vPale;', vertex: 'vRest = aRest; vPale = aPale;',
+    const skin = seaMaterial(new T.MeshStandardMaterial({ roughness: 0.50, metalness: 0.02, side: T.DoubleSide }), { relief: true, caustics: '0.6', skin: FLESH(5.0, 0.7), uniforms: this.tint, vertexHead: 'attribute vec3 aRest; attribute float aPale; varying vec3 vRest; varying float vPale;', vertex: 'vRest = aRest; vPale = aPale;',
       fragmentHead: /* glsl */`varying vec3 vRest; varying float vPale; uniform vec3 uDark, uLight; uniform float uRough;
         float dice(vec3 p) { p = fract(p * 0.3183 + vec3(0.71, 0.113, 0.419)); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
         float cloud(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(dice(i), dice(i + vec3(1, 0, 0)), f.x), mix(dice(i + vec3(0, 1, 0)), dice(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(dice(i + vec3(0, 0, 1)), dice(i + vec3(1, 0, 1)), f.x), mix(dice(i + vec3(0, 1, 1)), dice(i + vec3(1, 1, 1)), f.x), f.y), f.z); }`, fragment: /* glsl */`{

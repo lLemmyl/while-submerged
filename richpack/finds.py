@@ -22,9 +22,13 @@ def old(key):
     return data
 
 
-def store(key, mesh, color, ao=None, reach=0.1, floor=False, skip=()):
+def store(key, mesh, color, ao=None, reach=0.1, floor=False, skip=(), scaly=None):
     """color: je Ecke. Alles andere, was die alte Form je Ecke wusste (wie sie sich bewegt), kommt vom nächsten alten Punkt"""
-    data, out = old(key), {}; tree = KDTree(len(data["position"]))
+    if "_" not in key:   # eine neue Form, die es im Spiel noch gar nicht gab
+        data, out = {"position": mesh.p, "color": 0}, {}
+    else: data, out = old(key), {}
+    if scaly is not None: out["scaly"] = np.asarray(scaly, np.float32)
+    tree = KDTree(len(data["position"]))
     for i, q in enumerate(data["position"]): tree.insert(q, i)
     tree.balance(); extra = [n for n in data if n not in ("position", "normal", "uv", "color", *skip)]
     if extra:
@@ -37,8 +41,8 @@ def store(key, mesh, color, ao=None, reach=0.1, floor=False, skip=()):
 
 def make_nodule(key):
     m = ball(5); m.f = np.asarray(m.f); m.p = m.p * (0.98 + 0.30 * fbm(m.p * 1.0 + 3, 3, 4))[:, None] * [1.06, 0.94, 1.0]
-    big, _, r = cells(m.p * 2.7, 3, 0.9); push(m, 0.13 * np.sqrt(np.clip(1 - (big / 0.80) ** 2, 0, 1)) - 0.05); small, _, r2 = cells(m.p * 6.8, 9, 0.9); push(m, 0.050 * np.sqrt(np.clip(1 - (small / 0.75) ** 2, 0, 1)) * (0.5 + r2) - 0.02); push(m, 0.02 * fbm(m.p * 13, 2, 3))
-    m = slim(m, 4200); store(key, m, None, reach=0.35)
+    big, _, r = cells(m.p * 2.7, 3, 0.9); push(m, 0.30 * np.sqrt(np.clip(1 - (big / 0.86) ** 2, 0, 1)) - 0.16); small, _, r2 = cells(m.p * 6.8, 9, 0.9); push(m, 0.085 * np.sqrt(np.clip(1 - (small / 0.75) ** 2, 0, 1)) * (0.5 + r2) - 0.02); push(m, 0.02 * fbm(m.p * 13, 2, 3))
+    m = slim(m, 5200); store(key, m, None, reach=0.35)
 
 
 def make_crystal(key):
@@ -56,6 +60,207 @@ def make_crystal(key):
     spike(0, 0, 0.115, 0.62, 0.05, 0.3); spike(0.10, 0.05, 0.078, 0.41, 0.42, 0.4); spike(-0.10, 0.07, 0.072, 0.37, 0.45, 2.5); spike(-0.05, -0.12, 0.066, 0.33, 0.42, 4.3); spike(0.09, -0.09, 0.052, 0.26, 0.55, 5.6); spike(0.02, 0.13, 0.05, 0.27, 0.40, 1.5)
     for k in range(20): a = k * 2.399; d = rnd.uniform(0.11, 0.24); spike(math.cos(a) * d, math.sin(a) * d, rnd.uniform(0.016, 0.034), rnd.uniform(0.07, 0.17), rnd.uniform(0.25, 0.85), a)
     m = Mesh(np.array(points), faces); m = change(m, ("BEVEL", {"width": 0.0022, "segments": 1, "limit_method": "ANGLE"}), ("TRIANGULATE", {}), carry=False); store(key, m, np.repeat((0.55 + 0.45 * smooth(m.p[:, 1], 0.0, 0.25))[:, None], 3, 1), reach=0.12, floor=True)
+
+
+
+# ---- Fische. Die Schnauze zeigt nach +z, oben ist +y
+def spline(rows, z):
+    """Glatte Kurve durch Stützstellen: Spalte 0 ist der Ort, der Rest sind die Werte"""
+    r = np.asarray(sorted(rows, key=lambda q: q[0]), float); x = r[:, 0]; i = np.clip(np.searchsorted(x, z) - 1, 0, len(x) - 2); h = x[i + 1] - x[i]; k = np.clip((z - x[i]) / h, 0, 1)[:, None]; v = r[:, 1:]; d = np.diff(v, axis=0) / np.diff(x)[:, None]
+    m = np.zeros_like(v); m[1:-1] = np.where(d[:-1] * d[1:] > 0, 2 * d[:-1] * d[1:] / (d[:-1] + d[1:] + 1e-12 * np.sign(d[:-1] + d[1:] + 1e-30)), 0); m[0], m[-1] = d[0], d[-1]; h = h[:, None]
+    return (2 * k ** 3 - 3 * k ** 2 + 1) * v[i] + (k ** 3 - 2 * k ** 2 + k) * h * m[i] + (-2 * k ** 3 + 3 * k ** 2) * v[i + 1] + (k ** 3 - k ** 2) * h * m[i + 1]
+
+
+rgb = lambda text: np.array([(int(text[i:i + 2], 16) / 255) ** 2.2 for i in (1, 3, 5)])
+lerp = lambda a, b, t: a + (b - a) * np.asarray(t)[..., None]
+
+
+class Paint:
+    """Sammelt Teile mit Farbe und Schuppen"""
+    def __init__(self): self.parts, self.colors, self.scales = [], [], []
+    def add(self, mesh, color, scaly=0.0): self.parts.append(mesh); self.colors.append(np.broadcast_to(color, (len(mesh.p), 3)).copy()); self.scales.append(np.broadcast_to(np.asarray(scaly, float), (len(mesh.p),)).copy())
+    def done(self): return join(self.parts), np.concatenate(self.colors), np.concatenate(self.scales)
+
+
+def grid(n, m, closed=False): return [(i * m + k, i * m + (k + 1) % m, (i + 1) * m + (k + 1) % m, (i + 1) * m + k) for i in range(n - 1) for k in range(m if closed else m - 1)]
+
+
+def sheet(out, root, tip, rays, color, rim=None, rows=7, curve=(0, 0, 0), thick=0.0010, notch=0.10, ragged=0.0, dark=0.62):
+    """Flosse: Haut zwischen Strahlen. root(u), tip(u) -> Ort; color(u, v) -> Farbe. Am Rand steht die Haut zwischen den Strahlen ein wenig zurück"""
+    cols = rays * 4 + 1; u = np.linspace(0, 1, cols); v = np.linspace(0, 1, rows); ray = 0.5 + 0.5 * np.cos(u * rays * TAU); a, b = np.array([root(x) for x in u]), np.array([tip(x) for x in u]); length = 1 - notch * (1 - ray) - ragged * np.abs(np.sin(u * 17.3) * np.sin(u * 41.1)); b = a + (b - a) * length[:, None]; side = np.cross(np.gradient(a, axis=0), b - a); side /= np.linalg.norm(side, axis=1, keepdims=True) + 1e-12
+    p = (a[:, None] + (b - a)[:, None] * v[None, :, None] + side[:, None] * ((ray[:, None] - 0.5) * thick * (1 - 0.6 * v[None]))[..., None] + np.asarray(curve) * (v ** 2)[None, :, None]); U, V = np.meshgrid(u, v, indexing="ij"); c = np.array([color(x, y) for x, y in zip(U.ravel(), V.ravel())]); shade_ = dark + (1 - dark) * np.repeat(ray ** 0.7, rows); c = c * shade_[:, None]
+    out.add(Mesh(p.reshape(-1, 3), grid(cols, rows)), c)
+
+
+def body(outline, rings, sides, nose, end, gill, mouth, eye, flat=0.20, power=2.15, dents=1.0):
+    """Rumpf. outline: [z, halbe Breite, oben, unten]; gill: z der Kiemenspalte; mouth: (Höhe, Tiefe); eye: (z, y, Halbmesser)"""
+    k = np.linspace(0, 1, rings); z = nose + (end - nose) * (0.55 * k + 0.45 * k ** 1.7); rows = spline(outline, z); a = np.arange(sides) * TAU / sides; c, s = np.cos(a), np.sin(a); e = 2 / power; P, H = [], []
+    for zi, (w, top, low) in zip(z, rows):
+        mid, h = (top + low) / 2, (top - low) / 2; x = w * np.sign(c) * np.abs(c) ** e * (1 - flat * np.abs(s) ** 3); y = mid + h * np.sign(s) * np.abs(s) ** e; P.append(np.stack([x, y, np.full(sides, zi)], 1)); H.append(np.stack([np.full(sides, h), s, np.full(sides, w)], 1))
+    p, q = np.concatenate(P), np.concatenate(H); f = grid(rings, sides, True) + [tuple(range(sides))[::-1], tuple(range((rings - 1) * sides, rings * sides))]; m = Mesh(p, f); m.f = np.array([t for g in f for t in ([(g[0], g[i], g[i + 1]) for i in range(1, len(g) - 1)])]); big = max(q[:, 0]); y = p[:, 1]; z = p[:, 2]; side = np.abs(p[:, 0]) / (q[:, 2] + 1e-9)
+    slot = gill - 0.55 * (y / big) ** 2 * big * 0.5 + 0.10 * y; ahead = z - slot; cover = smooth(ahead, 0.0, 0.0035) * smooth(ahead, big * 0.75, 0.004) * smooth(side, 0.25, 0.7) * smooth(y, big * 0.85, big * 0.45); d = 0.055 * big * cover * dents
+    pre = z - (gill + big * 0.38) + 0.25 * (y / big) ** 2 * big; d -= 0.018 * big * np.exp(-(pre / (0.035 * big)) ** 2) * smooth(side, 0.4, 0.8) * (y < big * 0.25) * dents
+    ym = mouth[0] - (nose - z) * 0.35; lip = np.exp(-((y - ym) / (0.05 * big)) ** 2) * smooth(z, nose - mouth[1], nose - mouth[1] * 0.75); d -= 0.075 * big * lip * dents; d += 0.016 * big * np.exp(-((np.abs(y - ym) - 0.10 * big) / (0.06 * big)) ** 2) * smooth(z, nose - mouth[1], nose - mouth[1] * 0.6)
+    far = np.hypot(z - eye[0], y - eye[1]) / eye[2]; d += (0.10 * np.exp(-((far - 1.12) / 0.20) ** 2) - 0.22 * smooth(far, 1.05, 0.7)) * eye[2] * (side > 0.3)
+    line = y - (0.30 * big * smooth(z, end, gill) + 0.01 * big); lateral = np.exp(-(line / (0.028 * big)) ** 2) * (z < gill); d -= 0.008 * big * lateral; push(m, d)
+    return m, {"z": m.p[:, 2], "y": m.p[:, 1], "h": q[:, 0], "up": q[:, 1], "gill": ahead, "slot": np.exp(-((ahead + 0.001) / (0.022 * big)) ** 2) * smooth(side, 0.25, 0.6) * (y < big * 0.8), "lip": lip, "eye": far, "line": lateral, "side": side, "big": big}
+
+
+def eyes(out, place, r, iris, ring="#d9c48a", pupil=0.52, bulge=0.55, level=4):
+    for s in (-1, 1):
+        m = ball(level); q = m.p.copy(); out_ = q[:, 0] * s; far = np.sqrt(np.clip(1 - out_ ** 2, 0, 1)); front = out_ > 0; c = lerp(rgb(iris), rgb(ring), np.exp(-((far - pupil - 0.07) / 0.05) ** 2)); streak = 0.75 + 0.35 * noise(np.stack([np.arctan2(q[:, 1], q[:, 2]) * 9, far * 3, far * 0], 1), 3); c = c * streak[:, None]
+        c = np.where((far < pupil)[:, None], rgb("#030304"), c); c = np.where((far > 0.93)[:, None], c * 0.25, c); c = np.where(front[:, None], c, c * 0.3); m.p = np.stack([q[:, 0] * bulge, q[:, 1], q[:, 2]], 1) * r + np.array([s * place[0], place[1], place[2]]); out.add(m, c)
+
+
+def fish(key, outline, look, gill, mouth, eye, iris, fins, rings=64, sides=44, nose=None, end=None, reach=0.05, **more):
+    out = Paint(); nose = max(r[0] for r in outline) if nose is None else nose; end = min(r[0] for r in outline) if end is None else end; m, w = body(outline, rings, sides, nose, end, gill, mouth, eye, **more); c = look(w); c = c * (1 - 0.55 * w["slot"] - 0.60 * np.clip(w["lip"], 0, 1))[:, None]
+    out.add(m, c, smooth(w["gill"], 0.002, -0.006) * 0.9 + 0.25 * (w["gill"] > 0) * smooth(w["eye"], 1.5, 2.2)); at = spline(outline, np.array([eye[0]]))[0]; x = at[0] * (1 - ((eye[1] - (at[1] + at[2]) / 2) / ((at[1] - at[2]) / 2)) ** 2) ** 0.5; eyes(out, (x * 0.93, eye[1], eye[0]), eye[2], iris, level=4 if rings < 70 else 5); edge = lambda z, side: spline(outline, np.array([z]))[0][1 if side > 0 else 2] * 0.965
+    fins(out, edge, lambda z: spline(outline, np.array([z]))[0][0]); m, c, s = out.done(); m.f = np.array([t for g in m.f for t in ([(g[0], g[i], g[i + 1]) for i in range(1, len(g) - 1)])]); store(key, m, c, reach=reach, scaly=s)
+
+
+def paired(out, wide, z, y, long, high, color, rays=11, down=0.35, sweep=0.75, out_=0.55, small=False):
+    """Brustflossen oder Bauchflossen links und rechts"""
+    for s in (-1, 1):
+        def root(u, s=s): return [s * wide * 0.97, y + (0.5 - u) * high * 0.34, z - 0.10 * high * u]
+        def tip(u, s=s): a = (0.5 - u) * 2.1; return [s * (wide + long * out_ * (0.55 + 0.45 * math.cos(a))), y + math.sin(a) * high * 0.62 - long * down, z - long * sweep * (0.55 + 0.45 * math.cos(a))]
+        sheet(out, root, tip, rays, color, rows=6, curve=(0, -0.10 * long, 0), notch=0.06)
+
+
+def tailfin(out, z, thick, long, high, fork, color, rays=17, lobes=1.0, streamer=0.0):
+    def root(u): return [0, (0.5 - u) * thick, z + 0.004]
+    def tip(u): t = abs(1 - 2 * u); y = math.copysign(t ** 0.85, 0.5 - u) * high; return [0, y, z - long * (1 - fork * (1 - t ** 1.5)) - streamer * smooth(np.array([t]), 0.72, 1.0)[0]]
+    sheet(out, root, tip, rays, color, rows=9, notch=0.05)
+
+
+def back(out, edge, z0, z1, high, color, rays, side=1, lean=0.35, shape=lambda u: math.sin(math.pi * (0.08 + 0.92 * u)) ** 0.5, notch=0.12):
+    sheet(out, lambda u: [0, edge(z0 + (z1 - z0) * u, side) - side * 0.004, z0 + (z1 - z0) * u], lambda u: [0, edge(z0 + (z1 - z0) * u, side) + side * high * max(0.05, shape(u)), z0 + (z1 - z0) * u - lean * high - 0.4 * lean * high * u], rays, color, rows=6, notch=notch)
+
+
+def make_chromis(key):
+    a, b, pale = rgb("#4fb7b0"), rgb("#8fd8d6"), rgb("#dff4ea")
+    look = lambda w: lerp(lerp(a * 0.55, b, smooth(w["up"], 0.95, 0.35)), pale, smooth(w["up"], 0.0, -0.85)) * (0.9 + 0.2 * noise(np.stack([w["z"] * 90, w["y"] * 90, w["y"] * 0], 1), 2))[:, None]
+    fin = lambda u, v: lerp(rgb("#7fcac6"), rgb("#bfe9e4"), v)
+    def fins(out, edge, wide): back(out, edge, 0.085, -0.115, 0.036, fin, 19); back(out, edge, -0.030, -0.115, 0.034, fin, 12, side=-1); tailfin(out, -0.155, 0.026, 0.10, 0.072, 0.62, fin, 17); paired(out, wide(0.06), 0.062, -0.006, 0.062, 0.045, fin); paired(out, wide(0.03) * 0.35, 0.045, edge(0.045, -1) + 0.006, 0.05, 0.022, fin, 6, down=0.55, sweep=0.9, out_=0.15)
+    fish(key, [[0.180, 0.004, 0.006, -0.006], [0.172, 0.014, 0.020, -0.018], [0.145, 0.026, 0.045, -0.040], [0.10, 0.036, 0.068, -0.062], [0.04, 0.038, 0.078, -0.072], [-0.03, 0.031, 0.066, -0.063], [-0.09, 0.019, 0.040, -0.040], [-0.135, 0.009, 0.020, -0.020], [-0.158, 0.005, 0.017, -0.017]], look, 0.088, (0.001, 0.016), (0.140, 0.012, 0.0125), "#5b8f8a", fins, rings=46, sides=32)
+
+
+def make_anthias(key):
+    a, b, pale, violet = rgb("#e0561f"), rgb("#ff9a3c"), rgb("#ffd9a0"), rgb("#b1459a")
+    look = lambda w: lerp(lerp(lerp(a, b, smooth(w["up"], 0.8, 0.0)), pale, smooth(w["up"], -0.35, -0.95)), violet, 0.85 * np.exp(-((w["y"] - 0.012 + (0.135 - w["z"]) * 0.42) / 0.0045) ** 2) * smooth(w["z"], 0.055, 0.075) * smooth(w["z"], 0.150, 0.128))
+    fin, end = lambda u, v: lerp(rgb("#f2782c"), rgb("#ffb861"), v), lambda u, v: lerp(rgb("#ee6f28"), rgb("#c2539a"), max(0, abs(1 - 2 * u) - 0.6) * 2 * v)
+    def fins(out, edge, wide):
+        back(out, edge, 0.085, -0.110, 0.034, fin, 20, notch=0.25); sheet(out, lambda u: [0, edge(0.072 - 0.004 * u, 1) - 0.004, 0.072 - 0.004 * u], lambda u: [0, edge(0.07, 1) + 0.095 - 0.01 * u, 0.018 - 0.012 * u], 2, lambda u, v: rgb("#d2517a"), rows=9)
+        back(out, edge, -0.030, -0.105, 0.036, fin, 10, side=-1); tailfin(out, -0.158, 0.026, 0.085, 0.070, 0.70, end, 17, streamer=0.055); paired(out, wide(0.06), 0.060, -0.010, 0.060, 0.046, lambda u, v: lerp(rgb("#ffa24d"), rgb("#ffd0a0"), v)); paired(out, wide(0.03) * 0.35, 0.050, edge(0.05, -1) + 0.006, 0.062, 0.022, end, 6, down=0.5, sweep=1.0, out_=0.12)
+    fish(key, [[0.185, 0.004, 0.004, -0.008], [0.176, 0.013, 0.017, -0.019], [0.145, 0.024, 0.040, -0.036], [0.10, 0.032, 0.058, -0.054], [0.04, 0.034, 0.064, -0.061], [-0.03, 0.028, 0.055, -0.053], [-0.09, 0.018, 0.036, -0.036], [-0.140, 0.009, 0.020, -0.020], [-0.162, 0.005, 0.017, -0.017]], look, 0.086, (-0.003, 0.022), (0.142, 0.012, 0.0125), "#7a4a9a", fins, rings=48, sides=32)
+
+
+def make_fusilier(key):
+    deep, blue, silver, gold = rgb("#2b6f94"), rgb("#67b6cf"), rgb("#dfeef0"), rgb("#f2cf3a")
+    look = lambda w: lerp(lerp(lerp(deep * 0.6, blue, smooth(w["up"], 1.0, 0.35)), silver, smooth(w["up"], 0.15, -0.45)), gold, 0.9 * np.exp(-((w["y"] - 0.020 * smooth(w["z"], -0.17, 0.05)) / 0.0042) ** 2) * smooth(w["z"], 0.105, 0.085))
+    fin, end = lambda u, v: lerp(rgb("#b9d9dc"), rgb("#e6f3f2"), v), lambda u, v: lerp(rgb("#8fc3cf"), rgb("#23303a"), smooth(np.array([v]), 0.72, 1.0)[0] * smooth(np.array([abs(1 - 2 * u)]), 0.55, 0.9)[0])
+    def fins(out, edge, wide): back(out, edge, 0.065, -0.125, 0.026, fin, 20); back(out, edge, -0.055, -0.125, 0.022, fin, 11, side=-1); tailfin(out, -0.168, 0.018, 0.088, 0.066, 0.74, end, 17); paired(out, wide(0.07), 0.070, -0.004, 0.058, 0.032, fin, 9); paired(out, wide(0.04) * 0.35, 0.050, edge(0.05, -1) + 0.005, 0.034, 0.016, fin, 5, down=0.5, sweep=0.9, out_=0.12)
+    fish(key, [[0.195, 0.003, 0.003, -0.005], [0.186, 0.010, 0.012, -0.013], [0.155, 0.021, 0.029, -0.028], [0.10, 0.029, 0.041, -0.041], [0.03, 0.030, 0.044, -0.046], [-0.05, 0.023, 0.036, -0.038], [-0.11, 0.013, 0.023, -0.024], [-0.150, 0.006, 0.012, -0.012], [-0.172, 0.004, 0.011, -0.011]], look, 0.098, (-0.002, 0.016), (0.152, 0.007, 0.0110), "#c9d3cf", fins, rings=48, sides=30)
+
+
+def make_tang(key):
+    """Paletten-Doktorfisch: Die schwarze Zeichnung umschließt einen blauen Fleck"""
+    blue, dark, gold = rgb("#1450d8"), rgb("#070913"), rgb("#ffd21f")
+    def look(w):
+        z, y, big = w["z"], w["y"], w["big"]; c = lerp(blue * 0.75, blue * 1.15, smooth(w["up"], -0.9, 0.4)); wob = 0.004 * noise(np.stack([z * 40, y * 40, y * 0], 1), 5); upper = smooth(y + wob, 0.030 - 0.14 * (z - 0.10) ** 1 * 0, 0.036) * smooth(z, 0.165, 0.150) * smooth(y, big * 0.93, big * 0.86); arc = np.hypot((z - 0.010) / 0.088, (y - 0.004) / 0.040)
+        band = np.exp(-((arc - 1.05) / 0.24) ** 4) * smooth(z, 0.125, 0.105) * (y > -0.040); back_ = smooth(z, -0.055, -0.085) * smooth(np.abs(y) - 0.052 - 0.30 * (z + 0.09), 0.004, -0.004); c = lerp(c, dark, np.clip(np.maximum(np.maximum(upper, band), back_), 0, 1)); wedge = smooth(np.abs(y) - 0.60 * (-0.105 - z), 0.0015, -0.0015); return lerp(c, gold, wedge)
+    fin, end = lambda u, v: lerp(blue * 0.9, dark, smooth(np.array([v]), 0.55, 0.75)[0]), lambda u, v: lerp(gold, dark, smooth(np.array([abs(1 - 2 * u)]), 0.74, 0.82)[0])
+    def fins(out, edge, wide): back(out, edge, 0.095, -0.125, 0.034, fin, 26, lean=0.25); back(out, edge, 0.000, -0.125, 0.030, fin, 20, side=-1, lean=0.25); tailfin(out, -0.158, 0.028, 0.072, 0.066, 0.22, end, 17); paired(out, wide(0.06), 0.070, -0.004, 0.066, 0.048, lambda u, v: lerp(blue, gold, smooth(np.array([v]), 0.45, 0.75)[0]), 13); paired(out, wide(0.03) * 0.35, 0.055, edge(0.055, -1) + 0.006, 0.034, 0.018, fin, 5, down=0.6, sweep=0.9, out_=0.12)
+    fish(key, [[0.186, 0.004, 0.002, -0.012], [0.176, 0.011, 0.016, -0.022], [0.150, 0.020, 0.044, -0.040], [0.10, 0.028, 0.076, -0.070], [0.04, 0.031, 0.090, -0.086], [-0.03, 0.027, 0.083, -0.081], [-0.09, 0.018, 0.057, -0.057], [-0.135, 0.009, 0.026, -0.026], [-0.162, 0.005, 0.017, -0.017]], look, 0.096, (-0.006, 0.009), (0.142, 0.021, 0.0105), "#14214a", fins, rings=60, sides=40, flat=0.32)
+
+
+def make_jewel(key):
+    rose, gold, pale = rgb("#e8707c"), rgb("#ffb25e"), rgb("#ffe3cf")
+    look = lambda w: lerp(lerp(lerp(gold, rose, smooth(w["up"], 0.75, 0.05)), pale, smooth(w["up"], -0.3, -0.95)), rgb("#8f4fc0"), 0.7 * np.exp(-((w["y"] + 0.004 + (0.130 - w["z"]) * 0.30) / 0.0036) ** 2) * smooth(w["z"], 0.080, 0.095) * smooth(w["z"], 0.150, 0.128))
+    fin = lambda u, v: lerp(rgb("#f58f74"), rgb("#ffd0a8"), v)
+    def fins(out, edge, wide): back(out, edge, 0.085, -0.110, 0.032, fin, 20, notch=0.2); back(out, edge, -0.030, -0.105, 0.032, fin, 10, side=-1); tailfin(out, -0.158, 0.026, 0.080, 0.062, 0.55, fin, 17); paired(out, wide(0.06), 0.062, -0.008, 0.058, 0.044, fin); paired(out, wide(0.03) * 0.35, 0.050, edge(0.05, -1) + 0.006, 0.046, 0.020, fin, 6, down=0.5, sweep=0.95, out_=0.12)
+    fish(key, [[0.183, 0.004, 0.004, -0.008], [0.174, 0.013, 0.018, -0.019], [0.145, 0.025, 0.042, -0.038], [0.10, 0.034, 0.061, -0.056], [0.04, 0.036, 0.067, -0.064], [-0.03, 0.029, 0.057, -0.056], [-0.09, 0.018, 0.036, -0.037], [-0.140, 0.009, 0.020, -0.020], [-0.162, 0.005, 0.017, -0.017]], look, 0.086, (-0.003, 0.020), (0.142, 0.012, 0.0130), "#c78a3a", fins, rings=46, sides=32)
+
+
+def make_clown(key):
+    bands = [(0.086, 0.052), (0.022, -0.022), (-0.106, -0.124)]
+    def look(w):
+        z, y = w["z"], w["y"]; q = y / 0.09; slip = np.where(z > 0.03, -0.020 * q ** 2 + 0.010, np.where(z > -0.06, 0.018 * np.exp(-(q / 0.42) ** 2) * smooth(z, -0.03, 0.02) - 0.006 * q ** 2, 0)) * smooth(z, 0.172, 0.10) * smooth(z, -0.15, -0.09); z = z - slip + 0.0016 * noise(np.stack([y * 130, w["side"] * 3, y * 0], 1), 4); n = noise(np.stack([w["z"] * 60, y * 60, y * 0], 1), 8)
+        c = lerp(rgb("#c93a06"), rgb("#ff7a14"), smooth(w["up"], 0.95, 0.1)); c = lerp(c, rgb("#ffb04a"), smooth(w["up"], -0.25, -0.95) * 0.8) * (0.92 + 0.22 * n)[:, None]
+        for front, rear in bands: rim = 0.0065; c = lerp(c, rgb("#0a0706"), smooth(z, front + rim + 0.0012, front + rim - 0.0012) * smooth(z, rear - rim - 0.0012, rear - rim + 0.0012)); c = lerp(c, rgb("#eef3ef") * (0.94 + 0.1 * n)[:, None], smooth(z, front + 0.0012, front - 0.0012) * smooth(z, rear - 0.0012, rear + 0.0012))
+        return c
+    def fin(u, v): return rgb("#e8590c") * 1.05 if v < 0.70 else rgb("#0a0706") if v < 0.94 else rgb("#8f8a80")
+    def fins(out, edge, wide):
+        shape = lambda u: max(0.70 * math.sin(math.pi * min(1, u / 0.58)) ** 0.6 if u < 0.58 else 0, math.sin(math.pi * min(1, max(0, (u - 0.52) / 0.48))) ** 0.55 if u > 0.52 else 0)
+        for s in (1,): sheet(out, lambda u: [0, edge(0.085 - 0.18 * u, 1) - 0.004, 0.085 - 0.18 * u], lambda u: [0, edge(0.085 - 0.18 * u, 1) + max(0.004, 0.052 * shape(u)), 0.085 - 0.18 * u - 0.012 - 0.03 * smooth(np.array([u]), 0.5, 1)[0]], 24, fin, rows=14, notch=0.07)
+        sheet(out, lambda u: [0, edge(-0.012 - 0.082 * u, -1) + 0.004, -0.012 - 0.082 * u], lambda u: [0, edge(-0.012 - 0.082 * u, -1) - 0.050 * math.sin(math.pi * (0.06 + 0.94 * u)) ** 0.6, -0.04 - 0.082 * u], 13, fin, rows=14, notch=0.05)
+        sheet(out, lambda u: [0, 0.001 + (0.5 - u) * 0.060, -0.146], lambda u: [0, 0.001 + math.sin((0.5 - u) * 2.35) * 0.066, -0.146 - 0.074 * math.cos((0.5 - u) * 2.35) ** 0.5], 15, fin, rows=14, notch=0.04)
+        for s in (-1, 1):
+            sheet(out, lambda u, s=s: [s * (0.043 + 0.003 * math.sin(u * 3)), -0.012 + (0.5 - u) * 0.040, 0.046 - 0.006 * u], lambda u, s=s: [s * (0.0745 + 0.030 * math.cos((0.5 - u) * 2.7)), -0.018 + math.sin((0.5 - u) * 2.7) * 0.052, 0.021 - 0.046 * math.cos((0.5 - u) * 2.7) ** 0.6], 14, fin, rows=14, notch=0.05)
+            sheet(out, lambda u, s=s: [s * 0.014, -0.074, 0.050 - u * 0.028], lambda u, s=s: [s * (0.026 + 0.006 * u), -0.128 + 0.026 * u, 0.034 - u * 0.052 - 0.010 * math.sin(u * 3.1)], 7, fin, rows=12, notch=0.05)
+    fish(key, [[0.173, 0.004, -0.004, -0.016], [0.166, 0.018, 0.013, -0.031], [0.150, 0.030, 0.038, -0.048], [0.120, 0.041, 0.065, -0.065], [0.075, 0.047, 0.086, -0.080], [0.020, 0.046, 0.093, -0.087], [-0.035, 0.039, 0.085, -0.081], [-0.080, 0.028, 0.063, -0.061], [-0.112, 0.018, 0.041, -0.039], [-0.135, 0.013, 0.034, -0.032], [-0.150, 0.010, 0.034, -0.032]], look, 0.070, (-0.010, 0.020), (0.126, 0.018, 0.0150), "#b9601a", fins, rings=190, sides=64)
+
+
+
+# ---- Was schon eine gute Gestalt hat, bekommt nur feinere Haut: Die verfeinerte Form aus polish.py wird Ecke für Ecke nachgearbeitet
+def touch(key, how):
+    """how(p, n, c) -> (wie weit jede Ecke nach außen rückt, neue Farbe)"""
+    d = dict(np.load(f"{TARGET}/../fein/{key}.npz")); p, n = d["p"].astype(float), d["n"].astype(float); c = d["a_color"].astype(float) if "a_color" in d else np.ones_like(p); out, color = how(p, n, c)
+    m = Mesh(p + n * out[:, None], d["f"].astype(int)); m.f = d["f"].astype(int); d["p"], d["n"] = m.p, normals(m)
+    if "a_color" in d: d["a_color"] = np.clip(color, 0, 4).astype(np.float32)
+    np.savez(f"{TARGET}/{key}.npz", **d); print("NEU", key, len(m.f), "Dreiecke", flush=True)
+
+
+def scutes(p, size, seed=3): one, two, mark = cells(p / size, seed, 0.75); return smooth(two - one, 0.02, 0.22), mark, one
+
+
+def make_turtle(key):
+    plates = np.array([[0, 0.74], [0, 0.36], [0, -0.03], [0, -0.42], [0, -0.78], *[[s * a, b] for s in (-1, 1) for a, b in ((0.50, 0.58), (0.60, 0.16), (0.56, -0.28), (0.42, -0.66))]])
+    def how(p, n, c):
+        x, y, z = p.T; long = np.where(z > 0, 0.32, 0.375); b = z / long; a = x / (0.275 * (1 - 0.24 * np.clip(-b, 0, None) ** 2)); q = np.hypot(a, b); dome = 0.02 + 0.165 * np.clip(1 - q ** 2.3, 0, 1) ** 0.72; shell = (q < 1.02) & (y > dome - 0.035) & (y > 0.022); inner = smooth(q, 0.86, 0.83)
+        d = np.hypot(a[:, None] - plates[:, 0], b[:, None] - plates[:, 1]); who = d.argmin(1); s = np.sort(d, 1); far, edge = s[:, 0], s[:, 1] - s[:, 0]; way = np.arctan2(b - plates[who, 1], a - plates[who, 0]); w = way + who * 1.7
+        ray = 0.5 + 0.5 * noise(np.stack([np.cos(w) * 9, np.sin(w) * 9, who + far * 2.2], 1), 5) + 0.35 * noise(np.stack([np.cos(w) * 24, np.sin(w) * 24, who + far * 5], 1), 6); amber, brown, black = rgb("#c08a45"), rgb("#4a2d16"), rgb("#150d07"); paint = lerp(lerp(brown, amber, smooth(ray, 0.42, 0.80) * smooth(far, 0.02, 0.10)), black, smooth(ray, 0.38, 0.12) * 0.8)
+        seam = smooth(edge, 0.05, 0.0) * inner; paint = lerp(paint, black, seam * 0.8); green = smooth(fbm(p * 14, 4, 9), 0.02, 0.28); paint = lerp(paint, rgb("#3d4524"), green * 0.45); rim = rgb("#8d6f3c") * (0.55 + 0.6 * smooth(noise(np.stack([way * 0 + np.arctan2(a, b) * 7.6, q * 0, q * 0], 1), 3), -0.2, 0.3))[:, None]; paint = lerp(rim, paint, inner)
+        plate, mark, _ = scutes(p, 0.021); skin = lerp(rgb("#a7a77c"), lerp(rgb("#26331f"), rgb("#45532f"), mark), plate); skin = lerp(skin, rgb("#cfc8a4"), smooth(n[:, 1], 0.0, -0.6) * 0.85); dark = (c.max(1) < 0.012)
+        color = np.where(dark[:, None], c, np.where(shell[:, None], paint, skin)); out = np.where(shell, 0.0009 * np.sin(far * 150) * inner * smooth(edge, 0.0, 0.10) - 0.0042 * seam + 0.0016 * fbm(p * 60, 3, 4), 0.0016 * plate - 0.0004); return np.where(dark, 0, out), color * (0.88 + 0.35 * fbm(p * 40, 3, 7))[:, None]
+    touch(key, how)
+
+
+def make_limb(key):
+    def how(p, n, c):
+        plate, mark, _ = scutes(p * [1, 0.6, 1], 0.019); skin = lerp(rgb("#a7a77c"), lerp(rgb("#26331f"), rgb("#4a5733"), mark), plate); skin = lerp(skin, rgb("#d6cfac"), smooth(n[:, 1], 0.0, -0.6) * 0.85); return 0.0013 * plate, skin * (0.88 + 0.35 * fbm(p * 40, 3, 7))[:, None]
+    touch(key, how)
+
+
+def make_crab(key):
+    def how(p, n, c):
+        eye = c.max(1) < 0.02; grain, _, mark = cells(p / 0.0062, 4, 0.9); knob = np.sqrt(np.clip(1 - (grain / 0.55) ** 2, 0, 1)) * (mark > 0.35); big, _, m2 = cells(p / 0.019, 8, 0.8); spine = smooth(big, 0.42, 0.05) * (m2 > 0.55) * smooth(p[:, 1], 0.06, 0.09); tip = c[:, 1] > 0.45
+        f = fbm(p * 30, 4, 2); color = lerp(c * 0.75, c * 1.15 + 0.02, smooth(f, -0.25, 0.3)); color = lerp(color, rgb("#f0c79a"), 0.55 * smooth(noise(p * 120, 5), 0.35, 0.55)); color = lerp(color, rgb("#5a140c"), 0.5 * smooth(fbm(p * 11, 3, 8), 0.10, 0.32)); color = color * (0.72 + 0.4 * knob)[:, None]; color = lerp(color, rgb("#ecd9bd"), smooth(n[:, 1], -0.1, -0.7) * 0.6)
+        return np.where(eye, 0, 0.0011 * knob + 0.0035 * spine + 0.0008 * f - 0.0004), np.where(eye[:, None], c, color)
+    touch(key, how)
+
+
+def make_dolphin(key):
+    def how(p, n, c):
+        eye = c.max(1) < 0.012; f = fbm(p * 5, 4, 3); q = p @ np.array([[0.9, 0.3, 0.3], [-0.2, 0.95, 0.1], [-0.3, 0.1, 0.95]]); rake = noise(q * [4, 90, 3.2], 6) * noise(q * [2.5, 5, 2.0], 9); mark = smooth(rake, 0.13, 0.20); pock = smooth(noise(p * 60, 4), 0.62, 0.72); color = c * (0.85 + 0.5 * f + 0.12 * noise(p * 45, 7))[:, None]; color = lerp(color, color * 0.4 + 0.20, mark * 0.6 + pock * 0.35); return np.where(eye, 0, -0.0006 * mark), np.where(eye[:, None], c, color)
+    touch(key, how)
+
+
+def make_eel(key):
+    def how(p, n, c):
+        light = smooth(c.max(1), 0.10, 0.35); spot, _, mark = cells(p / 0.011, 6, 0.8); dots = smooth(spot, 0.34, 0.22) * (mark > 0.55); color = lerp(c * (0.7 + 0.7 * fbm(p * 70, 3, 2) + 0.2)[:, None], rgb("#2a1c10"), dots * light * 0.75); color = lerp(color, rgb("#c7a878"), 0.35 * light * smooth(fbm(p * 26, 3, 5), 0.0, 0.3)); return 0.0006 * np.sin(p[:, 1] * 700) * (np.hypot(p[:, 0], p[:, 2]) < 0.05), color
+    touch(key, how)
+
+
+def make_horse(key):
+    def how(p, n, c):
+        eye = (c.max(1) < 0.02) | (c[:, 0] > c[:, 2] * 3); f = fbm(p * 40, 4, 4); line = smooth(np.abs(noise(p * [70, 25, 70], 6)), 0.10, 0.02); color = c * (0.80 + 0.7 * f)[:, None]; color = lerp(color, color * 1.6 + 0.05, line * 0.5); color = lerp(color, color * 0.35, smooth(noise(p * 95, 8), 0.45, 0.6) * 0.7); return np.where(eye, 0, 0.0012 * f + 0.0007 * line), np.where(eye[:, None], c, color)
+    touch(key, how)
+
+
+def make_bones(key):
+    def how(p, n, c):
+        f = fbm(p * 6, 5, 3); pit, _, m = cells(p / 0.055, 4, 0.9); hole = smooth(pit, 0.30, 0.12) * (m > 0.5); color = lerp(rgb("#cfc3a2"), rgb("#7d6f4e"), smooth(f, 0.0, 0.32)); color = lerp(color, rgb("#48552c"), smooth(fbm(p * 3 + 5, 4, 8), 0.02, 0.22) * smooth(n[:, 1], -0.2, 0.5) * 0.8); color = lerp(color, rgb("#b98a86"), smooth(fbm(p * 4 + 9, 3, 2), 0.12, 0.25) * 0.6); return 0.012 * f - 0.010 * hole, color * (1 - 0.6 * hole)[:, None]
+    touch(key, how)
 
 
 for job in JOBS: name, key = job.split("=", 1); globals()[f"make_{name}"](key)

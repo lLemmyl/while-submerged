@@ -229,8 +229,8 @@ export class Scene {
         vec2 grit = rockRelief(vRock * 0.5, nw, 0.8); diffuseColor.rgb *= 0.5 + grit.x;
         totalEmissiveRadiance += vec3(1.7, 0.72, 0.16) * smoothstep(0.80, 0.97, vein) * smoothstep(0.15, 0.25, vColor.r);`,
       // Ultra Ultra: schwarzbraune Knollen aus Hunderten kleiner Kugeln. Reif glitzert Metall in den Fugen
-      skin: `float ripe = smoothstep(0.15, 0.25, vColor.r), spark = smoothstep(0.62, 0.74, texture2D(tRock, vStick.xy * 9.0 + vStick.z * 5.0).b) * smoothstep(0.45, 0.62, stain); totalEmissiveRadiance *= 0.0;
-        diffuseColor.rgb = mix(vec3(0.030, 0.025, 0.022), vec3(0.075, 0.050, 0.032), blot) * (0.55 + 0.75 * stain); metalnessFactor = 0.22; roughnessFactor = 0.62; dress(STONE, 1.9, 0.0, 1.0, diffuseColor, nw, roughnessFactor, high); dress(CRUST, 3.4, 0.0, 0.5, diffuseColor, nw, roughnessFactor, high);
+      skin: `float ripe = smoothstep(0.15, 0.25, vColor.r), spark = smoothstep(0.68, 0.76, texture2D(tRock, vStick.xy * 11.0 + vStick.z * 7.0).a) * smoothstep(0.42, 0.60, texture2D(tRock, vStick.zy * 2.3).a); totalEmissiveRadiance *= 0.0;
+        diffuseColor.rgb = mix(vec3(0.030, 0.025, 0.022), vec3(0.075, 0.050, 0.032), blot) * (0.55 + 0.75 * stain); metalnessFactor = 0.22; roughnessFactor = 0.62; dress(STONE, 5.5, 0.0, 1.2, diffuseColor, nw, roughnessFactor, high); dress(CRUST, 9.0, 0.0, 0.7, diffuseColor, nw, roughnessFactor, high);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.80, 0.50, 0.20), spark * ripe); metalnessFactor = mix(metalnessFactor, 0.95, spark * ripe); roughnessFactor = mix(roughnessFactor, 0.25, spark * ripe); totalEmissiveRadiance += vec3(0.85, 0.42, 0.12) * spark * ripe * 0.55;`, silt: '0.25',
     }), CELLS * 6);
     const metal = seaMaterial(standard({ vertexColors: true, roughness: 0.38, metalness: 0.6 }), { caustics: '0.6', silt: '0.22', skin: GEAR(2.0, 0.85) });
@@ -241,8 +241,8 @@ export class Scene {
     this.bulbs = new Batch(this.scene, bulb(0.05), new T.MeshBasicMaterial({ vertexColors: true }), CELLS, false);
     this.crystals = new Batch(this.scene, crystalGeometry(), seaMaterial(standard({ vertexColors: true, roughness: 0.12,
       metalness: 0.05, flatShading: true, envMapIntensity: 2.2 }), { caustics: '0.3',
-      fragment: CRYSTAL, skin: `vec4 fog_ = texture2D(tRock, vStick.xy * 1.9 + vStick.z * vec2(1.1, 0.7)); float line = texture2D(tRock, vec2(vStick.x + vStick.z, vStick.y * 7.0) * 1.6).b;   // Wachstumsstreifen quer, Nebel und Risse im Inneren, unten trüb
-        nw = normalize(nw + vTurned * vec3(0.0, (line - 0.5) * 0.35, 0.0)); float cloudy = smoothstep(0.22, 0.0, vStick.y) * 0.7 + 0.5 * smoothstep(0.55, 0.75, fog_.a); diffuseColor.rgb *= 0.55 + 0.9 * fog_.b; totalEmissiveRadiance *= (0.35 + 1.1 * smoothstep(0.40, 0.75, fog_.b)) * (1.0 - 0.6 * cloudy); roughnessFactor = mix(0.09, 0.55, cloudy) + 0.10 * line;` }), CELLS);
+      fragment: CRYSTAL, skin: `vec4 fog_ = texture2D(tRock, vStick.xy * 1.9 + vStick.z * vec2(1.1, 0.7)); float line = texture2D(tRock, vec2(vStick.x + vStick.z, vStick.y * 7.0) * 1.6).a;   // Wachstumsstreifen quer, Nebel und Risse im Inneren, unten trüb
+        nw = normalize(nw + vTurned * vec3(0.0, (line - 0.5) * 0.35, 0.0)); float cloudy = smoothstep(0.22, 0.0, vStick.y) * 0.7 + 0.5 * smoothstep(0.55, 0.75, fog_.a); diffuseColor.rgb *= 0.55 + 0.9 * fog_.a; totalEmissiveRadiance *= 0.45 * (0.35 + 1.1 * smoothstep(0.40, 0.70, fog_.a)) * (1.0 - 0.6 * cloudy); roughnessFactor = mix(0.09, 0.55, cloudy) + 0.10 * line;` }), CELLS);
     const clam = shellMaterial();
     this.shells = new Batch(this.scene, shellBowl(), clam, CELLS);
     this.lids = new Batch(this.scene, shellLid(), clam, CELLS);   // eigene Deckel, weil sie sich öffnen und schließen
@@ -340,7 +340,7 @@ export class Scene {
   polish(on) { for (const root of new Set([this.scene, this.horizon?.scene, ...Object.values(this).filter((x) => x?.isScene)])) if (root) polish(root, on, (o) => this.coarse?.full(o) ?? o.geometry); }
 
   applyQuality() {
-    const { level, ratio, trim } = this.governor, q = QUALITY[level], less = TRIM[trim];
+    const { level, ratio, trim } = this.governor, q = QUALITY[level], less = TRIM[q.rich ? 0 : trim];   // auf der höchsten Stufe wird nichts weggelassen: Schafft ein Rechner sie nicht, bekommt er „Ultra“
     // Noch nicht vorbereitet: Bis es so weit ist, läuft das Bild wie bisher weiter, statt stillzustehen
     this.pending = this.ready && this.level !== level && !this.prepared.has(level) && (q.rich || Boolean(this.renderer.extensions.get('KHR_parallel_shader_compile')));
     if (this.pending) { this.prepare(level); return; }
@@ -760,7 +760,7 @@ export class Scene {
   /** Zeichnet, was gerade zu sehen ist: den Meeresgrund oder die Szene über Wasser. */
   draw() {
     const top = this.above;
-    if (QUALITY[this.level]?.rich && (this.turned = (this.turned ?? 0) + 1) % 10 === 1) this.polish(true);   // was inzwischen dazukam
+    if (QUALITY[this.level]?.rich && (this.sweep = (this.sweep ?? 0) + 1) % 10 === 1) this.polish(true);   // was inzwischen dazukam
     if (!top) this.coarse?.update(this.camera, this.height * this.ratio);
     if (top) {
       top.update(this.reduced ? 3 : uniforms.uTime.value, top.clock ?? (this.reduced ? OVER.end : this.age), this.width / this.height);

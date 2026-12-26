@@ -36,7 +36,7 @@ for key, path in sorted(found.items()):
     for name in m:
         if name.startswith("a_"): v = np.maximum(m[name][rank], 0) if name == "a_color" else m[name][rank]; a[name[2:]] = packed(v, 65535, "u2")
     n = len(rank); index[key] = {"n": n, "i": int(f.size), "a": a, "normal": add("i1", np.round(np.concatenate([m["n"][rank], pad], 1) * 127)),
-        "wear": add("u1", np.round(np.concatenate([1 - m["ao"][rank, None], m["worn"][rank, None], pad, pad], 1) * 255)), "f": add("u2" if n < 65536 else "u4", f)}
+        "wear": add("u1", np.round(np.concatenate([1 - m["ao"][rank, None], m["worn"][rank, None], m["scaly"][rank, None] if "scaly" in m else pad, pad], 1) * 255)), "f": add("u2" if n < 65536 else "u4", f)}
 with open(f"{target}/models.bin", "wb") as f: f.write(blob)
 with open(f"{target}/models.json", "w") as f: json.dump(index, f, separators=(",", ":"))
 print(len(index), "Formen", round(sum(e["i"] for e in index.values()) / 3e6, 2), "Mio Dreiecke", round(len(blob) / 1e6, 1), "MB")

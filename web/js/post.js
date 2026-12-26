@@ -145,7 +145,7 @@ const FINAL = /* glsl */`
     c = mat3(0.842479062253094, 0.0423282422610123, 0.0423756549057051, 0.0784335999999992, 0.878468636469772, 0.0784336, 0.0792237451477643, 0.0791661274605434, 0.879142973793104) * c;
     c = clamp((log2(max(c, vec3(1e-9))) + 12.47393) / 16.5, 0.0, 1.0); vec3 q = c * c, r = q * q;
     c = 15.5 * r * q - 40.14 * r * c + 31.96 * r - 6.868 * q * c + 0.4298 * q + 0.1191 * c - 0.00232;
-    c = pow(max(c, vec3(0.0)), vec3(1.22)); c = max(vec3(0.0), mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, 1.28));
+    c = pow(max(c, vec3(0.0)), vec3(1.38)); c = max(vec3(0.0), mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, 1.28));
     return clamp(mat3(1.19687900512017, -0.0528968517574562, -0.0529716355144438, -0.0980208811401368, 1.15190312990417, -0.0980434501171241, -0.0990297440797205, -0.0989611768448433, 1.15107367264116) * c, 0.0, 1.0);
   }
   void main() {
@@ -177,7 +177,7 @@ const FINAL = /* glsl */`
     c = mix(c, lens.rgb, smoothstep(0.08, 0.5, max(lens.a, blurAt(depth))) * step(1e-5, uFocus.y));
     c *= mix(uTint, vec3(1.0), smoothstep(0.30, 1.3, max(c.r, max(c.g, c.b))));   // Licht der Tageszeit. Was selbst leuchtet, bleibt hell
     if (uFilm > 0.5) {
-      c = c + texture2D(tBloom, vUv).rgb * uBloom * 0.55; c *= 1.0 - smoothstep(0.10, 0.70, r2) * 0.42; c = film(c * 2.3); float l = dot(c, vec3(0.21, 0.72, 0.07));
+      c = c + texture2D(tBloom, vUv).rgb * uBloom * 0.55; c *= 1.0 - smoothstep(0.10, 0.70, r2) * 0.42; c = film(c * 2.25); float l = dot(c, vec3(0.21, 0.72, 0.07));
       vec2 px = floor(gl_FragCoord.xy / 1.5); float t = floor(uTime * 24.0) * 7.31, n = hash(px + fract(t * 0.013) * 91.0) + hash(px * 1.37 + fract(t * 0.017) * 53.0) - 1.0;   // Rauschen des Sensors, in den dunklen Stellen stärker
       c += n * (0.022 - 0.014 * l); c = mix(c, vec3(0.85, 1.0, 1.0), uFlash); gl_FragColor = vec4(c, 1.0); return;
     }

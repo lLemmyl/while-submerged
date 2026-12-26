@@ -3,7 +3,7 @@
 import * as T from '../vendor/three.js';
 import { cylinder, part, random, strut, toyDrone, weld } from './models.js';
 import { tube } from './nature.js';
-import { seaMaterial, uniforms } from './shaders.js';
+import { GEAR, seaMaterial, uniforms } from './shaders.js';
 
 const V = (x, y, z) => new T.Vector3(x, y, z), TAU = Math.PI * 2, flat = [Math.PI / 2, 0, 0], smooth = T.MathUtils.smoothstep, clamp = T.MathUtils.clamp;
 const cream = '#ddd2b4', roof = '#5c7470', shade = '#9fa79f', dark = '#27343c', steel = '#8f9ea4', brass = '#cf9038', orange = '#e07a24', soil = '#3a2a1c', wood = '#8a6238';
@@ -293,7 +293,7 @@ export class Station {
       all.light.push(...out.light.map(([g, order]) => stamp(g, order)));
       rooms.push(...out.rooms.map((room) => ({ ...room, turn, module: module(room.at[0]) })));
     }
-    const sea = (material, extra) => seaMaterial(material, { ...LAND, uniforms: this.look, ...extra });
+    const sea = (material, extra) => seaMaterial(material, { ...LAND, ...(material.transparent ? {} : { silt: '0.12', skin: GEAR(0.8, 0.45) }), uniforms: this.look, ...extra });
     const centers = [GARDEN, LAB, DOCK].map(({ x, z, r }) => `vec3(${x.toFixed(3)}, ${z.toFixed(3)}, ${r.toFixed(3)})`);
     const hull = sea(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.35 }), { relief: true, caustics: '0.6', fragment: /* glsl */`
       { // Blech: Nähte mit Nieten rund um jeden Raum, darunter leichte Laufspuren
@@ -308,7 +308,7 @@ export class Station {
         roughnessFactor = mix(roughnessFactor, 0.80, pale); metalnessFactor *= 1.0 - 0.8 * pale;
         nw = normalize(nw + vec3(0.0, wall * rivet * 0.18, 0.0));
         for (int i = 0; i < 2; i++) if (uWeld[i].w > 0.0) { vec3 to = uWeld[i].xyz - vPart; float far = dot(to, to); totalEmissiveRadiance += (diffuseColor.rgb + 0.04) * vec3(1.0, 0.78, 0.52) * uWeld[i].w * (0.25 + 0.75 * max(0.0, dot(nw, to * inversesqrt(far + 1e-6)))) * 0.10 / (far + 0.012); } }` });   // hier wird gerade geschweißt
-    const leaves = sea(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, side: T.DoubleSide }), { thin: '0.10', caustics: '0.5',
+    const leaves = sea(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, side: T.DoubleSide }), { thin: '0.10', silt: '0.0', skin: '', caustics: '0.5',
       fragment: 'totalEmissiveRadiance += diffuseColor.rgb * vec3(1.05, 0.90, 0.95) * uLit * 0.30;' });   // das Pflanzenlicht
     const glass = sea(new T.MeshPhysicalMaterial({ color: '#9fe8ee', roughness: 0.03, metalness: 0.1, transparent: true, opacity: 0.13, envMapIntensity: 5, depthWrite: false }), { caustics: '0.0', fragment: /* glsl */`
       { float edge = pow(max(1.0 - abs(dot(normalize(vViewPosition), normalize(vNormal))), 0.0), 2.0); diffuseColor.a = 0.05 + 0.34 * edge; totalEmissiveRadiance += vec3(1.0, 0.66, 0.36) * uLit * (0.035 + 0.10 * edge);
