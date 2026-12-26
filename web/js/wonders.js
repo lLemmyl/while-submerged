@@ -2,9 +2,8 @@
 // das Feld bleibt immer gut zu sehen. Hier entstehen Faktoren für das Licht, surroundings.js rechnet sie in Wasser, Sonne und Leuchten ein.
 import * as T from '../vendor/three.js';
 import { Eruption } from './eruption.js';
-import { fish } from './nature.js';
-import { weld } from './models.js';
 import { seaMaterial, uniforms } from './shaders.js';
+import { SHOAL_SECONDS, Shoal } from './shoal.js';
 import { Whale } from './whale.js';
 
 const dummy = new T.Object3D(), clamp = T.MathUtils.clamp, DAY = 22 * 60;   // so viele Sekunden dauert ein Tag
@@ -34,7 +33,7 @@ export function lightAt(day) {
 /** Die großen Momente: Dauer in Sekunden und wie sie das Licht verändern, wenn sie am stärksten sind */
 export const WONDERS = {
   whale: { seconds: 36, light: { ...PLAIN, sun: [0.86, 0.90, 0.94], sky: [0.92, 0.95, 0.98], beam: [0.7, 0.75, 0.8], tint: [0.90, 0.94, 0.98] } },
-  swarm: { seconds: 24, light: { ...PLAIN, sun: [0.42, 0.50, 0.58], sky: [0.72, 0.78, 0.86], beam: [0.35, 0.45, 0.55], tint: [0.66, 0.74, 0.84] } },
+  swarm: { seconds: SHOAL_SECONDS, light: { ...PLAIN, sun: [0.70, 0.76, 0.82], sky: [0.84, 0.88, 0.93], beam: [0.6, 0.68, 0.76], tint: [0.80, 0.86, 0.92] } },
   eruption: { seconds: 22, light: { ...PLAIN, sun: [0.72, 0.62, 0.56], sky: [0.92, 0.80, 0.74], water: [1.25, 0.88, 0.82], beam: [0.8, 0.55, 0.45], glow: [1.3], tint: [1.10, 0.92, 0.82] } },
   plankton: { seconds: 34, light: { ...PLAIN, sun: [0.24, 0.34, 0.48], sky: [0.44, 0.60, 0.84], water: [0.46, 0.62, 0.74], beam: [0.25, 0.4, 0.5], glow: [2.4], shine: [0.66], tint: [0.48, 0.66, 0.94], night: [1] } },
 };
@@ -50,7 +49,7 @@ export class Wonders {
     this.giant = new Whale(1.06); this.whale = this.giant.mesh; this.whale.castShadow = true;
     this.passage = environment.lane((s) => [23 - 49 * s, 3.2 + 0.35 * Math.sin(s * 9 + 0.4) + 16 * (s - 0.5) ** 4, -6.8 - 26 * (s - 0.5) ** 2], { margin: 2.25, low: 3.1, over: true, loop: false, count: 90 });
     this.escort();
-    this.shoal = this.swarm();
+    this.swarm = new Shoal(environment); this.shoal = this.swarm.mesh;
     this.rain = this.plankton();
     this.eruption = new Eruption(environment.springs, environment.height);
     this.group.add(this.eruption.group);
@@ -95,26 +94,6 @@ export class Wonders {
     pilots.instanceMatrix.needsUpdate = true;
   }
 
-  /** Der große Schwarm. Den Weg jedes Fisches rechnet die Grafikkarte, der Prozessor schiebt nur eine Zahl weiter. */
-  swarm() {
-    const run = this.run = { value: 0 }, count = 950;
-    const way = 'vec3 way(float s) { return vec3(17.0 - 34.0 * s, 2.0 + 0.55 * sin(s * 7.0 + 0.6) + 1.6 * abs(s - 0.5), -6.7 - 9.0 * (s - 0.5) * (s - 0.5) + 0.9 * sin(s * 9.0)); }';
-    const material = seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, metalness: 0.4, roughness: 0.3, envMapIntensity: 2.2, side: T.DoubleSide }), { relief: true, uniforms: { uRun: run },
-      vertexHead: `uniform float uRun; ${way} float dice(float n) { return fract(sin(n * 91.345 + 4.7) * 47453.5453); }`, vertex: /* glsl */`
-      { float id = float(gl_InstanceID), a = dice(id) * 6.283, b = dice(id + 0.3) * 2.0 - 1.0, q = pow(dice(id + 0.6), 0.45), s = uRun - dice(id + 0.8) * 0.34;
-        // Der Schwarm atmet: Er zieht sich zusammen, dehnt sich aus und dreht sich dabei um seine Mitte
-        float turn = a + s * 11.0, breath = 1.0 + 0.35 * sin(s * 23.0 + uTime * 0.8), flat_ = sqrt(max(0.0, 1.0 - b * b));
-        vec3 off = vec3(cos(turn) * flat_ * 1.5, b * 1.05, sin(turn) * flat_ * 1.25) * q * breath, here = way(s) + off, dir = normalize(way(s + 0.004) - way(s) + vec3(0.0, 0.03 * sin(turn), 0.05 * cos(turn)));
-        vec3 side = normalize(cross(vec3(0.0, 1.0, 0.0), dir)), up = cross(dir, side); mat3 look = mat3(side, up, dir);
-        float size = (0.75 + 0.55 * dice(id + 0.1)) * step(0.0, s) * step(s, 1.0);
-        transformed.x += sin(uTime * 11.0 + id * 1.7 - position.z * 9.0) * 0.035 * smoothstep(0.12, -0.2, position.z);
-        transformed = look * transformed * size + here; objectNormal = look * objectNormal; }`,
-      fragment: 'diffuseColor.rgb *= vec3(0.75, 0.95, 1.1);' });
-    const mesh = new T.InstancedMesh(weld(fish()), material, count), one = new T.Matrix4();
-    for (let i = 0; i < count; i++) mesh.setMatrixAt(i, one);
-    return mesh;
-  }
-
   /** Leuchtendes Plankton, das von oben herabrieselt */
   plankton() {
     const count = 1500, box = new T.Vector3(26, 9, 22), position = new Float32Array(count * 3), seed = new Float32Array(count);
@@ -157,8 +136,8 @@ export class Wonders {
     this.onstart?.(this.name);
   }
 
-  /** calm: Es läuft das Spiel, und kein Fenster liegt davor. reduced: „Weniger Bewegung“, dann bleiben die Momente weg. */
-  update(dt, time, scale, calm, reduced) {
+  /** calm: Es läuft das Spiel, und kein Fenster liegt davor. reduced: „Weniger Bewegung“, dann bleiben die Momente weg. drones: [x, z] in den Maßen der Umgebung */
+  update(dt, time, scale, calm, reduced, drones = []) {
     this.day = (this.day + dt / DAY) % 1;
     if (Math.abs(this.day - this.kept) > 0.01) this.keep();
     const day = this.fixed ? TIMES[this.fixed] : lightAt(this.day);
@@ -172,7 +151,7 @@ export class Wonders {
       this.light = Object.fromEntries(KEYS.map((key) => [key, day[key].map((v, i) => (key === 'night' ? Math.max(v, this.shown[key][i]) : key === 'glow' ? Math.min(3.2, v * this.shown[key][i]) : v * (v < 0.7 ? Math.max(this.shown[key][i], 0.8) : this.shown[key][i])))]));   // nachts nicht noch dunkler
     } else this.light = day;
     this.pass(now === 'whale' ? t : null, dt, time, scale);
-    if ((this.shoal.visible = now === 'swarm')) this.run.value = t * 1.36;
+    this.swarm.update(now === 'swarm' ? t * SHOAL_SECONDS : null, drones);
     if ((this.rain.visible = now === 'plankton')) this.rain.material.uniforms.uFade.value = this.power;
     this.eruption.update(now === 'eruption' ? t * WONDERS.eruption.seconds : null, scale, this.environment.snowMaterial.uniforms.uScale.value, this.light.water);
     if (now === 'eruption') this.erupt(dt, time, scale);

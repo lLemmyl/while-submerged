@@ -119,7 +119,7 @@ T('Der Name der Meridian bleibt frei', found.hidden.length === 0, found.hidden);
 
 // --- Alle schwimmen um alles herum: in jedem Abschnitt ein paar Minuten lang, dazu zuletzt um die fertige Station
 const swum = await ev(`(async () => {
-  const T = await import('/vendor/three.js'), { CHAPTERS } = await import('/js/meridian.js'), S = window.S, env = S.environment, sea = S.surroundings, R = S.residents, boat = env.meridian, { items, plants } = window.found, STEP = 0.05, hits = new Map(), jumps = new Map(), seen = new Set();
+  const T = await import('/vendor/three.js'), { around } = await import('/js/environment.js'), { CHAPTERS } = await import('/js/meridian.js'), S = window.S, env = S.environment, sea = S.surroundings, R = S.residents, boat = env.meridian, { items, plants } = window.found, STEP = 0.05, hits = new Map(), jumps = new Map(), seen = new Set();
   const key = (x, y, z) => (Math.round(x / STEP) + 512) * 1048576 + (Math.round(y / STEP) + 512) * 1024 + Math.round(z / STEP) + 512, m4 = new T.Matrix4(), v = new T.Vector3(), hub = new T.Matrix4(), LAST = CHAPTERS.length;
   /** Ein paar hundert Punkte der Form reichen: Er bewegt sich ja weiter */
   const points = (g) => { const p = g.attributes.position, n = Math.max(1, Math.floor(p.count / 160)), out = []; for (let i = 0; i < p.count; i += n) out.push(p.getX(i), p.getY(i), p.getZ(i)); return out; };
@@ -139,6 +139,10 @@ const swum = await ev(`(async () => {
     const skin = S.wonders.whale.geometry, pick = [], corner = new T.Vector3(), one = new T.Matrix4(); for (let i = 0; i < skin.attributes.position.count; i += 41) pick.push([new T.Vector3().fromBufferAttribute(skin.attributes.position, i), skin.attributes.aSkin.getW(i)]);
     const bent = (who, whale) => { const list = []; for (const [p, fin] of pick) { whale.point(p, fin, corner); list.push(corner.x, corner.y, corner.z); } const { x, y, z } = whale.spine[4]; check(who, one.makeTranslation(x, y, z), list.map((q, i) => q - [x, y, z][i % 3])); };
     for (let t = 0.02; t < 1; t += 0.35 / 36) { S.wonders.pass(t, 0.35, t * 36, 1); bent('Riesenwal', S.wonders.giant); } S.wonders.pass(null);
+    // Der große Schwarm rechnet auf der Grafikkarte: Hier schwimmen Punkte aus seiner Breite dieselbe Bahn mit denselben Hindernissen
+    const swarm = S.wonders.swarm;
+    for (let t = 0; t < 34; t += 0.25) { swarm.update(t, []); const { uAt, uSize, uPace } = swarm.uniforms, blocks = uAt.value.map((a, k) => ({ at: [a.x, a.y, a.z], turn: a.w, r: uSize.value[k].toArray().slice(0, 3) })).filter((b) => b.r[0]);
+      for (let i = 0; i < 40; i++) { const at = swarm.lane.at(t * uPace.value), p = around([at[0] + 1.7 * Math.sin(i * 2.4), at[1] + 1.3 * Math.cos(i * 3.7), at[2] + 1.7 * Math.cos(i * 2.4)], blocks); v.set(...p); const thing = cells.get(key(v.x, v.y, v.z)); if (thing) { const name = 'Schwarm <> ' + thing, o = hits.get(name) ?? { n: 0, chapters: new Set(), at: p.map((q) => +q.toFixed(1)) }; o.n++; o.chapters.add(chapter); hits.set(name, o); } } } swarm.update(null);
     for (let time = 0; time < 300; time += 0.35) {
       env.update(time + chapter * 300, 1, 0, stands, S.camera); R.update(0.35, [], 1, false); env.group.updateMatrixWorld(true); hub.copy(env.group.matrixWorld).invert();
       for (let i = 0; i < env.fishData.length; i++) { env.fishMesh.getMatrixAt(i, m4); if (m4.elements[0]) check('Fisch ' + i, m4, fishy); }
