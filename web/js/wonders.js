@@ -1,7 +1,7 @@
 // Tageszeit und seltene große Momente im Meer. Beides ist nur schön: Es ändert nichts am Spiel, man verpasst nichts, und
 // das Feld bleibt immer gut zu sehen. Hier entstehen Faktoren für das Licht, surroundings.js rechnet sie in Wasser, Sonne und Leuchten ein.
 import * as T from '../vendor/three.js';
-import { Eruption } from './eruption.js';
+import { ERUPTION_SECONDS, Eruption } from './eruption.js';
 import { seaMaterial, uniforms } from './shaders.js';
 import { SHOAL_SECONDS, Shoal } from './shoal.js';
 import { Whale } from './whale.js';
@@ -34,7 +34,7 @@ export function lightAt(day) {
 export const WONDERS = {
   whale: { seconds: 36, light: { ...PLAIN, sun: [0.86, 0.90, 0.94], sky: [0.92, 0.95, 0.98], beam: [0.7, 0.75, 0.8], tint: [0.90, 0.94, 0.98] } },
   swarm: { seconds: SHOAL_SECONDS, light: { ...PLAIN, sun: [0.70, 0.76, 0.82], sky: [0.84, 0.88, 0.93], beam: [0.6, 0.68, 0.76], tint: [0.80, 0.86, 0.92] } },
-  eruption: { seconds: 22, light: { ...PLAIN, sun: [0.72, 0.62, 0.56], sky: [0.92, 0.80, 0.74], water: [1.25, 0.88, 0.82], beam: [0.8, 0.55, 0.45], glow: [1.3], tint: [1.10, 0.92, 0.82] } },
+  eruption: { seconds: ERUPTION_SECONDS, light: { ...PLAIN, sun: [0.72, 0.62, 0.56], sky: [0.92, 0.80, 0.74], water: [1.25, 0.88, 0.82], beam: [0.8, 0.55, 0.45], glow: [1.3], tint: [1.10, 0.92, 0.82] } },
   plankton: { seconds: 34, light: { ...PLAIN, sun: [0.24, 0.34, 0.48], sky: [0.44, 0.60, 0.84], water: [0.46, 0.62, 0.74], beam: [0.25, 0.4, 0.5], glow: [2.4], shine: [0.66], tint: [0.48, 0.66, 0.94], night: [1] } },
 };
 const NAMES = Object.keys(WONDERS), tint = new T.Color();
@@ -51,7 +51,7 @@ export class Wonders {
     this.escort();
     this.swarm = new Shoal(environment); this.shoal = this.swarm.mesh;
     this.rain = this.plankton();
-    this.eruption = new Eruption(environment.springs, environment.height);
+    this.eruption = new Eruption(environment);
     this.group.add(this.eruption.group);
     for (const m of [this.whale, this.shoal, this.rain]) { m.visible = false; m.frustumCulled = false; this.group.add(m); }
   }
@@ -153,16 +153,21 @@ export class Wonders {
     this.pass(now === 'whale' ? t : null, dt, time, scale);
     this.swarm.update(now === 'swarm' ? t * SHOAL_SECONDS : null, drones);
     if ((this.rain.visible = now === 'plankton')) this.rain.material.uniforms.uFade.value = this.power;
-    this.eruption.update(now === 'eruption' ? t * WONDERS.eruption.seconds : null, scale, this.environment.snowMaterial.uniforms.uScale.value, this.light.water);
+    this.eruption.update(now === 'eruption' ? t * ERUPTION_SECONDS : null, dt, scale, this.environment.snowMaterial.uniforms.uScale.value, this.light.water, reduced);
+    if (this.eruption.hull.k) this.environment.hulls.push(this.eruption.hull);
     if (now === 'eruption') this.erupt(dt, time, scale);
   }
 
-  /** Feine Funken über der Quelle. Rauch und Brocken macht eruption.js */
+  /** Feine Funken über dem Schlot, dazu zittert rundherum der Sand. Rauch, Lava und Brocken macht eruption.js */
   erupt(dt, time, scale) {
-    const surge = this.power * (0.65 + 0.35 * Math.sin(time * 5.3) * Math.sin(time * 2.1));
-    for (const [k, v] of this.environment.springs.entries()) for (let n = dt * 34 * surge * (k ? 0.45 : 1); n > 0; n--) if (Math.random() < n) {
-      const a = Math.random() * 6.283, wide = Math.random() ** 0.5 * 1.1;
-      this.particles.spawn(v.x * scale, v.y * scale, v.z * scale, Math.cos(a) * wide, 0.8 + Math.random() ** 0.8 * 4.6, Math.sin(a) * wide, 1.0 + Math.random() * 1.6, (0.025 + Math.random() * 0.035) * scale, tint.setRGB(2.6, 0.75 + Math.random() * 0.5, 0.14), 0.9, 0.5 - Math.random() * 1.6);
+    const { eruption, environment } = this, { heart, power = 0 } = eruption, quake = uniforms.uQuake.value.z;
+    for (const [k, v] of environment.vents.entries()) for (let n = dt * 42 * power * (k ? 0.4 : 1); n > 0; n--) if (Math.random() < n) {
+      const a = Math.random() * 6.283, wide = Math.random() ** 0.5 * 1.5;
+      this.particles.spawn(v.top.x * scale, v.top.y * scale, v.top.z * scale, Math.cos(a) * wide * scale, (1.0 + Math.random() ** 0.8 * 5.0) * scale, Math.sin(a) * wide * scale, 1.0 + Math.random() * 1.6, (0.03 + Math.random() * 0.045) * scale, tint.setRGB(2.6, 0.75 + Math.random() * 0.5, 0.14), 0.9, 0.5 - Math.random() * 1.6);
+    }
+    for (let n = dt * 60 * quake; n > 0; n--) if (Math.random() < n) {   // Körner hüpfen vom Boden hoch und fallen zurück, nahe am Schlot am stärksten
+      const a = Math.random() * 6.283, far = 1.4 + 9 * Math.random() ** 1.4, x = heart.at[0] + Math.cos(a) * far, z = heart.at[1] + Math.sin(a) * far, near = Math.exp(-far * 0.16);
+      this.particles.spawn(x * scale, (environment.height(x, z) + 0.03) * scale, z * scale, (Math.random() - 0.5) * 0.12, (0.25 + 0.5 * Math.random()) * near * scale, (Math.random() - 0.5) * 0.12, 0.9 + Math.random() * 0.8, (0.10 + 0.28 * Math.random()) * scale, tint.setRGB(0.40, 0.42, 0.36), 0.13 * near + 0.03, -0.35);
     }
   }
 }

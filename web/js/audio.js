@@ -249,8 +249,9 @@ export class Sound {
   wonder(name) {
     if (!this.ctx) return;
     if (name === 'whale') { this.whale(); return; }
-    const roll = (type, from, to, length, level, at = 0) => {
-      const n = this.loop(type, from, 0, this.music), t = this.ctx.currentTime + at;
+    const roll = (type, from, to, length, level, at = 0, pan = 0) => {
+      const side = this.ctx.createStereoPanner(); side.pan.value = pan; side.connect(this.music);
+      const n = this.loop(type, from, 0, side), t = this.ctx.currentTime + at;
       n.filter.frequency.setValueAtTime(from, t);
       n.filter.frequency.exponentialRampToValueAtTime(to, t + length);
       n.gain.gain.setValueAtTime(0, t);
@@ -259,7 +260,10 @@ export class Sound {
       n.source.stop(t + length + 0.1);
     };
     if (name === 'swarm') roll('bandpass', 380, 1500, 18, 0.22, 3);
-    else if (name === 'eruption') { roll('lowpass', 70, 130, 18, 1.0); roll('bandpass', 900, 380, 16, 0.12, 1.5); }
+    else if (name === 'eruption') {   // weit weg und rechts hinten: tief und dumpf, erst das Grollen, dann einzelne ferne Schläge und das Zischen der Lava
+      roll('lowpass', 48, 92, 14, 0.85, 0, 0.25); roll('lowpass', 95, 60, 20, 0.95, 5, 0.35); roll('bandpass', 420, 190, 17, 0.10, 5.5, 0.4); roll('bandpass', 1500, 700, 14, 0.018, 9, 0.4);
+      for (let i = 0; i < 9; i++) this.tone(this.music, this.musicHall, { at: 5.2 + i * 1.75 + Math.random() * 0.9, f: 58 - Math.random() * 14, to: 27, attack: 0.05, length: 1.5 + Math.random(), level: (0.16 - i * 0.008) * (0.7 + Math.random() * 0.3), wet: 1.4, cut: 130, pan: 0.35 });
+    }
     else for (let i = 0; i < 16; i++) this.tone(this.music, this.musicHall, { at: 1.5 + i * 1.7 + Math.random() * 0.9, f: 523.25 * 2 ** ([0, 2, 4, 7, 9, 12, 14][Math.floor(Math.random() * 7)] / 12), attack: 0.02, length: 2.6, level: 0.022, wet: 1.8, pan: Math.random() * 1.6 - 0.8 });
   }
 

@@ -3,6 +3,7 @@ import * as T from '../vendor/three.js';
 import { jellyfish } from './jellyfish.js';
 import { Lane } from './lanes.js';
 import { Whale } from './whale.js';
+import { FLOW } from './eruption.js';
 import { BERTHS, Meridian } from './meridian.js';
 import { random, weld } from './models.js';
 import { anemone, brain, branching, fish, grass, kelp, manta, rock, sponge, starfish, table }
@@ -16,7 +17,7 @@ const WRECK = BERTHS[0].at, STATION = [4.05, -9.75];
 // Hier wächst nichts: U-Boot mit seinem Hof, Station, Sicht der Kamera von vorn (x, z, Radius)
 // Hier wohnen Tiere (siehe residents.js), dort räumen Korallen, Gras und Steine den Platz (x, z, Radius)
 const ANEMONES = [[2.0, -5.5, 1.35], [-5.75, -3.5, 1.2], [6.35, -0.9, 1.45]];   // mit Clownfischen (x, z, Größe)
-const HOMES = [...ANEMONES.map(([x, z]) => [x, z, 0.75]), [5.35, -5.7, 1.25], [7.45, -4.55, 1.25], [7.90, -1.95, 1.7], [6.5, -5.35, 1.0], [7.05, -3.75, 1.05], [8.05, -3.65, 1.65], [3.95, -6.45, 1.3], [4.0, -5.05, 0.9], [6.2, -2.74, 0.9], [6.0, -3.9, 0.9], [-5.75, -1.9, 0.65], [4.8, 3.0, 0.55], [5.5, 2.95, 0.55], [6.0, 3.1, 0.55], [-5.2, 1.2, 0.5], [-5.7, 1.05, 0.5], [-6.1, 1.15, 0.55]];
+const HOMES = [...ANEMONES.map(([x, z]) => [x, z, 0.75]), [5.35, -5.7, 1.25], [7.45, -4.55, 1.25], [7.90, -1.95, 1.7], [6.5, -5.35, 1.0], [7.05, -3.75, 1.05], [8.05, -3.65, 1.65], [3.95, -6.45, 1.3], [4.0, -5.05, 0.9], [5.0, -13.7, 1.8], [4.7, -12.4, 1.3], [6.2, -2.74, 0.9], [6.0, -3.9, 0.9], [-5.75, -1.9, 0.65], [4.8, 3.0, 0.55], [5.5, 2.95, 0.55], [6.0, 3.1, 0.55], [-5.2, 1.2, 0.5], [-5.7, 1.05, 0.5], [-6.1, 1.15, 0.55]];
 const PLOT = [[STATION[0] - 2.3, STATION[1] + 0.9, 1.5], [...STATION, 2.6], [STATION[0] + 2.4, STATION[1] + 0.9, 1.7], [STATION[0] + 0.2, STATION[1] + 1.9, 1.5]];   // auf dem Bauplatz der Station wächst auch nichts
 const VIEW = [[-5.6, -5.3, 1.9], [-3.1, -5.1, 1.9], [-1.0, -6.1, 1.3], [0.4, -7.6, 1.0]];   // vor der Meridian wächst nichts Hohes, sonst verdeckt es sie
 const LANE = [[6.7, 8.9, 2.0]];   // hier gleitet die Kamera im Hauptmenü entlang, ein Blatt vor der Linse wäre ein riesiger Zacken im Bild
@@ -162,8 +163,9 @@ export class Environment {
     this.crowds = this.group.children.filter((m) => m.isInstancedMesh).map((m) => new Crowd(m));
     this.garden = this.goal = null;
     this.lush = 1;               // auf schwachen Rechnern wächst das Riff nicht ganz so dicht, das setzt scene.js
-    this.vents();
+    this.chimneys();
     this.wreck();
+    this.nook();
     this.fish(rnd);
     this.giants();
     this.jellies(rnd);
@@ -223,6 +225,7 @@ export class Environment {
         float keel = sunk * smoothstep(0.10, 0.03, abs(abs(bed.y + 0.05 * sin(bed.x * 2.3)) - 0.34));
         nw = normalize(nw + vec3(outward.x, 0.0, outward.y) * (lip * 0.55 - wall * 0.75) + vec3(0.0, 0.0, keel * 0.25));
         nw = normalize(nw - vec3(slope.x, 0.0, slope.y) * mix(1.0, 2.6, calm));
+        if (uQuake.z > 0.0) { vec2 from = vWorld.xz - uQuake.xy; float far = length(from); nw = normalize(nw + vec3(from.x, 0.0, from.y) / max(far, 0.1) * uQuake.z * exp(-far * 0.13) * (0.13 * sin(far * 8.5 - uQuake.w * 11.0) + 0.09 * sin(far * 13.7 - uQuake.w * 15.0 + soft * 4.0))); }   // das Beben läuft in feinen Ringen durch den Sand
         nw = normalize(mix(nw, stone, bare));
         vec3 sand = mix(vec3(0.085, 0.074, 0.056), vec3(0.250, 0.212, 0.152), clamp(h * 1.15 + (soft - 0.5) * 0.7, 0.0, 1.0));
         float algae = smoothstep(0.50, 0.76, wide + (h - 0.4) * 0.25 + (soft - 0.5) * 0.5);
@@ -368,30 +371,41 @@ export class Environment {
     this.anemones = ANEMONES.map(([x, z, size]) => [x, height(x, z), z, size]);
   }
 
-  /** Schwarze Raucher: glühende Schlote, der Rauch kommt aus dem Partikelsystem. */
-  vents() {
-    this.ventPositions = [];
-    this.springs = [];   // die kleine heiße Quelle neben dem Feld, sie bricht manchmal aus (siehe wonders.js)
-    for (const [x, z, s] of [[-9.5, -10, 1.3], [-12, -8.4, 0.85], [10.5, -13, 1.5], [3.95, -5.15, 0.40], [4.46, -4.98, 0.26], [3.55, -4.86, 0.21]]) {
-      const g = new T.CylinderGeometry(0.26, 0.95, 2.6, 40, 40), p = g.attributes.position;
+  /** Kleines Riff rechts hinter dem Feld: ein paar bewachsene Steine */
+  nook() {
+    const [x, z] = [4.0, -5.05], parts = [], put = (g, dx, dz, size, turn, y = 0) => parts.push(g.scale(size, size, size).rotateY(turn).translate(x + dx, height(x + dx, z + dz) + y, z + dz));
+    const stones = T.mergeGeometries([[0, 0, 0.34, 0.6, 7], [0.42, 0.16, 0.22, 2.1, 12], [-0.40, 0.13, 0.19, 4.0, 23], [0.13, -0.36, 0.25, 1.2, 31]].map(([dx, dz, size, turn, seed]) => { const g = rock(seed, 3); g.deleteAttribute('uv'); return g.scale(size * 1.15, size * 0.85, size).rotateY(turn).translate(x + dx, height(x + dx, z + dz) + size * 0.18, z + dz); }));
+    this.group.add(Object.assign(new T.Mesh(stones, seaMaterial(standard({ roughness: 0.85 }), this.stone)), { receiveShadow: true }));
+    put(brain(), -0.04, 0.30, 0.30, 0.4, 0.02); put(branching(5, { depth: 4 }), 0.02, -0.02, 0.62, 1.0, 0.24); put(branching(9, { depth: 4 }), 0.44, 0.12, 0.42, 2.2, 0.15); put(sponge(3), -0.44, 0.10, 0.42, 0.7, 0.10); put(branching(14, { depth: 4, flat: 0.25 }), 0.16, -0.42, 0.60, 0.3, 0.16);
+    const tones = ['#c98a5a', '#d8665a', '#e0a050', '#8a5ab0', '#5f7fc0'];
+    parts.forEach((g, i) => { const c = g.attributes.color, a = new T.Color(tones[i]); for (let k = 0; k < c.count; k++) c.setXYZ(k, c.getX(k) * a.r, c.getY(k) * a.g, c.getZ(k) * a.b); });
+    const reef = new T.Mesh(T.mergeGeometries(parts.map((g) => { g = g.index ? g.toNonIndexed() : g; g.deleteAttribute('uv'); return g; })), this.coral); reef.castShadow = true; reef.name = 'nook'; this.group.add(reef);
+  }
+
+  /** Schwarze Raucher: glühende Schlote, der Rauch kommt aus dem Partikelsystem. Manchmal brechen sie aus, siehe eruption.js. Der erste steht dort, wo man ihn im normalen Blick sieht */
+  chimneys() {
+    this.vents = [[5.0, -13.7, 0.86], [-9.5, -10, 1.3], [-12, -8.4, 0.85]].map(([x, z, s], i) => {
+      const g = new T.CylinderGeometry(0.26, 0.95, 2.6, 72, 64), p = g.attributes.position;
       for (let i = 0; i < p.count; i++) {
         const a = Math.atan2(p.getZ(i), p.getX(i)), y = p.getY(i);
         const k = 1 + 0.14 * Math.sin(y * 7 + a * 3) * Math.cos(a * 4 + y * 2) + 0.07 * Math.sin(y * 19 + a * 5) + 0.10 * Math.sin(a * 2 + s * 4);
         p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k);
       }
       g.computeVertexNormals();
-      const mesh = new T.Mesh(g, seaMaterial(new T.MeshStandardMaterial({ color: '#2c2a2c', roughness: 1 }), { ...TIP, relief: true,
-        vertex: 'vTip = position.y;', fragment: /* glsl */`
+      const flow = FLOW.uniforms(); flow.uShare.value = s > 0.9 ? 1 : 0.8;
+      const mesh = new T.Mesh(g, seaMaterial(new T.MeshStandardMaterial({ color: '#2c2a2c', roughness: 1 }), { relief: true, uniforms: flow, vertexHead: 'varying vec3 vRock;', fragmentHead: `varying vec3 vRock; ${FLOW.head}`,
+        vertex: 'vRock = position;', fragment: /* glsl */`
           { vec2 r = rockRelief(vWorld * 0.7, nw, 2.2); diffuseColor.rgb *= 0.4 + 1.6 * r.x;
             diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.28, 0.06), smoothstep(0.55, 0.7, r.y) * 0.7);
             float crack = pow(max(1.0 - r.x, 0.0), 4.0) * 3.0;
-            totalEmissiveRadiance += vec3(3.2, 0.62, 0.08) * (smoothstep(0.85, 1.35, vTip) * 0.8 + crack * smoothstep(-0.6, 1.2, vTip)) * (0.8 + 0.2 * sin(uTime * 3.0 + vWorld.x)); }` }));
+            totalEmissiveRadiance += vec3(3.2, 0.62, 0.08) * (smoothstep(0.85, 1.35, vRock.y) * 0.8 + crack * smoothstep(-0.6, 1.2, vRock.y)) * (0.8 + 0.2 * sin(uTime * 3.0 + vWorld.x)); ${FLOW.body} }` }));
       mesh.position.set(x, height(x, z) + 1.1 * s, z);
       mesh.scale.setScalar(s);
       this.group.add(mesh);
       this.solids.push({ at: [x, height(x, z), z], r: [1.2 * s, 3.1 * s, 1.2 * s] });
-      (s > 0.5 ? this.ventPositions : this.springs).push(new T.Vector3(x, height(x, z) + 2.45 * s, z));
-    }
+      return { at: [x, z], s, wide: i ? s : 1.5,   // der vordere wirft Wolke und Brocken weit nach vorn, sonst sähe man über den Schildern nichts davon
+        top: new T.Vector3(x, height(x, z) + 2.45 * s, z), uniforms: flow };
+    });
   }
 
   wreck() {

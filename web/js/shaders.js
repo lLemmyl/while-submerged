@@ -5,6 +5,7 @@ export const SUN = new T.Vector3(-0.7, 2.4, -0.5).normalize();   // Richtung zur
 export const uniforms = { uTime: { value: 0 }, uCaustics: { value: 1 }, tCaustic: { value: null },
   tSand: { value: null }, tRock: { value: null }, uSunDir: { value: SUN }, uGlow: { value: 1 }, uReef: { value: 1 }, uWake: { value: 1 }, uDim: { value: 1 },
   uEmber: { value: new T.Vector4(0, 0, 0, 0) },   // Schein der ausbrechenden Quelle: Ort und Stärke, siehe eruption.js
+  uQuake: { value: new T.Vector4(0, 0, 0, 0) },   // Beben: Ort des Ausbruchs und Stärke, Ringe laufen durch den Sand
   uShade: { value: new T.Vector4(0, 0, 1, 0) }, uShadeSize: { value: new T.Vector3(1, 1, 0) },   // weicher Schatten des großen Wals: Ort, Richtung, halbe Länge und Breite, Stärke
   uGust: { value: new T.Vector4(0, 0, 0, 0) } };   // Stoß seiner Fluke, in den Maßen der Umgebung: Pflanzen weichen ihm aus
 
@@ -37,7 +38,7 @@ T.ShaderChunk.fog_fragment = /* glsl */`#ifdef USE_FOG
 
 const SEA = /* glsl */`
 uniform float uTime, uCaustics, uGlow, uReef, uDim;
-uniform vec4 uEmber, uShade; uniform vec3 uShadeSize;
+uniform vec4 uEmber, uShade, uQuake; uniform vec3 uShadeSize;
 uniform sampler2D tCaustic, tSand, tRock;
 uniform vec3 uSunDir;
 varying vec3 vWorld;
@@ -96,7 +97,7 @@ export function seaMaterial(material, extra = {}) {
         ${extra.relief ? 'normal = normalize(mat3(viewMatrix) * nw);' : ''}
         vec3 sunTint = mix(vec3(1.0), 0.15 + caustic(vWorld) * 7.5 * ${extra.caustics ?? '1.0'}, uCaustics);
         if (uShadeSize.z > 0.0) { vec2 to = vWorld.xz - uShade.xy; to = vec2(dot(to, uShade.zw), dot(to, vec2(-uShade.w, uShade.z))) / uShadeSize.xy; float shade = uShadeSize.z * exp(-dot(to, to)) * smoothstep(-1.0, 0.0, 3.0 - vWorld.y); sunTint *= 1.0 - 0.80 * shade; diffuseColor.rgb *= 1.0 - 0.35 * shade; }
-        if (uEmber.w > 0.0) { vec3 ember = uEmber.xyz - vWorld; float far = dot(ember, ember); totalEmissiveRadiance += diffuseColor.rgb * vec3(3.6, 0.95, 0.20) * uEmber.w * max(0.0, 0.35 + 0.65 * dot(nw, ember * inversesqrt(far + 0.01))) / (1.0 + far * 0.55) * smoothstep(46.0, 6.0, far); }
+        if (uEmber.w > 0.0) { vec3 ember = uEmber.xyz - vWorld; float far = dot(ember, ember); totalEmissiveRadiance += diffuseColor.rgb * vec3(3.6, 0.95, 0.20) * uEmber.w * max(0.0, 0.35 + 0.65 * dot(nw, ember * inversesqrt(far + 0.01))) / (1.0 + far * 0.30) * smoothstep(150.0, 12.0, far); }
         ${extra.thin ? `totalEmissiveRadiance += diffuseColor.rgb * sunTint * uDim * ${extra.thin};` : ''}`)
       .replace('#include <lights_fragment_begin>', T.ShaderChunk.lights_fragment_begin
         .replace(sun, `${sun} directLight.color *= sunTint;`));

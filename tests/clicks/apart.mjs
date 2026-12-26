@@ -52,7 +52,8 @@ const found = await ev(`(async () => {
   LANDMARKS.forEach((mark, i) => { const { group, ground } = S.surroundings.marks[i], was = group.position.y; group.position.y = ground; group.updateMatrixWorld(true);
     add('Wahrzeichen ' + mark.make.name, 'mark', cells(group.children.map((m) => ({ geometry: m.geometry, matrix: inHub(m) }))), mark.from, (mark.to ?? LAST + 1) - 1); group.position.y = was; });
   // Heiße Quellen
-  for (const m of hub.children) if (m.isMesh && !m.isInstancedMesh && m.geometry.type === 'CylinderGeometry' && m.position.length() < 14) add('Schlot ' + m.position.x.toFixed(1), 'vent', cells([{ geometry: m.geometry, matrix: inHub(m) }]));
+  for (const m of hub.children) if (m.isMesh && !m.isInstancedMesh && m.geometry.type === 'CylinderGeometry' && m.position.length() < 16) add('Schlot ' + m.position.x.toFixed(1), 'vent', cells([{ geometry: m.geometry, matrix: inHub(m) }]));
+  add('Riff', 'rock', cells(hub.children.filter((m) => m.name === 'nook').map((m) => ({ geometry: m.geometry, matrix: inHub(m) }))));
   // Was mit dem Feldrand mitrückt: Lager, Geräte, Kabel. aHave.x ist der Platz, aHave.y die Stufe
   const traces = env.traces, solid = traces.group.children.filter((_, i) => i < 3), slots = new Map();
   for (const m of solid) { const h = m.geometry.attributes.aHave; for (let i = 0; i < h.count; i++) slots.set(h.getX(i) + '/' + (h.getX(i) < traces.roots.length - 11 ? 0 : h.getY(i)), 0); }

@@ -346,7 +346,7 @@ export const THINGS = [
   { from: 'trade', to: 'blueprint', make: freight, at: [0.20, -5.65], turn: 0.05, size: 0.81, keep: [1.4, 1.4, 0.6] },
   { from: 'ask_name', make: deck.flags }, { from: 'ask_name', to: 'first_part', make: lampions, at: [0, 0], flat: true, keep: [2.2, 0.45, 0.45, 3.42, -7.02] }, { from: 'part_make', make: lampions, at: [0, 0], flat: true, keep: [2.2, 0.45, 0.45, 3.42, -7.02] },
   { from: 'ask_name', to: 'blueprint', make: nook, at: [-2.58, -5.60], turn: 0.0, size: 1.0 },
-  { from: 'part_pearls', to: 'first_part', make: () => rubble(0), station: true, keep: [1.5, 3.7, 2.3] }, { from: 'first_part', to: 'blueprint', make: () => rubble(1), station: true, keep: [4.6, 3.9, 2.6] }, { from: 'blueprint', to: 'part_make', make: () => rubble(2), station: true, keep: [7.6, 4.1, 2.9] },
+  { from: 'part_pearls', to: 'first_part', make: () => rubble(0), station: true, keep: [1.5, 3.7, 2.3] }, { from: 'first_part', to: 'blueprint', make: () => rubble(1), station: true, keep: [5.2, 4.4, 3.2] }, { from: 'blueprint', to: 'part_make', make: () => rubble(2), station: true, keep: [7.6, 4.1, 2.9] },
   { from: 'part_pearls', to: 'first_part', make: () => workbench(false), at: [-4.72, -6.25], turn: 0.04, keep: [2.4, 1.4, 1.0] },
   { from: 'first_part', make: () => workbench(true), at: [-4.72, -6.25], turn: 0.04, keep: [2.4, 1.4, 1.0], sparks: [0.28, 0.9, 0.18] },
   { from: 'blueprint', make: drawingBoard, at: [-0.85, -5.62], turn: -0.12, size: 0.88, keep: [1.9, 0.9, 0.6] }, { from: 'blueprint', make: deck.searchlight },

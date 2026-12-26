@@ -29,7 +29,7 @@ const QUALITY = {
 };
 const clamp = T.MathUtils.clamp, damp = T.MathUtils.damp;
 const matrix = new T.Matrix4(), quaternion = new T.Quaternion(), euler = new T.Euler();
-const vector = new T.Vector3(), size3 = new T.Vector3(), color = new T.Color();
+const vector = new T.Vector3(), eyeAt = new T.Vector3(), size3 = new T.Vector3(), color = new T.Color();
 /** Größe der Umgebung zu einem Feld mit s Feldern Kantenlänge */
 const envScale = (s) => Math.max(0.6, (s + 1.2) / 7.9);
 const freqColors = FREQ_COLORS.map((c, i) => new T.Color(i ? c : '#b3c9d8'));   // reines Weiß würde im Licht der Lampe ausbrennen
@@ -752,6 +752,8 @@ export class Scene {
     }
     uniforms.uCaustics.value = top ? 0 : 1;
     this.renderer.shadowMap.needsUpdate = this.turn++ % 2 === 0;   // Schatten in jedem zweiten Bild: sieht gleich aus und spart viel Arbeit
+    const { haze } = this.wonders.eruption, spot = this.post.shared.uHaze.value; spot.w = 0;   // flimmerndes Wasser über einem Ausbruch
+    if (haze.strength > 0 && !top) { vector.copy(haze.at).applyMatrix4(this.environment.group.matrixWorld).project(this.camera); const near = vector.z < 1; vector.multiplyScalar(0.5).addScalar(0.5); if (near) spot.set(vector.x, vector.y, 0.9 * this.environment.group.scale.x * this.camera.projectionMatrix.elements[5] / this.camera.position.distanceTo(eyeAt.copy(haze.at).applyMatrix4(this.environment.group.matrixWorld)), haze.strength); }
     this.timer.measure(() => this.post.render(top?.scene ?? this.scene, top?.camera ?? this.camera));
   }
 
@@ -1042,7 +1044,7 @@ export class Scene {
   }
 
   smoke(dt, scale) {
-    for (const v of this.environment.ventPositions) {
+    for (const { top: v } of this.environment.vents) {
       if (Math.random() > dt * 9) continue;
       const hot = Math.random() < 0.35;
       this.particles.spawn(v.x * scale, v.y * scale, v.z * scale, (Math.random() - 0.5) * 0.3, 1.1,
