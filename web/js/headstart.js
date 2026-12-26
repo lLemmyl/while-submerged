@@ -1,5 +1,6 @@
 // Fenster „Weiter vorn einsteigen“, „Deine Befehle“ und „Früher einsteigen“. Fragen und Auswertung kennt nur der Server, siehe game/headstart.py.
 import { tr } from './lang.js';
+import { turnPage } from './leaf.js';
 
 /** Antworten, die nur aus Zeichen bestehen, bekommen für Vorlese-Programme ein Wort */
 const spoken = (text) => ({ '+': 'plus', '-': tr('minus', 'minus'), '*': tr('mal', 'times'), '/': tr('geteilt durch', 'divided by'), '//': tr('ganzzahlig geteilt durch', 'floor divided by'), '%': tr('Rest von', 'modulo'), '=': tr('gleich', 'equals'), '==': tr('ist gleich', 'is equal to'), '!=': tr('ist nicht gleich', 'is not equal to'), '<': tr('kleiner als', 'less than'), '>': tr('größer als', 'greater than'), '<=': tr('kleiner oder gleich', 'less than or equal to'), '>=': tr('größer oder gleich', 'greater than or equal to') })[text.trim()] ?? text;
@@ -55,7 +56,8 @@ export function openHeadStart(box, { stations, begun, ask, paint, stock, begin, 
   const next = async () => {
     const step = await ask(answers);
     if (!box.open) return;
-    if (step.result) result(step.result); else question(step);
+    const fill = () => (step.result ? result(step.result) : question(step));
+    if (body.childElementCount) turnPage(body, fill); else fill();
   };
 
   const question = ({ next: q, number, most }) => {

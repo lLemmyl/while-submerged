@@ -321,16 +321,17 @@ if (PART === 3) {
   // Auf GitHub sind die Animationen von Windows aus, dann blättert das Spiel absichtlich nicht
   const calm = on => ev(`(s => { const old = s.checked; s.checked = ${on}; s.onchange(); return old; })(document.querySelector('#still'))`);
   const before = await calm(false);
-  T('Die Seite hebt sich vor den Titel', await ev(`(() => {
+  T('Die ganze Seite dreht sich um den Rücken', await ev(`(() => {
     document.querySelectorAll('#handbook nav button')[${n - 1}].click();   // im selben Zug, sonst ist die Seite auf langsamen Rechnern schon umgeblättert
-    for (const a of document.getAnimations()) if (a.animationName === 'leaf') { a.pause(); a.currentTime = 200; }
-    const leaf = document.querySelector('.leaf'), r = leaf.getBoundingClientRect(), h = document.querySelector('#handbook .sheet-head').getBoundingClientRect();
-    leaf.style.pointerEvents = 'auto'; leaf.inert = false;
-    const top = document.elementFromPoint(r.right - 12, h.bottom - 8);
-    for (const a of document.getAnimations()) if (a.animationName === 'leaf') a.play();
-    return leaf.contains(top);
+    const flying = document.getAnimations().filter((a) => a.effect.target.closest?.('.leaf'));
+    for (const a of flying) { a.pause(); a.currentTime = 330; }
+    const strips = [...document.querySelectorAll('.leaf .strip')], page = document.querySelector('#handbook .folio').getBoundingClientRect(), edge = strips.at(-1).getBoundingClientRect();
+    const whole = strips.length >= 6 && document.querySelector('.leaf').offsetHeight === Math.round(page.height), lifted = edge.right < page.right - page.width * 0.15;
+    for (const a of flying) a.play();
+    return whole && lifted;
   })()`));
-  await sleep(1000);
+  T('Unter dem Blatt liest und klickt man sofort weiter', await ev(`(() => { const b = document.querySelector('#handbook .leafing button'); b.scrollIntoView({ block: 'nearest' }); const r = b.getBoundingClientRect(); return b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); })()`));
+  await sleep(1500);
   T('Umgeblättertes bleibt nicht liegen', (await ev(`document.querySelectorAll('.leaf').length`)) === 0);
   await calm(before);
   await click('#handbook .leafing .before');

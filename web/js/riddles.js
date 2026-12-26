@@ -1,5 +1,6 @@
 // Fenster „Rätsel“: Code lesen statt schreiben. Die richtige Antwort kennt nur der Server, siehe game/riddles.py.
 import { tr } from './lang.js';
+import { turnPage } from './leaf.js';
 
 const el = (tag, props = {}, ...children) => { const node = Object.assign(document.createElement(tag), props); node.append(...children); return node; };
 
@@ -24,7 +25,12 @@ export class Riddles {
 
   step(by) {
     const all = this.unlocked(), at = all.findIndex((r) => r.key === this.riddle.key);
-    if (all[at + by]) this.show(all[at + by]);
+    if (all[at + by]) this.turn(all[at + by]);
+  }
+
+  turn(riddle) {
+    const at = (r) => this.unlocked().findIndex((one) => one.key === r.key);
+    turnPage(this.part('.folio'), () => this.show(riddle), at(riddle) > at(this.riddle));
   }
 
   show(riddle) {
@@ -93,7 +99,7 @@ export class Riddles {
     main.textContent = !this.done ? tr('Prüfen', 'Check') : left.length ? tr('Nächstes Rätsel', 'Next puzzle') : tr('Fertig', 'Done');
     main.onclick = () => {
       if (!this.done) this.answer(this.riddle.kind === 'order' ? this.lines : this.fills);
-      else if (left.length) this.show(left[0]);
+      else if (left.length) this.turn(left[0]);
       else this.box.close();
     };
   }

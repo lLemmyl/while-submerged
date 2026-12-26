@@ -8,7 +8,8 @@ import { Ending } from './ending.js';
 import { locale, setLanguage, tr } from './lang.js';
 import { openEarlier, openHeadStart, openToolbox } from './headstart.js';
 import { badge } from './badges.js';
-import { drawing, turnPage, Pages } from './book.js';
+import { swingCover, turnPage } from './leaf.js';
+import { drawing, Pages } from './book.js';
 import { bars, FreePlay } from './freeplay.js';
 import { showProjects } from './projects.js';
 import { showTakeaway } from './takeaway.js';
@@ -250,6 +251,7 @@ function showError(error, output = farmOutput) {
 
 // ----------------------------------------------------------------- Skripte
 const sound = new Sound(Number(store.get('music', 60)), Number(store.get('effects', 70)));
+turnPage.sound = (calm) => sound.page(calm);
 let game, scene, editor, state, scripts = {}, current = null, saveTimer = null;
 const disk = {};    // zuletzt gespeicherter Inhalt je Datei
 
@@ -670,6 +672,7 @@ function placeCounters() {
   box.classList.toggle('low', compact && innerHeight < 700);   // schmale Zähler und wenig Höhe: Die Menge je Minute steht dann nur im Schild, das aufklappt
   box.classList.toggle('more', more);
   box.style.setProperty('--columns', columns);
+  box.style.setProperty('--cell', `${Math.max(204, counterWidth(names, compact, tight) + 2)}px`);
   box.style.setProperty('--fit', Math.max(0.72, Math.min(1, (room(columns, more ? KEY : 0) - 16) / (counterWidth(names, compact, tight) - 12))).toFixed(2));
   if (tight !== Boolean(drawResources.tight)) {
     drawResources.tight = tight;
@@ -1892,7 +1895,9 @@ function drawLinks() {
 
 function sheet(id, open = $(id).hidden) {
   if (open) sound.open();
+  const book = $('#handbook'), shut = book.hidden;
   for (const other of ['#upgrades', '#handbook', '#coach']) $(other).hidden = other !== id || !open;
+  if (shut !== book.hidden) { swingCover(book, shut); if (!shut && !open) sound.shut(document.documentElement.classList.contains('still')); }
   $('#menu').hidden = true;
   $('#open-handbook').classList.toggle('active', !$('#handbook').hidden);
   if (!$('#upgrades').hidden && state) { drawChapter(); pickPart(($('.node.goal') && Object.values(nodes).find((n) => n.node.matches('.goal')) || Object.values(nodes).find((n) => !n.node.hidden && partOf(n).able) || nodes[drawPart.key] || nodes.drive).key); drawTree(true); drawLinks(); homeBoard(); }
@@ -2047,7 +2052,7 @@ let showChapter;
 function buildHandbook() {
   const nav = $('#handbook nav'), article = $('#handbook article'), field = $('#handbook-search'), found = $('#handbook-found'), tabs = $('#handbook .register'), buttons = [], starts = Object.keys(game.groups).map(Number), groupOf = (index) => starts.findLast((i) => i <= index);
   let open = -1;
-  const pages = new Pages(article, () => sound.page());
+  const pages = new Pages(article);
   /** Kopf eines Kapitels: wo man ist, der Titel und eine Zeichnung */
   const chapter = (index) => el('header', { className: 'chapter' }, el('div', {}, el('small', { textContent: game.groups[groupOf(index)] }), el('h2', { textContent: game.handbook[index][0] })), drawing(game.pictures[index]));
   /** Unten auf jeder Seite geht es weiter und zurück */
@@ -2062,7 +2067,7 @@ function buildHandbook() {
       pages.draw();
     };
     if (index === open || !turn) fill();
-    else { turnPage(article, fill, index > open); sound.page(); }
+    else turnPage(article, fill, index > open);
     open = index;
     buttons.forEach((b, i) => { b.ariaCurrent = String(i === index); });
     [...tabs.children].forEach((tab, i) => { tab.ariaCurrent = String(starts[i] === groupOf(index)); });

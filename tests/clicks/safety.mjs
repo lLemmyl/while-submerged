@@ -120,7 +120,7 @@ await shot('upgrades_alles');
 const small = list[0].w;
 await click('#zoom button:last-child');
 await click('#zoom button:last-child');
-await sleep(200);
+await sleep(1200);   // die Tafel gleitet heran
 T('Größer', (await cards())[0].w > small * 1.2, [small, (await cards())[0].w]);
 const [x, y] = await ev(`(() => { const r = document.querySelector('.tree-scroll').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
 const wide = (await cards())[0].w;

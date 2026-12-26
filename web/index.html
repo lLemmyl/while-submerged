@@ -90,8 +90,8 @@
   </section>
 
   <section id="handbook" hidden aria-label="Handbuch" data-en-label="Handbook">
-    <div class="sheet-head"><h2 data-en="Handbook">Handbuch</h2><button class="close" type="button" aria-label="Schließen" data-en-label="Close">×</button></div>
-    <div class="book"><div class="contents"><input id="handbook-search" type="search" spellcheck="false" autocomplete="off" placeholder="Suchen oder fragen" data-en-label="Search or ask" aria-label="Suchen oder fragen"><nav></nav><div id="handbook-found" hidden></div></div><article tabindex="0"></article><div class="register" role="group" aria-label="Register" data-en-label="Index tabs"></div></div>
+    <button class="close" type="button" aria-label="Schließen" data-en-label="Close">×</button>
+    <div class="book"><div class="contents"><h2 data-en="Handbook">Handbuch</h2><input id="handbook-search" type="search" spellcheck="false" autocomplete="off" placeholder="Suchen oder fragen" data-en-label="Search or ask" aria-label="Suchen oder fragen"><nav></nav><div id="handbook-found" hidden></div></div><div class="folio"><article tabindex="0"></article></div><div class="register" role="group" aria-label="Register" data-en-label="Index tabs"></div></div>
   </section>
 
   <section id="upgrades" hidden aria-label="Upgrades">
@@ -195,11 +195,11 @@
     <div class="topics-list" tabindex="-1"></div>
   </dialog>
 
-  <dialog id="riddles" aria-labelledby="riddles-title">
+  <dialog id="riddles" aria-labelledby="riddles-title"><div class="folio">
     <div class="missions-head"><h2 id="riddles-title" data-en="Puzzles">Rätsel</h2><small></small><button class="close" type="button" aria-label="Schließen" data-en-label="Close">×</button></div>
     <div class="riddle-body" tabindex="-1"><p class="question"></p><pre class="shows"></pre><pre class="source"></pre><div class="cards"></div><p class="verdict" role="status"></p><p class="next"></p><button type="button" class="aside" data-en="Stop suggesting these on the mission card">Auf der Missionskarte nicht mehr anbieten</button></div>
     <div class="dialog-buttons"><button type="button" data-back data-en="Back">Zurück</button><button type="button" data-next data-en="Next">Weiter</button><button type="button" class="primary"></button></div>
-  </dialog>
+  </div></dialog>
   <dialog id="projects" aria-labelledby="projects-title">
     <div class="missions-head"><h2 id="projects-title" data-en="Projects">Projekte</h2><small></small><button class="close" type="button" aria-label="Schließen" data-en-label="Close">×</button></div>
     <p data-en="Pages for your own ideas: there is no fixed way, only the result counts. They are voluntary and your farm carries on meanwhile.">Seiten für eigene Ideen: Es gibt keinen festen Weg, nur das Ergebnis zählt. Sie sind freiwillig, und deine Farm arbeitet weiter.</p>
@@ -283,7 +283,7 @@
     <div class="missions-list" tabindex="-1"></div>
   </dialog>
 
-  <dialog id="concept" aria-labelledby="concept-title">
+  <dialog id="concept" aria-labelledby="concept-title"><div class="folio">
     <div class="concept-head"><small></small><button type="button" class="read" data-read="#concept-title, #concept .what, #concept .how, #concept .words h3, #concept .words p, #concept .concept-end" hidden></button><button class="close" type="button" aria-label="Schließen" data-en-label="Close">×</button></div>
     <div class="concept-body" tabindex="-1">
       <div class="picture"></div><h2 id="concept-title"></h2><p class="what"></p>
@@ -294,9 +294,9 @@
     </div>
     <p class="concept-end" data-en="Enough reading, now it’s your turn. If you get stuck, “Help” gives you hints, and the solution only at the very end.">Genug gelesen, jetzt bist du dran. Kommst du nicht weiter, gibt dir „Hilfe“ Tipps und erst ganz am Ende die Lösung.</p>
     <div class="dialog-buttons"><button type="button" data-book data-en="Handbook">Handbuch</button><button type="button" data-back data-en="Back">Zurück</button><button type="button" class="primary"></button></div>
-  </dialog>
+  </div></dialog>
 
-  <dialog id="ending" aria-labelledby="ending-title">
+  <dialog id="ending" aria-labelledby="ending-title"><div class="folio">
     <div class="concept-head"><small></small><button class="close" type="button" aria-label="Schließen" data-en-label="Close">×</button></div>
     <h2 id="ending-title"></h2>
     <div class="ending-body" tabindex="-1">
@@ -307,7 +307,7 @@
       <div data-page><dl></dl><p class="more"></p></div>
     </div>
     <div class="dialog-buttons"><button type="button" data-back data-en="Back">Zurück</button><button type="button" class="primary"></button></div>
-  </dialog>
+  </div></dialog>
 
   <dialog id="feedback" aria-labelledby="feedback-title"><form method="dialog">
     <h2 id="feedback-title" data-en="Give feedback">Feedback geben</h2><div class="scroll" tabindex="-1">
@@ -323,11 +323,11 @@
     <div class="dialog-buttons"><button type="button" data-cancel data-en="Cancel">Abbrechen</button><button class="primary" data-en="Send">Senden</button></div>
   </form></dialog>
 
-  <dialog id="head" aria-labelledby="head-title">
+  <dialog id="head" aria-labelledby="head-title"><div class="folio">
     <div class="missions-head"><h2 id="head-title" data-en="Skip ahead">Weiter vorn einsteigen</h2><small></small><button class="close" type="button" aria-label="Schließen" data-en-label="Close">×</button></div>
     <div class="head-body riddle-body" tabindex="-1"></div>
     <div class="dialog-buttons"><button type="button" data-cancel></button><button type="button" class="primary"></button></div>
-  </dialog>
+  </div></dialog>
   <dialog id="tools" aria-labelledby="tools-title">
     <div class="missions-head"><h2 id="tools-title" data-en="Your commands">Deine Befehle</h2><small></small><button class="close" type="button" aria-label="Schließen" data-en-label="Close">×</button></div>
     <p data-en="You would have used these by now. Skim through them and try whatever is new to you. You can find this page in the menu at any time.">Damit hättest du bis hierher schon gearbeitet. Überflieg es kurz und probier aus, was dir neu ist. Diese Seite findest du jederzeit im Menü wieder.</p>

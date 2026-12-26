@@ -177,6 +177,10 @@ jobs:
         if: "!cancelled() && matrix.part == 'extras'"
       - run: node tests/clicks/board.mjs ${{ matrix.lang }} 700x560
         if: "!cancelled() && matrix.part == 'extras'"
+      - run: node tests/clicks/leaf.mjs ${{ matrix.lang }} 1400x850
+        if: "!cancelled() && matrix.part == 'extras'"
+      - run: node tests/clicks/leaf.mjs ${{ matrix.lang }} 700x560
+        if: "!cancelled() && matrix.part == 'extras'"
       - run: node tests/clicks/lens.mjs ${{ matrix.lang }} 1100x700
         if: "!cancelled() && matrix.part == 'extras'"
       - run: node tests/clicks/voice.mjs ${{ matrix.lang }} 700x560

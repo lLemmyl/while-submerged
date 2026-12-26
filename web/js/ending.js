@@ -1,4 +1,5 @@
 // Das Fenster am Ende eines Kapitels: die letzten Sätze der Geschichte, eine Zusammenfassung, die Urkunde und der Abspann.
+import { turnPage } from './leaf.js';
 import { locale, tr } from './lang.js';
 
 const el = (tag, props = {}, ...children) => {
@@ -60,6 +61,7 @@ export class Ending {
     this.paper = await Promise.all(['paper', 'leather'].map(async (name) => { const image = new Image(); image.src = `surfaces/${name}.webp`; await image.decode(); return image; })).catch(() => null);
     this.image = data.picture ? await createImageBitmap(data.picture).catch(() => null) : null;
     this.draw();
+    this.turned = false;
     this.box.showModal();
     this.go(0);
     await new Promise((done) => { this.box.addEventListener('close', done, { once: true }); });
@@ -68,14 +70,20 @@ export class Ending {
   }
 
   go(index) {
+    const before = this.index, fresh = !this.turned;
     this.index = index;
+    this.turned = true;
+    if (fresh) this.fill(index); else turnPage(this.part('.folio'), () => this.fill(index), index > before);
+    this.next.focus();
+  }
+
+  fill(index) {
     this.pages.forEach((page, i) => { page.hidden = i !== index; });
     this.part('small').textContent = this.data.chapter;
     this.part('h2').textContent = [this.data.title, tr('Das hast du geschafft', 'What you have achieved'), tr('Deine Urkunde', 'Your certificate'), tr('Abspann', 'Credits')][index];
     this.back.hidden = index === 0;
     this.next.textContent = index + 1 < this.pages.length ? tr('Weiter', 'Next') : tr('Weiterspielen', 'Keep playing');
     this.part('.ending-body').scrollTop = 0;
-    this.next.focus();
   }
 
   draw() {

@@ -40,6 +40,7 @@ def tasks():
         yield f"crash_{lang}", ["node", os.path.join(clicks, "crash.mjs"), lang, size]
         yield f"topbar_{lang}", ["node", os.path.join(clicks, "topbar.mjs"), lang]
         yield f"board_{lang}", ["node", os.path.join(clicks, "board.mjs"), lang, size]
+        yield f"leaf_{lang}", ["node", os.path.join(clicks, "leaf.mjs"), lang, size]
         yield f"lens_{lang}", ["node", os.path.join(clicks, "lens.mjs"), lang, size]
         yield f"voice_{lang}", ["node", os.path.join(clicks, "voice.mjs"), lang, size]
         yield f"sound_{lang}", ["node", os.path.join(clicks, "sound.mjs"), lang, size]

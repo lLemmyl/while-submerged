@@ -339,9 +339,9 @@ dialog p { color: var(--soft); white-space: pre-line; overflow-wrap: anywhere; }
 
 .missions-list .story { margin: 0 0 12px; padding: 2px 12px 2px 14px; border-left: 3px solid var(--sun); line-height: 1.6; color: var(--soft); } .missions-list button.again { margin: 0 0 12px; min-height: 44px; padding: 8px 16px; }
 
-#ending { width: min(640px, 94vw); max-height: 94vh; padding: 16px 24px 20px; border-color: color-mix(in srgb, var(--sun) 50%, transparent); } #ending[open] { display: flex; flex-direction: column; animation: tour .4s ease-out; } #ending::backdrop { background: linear-gradient(transparent, rgba(0, 10, 16, .5)); }
+#ending .folio { padding: 16px 24px 20px; } #ending { border-color: color-mix(in srgb, var(--sun) 50%, transparent); } #ending[open] { animation: tour .4s ease-out; } #ending::backdrop { background: linear-gradient(transparent, rgba(0, 10, 16, .5)); }
 #ending h2 { flex: none; margin: 2px 0 10px; font-size: calc(28px * var(--type)); } #ending h3 { margin: 18px 0 8px; font: 600 calc(14px * var(--type)) var(--ui); color: var(--soft); }
-.ending-body { flex: 0 1 auto; min-height: 0; overflow: auto; outline: none; } #ending .dialog-buttons { flex: none; margin-top: 18px; } #ending p { margin: 0; line-height: 1.7; font-size: calc(16.5px * var(--type)); color: var(--soft); }
+.ending-body { flex: 1 1 auto; min-height: 0; overflow: auto; outline: none; } #ending .dialog-buttons { flex: none; margin-top: 18px; } #ending p { margin: 0; line-height: 1.7; font-size: calc(16.5px * var(--type)); color: var(--soft); }
 .facts, .topics { list-style: none; margin: 0; padding: 0; } .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(calc(190px * var(--type)), 34%), 1fr)); gap: 9px; } .facts li { padding: 12px 16px; border-radius: 11px; border: 1px solid var(--edge); background: var(--field); }
 .facts b { display: block; font: 600 calc(27px * var(--type))/1.25 var(--display); color: var(--sun); } .facts span { color: var(--soft); font-size: calc(14px * var(--type)); } .topics { display: flex; flex-wrap: wrap; gap: 7px; } .topics li { padding: 5px 13px; border-radius: 99px; background: color-mix(in srgb, var(--glow) 12%, transparent); color: var(--glow); font-size: calc(14px * var(--type)); }
 #ending label span { display: block; margin-bottom: 5px; color: var(--soft); } .sign { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; margin: 2px 3px 14px; } .sign label { flex: 1 1 220px; } #ending input { box-sizing: border-box; min-height: 44px; margin: 0; font: inherit; } #ending canvas { display: block; width: 100%; height: auto; border-radius: 9px; } #ending [data-save] { min-height: 44px; padding: 9px 18px; border-radius: 10px; background: var(--raised); font-weight: 600; } #ending [data-save]:hover { background: var(--hover); }
@@ -382,14 +382,15 @@ dialog p { color: var(--soft); white-space: pre-line; overflow-wrap: anywhere; }
 #tour .dialog-buttons button:first-child { margin-right: auto; background: none; color: var(--muted); } #tour button:first-child:hover { color: var(--text); }
 
 .slot { padding: 0 6px; border-radius: 5px; border: 1px dashed color-mix(in srgb, var(--sun) 70%, transparent); background: color-mix(in srgb, var(--sun) 13%, transparent); color: var(--warm); font-family: var(--ui); font-size: .94em; }
-#concept { width: min(600px, 94vw); max-height: 94vh; padding: 16px 24px 20px; border-color: color-mix(in srgb, var(--sun) 50%, transparent); }
-#concept[open] { display: flex; flex-direction: column; animation: tour .3s ease-out; }
+#concept .folio { padding: 16px 24px 20px 32px; }
+#concept { border-color: color-mix(in srgb, var(--sun) 50%, transparent); }
+#concept[open] { animation: tour .3s ease-out; }
 .concept-head { flex: none; display: flex; justify-content: space-between; align-items: center; } .concept-head small { color: var(--sun); font: 600 calc(14px * var(--type)) var(--display); } .concept-head .close { width: 34px; height: 34px; margin-right: -8px; font-size: calc(22px * var(--type)); border-radius: 8px; color: var(--muted); } .concept-head .close:hover { color: var(--text); background: var(--raised); }
-.concept-body { flex: 0 1 auto; min-height: 0; overflow: auto; outline: none; }
+.concept-body { flex: 1 1 auto; min-height: 0; overflow: auto; outline: none; }
 #concept h2 { margin: 2px 0 8px; font-size: calc(25px * var(--type)); text-wrap: balance; } #concept h3 { margin: 0 0 5px; font: 600 calc(14px * var(--type)) var(--ui); color: var(--soft); }
 #concept p { margin: 0; font-size: calc(15.5px * var(--type)); line-height: 1.55; color: var(--soft); text-wrap: pretty; } #concept section { margin: 16px 0 12px; } #concept section[hidden] { display: none; } #concept .how { margin-top: 12px; }
 #concept pre { margin: 0 0 5px; padding: 11px 15px; border-radius: 9px; border: 1px solid var(--edge); background: var(--code-bg); font: calc(15px * var(--type))/1.75 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; } #concept section small { color: var(--muted); }
-.story #concept-title { margin-bottom: 12px; } #concept.story .what { font-size: calc(17px * var(--type)); line-height: 1.7; color: var(--soft); } #concept.story .concept-body { padding: 4px 0 4px 18px; border-left: 3px solid var(--sun); margin: 6px 0; }
+.folio.story h2 { margin-bottom: 12px; } .folio.story .what { font-size: calc(17px * var(--type)); line-height: 1.7; color: var(--soft); } .folio.story .concept-body { padding: 4px 0 4px 18px; border-left: 3px solid var(--sun); margin: 6px 0; }
 #concept .words { margin-top: 16px; padding: 12px 16px 13px; border-radius: 10px; border-left: 3px solid var(--glow); background: color-mix(in srgb, var(--glow) 8%, transparent); } #concept .words p { color: var(--text); }
 #concept .names { margin-top: 14px; } #concept .names[hidden] { display: none; }
 #concept .concept-end { flex: none; margin-top: 14px; font-size: calc(14px * var(--type)); color: var(--muted); } #concept .dialog-buttons { flex: none; margin-top: 16px; } #concept [data-book] { margin-right: auto; }
@@ -446,8 +447,8 @@ body:not(.menu) #menu header { display: none; } #menu-progress { display: grid; 
 @media (max-height: 800px) { #mission { margin-top: 9px; padding: 8px 14px 10px; } #mission h2 { font-size: calc(18px * var(--type)); margin-top: 1px; } #mission-fold { top: 2px; } .mission-actions button { margin-top: 8px; padding-block: 5px; } .goals div { margin-top: 6px; } }
 :root.still *, :root.still *::before, :root.still *::after { animation-duration: .01s !important; animation-iteration-count: 1 !important; transition: none !important; }
 /* ------------------------------------------------------------- Rätsel */
-#riddles { width: min(620px, 94vw); max-height: 92vh; padding: 18px 0 18px; } #riddles[open] { display: flex; flex-direction: column; } #riddles .missions-head small { margin-left: 14px; margin-right: auto; color: var(--muted); }
-.riddle-body { overflow-y: auto; padding: 4px 24px 6px; outline: none; } .riddle-body .question { margin: 0 0 10px; } .riddle-body [hidden] { display: none; }
+:is(#riddles, #head) .folio { padding: 18px 0 18px; } #riddles .missions-head small { margin-left: 14px; margin-right: auto; color: var(--muted); }
+.riddle-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 4px 24px 6px; outline: none; } .riddle-body .question { margin: 0 0 10px; } .riddle-body [hidden] { display: none; }
 .riddle-body pre { margin: 0 0 12px; padding: 11px 15px; border-radius: 9px; border: 1px solid var(--edge); background: var(--code-bg); font: calc(15px * var(--type))/1.75 var(--mono); white-space: pre; overflow-x: auto; }
 .riddle-body .shows { border-left: 3px solid var(--sun); line-height: 1.5; width: max-content; max-width: 100%; box-sizing: border-box; }
 .cards { display: flex; flex-wrap: wrap; gap: 9px; } .cards button, .hole { min-height: 40px; min-width: 44px; padding: 7px 15px; border-radius: 9px; background: var(--raised); font: calc(15px * var(--type))/1.5 var(--mono); white-space: pre; text-align: left; }
@@ -469,7 +470,7 @@ body:not(.menu) #menu header { display: none; } #menu-progress { display: grid; 
 .free-body button { min-height: 38px; padding: 7px 16px; border-radius: 9px; background: var(--raised); font-weight: 600; } .free-body button:hover { background: var(--hover); } .free-body button.primary, .free-body button.primary:hover { background: var(--go); color: var(--go-ink); }
 .free-own form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 12px; margin-top: 12px; } :root[data-font=dyslexic] .free-own label:first-child { flex-basis: calc(178px * var(--type)); } .free-own label { flex: 1 1 calc(130px * var(--type)); display: grid; gap: 4px; color: var(--muted); } .free-own :is(select, input) { width: 100%; height: calc(24px * var(--type) + 17px); margin: 0; box-sizing: border-box; min-width: 0; white-space: nowrap; background: var(--field); border: 1px solid var(--edge-strong); border-radius: 8px; padding: 8px 11px; color: var(--text); }
 /* ------------------------------------------------------------- Weiter vorn einsteigen */
-#head { width: min(620px, 94vw); max-height: 92vh; padding: 18px 0 18px; } #head[open] { display: flex; flex-direction: column; } #head .missions-head small { margin-left: 14px; margin-right: auto; color: var(--muted); } #head .dialog-buttons { flex: none; margin: 14px 24px 0; }
+#head .missions-head small { margin-left: 14px; margin-right: auto; color: var(--muted); } #head .dialog-buttons { flex: none; margin: 14px 24px 0; }
 .head-body p { margin: 0 0 12px; line-height: 1.55; } .head-body label { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 12px; } .head-body select { flex: 1 1 240px; min-width: 0; min-height: 38px; background: var(--field); border: 1px solid var(--edge-strong); border-radius: 8px; padding: 8px 11px; }
 .head-body .gives { padding: 10px 14px; border-radius: 9px; border-left: 3px solid var(--glow); background: color-mix(in srgb, var(--glow) 8%, transparent); } .head-body .quiet { color: var(--muted); }
 #head .primary.calm { background: var(--raised); color: inherit; box-shadow: none; }
@@ -509,3 +510,8 @@ button.read { flex: none; margin-left: auto; min-height: 34px; padding: 5px 13px
 .dev-body { overflow: hidden auto; padding: 8px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; } .dev-body details { margin: 0; padding: 4px 8px 8px; background: none; border: 1px solid #3a3f45; border-radius: 0; } .dev-body summary { cursor: pointer; color: inherit; font-weight: 600; padding: 3px 0; }
 .dev-body select { width: 100%; min-width: 0; } .dev-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; } .dev-row > * { flex: 1 1 auto; } .dev-row > select { flex: 1 1 80px; width: 80px; }
 .dev-row output { flex: none; align-self: center; min-width: 38px; text-align: center; } .dev-body label { display: flex; gap: 8px; align-items: center; margin-top: 6px; }
+/* Ein Eintrag ins Logbuch ist kurz, darunter ist Platz für eine große Zeichnung */
+.folio.story .concept-body { display: flex; flex-direction: column; } #concept .folio.story .picture { order: 9; float: none; flex: 1 1 0; min-height: 0; margin: 14px 0 4px; display: grid; place-items: center; } #concept .folio.story .picture .drawing { max-width: 78%; max-height: 100%; min-height: 0; } #concept .folio.story .picture:empty { display: none; }
+/* Fenster mit Seiten: alle gleich groß, egal wie viel darauf steht. Die Seite (.folio) trägt alles, was sich mit umblättert, siehe leaf.js */
+dialog:is(#concept, #ending, #riddles, #head) { width: min(620px, 94vw); height: min(calc(690px * var(--type)), 100vh - 32px); max-height: none; padding: 0; overflow: visible; box-sizing: border-box; } dialog:is(#concept, #ending, #riddles, #head)[open] { display: flex; }
+.folio { position: relative; flex: 1; min-width: 0; min-height: 0; box-sizing: border-box; display: flex; flex-direction: column; } .book .folio article { min-height: 0; }

@@ -156,8 +156,9 @@ export class Sound {
 
   play(options) { this.tone(this.effects, this.effectHall, options); }
 
-  burst(frequency, to, length, level) {
-    const c = this.ctx, t = c.currentTime, n = this.loop('bandpass', frequency, 0, this.effects);
+  burst(frequency, to, length, level, at = 0) {
+    const c = this.ctx, t = c.currentTime + at, n = this.loop('bandpass', frequency, 0, this.effects);
+    if (at) { n.filter.frequency.setValueAtTime(frequency, t); n.gain.gain.setValueAtTime(0, t); }
     n.filter.frequency.exponentialRampToValueAtTime(to, t + length);
     n.gain.gain.linearRampToValueAtTime(level, t + length * 0.2);
     n.gain.gain.linearRampToValueAtTime(0, t + length);
@@ -332,8 +333,16 @@ export class Sound {
   }
 
   click() { if (this.ready('click', 0.03)) { this.play({ f: 620, to: 940, length: 0.06, level: 0.07, wet: 0.12 }); } }
-  /** Papier: ein kurzes Rascheln, dann legt sich die Seite */
-  page() { if (this.ready('page', 0.12)) { this.burst(2600, 5200, 0.2, 0.09); this.burst(1500, 700, 0.34, 0.07); } }
+  /** Papier: Die Ecke hebt sich, das Blatt streicht durchs Wasser und legt sich auf den Stapel, im selben Takt wie in leaf.js. Ohne Bewegung raschelt es nur kurz. */
+  page(calm = false) {
+    if (!this.ready('page', 0.12)) return;
+    this.burst(2600, 5200, 0.18, 0.09);
+    if (calm) return this.burst(1500, 700, 0.3, 0.07);
+    this.burst(900, 1700, 0.34, 0.05, 0.12);
+    this.burst(2100, 620, 0.2, 0.085, 0.46);
+  }
+  /** Das Handbuch klappt zu: Leder auf Papier */
+  shut(calm = false) { if (this.ready('shut', 0.2)) { const at = calm ? 0 : 0.27; if (at) this.burst(700, 420, 0.26, 0.07); this.burst(420, 130, 0.16, 0.42, at); this.play({ at, f: 105, to: 58, length: 0.15, level: 0.12, wet: 0.2 }); } }
   open() { if (this.ready('open', 0.1)) { this.burst(300, 1500, 0.25, 0.35); this.play({ f: 392, length: 0.25, level: 0.04 }); } }
   /** Etwas treibt vorbei: zwei weiche Rufe aus der Ferne */
   visit() { if (this.ready('visit', 2)) [[0, 7], [0.5, 9]].forEach(([at, k]) => this.play({ at, f: hertz(note(k)), to: hertz(note(k)) * 1.02, attack: 0.08, length: 0.9, level: 0.07, wet: 1.2 })); }
