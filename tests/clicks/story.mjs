@@ -67,8 +67,9 @@ await ev(`document.querySelector('#menu').hidden = true`);
 
 // --- Das Ende des Kapitels
 await api('grant', { keys: ['nodule', 'ore', 'crystal', 'data', 'relic', 'pearl', 'coin', 'alloy', 'glass', 'circuit', 'engine', 'module'] });
+await sleep(2500);   // die geschenkten Vorräte schieben die Knöpfe noch einmal um
 await click('#mission-news');   // ein Logbuch-Eintrag, der gerade noch offen ist
-await until(() => shows('#concept'), 5000);
+T('Eintrag ist noch offen', await until(() => shows('#concept'), 10000));
 await api('unlock', { key: end });
 T('Szene beginnt', await until(() => has('ending'), 15000));
 T('Nichts liegt über der Szene', !(await ev(`document.querySelector('dialog[open]') !== null`)));

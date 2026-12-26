@@ -80,7 +80,7 @@ await choose(3);
 await click('#head .primary');
 
 // --- Dort angekommen: erst die Befehle bis hierher
-const toolsOpen = () => ev(`document.querySelector('#tools').open`), chapter = () => text('#mission .mission-count');
+const toolsOpen = () => ev(`document.querySelector('#tools')?.open === true`), chapter = () => text('#mission .mission-count');
 T('Befehle gehen auf', await until(async () => { try { return await toolsOpen(); } catch { return false; } }, 25000));
 await until(() => ev(`!document.querySelector('#loading')?.checkVisibility()`), 8000);
 await sleep(600);
