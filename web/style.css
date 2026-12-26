@@ -16,6 +16,7 @@
   --mono: "JetBrains Mono", Consolas, monospace;
 }
 * { box-sizing: border-box; }
+:is(pre, code, dt, .console, .coach-code, .versions-code, #variables, #ask *, .cards button, .hole, .write, dialog input) { font-variant-ligatures: none !important; }   /* != und <= bleiben überall zwei Zeichen, so wie man sie tippt. Jedes „font:“ würde das sonst wieder einschalten */
 [hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--abyss); color: var(--text); font: calc(14px * var(--type))/1.5 var(--ui); }
 button, input, select { font: inherit; color: inherit; }
@@ -370,6 +371,7 @@ dialog p { color: var(--soft); white-space: pre-line; overflow-wrap: anywhere; }
 .coach-now.todo { --k: var(--sun); } .coach-now.good { --k: var(--glow); }
 .coach-now small { color: var(--k); font-weight: 600; font-size: calc(13px * var(--type)); }
 .coach-now h2 { margin: 1px 0 5px; text-wrap: balance; } .coach-now label { display: block; margin-top: 9px; font-size: calc(12.5px * var(--type)); color: var(--soft); }
+.coach-looking { margin: 9px 2px 0; font-size: calc(13px * var(--type)); color: var(--soft); }
 .coach-body p { margin: 0 0 8px; text-wrap: pretty; } .coach-body b { color: var(--sun); }
 .coach-body pre { margin: 5px 0 10px; padding: 9px 13px; background: var(--code-bg); border: 1px solid var(--edge); border-radius: 8px; font: calc(13px * var(--type))/1.6 var(--mono); white-space: pre; overflow-x: auto; }
 .coach-body .wrong { border-left: 3px solid var(--danger); margin-bottom: 4px; } .coach-body .right { border-left: 3px solid var(--good); }

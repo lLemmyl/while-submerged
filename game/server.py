@@ -22,7 +22,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import balance as B
-from . import coach, course, crash, desk, desktop, developer, docs, docs_en, feats, freeplay, headstart, lang, missions, names, news, parcel, practice, projects, riddles, sea, search, story, takeaway, toolbox, trials
+from . import closer, coach, course, crash, desk, desktop, developer, docs, docs_en, feats, freeplay, headstart, lang, missions, names, news, parcel, practice, projects, riddles, sea, search, story, takeaway, toolbox, trials
 from .engine import Session
 from .lang import pick, tr
 from .runner import API
@@ -257,6 +257,7 @@ class Game:
             self.long_ways = {}             # Programme, denen nur noch der Baustein der Mission fehlt: Name -> (Skripte, Hinweis)
             self.farm_files = None          # (Name, Skripte) des Programms, in dem alles Verlangte vorkommt
             self.examiner = trials.Examiner(self.lock)
+            self.seeker = closer.Seeker()
             self._code_state = None
             self._code_checked = 0.0
             self.desk = self._load_desk(run)
@@ -925,8 +926,14 @@ class Game:
                 (session.error or slot.failed) if session and not running and not other else None,
                 running, running and session.paused is not None, world.time - slot.started,
                 session.silent() if running else 0.0, bool(running and session.asking), session.tested if session else None,
-                bool(exercise), self.examiner.verdict if checked else None, checked and key in place.proven, checked and key in place.shown)
-            return {**result, "finding": coach.diagnose(situation), "steps": coach.checklist(situation)}
+                bool(exercise), self.examiner.verdict if checked else None, checked and key in place.proven, checked and key in place.shown,
+                told=self.examiner.told if checked else "")
+            seek = coach.wants_closer(situation)
+        looking = False
+        if seek:   # ohne Sperre, denn dafür laufen Probeläufe
+            situation.closer, looking = self.seeker.look(mission, scripts, name)
+        with self.lock:
+            return {**result, "finding": coach.diagnose(situation), "steps": coach.checklist(situation), "looking": looking}
 
     def cmd_unlock(self, key):
         if key not in B.UPGRADES:

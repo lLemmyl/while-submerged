@@ -1,4 +1,5 @@
 """Start: python -m pytest tests   (oder: python tests/test_game.py)"""
+import ast
 import hashlib
 import http.server
 import io
@@ -25,7 +26,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 from game import balance as B  # noqa: E402
-from game import advanced, checks, coach, course, docs, docs_en, lang, missions, names, place, practice, puzzles, solutions, story, trials, walkthroughs  # noqa: E402
+from game import advanced, checks, closer, coach, course, docs, docs_en, lang, missions, names, place, practice, puzzles, repair, solutions, story, trials, walkthroughs  # noqa: E402
 from game.engine import Session  # noqa: E402
 from game.runner import API  # noqa: E402
 from game.world import Cell, GameError, World  # noqa: E402
@@ -2066,6 +2067,101 @@ class FreePlayTests(CodeCase):
         again = World.from_dict(json.loads(json.dumps(world.to_dict())))
         self.assertEqual(again.size, 16)
         self.assertTrue(again.sound())
+
+
+class CloserTests(CodeCase):
+    """Die genaue Hilfe nennt die Zeile, an der es liegt. Behauptet wird nur, was ein Probelauf bestätigt."""
+
+    # Mission, falsches Programm, Zeile, ein Stück aus Titel oder Text, ein Stück der gezeigten Lösung
+    WRONG = (
+        ("tune_to", "build(Thing.CRYSTAL)\nwhile measure() == 1:\n    tune()", 2, "genau andersherum", "!= 1"),
+        ("tune_to", "build(Thing.CRYSTAL)\nif measure() != 1:\n    tune()", 2, "nur ein einziges Mal", "while measure() != 1:"),
+        ("wait_until", "build(Thing.DRILL)\nwhile measure() < 80:\n    wait(0.5)\n    collect()", 4, "nicht in die Schleife", "collect()"),
+        ("first_signal", "build(Thing.BEACON)\nwait(2)\nprint(receive())", 2, "zu klein", "wait(7)"),
+        ("first_signal", "wait(7)\nbuild(Thing.BEACON)\nprint(receive())", 1, "zu früh", "build(Thing.BEACON)\nwait(7)"),
+        ("first_signal", "build(Thing.BEACON)\nwait(7)\nprint(receive)", 3, "Hinter receive fehlen die Klammern", "print(receive())"),
+        ("larger", "def larger(eins, zwei):\n    if eins > zwei:\n        return eins\n    print(zwei)", 4, "zeigt die Antwort nur an", "return zwei"),
+        ("larger", "def larger(eins, zwei):\n    if eins > zwei:\n        return eins\n", 3, "Bis Zeile 3 stimmt alles", None),
+        ("go", "def go(sp, ze):\n    while get_x() < sp:\n        move(East)\n    while get_x() > sp:\n        move(East)\n    while get_y() < ze:\n        move(North)\n    while get_y() > ze:\n"
+               "        move(South)\n\ngo(2, 1)", 5, "in eine andere Richtung", "move(West)"),
+        ("go", "def go(sp, ze):\n    while get_x() < sp:\n        move(East)\n    while get_x() > sp:\n        move(West)\n    while get_y() < ze:\n        move(North)\n    while get_y() > ze:\n"
+               "        move(South)", 1, "go() wird nie benutzt", "go(2, 1)"),
+        ("glue", "faden = \"\"\nfor runde in range(2):\n    faden = faden + \"ha\"\nprint(faden)", 2, "zu klein", "range(3)"),
+    )
+
+    def closer(self, key, source, **rest):
+        mission = next(m for m in missions.MISSIONS if m.key == key)
+        name = practice.file_name(mission) if mission.bench is not None else "main.py"
+        return mission, name, closer.sharpen(mission, {**dict(mission.files), name: source}, name, **rest)
+
+    def test_names_the_line(self):
+        for language in ("de", "en"):
+            for key, source, line, said, right in self.WRONG:
+                with self.subTest(key=key, source=source, language=language):
+                    lang.current = language
+                    mission, name, found = self.closer(key, source)
+                    self.assertIsNotNone(found)
+                    self.assertTrue(closer.passes(mission, {**dict(mission.files), name: found.whole}, name), "Was die Hilfe rät, muss auch klappen")
+                    told = closer.explain(mission, found, name)
+                    self.assertEqual(told["line"], line, told["title"])
+                    if right:
+                        self.assertIn(right, told["more"]["right"])
+                        self.assertNotIn(told["more"]["right"].strip().split("\n")[0], told["text"], "Die fertige Zeile steht erst hinter dem Knopf")
+                    if language == "de":
+                        self.assertIn(said, told["title"] + " " + told["text"])
+                    else:
+                        self.assertNotRegex(told["title"] + told["text"], r"Zeile|Schleife|stimmt")
+
+    def test_never_blames_what_is_right(self):
+        """Auch ein anderer Weg als die Lösung ist richtig."""
+        lang.current = "de"
+        for key, source in (("tune_to", "build(Thing.CRYSTAL)\nwhile not measure() == 1:\n    tune()\n    wait(0.1)"),
+                            ("larger", "def larger(a, b):\n    return max(a, b)"), ("larger", "def larger(a, b):\n    if b > a:\n        return b\n    else:\n        return a"),
+                            ("first_signal", "collect()\nbuild(Thing.BEACON)\nfor i in range(9):\n    wait(1)\nprint(receive())")):
+            with self.subTest(source=source):
+                self.assertIsNone(self.closer(key, source)[2])
+        self.assertIsNone(self.closer("larger", "def larger(a, b):\n    for i in range(3):\n        x = i\n    y = 4\n    print(x)\n    return 7")[2], "Zu weit weg: Dann wird nichts behauptet")
+
+    def test_two_mistakes(self):
+        lang.current = "de"
+        mission, name, found = self.closer("go", "def go(a, b):\n    if get_x() < a:\n        move(East)\n    while get_x() > a:\n        move(West)\n    while get_y() < b:\n        move(North)\n"
+                                                 "    while get_y() > b:\n        move(North)\n\ngo(2, 1)")
+        self.assertEqual({e.line for e in found.edits}, {2, 9})
+        self.assertIn("noch eine zweite Stelle", closer.explain(mission, found, name)["text"])
+
+    def test_program_and_units(self):
+        """Zerlegen und wieder zusammensetzen ändert an keinem Programm etwas."""
+        for source in (*(m.solution for m in missions.MISSIONS if m.solution), "try:\n    a = 1\nexcept ValueError as e:\n    a = 2\nelse:\n    a = 3\nfinally:\n    b = 1",
+                       "while x:\n    y()\nelse:\n    z()", "if a:\n    b()\nelif c:\n    d()\nelse:\n    if e:\n        f()", "with open(a) as b:\n    c()", "x = [\n    1,\n    2,\n]"):
+            again = repair.written([(u.depth, u.text) for u in repair.units(source)])
+            self.assertEqual(ast.dump(ast.parse(again)), ast.dump(ast.parse(source)))
+
+    def test_seeker(self):
+        """Gesucht wird im Hintergrund, einmal je Fassung, und eine neue Fassung bricht die alte Suche ab."""
+        lang.current = "de"
+        mission, seeker = next(m for m in missions.MISSIONS if m.key == "tune_to"), closer.Seeker()
+        wrong = {"main.py": self.WRONG[0][1]}
+        found, looking = seeker.look(mission, wrong, "main.py", patience=60)
+        self.assertFalse(looking)
+        self.assertEqual(found.edits[0].line, 2)
+        with unittest.mock.patch.object(closer, "sharpen", side_effect=AssertionError("Das war schon bekannt")):
+            self.assertIs(seeker.look(mission, wrong, "main.py")[0], found)
+        with unittest.mock.patch.object(closer, "sharpen", side_effect=lambda m, s, n, cancelled: [time.sleep(0.01) for _ in range(3000) if not cancelled()] and None):
+            self.assertEqual(seeker.look(mission, {"main.py": "collect()"}, "main.py", patience=0), (None, True))
+            old = seeker.thread
+            seeker.look(mission, {"main.py": "wait(1)"}, "main.py", patience=0)
+            old.join(5)
+            self.assertFalse(old.is_alive())
+            seeker.forget()
+
+    def test_story(self):
+        """Ist nichts Genaues zu beweisen, erzählt die Hilfe wenigstens, was das Programm getan hat."""
+        lang.current = "de"
+        mission, runs = next(m for m in missions.MISSIONS if m.key == "first_signal"), []
+        trials.attempt(mission, {"main.py": "collect()\nmove(South)\nwait(2)\nwait(2)\nprint(\"Hallo\")"}, "main.py", runs=runs)
+        told = trials.story(runs)
+        for part in ("nach unten", "2-mal 2 Sekunden gewartet", "„Hallo“ angezeigt"):
+            self.assertIn(part, told)
 
 
 class HeadStartTests(unittest.TestCase):

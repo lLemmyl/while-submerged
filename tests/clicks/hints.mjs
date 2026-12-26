@@ -1,15 +1,16 @@
 // Hinweise und Namen: Code-Namen, gesperrte Befehle, Hilfe nur zur offenen Datei, Cursor bleibt im Bild.
 // node tests/clicks/hints.mjs SPRACHE TEIL      TEIL 1: „Eins von beiden reicht“, TEIL 2: „Schau auf das Thermometer“,
 // TEIL 3: „Zwei Dinge müssen stimmen“, direkt nach der Ernte, TEIL 4: Zeitraffer kaufen und benutzen
+// TEIL 5: Die Hilfe nennt die genaue Zeile und zeigt sie erst auf Wunsch
 import fs from 'node:fs';
 import { open, sleep, until } from './browser.mjs';
-const [, , lang = 'de', part = '1'] = process.argv;
+const [, , lang = 'de', part = '1', size = '1366x768'] = process.argv;
 const { data, say, bad, command, ev, api, click, type, shot, close } = await open({
   name: `hints_${lang}_${part}`,
   lang,
-  mission: { 1: 'either', 2: 'thermometer', 3: 'both', 4: 'drill_field' }[part],
+  mission: { 1: 'either', 2: 'thermometer', 3: 'both', 4: 'drill_field', 5: 'tune_to' }[part],
   speed: '4',
-  size: '1366x768',
+  size,
   minutes: 5,
   prepare: folder => {
     if (part !== '4') return;
@@ -76,6 +77,39 @@ if (part === '1') {
   T('Hilfe hakt nichts aus anderen Dateien ab', steps.filter(([name]) => /count|\bor\b/.test(name)).every(([, done]) => !done) && finding, steps);
   const other = await api('help', { name: 'other.py' });
   T('Hilfe zur richtigen Datei', other.steps.filter(([name]) => /count|\bor\b/.test(name)).every(([, done]) => done), other.steps);
+} else if (part === '5') {
+  await ev(`document.querySelector('#concept').close()`);
+  const now = () => text('.coach-now'), exact = () => ev(`(() => { const n = document.querySelector('.coach-exact'); return n && !n.hidden ? n.innerText : ''; })()`);
+  const fits = () => ev(`(() => { const s = document.querySelector('#coach .coach-body'); return s.scrollWidth <= s.clientWidth + 1; })()`);
+  await type('build(Thing.CRYSTAL)\nwhile measure() == 1:\n    tune()\n');
+  await click('#open-coach');
+  T('Die Hilfe nennt die Zeile', await until(async () => L(/Vergleich in Zeile 2/, /comparison in line 2/).test(await now()), 25000), await now());
+  T('Sie sagt, was die Zeile gerade fragt', L(/Ist measure\(\) genau gleich 1\?/, /is measure\(\) exactly equal to 1\?/).test(await now()), await now());
+  T('Und dass der Rest stimmt', L(/Alles andere stimmt schon/, /Everything else is right already/).test(await now()), await now());
+  T('Die fertige Zeile steht noch nicht da', !(await now()).includes('!=') && (await exact()) === '', await now());
+  await sleep(300);
+  await shot('closer');
+  await ev(`[...document.querySelectorAll('.coach-now button')].find((b) => /${L('Genauer', 'exactly')}/.test(b.textContent)).id = 'exactly'`);
+  await click('#exactly');
+  T('Genauer zeigen', await until(async () => /while measure\(\) != 1:/.test(await exact()), 3000), await exact());
+  await sleep(2500);   // die Hilfe fragt inzwischen mehrmals nach
+  T('Es bleibt offen', /!= 1:/.test(await exact()), await exact());
+  T('Nichts ragt heraus', await fits());
+  await ev(`document.querySelector('.coach-exact').scrollIntoView({ block: 'center' })`);
+  await sleep(300);
+  await shot('closer_exact');
+  // Zwei Zeilen vertauscht: Beide stehen untereinander da
+  await type('while measure() != 1:\n    tune()\nbuild(Thing.CRYSTAL)\n');
+  T('Falsche Reihenfolge', await until(async () => L(/zu (früh|spät)|fehlt noch|kommt nie/, /too (early|late)|missing|never gets/).test(await now()), 25000), await now());
+  await shot('closer_order');
+  // Nichts Genaues zu beweisen: Dann steht da, was das Programm getan hat
+  await type('wait(1)\nbuild(Thing.CRYSTAL)\nx = measure()\nif x > 40:\n    while measure() != 77:\n        tune()\nprint(x)\nwait(3)\nprint(measure())\nwait(2)\nmove(North)\ncollect()\nmove(South)\n');
+  T('Erzählt, was im Probelauf passiert ist', await until(async () => L(/Im Probelauf hat dein Programm/, /In the trial run your program/).test(await now()), 40000), await now());
+  T('Hinweis, dass noch gesucht wird, ist weg', await until(async () => ev(`document.querySelector('.coach-looking').hidden`), 30000));
+  await shot('closer_story');
+  // Ein richtiges Programm wird nicht bemängelt
+  await type('build(Thing.CRYSTAL)\nwhile measure() != 1:\n    tune()\n    wait(0.1)\n');
+  T('Richtig ist richtig', await until(async () => L(/sieht gut aus/i, /looks good/i).test(await now()), 25000), await now());
 } else if (part === '3') {
   await ev(`document.querySelector('#concept').close()`);
   const idle = () => until(() => ev(`document.querySelector('#stop').disabled`), 30000);

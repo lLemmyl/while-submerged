@@ -16,7 +16,7 @@ from collections import Counter
 from dataclasses import dataclass, field, replace
 
 from . import balance as B
-from . import docs, docs_en, missions, names, slips
+from . import closer, docs, docs_en, missions, names, slips
 from .lang import pick, tr
 from .runner import API
 
@@ -50,6 +50,12 @@ SOURCES = {"nodule": ("collect()", missions.MOVING), "ore": ("build(Thing.DRILL)
            "pearl": ("build(Thing.MUSSEL)", missions.MUSSELS), "coin": ("sell()", missions.MARKET)}
 
 
+# Werkzeugkästen von Python, die man erst mit import holen muss
+TOOLS = {"random", "math", "string", "statistics", "collections", "itertools", "json", "time", "datetime", "os", "re"}
+INSIDE = {"Counter": "collections", "defaultdict": "collections", "deque": "collections", "ascii_lowercase": "string", "ascii_uppercase": "string", "ascii_letters": "string", "digits": "string",
+          "randint": "random", "choice": "random", "shuffle": "random", "sqrt": "math", "pi": "math", "floor": "math", "ceil": "math", "mean": "statistics", "median": "statistics"}
+DIRECTIONS = {"North", "East", "South", "West"}
+EMPTY_VALUES = {list: "[]", dict: "{}", set: "set()", str: '""'}   # womit etwas anfängt, das man danach füllt
 # Sprachmittel, die es nur mit einem eigenen Befehl gibt
 OWN_COMMANDS = {"own", "parameter", "go", "return", "early", "yesno", "recursion", "tours", "default", "two_answers"}
 
@@ -74,6 +80,8 @@ class Situation:
     almost: str = None                              # was beim Probelauf noch nicht gestimmt hat
     proven: bool = False                            # Probelauf bestanden
     watched: bool = None                            # gestartet und zugesehen. None: nachsehen, was die Welt weiß
+    told: str = ""                                  # was es im Probelauf getan hat
+    closer: object = None                           # was die genaue Suche bewiesen hat (repair.Found)
 
 
 def finding(title, text, kind="problem", file=None, line=None, wrong=None, right=None, book=None, buy=False, form=None, go=False):
@@ -436,6 +444,14 @@ def _member(kind, word):
     return next((o for o in options if o.lower() == word.lower()), None) or (names.meant(word, [kind]) or [None, None])[1] or _similar(word, options)
 
 
+def _made(source):
+    """Die Befehle und Baupläne, die in einer Datei stehen."""
+    try:
+        return {n.name for n in ast.parse(source).body if isinstance(n, (ast.FunctionDef, ast.ClassDef))}
+    except (SyntaxError, ValueError):
+        return set()
+
+
 def _similar(name, options):
     options = list(options)
     for option in options:
@@ -466,8 +482,8 @@ def _endless(loop):
     return True
 
 
-def mistakes(name, source):
-    """Sichere Fehler, die Python erst beim Ausführen oder gar nicht meldet. Nach Zeilen geordnet."""
+def mistakes(name, source, others=None):
+    """Sichere Fehler, die Python erst beim Ausführen oder gar nicht meldet. Nach Zeilen geordnet. others: die übrigen Dateien"""
     tree = ast.parse(source)
     lines, found = source.split("\n"), []
     defined = _defined(tree)
@@ -535,9 +551,11 @@ def mistakes(name, source):
                            "The glossary in the handbook lists all of them."), swap(node, node.id, full), missions.GLOSSARY)
                     continue
                 word = GERMAN_WORDS.get(node.id.lower())
-                guess = (word if word in API or word in ("True", "False") or hasattr(builtins, word or "") else None) or _similar(
-                    node.id, {*defined, *API, "True", "False", "None", "print", "range", "len", "sum", "max", "min",
-                              "sorted", "abs"})
+                # Bei things.append(...) fehlt die Liste things, gemeint ist nicht Thing. Und „wert“ ist nicht West, außer beim Fahren
+                used = isinstance(parent, ast.Attribute) and next((k for k in EMPTY_VALUES if hasattr(k, parent.attr)), None)
+                fits = {*defined, *(n for n in API if (n not in ENUMS or isinstance(parent, ast.Attribute) and not used) and (steering or n not in DIRECTIONS or n.lower() == node.id.lower())),
+                        "True", "False", "None", "print", "range", "len", "sum", "max", "min", "sorted", "abs"}
+                guess = (word if word in API or word in ("True", "False") or hasattr(builtins, word or "") else None) or _similar(node.id, fits)
                 if guess in ENUMS and isinstance(parent, ast.Attribute):   # count(item.nodule): gleich beide Teile richtig schreiben
                     member = _member(guess, parent.attr)
                     full = f"{guess}.{member or parent.attr}"
@@ -547,7 +565,11 @@ def mistakes(name, source):
                         tr("Die Richtungen kannst du auch kurz schreiben: North, East, South und West.", "You can also write the directions in short: North, East, South and West."),
                         slip.swap(parent, full) if member else None, missions.CHEATSHEET)
                     continue
-                if guess:
+                if node.id in INSIDE and (not guess or guess in FUNCTIONS):
+                    add(node, tr(f"{node.id} musst du dir erst holen", f"You have to fetch {node.id} first"),
+                        tr(f"{node.id} gehört zu Python, liegt aber in dem Werkzeugkasten {INSIDE[node.id]}. Bevor du es benutzt, gehört diese Zeile ganz nach oben:",
+                           f"{node.id} belongs to Python but lies in the toolbox {INSIDE[node.id]}. Before you use it, this line belongs at the very top:"), f"from {INSIDE[node.id]} import {node.id}", missions.MODULES)
+                elif guess:
                     case = guess.lower() == node.id.lower()
                     add(node, tr(f"„{node.id}“ gibt es nicht. Meinst du {guess}?", f"“{node.id}” does not exist. Do you mean {guess}?"),
                         tr("Python unterscheidet Groß und Klein, jeder Buchstabe muss stimmen.",
@@ -556,18 +578,33 @@ def mistakes(name, source):
                            "richtigen Namen vor, Enter übernimmt sie.",
                            "This looks like a typo. While you type, the editor suggests the right names, Enter accepts them."),
                         swap(node, node.id, guess), missions.FIRST)
+                elif node.id in TOOLS and isinstance(parent, ast.Attribute):
+                    add(node, tr(f"{node.id} musst du dir erst holen", f"You have to fetch {node.id} first"),
+                        tr(f"{node.id} ist ein Werkzeugkasten, der bei Python dabei ist. Bevor du ihn benutzt, gehört diese Zeile ganz nach oben:",
+                           f"{node.id} is a toolbox that comes with Python. Before you use it, this line belongs at the very top:"), f"import {node.id}", missions.MODULES)
                 elif not called and function and not function.args.args and not _shown(node, parents):
                     line = lines[function.lineno - 1].strip()
                     add(function, tr(f"{function.name}() kennt „{node.id}“ nicht", f"{function.name}() does not know “{node.id}”"),
                         tr(f"Soll man {function.name}() beim Aufruf einen Wert mitgeben? Dann gehört {node.id} in die Klammern hinter dem Namen. Dort kommt der Wert an.",
                            f"Should {function.name}() be given a value when it is called? Then {node.id} belongs in the brackets behind the name. That is where the value arrives."),
                         re.sub(r"\(\s*\)", f"({node.id})", line, count=1), missions.DEFINING)
+                elif called and (file := next((f for f, text in (others or {}).items() if f != name and node.id in _made(text)), None)):
+                    add(node, tr(f"{node.id}() steht in einer anderen Datei", f"{node.id}() is in another file"),
+                        tr(f"Es gibt den Befehl schon, aber in {file}. Hol ihn dir in diese Datei, und zwar ganz oben:", f"The command already exists, but in {file}. Fetch it into this file, at the very top:"),
+                        f"from {file[:-3]} import {node.id}", missions.MODULES)
                 elif called:
                     add(node, tr(f"Den Befehl {node.id}() gibt es nicht", f"There is no command {node.id}()"),
                         tr("Das Spiel kennt ihn nicht, und du hast ihn auch nicht selbst mit def erfunden. Alle Befehle stehen "
                            "im Handbuch. Eigene Befehle sind in einer anderen Datei? Dann brauchst du import.",
                            "The game does not know it, and you have not invented it with def either. The handbook lists all "
                            "commands. Is it in another file of yours? Then you need import."), book=missions.DEFINING)
+                elif used:
+                    empty, around = EMPTY_VALUES[used], node
+                    while around and not isinstance(around, (ast.For, ast.While)):
+                        around = parents.get(around)
+                    add(node, tr(f"„{node.id}“ gibt es noch nicht", f"“{node.id}” does not exist yet"),
+                        tr(f"Hier soll {node.id} schon etwas sein, womit man arbeiten kann. Leg es vorher an, {'über der Schleife' if around else 'weiter oben'}:",
+                           f"Here {node.id} should already be something to work with. Create it first, {'above the loop' if around else 'further up'}:"), f"{node.id} = {empty}", missions.LISTS)
                 else:
                     add(node, tr(f"Python kennt „{node.id}“ nicht", f"Python does not know “{node.id}”"),
                         tr(f"Soll das ein Text sein? Dann gehört er in Anführungszeichen: \"{node.id}\". Soll es eine Variable "
@@ -669,7 +706,8 @@ def mistakes(name, source):
                    "it into a row of numbers."),
                 lines[node.lineno - 1].strip().replace(number, f"range({number})", 1), missions.LOOPING)
         if isinstance(node, ast.While) and _endless(node) and not any(
-                isinstance(inner, (ast.Call, ast.Raise, ast.Yield, ast.Await)) for inner in ast.walk(node)):
+                isinstance(inner, (ast.Call, ast.Raise, ast.Yield, ast.Await)) or isinstance(inner, ast.Expr) and getattr(inner.value, "id", None) in FUNCTIONS | own   # nur die Klammern fehlen
+                for inner in ast.walk(node)):
             add(node, tr("In dieser Schleife passiert nichts", "Nothing happens in this loop"),
                 tr("Sie läuft für immer, ohne dass die Drohne etwas tut. Rück die Befehle ein, die sie wiederholen soll.",
                    "It runs forever without the drone doing anything. Indent the commands it should repeat."),
@@ -1457,6 +1495,34 @@ def _usual_way(s):
     return next((form for form in map(missions.pattern, (f for f in s.mission.forms if f not in used)) if form), None)
 
 
+def _with_cause(s, error, explained):
+    """Steht der Fehler in der Zeile, die abbricht, sagt die Fehlermeldung selbst am besten, was los ist. Außer es fehlen nur die Klammern."""
+    found = _cause(s, error)
+    if not found:
+        return explained
+    if found["line"] == error["line"] and s.closer.edits[0].kind == "change" and not closer.lacks_brackets(s.closer.edits[0]):
+        return {**explained, "more": found["more"]} if not explained["right"] else explained
+    return found
+
+
+def wants_closer(s):
+    """Lohnt sich die genaue Suche? Nicht bei Schreibfehlern, die findet die Hilfe so, und nicht, solange noch offen ist, ob das Programm stimmt."""
+    m, text = s.mission, s.scripts.get(s.current, "")
+    if not closer.searchable(m) or s.proven or m.key in s.world.passed or explain_exercise(s) or syntax_error(s.current, text) or mistakes(s.current, text):
+        return False
+    return bool(s.almost and type(s.almost).__name__ != "Unsure" or m.missing(s.code) or m.bench is not None)
+
+
+def _cause(s, error):
+    """Das Programm bricht ab, schuld ist aber eine andere Zeile. Bewiesen hat das die genaue Suche."""
+    if not s.closer or not s.mission or error["file"] not in (None, s.current):
+        return None
+    found, line = closer.explain(s.mission, s.closer, s.current), error["line"]
+    if not line or found["line"] == line:
+        return found
+    return {**found, "text": tr(f"Abgebrochen wird in Zeile {line}, aber die Ursache liegt hier. ", f"It stops in line {line}, but this is the cause. ") + found["text"]}
+
+
 def diagnose(s):
     files = [s.current, *(f for f in s.scripts if f != s.current)]
     files = [f for f in files if f in s.scripts]
@@ -1464,7 +1530,7 @@ def diagnose(s):
         broken = syntax_error(file, s.scripts[file])
         if broken:
             return _finished(explain_syntax(file, s.scripts[file], broken), s.scripts[file])
-        found = mistakes(file, s.scripts[file])
+        found = mistakes(file, s.scripts[file], {**(dict(s.mission.files) if s.mission else {}), **s.scripts})
         if found:
             # Eine frische Fehlermeldung aus einer früheren Zeile geht vor
             line = s.error and s.error["file"] == file and s.error["line"]
@@ -1473,7 +1539,7 @@ def diagnose(s):
     if s.error:
         explained = explain_error(s)
         if explained:
-            return explained
+            return _with_cause(s, s.error, explained)
     for file in files[1:]:   # andere Dateien nur, wenn sie wirklich gebraucht werden
         used = re.search(rf"\b(import|from)\s+{re.escape(file[:-3])}\b", s.scripts.get(s.current, ""))
         broken = used and syntax_error(file, s.scripts[file])
@@ -1482,16 +1548,20 @@ def diagnose(s):
     elsewhere = explain_exercise(s)
     if elsewhere:
         return elsewhere
+    # Fehlt ein verlangter Baustein und ist dazu noch vieles anders, geht der Spieler einen eigenen Weg. Dann ist der Baustein der bessere Rat
+    own_way = s.closer and len(s.closer.edits) > 2 and s.mission and s.mission.lacking(s.code)
+    if s.closer and s.mission and not own_way and not getattr(s.almost, "error", None):   # Hier ist bewiesen, woran es liegt. Genauer geht es nicht
+        return closer.explain(s.mission, s.closer, s.current)
     if s.mission and s.mission.wants_code and s.mission.missing(s.code):
         missing = explain_missing(s)
         if missing:
             return missing
     broken = getattr(s.almost, "error", None)   # Der Probelauf ist abgebrochen: gleich sagen, warum
     if broken and (explained := explain_error(replace(s, error=broken, ran=s.scripts))):
-        return _known(broken, s.scripts) or explained
+        return _with_cause(s, broken, _known(broken, s.scripts) or explained)
     if s.almost and s.mission and s.mission.trial:
         return finding(tr("Fast fertig: Dein Programm tut noch nicht ganz, was verlangt ist", "Almost done: your program does not quite do what is asked yet"),
-                       s.almost, "todo", form=_usual_way(s), book=s.mission.book)
+                       s.almost + (f" {s.told}" if s.told else ""), "todo", form=_usual_way(s), book=s.mission.book)
     if s.mission and s.mission.unproven and s.ran == s.scripts and not s.running and not s.mission.proof(s.world):
         title, text, _ = s.mission.unproven
         return explain_habits(s) or finding(tr(*title), tr(*text), book=s.mission.book)

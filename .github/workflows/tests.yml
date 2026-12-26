@@ -54,6 +54,8 @@ jobs:
       - run: python tests/test_game.py
         env:
           TESTS_LIMIT: 900   # sonst normal 2 bis 4 Minuten; hängt etwas, steht nach 15 Minuten im Protokoll, wo
+      # Die Hilfe an typischen falschen Versuchen zu jeder Mission messen: Sie darf nie ein richtiges Programm bemängeln
+      - run: python tests/attempts.py de --each 3 --least=90
       - run: node tests/governor.mjs
       - run: node tests/search.mjs
       # Hier wird wirklich gezeichnet, vom Prozessor: wie ein sehr alter PC. Die Grafik muss schnell ganz heruntergehen.
@@ -130,6 +132,8 @@ jobs:
       - run: node tests/clicks/hints.mjs ${{ matrix.lang }} 3
         if: "!cancelled() && matrix.part == 'hints'"
       - run: node tests/clicks/hints.mjs ${{ matrix.lang }} 4
+        if: "!cancelled() && matrix.part == 'hints'"
+      - run: node tests/clicks/hints.mjs ${{ matrix.lang }} 5 700x560
         if: "!cancelled() && matrix.part == 'hints'"
       - run: node tests/clicks/safety.mjs ${{ matrix.lang }} 1400x850
         if: "!cancelled() && matrix.part == 'safety'"

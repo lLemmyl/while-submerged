@@ -16,7 +16,7 @@ from collections import Counter
 from . import balance as B
 from . import desktop, practice, puzzles
 from .engine import Session
-from .lang import tr
+from .lang import pick, tr
 from .practice import ripen
 from .world import Cell
 
@@ -291,6 +291,54 @@ def watched(slot, now, ends=False):
     return long_enough or not session.stopped   # von selbst fertig, oder erst nach einer Weile angehalten
 
 
+TOLD = {"collect": ("eingesammelt", "collected something"), "salvage": ("etwas geborgen", "salvaged something"), "remove": ("das Feld geräumt", "cleared the tile"),
+        "receive": ("ein Signal abgeholt", "picked up a signal"), "send": ("eine Antwort gesendet", "sent an answer"), "tune": ("weitergeschaltet", "tuned"),
+        "measure": ("gemessen", "measured"), "sonar": ("das Sonar benutzt", "used the sonar"), "craft": ("etwas hergestellt", "crafted something"), "sell": ("etwas verkauft", "sold something")}
+WAYS = {"North": ("nach oben", "up"), "East": ("nach rechts", "right"), "South": ("nach unten", "down"), "West": ("nach links", "left")}
+
+
+def story(runs, most=6):
+    """Was das Programm im ersten Probelauf der Reihe nach getan hat, in einem Satz. Leer, wenn es nichts zu erzählen gibt."""
+    if not runs:
+        return ""
+    steps = []
+    for event in runs[0].events:
+        op, args, value = event["op"], event["args"], event["value"]
+        if event["drone"]:
+            continue
+        if op == "print":
+            text = args[0].strip()
+            if not text:
+                continue
+            step = tr(f"„{text[:40]}“ angezeigt", f"shown “{text[:40]}”")
+        elif op == "move":
+            way = tr(*WAYS[args[0]])
+            step = tr(f"{way} gefahren", f"moved {way}") if value else tr(f"{way} wollen, aber da ist der Rand", f"tried to move {way}, but there is the edge")
+        elif op == "wait":
+            long = tidy(args[0])
+            step = tr(f"{str(long).replace('.', ',')} Sekunde{'n' * (long != 1)} gewartet", f"waited {long} second{'s' * (long != 1)}")
+        elif op == "build":
+            thing = pick(B.THINGS[args[0]])
+            step = tr(f"gebaut: {thing}", f"built: {thing.lower()}") if value else tr(f"nicht gebaut, das Feld war nicht frei: {thing}", f"not built, the tile was not free: {thing.lower()}")
+        elif op == "collect" and not value:
+            step = tr("sammeln wollen, aber da war nichts", "tried to collect, but there was nothing")
+        elif op in TOLD and value is not None and value is not False:
+            step = tr(*TOLD[op])
+        else:
+            continue
+        if steps and steps[-1][0] == step:
+            steps[-1][1] += 1
+        elif len(steps) > most:
+            break
+        else:
+            steps.append([step, 1])
+    if not steps:
+        return tr("Im Probelauf ist nichts zu sehen gewesen.", "Nothing could be seen in the trial run.")
+    said = [tr(f"{times}-mal {step}", f"{step} ({times} times)") if times > 1 else step for step, times in steps[:most]]
+    more = tr(" und so weiter", " and so on") if len(steps) > most else ""
+    return tr("Im Probelauf hat dein Programm der Reihe nach: ", "In the trial run your program did this, in order: ") + ", ".join(said) + more + "."
+
+
 class Examiner:
     """Macht im Hintergrund den Probelauf, sobald der Spieler mit Tippen fertig ist."""
 
@@ -299,6 +347,7 @@ class Examiner:
         self.task = self.thread = None
         self.since = 0.0
         self.ends = False     # Wird das Programm von selbst fertig?
+        self.told = ""        # was das Programm dabei getan hat
         self.verdict = None   # Satz, was noch fehlt. None: noch nicht geprüft oder alles gut
         self.hurry = False    # sofort anfangen, der Spieler hat um Hilfe gebeten
 
@@ -335,6 +384,7 @@ class Examiner:
         with self.lock:
             if self.task is task:
                 self.verdict, self.ends = verdict, all(run.ended for run in runs)
+                self.told = story(runs) if verdict else ""
                 if verdict is None:
                     world.proven.add(mission.key)
 

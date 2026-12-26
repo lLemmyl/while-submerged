@@ -100,7 +100,8 @@ const lost = await ev(`(async () => { const out = [], a = document.querySelector
 T('Jedes Kapitel endet auf der letzten Seite', !lost.length, lost);
 await ev(`(i => { i.value = '${lang === 'de' ? 'Schleife' : 'loop'}'; i.dispatchEvent(new Event('input', { bubbles: true })); })(document.querySelector('#handbook input'))`);
 await until(() => ev(`Boolean(document.querySelector('#handbook-found button'))`), 4000);
-await click('#handbook-found button');
+await ev(`[...document.querySelectorAll('#handbook-found button')].find((b) => !/^(Ganzes Kapitel|Whole chapter)$/.test(b.querySelector('small').textContent)).id = 'inside'`);   // ein Treffer mitten im Kapitel
+await click('#inside');
 await still(pages);
 T('Treffer steht auf der aufgeschlagenen Seite', await ev(`(() => { const r = document.querySelector('#handbook article').getBoundingClientRect(), q = document.querySelector('#handbook .hit')?.getBoundingClientRect(); return Boolean(q) && q.left >= r.left && q.right <= r.right && q.top >= r.top && q.bottom <= r.bottom; })()`));
 await size(1400, 850);

@@ -17,7 +17,7 @@ CLICKS = r"tests/clicks/(browser\.mjs|server\.py)"
 APP = r"packaging/|main\.py|game/(desktop|place|engine|runner|server|update|lang)\.py"
 # Teil -> Muster der Dateien, die ihn betreffen
 AFFECTS = {
-    "rules": rf"game/|web/|docs/|README|main\.py|{CLICKS}|tests/(test_game|solution_bot)\.py|tests/(governor|search)\.mjs|tests/clicks/slowpc\.mjs",
+    "rules": rf"game/|web/|docs/|README|main\.py|{CLICKS}|tests/(test_game|solution_bot|attempts)\.py|tests/(governor|search)\.mjs|tests/clicks/slowpc\.mjs",
     "missions": rf"(?!{TEXTS})game/|web/|{CLICKS}|tests/clicks/missions\.mjs",
     "features": rf"game/|web/|{CLICKS}|tests/clicks/features\.mjs",
     "hints": rf"game/|web/|{CLICKS}|tests/clicks/hints\.mjs",
