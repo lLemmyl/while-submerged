@@ -183,6 +183,8 @@ jobs:
         if: "!cancelled() && matrix.part == 'extras'"
       - run: node tests/clicks/surroundings.mjs ${{ matrix.lang }} 700x560
         if: "!cancelled() && matrix.part == 'extras'"
+      - run: node tests/clicks/apart.mjs ${{ matrix.lang }} 700x560
+        if: "!cancelled() && matrix.part == 'extras'"
       - run: node tests/clicks/events.mjs ${{ matrix.lang }} 700x560
         if: "!cancelled() && matrix.part == 'extras'"
       - run: node tests/clicks/moments.mjs ${{ matrix.lang }} 700x560

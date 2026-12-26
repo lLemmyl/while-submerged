@@ -44,6 +44,7 @@ def tasks():
         yield f"drone_{lang}", ["node", os.path.join(clicks, "drone.mjs"), lang, size]
         yield f"freeplay_{lang}", ["node", os.path.join(clicks, "freeplay.mjs"), lang, size]
         yield f"surroundings_{lang}", ["node", os.path.join(clicks, "surroundings.mjs"), lang, size]
+        yield f"apart_{lang}", ["node", os.path.join(clicks, "apart.mjs"), lang, size]
         yield f"events_{lang}", ["node", os.path.join(clicks, "events.mjs"), lang, size]
         yield f"moments_{lang}", ["node", os.path.join(clicks, "moments.mjs"), lang, size]
         yield f"moments_{lang}_early", ["node", os.path.join(clicks, "moments.mjs"), lang, "700x560", "early"]

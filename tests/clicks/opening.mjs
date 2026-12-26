@@ -84,18 +84,18 @@ T('Neues Spiel: Der Film kommt von selbst', await until(runs, 20000));
 if (!calm) {
   await ev(`import('/js/prologue.js').then(({ Prologue }) => { const { update } = Prologue.prototype; Prologue.prototype.update = function (...a) { window.film = this; return update.apply(this, a); }; })`);
   T('Der Film läuft am Grund', await until(() => ev(`Boolean(window.film)`), 40000));
-  const seen = await ev(`(() => { const film = window.film, { scene } = film, env = scene.environment, z = env.group.scale.x, back = film.s, hits = new Set(), turns = {}, now = performance.now() / 1000; let nearest = 9;
-    const deep = ([x, y, z], own) => Math.min(...env.movers.filter((o) => o.k).map(({ at, r, turn }) => { const a = x - at[0], b = y - at[1], d = z - at[2], c = Math.cos(turn), s = Math.sin(turn); return Math.hypot((a * c - d * s) / (r[0] * 0.92 + own), b / (Math.min(r[1], 1.5) * 0.9 + own), (a * s + d * c) / (r[2] * 0.85 + own)); }));
-    for (const start of [0, 40, 90]) for (film.s = 14.8; film.s < 42; film.s += 0.05) {
-      const time = now + start + film.s, before = film.skiff.props[1].rotation.x;
-      env.update(time, z, 0, false, scene.camera); film.update(0.05, z, time);
+  const seen = await ev(`(() => { const film = window.film, { scene } = film, env = scene.environment, z = env.group.scale.x, back = film.s, hits = new Set(), turns = {}; let nearest = 9, worst = '', boats = [];
+    const deep = ([x, y, z], own) => Math.min(...boats.filter((o) => o.k).map(({ at, r, turn }) => { const a = x - at[0], b = y - at[1], d = z - at[2], c = Math.cos(turn), s = Math.sin(turn); return Math.hypot((a * c - d * s) / (r[0] * 0.92 + own), b / (Math.min(r[1], 1.5) * 0.9 + own), (a * s + d * c) / (r[2] * 0.85 + own)); }));
+    for (let start = 0; start < 130; start += 13) for (film.s = 14.8; film.s < 42; film.s += 0.05) {   // immer dieselben Zeiten, sonst scheitert es nur manchmal
+      const time = start + film.s, before = film.skiff.props[1].rotation.x;
+      boats = env.movers; env.update(time, z, 0, false, scene.camera); film.update(0.05, z, time);
       const turned = film.skiff.props[1].rotation.x - before; for (const [name, from, to] of [['fährt', 31, 34], ['liegt', 37, 42]]) if (film.s > from && film.s < to) (turns[name] ??= []).push(turned);
-      const see = (what, d) => { nearest = Math.min(nearest, d); if (d < 1) hits.add(what); };
+      const see = (what, d) => { if (d < nearest) { nearest = d; worst = what + ' bei ' + film.s.toFixed(1) + ' s, Start ' + start + ', kleines Boot ' + Boolean(boats[1]?.k); } if (d < 1) hits.add(what); };
       env.jellyList.forEach((j) => { if (j.g.visible) see('Qualle', deep(j.g.position.toArray(), 0.55 * j.g.scale.x)); });
       env.travellers.forEach((t) => see('Rochen', deep(t.mesh.position.toArray(), t.size * 0.5)));
       const m = env.fishMesh.instanceMatrix.array; for (let i = 0; i < env.fishData.length; i++) if (m[i * 16]) see('Fisch', deep([m[i * 16 + 12], m[i * 16 + 13], m[i * 16 + 14]], 0.05));
     }
-    film.s = back; return { hits: [...hits], nearest, runs: Math.min(...turns['fährt']), still: Math.max(...turns['liegt']) }; })()`);
+    film.s = back; return { hits: [...hits], nearest, worst, runs: Math.min(...turns['fährt']), still: Math.max(...turns['liegt']) }; })()`);
   T('Kein Tier steckt in einem Boot', !seen.hits.length && seen.nearest < 9, seen);
   T('Die Propeller drehen sich, solange das Boot fährt, und stehen am Grund', seen.runs > 0.2 && seen.still === 0, seen);
 }

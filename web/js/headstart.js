@@ -1,6 +1,9 @@
 // Fenster „Weiter vorn einsteigen“, „Deine Befehle“ und „Früher einsteigen“. Fragen und Auswertung kennt nur der Server, siehe game/headstart.py.
 import { tr } from './lang.js';
 
+/** Antworten, die nur aus Zeichen bestehen, bekommen für Vorlese-Programme ein Wort */
+const spoken = (text) => ({ '+': 'plus', '-': tr('minus', 'minus'), '*': tr('mal', 'times'), '/': tr('geteilt durch', 'divided by'), '//': tr('ganzzahlig geteilt durch', 'floor divided by'), '%': tr('Rest von', 'modulo'), '=': tr('gleich', 'equals'), '==': tr('ist gleich', 'is equal to'), '!=': tr('ist nicht gleich', 'is not equal to'), '<': tr('kleiner als', 'less than'), '>': tr('größer als', 'greater than'), '<=': tr('kleiner oder gleich', 'less than or equal to'), '>=': tr('größer oder gleich', 'greater than or equal to') })[text.trim()] ?? text;
+
 const el = (tag, props = {}, ...children) => { const node = Object.assign(document.createElement(tag), props); node.append(...children); return node; };
 const parts = (box) => ({ body: box.querySelector('.head-body'), count: box.querySelector('small'), main: box.querySelector('.primary'), no: box.querySelector('[data-cancel]'), title: box.querySelector('h2') });
 
@@ -76,7 +79,7 @@ export function openHeadStart(box, { stations, begun, ask, paint, stock, begin, 
         const n = Number(/^‹(\d)›$/.exec(piece)?.[1]) - 1;
         if (!(n >= 0)) return paint(piece);
         if (q.kind === 'line') return [field];
-        const hole = el('button', { type: 'button', className: `hole${n === gap && fills.includes(null) ? ' now' : ''}`, textContent: fills[n] ?? ' ? ', onclick: () => { gap = n; fills[n] = null; draw(); source.querySelectorAll('.hole')[n].focus(); } });
+        const hole = el('button', { type: 'button', className: `hole${n === gap && fills.includes(null) ? ' now' : ''}`, textContent: fills[n] ?? ' ? ', ariaLabel: fills[n] === null ? tr('Lücke', 'Gap') : spoken(fills[n]), onclick: () => { gap = n; fills[n] = null; draw(); source.querySelectorAll('.hole')[n].focus(); } });
         hole.ariaLabel = tr(`Lücke ${n + 1}: ${fills[n] ?? 'leer'}`, `Gap ${n + 1}: ${fills[n] ?? 'empty'}`);
         return [hole];
       }));
@@ -87,7 +90,7 @@ export function openHeadStart(box, { stations, begun, ask, paint, stock, begin, 
       field.oninput = () => { main.disabled = !field.value.trim(); };
       field.onkeydown = (e) => { if (e.key === 'Enter' && field.value.trim()) { e.preventDefault(); main.onclick(); } };
     }
-    cards.replaceChildren(...q.cards.map((text) => el('button', { type: 'button', textContent: text, onclick: q.kind === 'print' ? () => answer([text]) : () => {
+    cards.replaceChildren(...q.cards.map((text) => el('button', { type: 'button', textContent: text, ariaLabel: spoken(text), onclick: q.kind === 'print' ? () => answer([text]) : () => {
       fills[gap] = text;
       const empty = fills.indexOf(null);
       if (empty >= 0) gap = empty;

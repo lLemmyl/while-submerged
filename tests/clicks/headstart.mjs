@@ -130,6 +130,8 @@ await click('#tools .primary');
 T('Ein Stück zurück', /Erz|ore/i.test(await chapter()), await chapter());
 T('Vorräte sind noch da', /[23]\d\d/.test((await text('#resources')).replace(/\s/g, '')), await text('#resources'));
 T('Übungen sind wieder dabei', !(await api('init')).experienced);
+await until(() => ev(`document.querySelector('#concept').open`), 3000);   // auf langsamen Rechnern geht die Erklärung der Mission erst jetzt auf
+await ev(`document.querySelector('#concept').open && document.querySelector('#concept').close()`);
 await openMenu('#open-tools');
 T('Übersicht jederzeit', await until(toolsOpen, 6000));
 await close();
