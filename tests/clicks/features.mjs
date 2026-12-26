@@ -84,13 +84,15 @@ if (PART === 1) {
   // Wie das Fenster auf einem feineren Bildschirm und zurück (#219). „Niedrig“ zeichnet einen Bildpunkt je Punkt, „Hoch“ bis zu 1,75
   const dots = async (scale) => {
     const [width, height] = JSON.parse(await ev('JSON.stringify([innerWidth, innerHeight])'));
-    await command('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: scale, mobile: false });
+    await c('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: scale, mobile: false });
     await sleep(700);
-    return ev(`(()=>{const c=[...document.querySelectorAll('canvas')].sort((a,b)=>b.width*b.height-a.width*a.height)[0];return c.width/c.clientWidth})()`);
+    return ev(`(()=>{const c=document.querySelector('#world');return c.width/c.clientWidth})()`);
   };
   await ev(`(()=>{const q=document.querySelector('#quality');q.value='high';q.dispatchEvent(new Event('change'))})()`);
   const fine = [await dots(2), await dots(1), await dots(1.5), await dots(1)];
   T('Anderer Bildschirm: so viele Bildpunkte, wie er zeigen kann', fine.every((x, i) => Math.abs(x - [1.75, 1, 1.5, 1][i]) < 0.02), fine);
+  await ev(`(()=>{const q=document.querySelector('#quality');q.value='auto';q.dispatchEvent(new Event('change'))})()`);
+  await sleep(500);
   T('Grafik Automatisch zeigt Stufe', /\(/.test(await ev(`document.querySelector('#quality option').textContent`)));
   await ev(`(()=>{const q=document.querySelector('#quality');q.value='low';q.dispatchEvent(new Event('change'))})()`);
   await reloaded(() => ev(`(()=>{const q=document.querySelector('#language');q.value='${L('en', 'de')}';q.dispatchEvent(new Event('change'))})()`));
