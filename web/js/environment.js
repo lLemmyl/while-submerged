@@ -74,6 +74,7 @@ class Crowd {
     this.since = mesh.userData.since;
     this.alive = mesh.userData.alive;   // wächst: Tang, Gras, Korallen. Steine liegen schon immer da
     this.size = new Float32Array(this.count).fill(1); this.wide = new Float32Array(this.count).fill(1);   // Höhe und Breite: Im Zeitraffer des Films streckt sich alles erst und wird dann kräftig
+    this.away = Float32Array.from({ length: this.count }, (_, i) => Math.hypot(this.matrices[i * 16 + 12], this.matrices[i * 16 + 14] - 9));   // so weit weg vom üblichen Platz der Kamera
     this.first = Float32Array.from({ length: this.count }, (_, i) => { const x = this.matrices[i * 16 + 12], z = this.matrices[i * 16 + 14]; return -0.94 + 0.62 * clamp(0.5 + 0.30 * Math.sin(x * 0.9 + 1.3 * Math.sin(z * 0.6)) + 0.30 * Math.sin(z * 1.1 - x * 0.4 + 2) + 0.35 * (((i * 0.618) % 1) - 0.5), 0, 1); });   // Leben kommt in Inseln, die zusammenwachsen
     mesh.geometry.computeBoundingSphere();
     const { center, radius } = mesh.geometry.boundingSphere, m = new T.Matrix4();
@@ -83,14 +84,15 @@ class Crowd {
     });
   }
 
-  /** level: wie dicht das Riff bewachsen ist, 0 bis 1 */
-  grow(level) {
-    if (!this.since || level === this.level) return;
-    this.level = level;
+  /** level: wie dicht das Riff bewachsen ist, 0 bis 1. reach: bis wohin schwache Rechner Pflanzen zeigen */
+  grow(level, reach = 1e3) {
+    if (!this.since || (level === this.level && (reach === this.reach || !this.alive))) return;
+    this.level = level; this.reach = reach;
     for (let i = 0; i < this.count; i++) {
       const before = this.first[i];   // unter null: das Meer, bevor es das alte Boot überwachsen hat, siehe prologue.js
       this.size[i] = this.since[i] > 0 ? smooth(level, this.since[i] - 0.05, this.since[i]) : this.alive && level < 0 ? smooth(level, before, before + 0.24) : 1;
       this.wide[i] = this.alive && level < 0 && !(this.since[i] > 0) ? 0.35 * this.size[i] + 0.65 * smooth(level, before + 0.05, before + 0.32) : this.size[i];
+      if (this.alive && reach < 100) { const near = 1 - smooth(this.away[i], reach * 0.82, reach); this.size[i] *= near; this.wide[i] *= near; }
     }
     this.shown = -1;
   }
@@ -166,7 +168,8 @@ export class Environment {
     }
     this.crowds = this.group.children.filter((m) => m.isInstancedMesh).map((m) => new Crowd(m));
     this.garden = this.goal = null;
-    this.lush = 1;               // auf schwachen Rechnern wächst das Riff nicht ganz so dicht, das setzt scene.js
+    this.lush = 1; this.reach = 1e3; this.crowd = 1;   // auf schwachen Rechnern wächst das Riff nicht so dicht und nicht so weit, und die Schwärme sind kleiner. Das setzt scene.js
+    this.now = { reach: 1e3, crowd: 1, lush: null };
     this.chimneys();
     this.wreck();
     this.nook();
@@ -516,7 +519,7 @@ export class Environment {
     this.snowMaterial = new T.ShaderMaterial({ uniforms: { uTime: uniforms.uTime, uScale: { value: 800 }, uTint: { value: new T.Vector3() },
       uBox: { value: box } }, vertexShader: SNOW_VERTEX, fragmentShader: SNOW_FRAGMENT, transparent: true,
     depthWrite: false, blending: T.AdditiveBlending });
-    const points = new T.Points(g, this.snowMaterial);
+    const points = new T.Points(this.flakes = g, this.snowMaterial);
     points.frustumCulled = false;
     this.group.add(points);
   }
@@ -560,7 +563,12 @@ export class Environment {
     if (this.garden !== null) {
       this.garden = Math.abs(this.goal - this.garden) < 0.002 ? this.goal : this.garden + (this.goal - this.garden) * (1 - Math.exp(-dt * 0.6));
       uniforms.uReef.value = 0.45 + 0.55 * Math.min(1, this.garden * 1.5);
-      for (const c of this.crowds) c.grow(this.past ?? Math.min(this.garden, this.lush));
+      const { now } = this, ease = 1 - Math.exp(-dt * 1.5), wide = Math.min(this.reach, 60);   // nichts springt: Was wegfällt, wird erst kleiner
+      now.reach = Math.abs(now.reach - wide) < 0.05 || now.reach > 60 && wide === 60 ? wide : Math.min(now.reach, 60) + (wide - Math.min(now.reach, 60)) * ease;
+      now.crowd = Math.abs(now.crowd - this.crowd) < 0.004 ? this.crowd : now.crowd + (this.crowd - now.crowd) * ease;
+      now.lush = now.lush === null || Math.abs(now.lush - this.lush) < 0.004 ? this.lush : now.lush + (this.lush - now.lush) * ease;
+      this.flakes.setDrawRange(0, now.crowd === 1 ? Infinity : Math.round(this.flakes.attributes.position.count * now.crowd));
+      for (const c of this.crowds) c.grow(this.past ?? Math.min(this.garden, now.lush), now.reach === 60 ? 1e3 : now.reach);
     }
     this.group.scale.setScalar(scale);
     this.group.updateMatrixWorld();
@@ -571,15 +579,16 @@ export class Environment {
     this.back = this.visit ?? 0;   // schaut man die Station an, ziehen die Schwärme dahinter vorbei statt vor der Kamera
     this.home.k = this.built;
     this.swimlanes(dt);
-    const { yields } = this, reefs = yields.length ? this.reefs.map((r) => [...r, ...yields]) : this.reefs;
+    const { yields, now } = this, reefs = yields.length ? this.reefs.map((r) => [...r, ...yields]) : this.reefs;
     this.fishData.forEach((f, i) => {
       const s = f.school % 2 ? -1 : 1, t = (time * 0.11 + f.school * 2.1 - f.lag) * s, lane = this.schoolLanes[f.school];
-      if (!this.life.fish[f.school]) { this.fishMesh.setMatrixAt(i, dummy.matrix.makeScale(0, 0, 0)); return; }
+      const here = now.crowd === 1 ? 1 : smooth(now.crowd - (i * 0.618) % 1, 0, 0.06);
+      if (!this.life.fish[f.school] || !here) { this.fishMesh.setMatrixAt(i, dummy.matrix.makeScale(0, 0, 0)); return; }
       const a = lane.at(t / TWICE), b = lane.at((t + 0.02 * s) / TWICE), pulse = 1 + 0.25 * Math.sin(time * 0.5 + f.school * 2), w = Math.sin(time * 0.9 + f.wander) * 0.12;
       const solids = reefs[f.school], bob = Math.sin(time + i) * 0.08;
       dummy.position.set(...around([a[0] + f.dx * pulse + w, a[1] + f.dy * pulse + bob, a[2] + f.dz * pulse], solids, 0.15));
       dummy.lookAt(...around([b[0] + f.dx * pulse + w * 1.4, b[1] + f.dy * pulse + bob, b[2] + f.dz * pulse], solids, 0.15));
-      dummy.scale.setScalar(f.size * this.life.fish[f.school]);
+      dummy.scale.setScalar(f.size * this.life.fish[f.school] * here);
       dummy.updateMatrix();
       this.fishMesh.setMatrixAt(i, dummy.matrix);
     });

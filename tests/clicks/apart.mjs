@@ -137,7 +137,7 @@ const MEANT = [/^Eckpfosten <> Feld$/, /^Gerät 12\/0 <> Feld$/,                
   /^(Meridian \d|Gerät 12\/0|Hof \d+ \w+) <> Hof \d+ lead|^Hof \d+ lead.* <> Hof \d+ saddles/,   // die Leitung kommt aus dem Rumpf und geht in den Kasten
   /^(Meridian \d|Hof \d+ (hatchOpen|chain|crust|patches)).* <> Hof \d+ (lights|lampions)/,   // Ketten und Seile hängen am selben Turm
   /^Tier (Halme|Seepferdchen) <> Tier (Halme|Seepferdchen)$/,   // sie halten sich fest
-  /^Hof \d+ site.* <> Station$/, /^Wahrzeichen .* <> Gras/];                             // auf dem Bauplatz steht am Ende die Station, um alte Wracks wächst Gras
+  /^Hof \d+ (site|hoist|marks).* <> (Station|Hof \d+ (site|hoist|marks).*)$/, /^Wahrzeichen .* <> Gras/];                             // auf dem Bauplatz steht am Ende die Station, dann sind Kran und Markierungen weg, um alte Wracks wächst Gras
 const seen = new Map();
 for (const p of found.pairs) { const k = `${p.a} <> ${p.b}`, o = seen.get(k) ?? { ...p, n: 0, sizes: [] }; o.n = Math.max(o.n, p.n); if (p.size) o.sizes.push(p.size); seen.set(k, o); }
 const wrong = [...seen].filter(([k, o]) => o.n > 2 && !MEANT.some((rule) => rule.test(k))).sort((a, b) => b[1].n - a[1].n).map(([k, o]) => `${k}: ${o.n} Würfel bei ${o.at.join(' ')}, Abschnitt ${o.from} bis ${o.to}${o.sizes.length ? `, Feldgröße ${o.sizes.join(' ')}` : ''}`);

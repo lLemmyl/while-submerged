@@ -9,7 +9,11 @@ export const uniforms = { uTime: { value: 0 }, uCaustics: { value: 1 }, tCaustic
   uShade: { value: new T.Vector4(0, 0, 1, 0) }, uShadeSize: { value: new T.Vector3(1, 1, 0) },   // weicher Schatten des großen Wals: Ort, Richtung, halbe Länge und Breite, Stärke
   uSpot: { value: [0, 1].map(() => new T.Vector4(0, 0, 0, 0)) }, uSpotWay: { value: [0, 1].map(() => new T.Vector3(0, 0, 1)) },   // Suchscheinwerfer an der Meridian: Ort, Stärke und Richtung, siehe fixtures.js
   uTide: { value: [0, 1, 2, 3].map(() => new T.Vector4(0, 0, 0, 0)) }, uTidePart: { value: 1 }, uBloom: { value: 0 },   // Meeresleuchten: vier Lichtwellen (Ort, Halbmesser, Stärke), ihre Breite und wie viel leuchtet, siehe plankton.js
+  uFine: { value: 1e3 },   // bis zu welcher Entfernung schwache Rechner feine Steinmuster und Lichtnetze zeichnen, darüber hinaus nur noch ihren Mittelwert
   uGust: { value: new T.Vector4(0, 0, 0, 0) } };   // Stoß seiner Fluke, in den Maßen der Umgebung: Pflanzen weichen ihm aus
+
+/** Auf der niedrigsten Stufe können die Shader Feines in der Ferne weglassen (uFine), siehe TRIM in governor.js. Alle anderen Stufen rechnen es ohne jede Abfrage */
+export const frugal = { on: false };
 
 // Farbe des offenen Wassers je Blickrichtung. Himmel, Nebel und Spiegelungen benutzen dieselbe Funktion,
 // deshalb lösen sich entfernte Dinge nahtlos im Wasser auf.
@@ -46,6 +50,31 @@ uniform vec3 uSunDir;
 varying vec3 vWorld;
 varying vec3 vWorldNormal;
 // Zwei gegeneinander laufende Netze, das Minimum davon wirkt wie echtes gebrochenes Licht
+#ifdef FRUGAL
+uniform float uFine;
+float close(float far) { return uFine > 900.0 ? 1.0 : 1.0 - smoothstep(far * 0.55, far, distance(cameraPosition, vWorld)); }
+vec3 caustic(vec3 w) {
+  vec2 p = w.xz - uSunDir.xz / uSunDir.y * w.y, dx = dFdx(p), dy = dFdy(p); float k = close(uFine * 1.5), plain = textureLod(tCaustic, vec2(0.5), 9.0).r * 0.62;
+  if (k <= 0.0) return vec3(plain);
+  vec2 a = p * 0.21 + vec2(uTime * 0.012, 0.0); const mat2 turn = mat2(0.8, 0.6, -0.6, 0.8);
+  vec2 b = turn * p * 0.155 - vec2(0.0, uTime * 0.010), x = vec2(textureGrad(tCaustic, a, dx * 0.21, dy * 0.21).r, textureGrad(tCaustic, b, turn * dx * 0.155, turn * dy * 0.155).r), y = x;
+  if (uFine > 900.0) y = vec2(textureGrad(tCaustic, a + 0.005, dx * 0.21, dy * 0.21).r, textureGrad(tCaustic, b + 0.005, turn * dx * 0.155, turn * dy * 0.155).r);   // farbige Säume
+  float r = min(x.x, x.y) + 0.30 * x.x * x.x, g = min(y.x, y.y) + 0.30 * y.x * y.x;
+  float patches = 0.35 + 1.1 * smoothstep(0.3, 0.7, textureGrad(tSand, p * 0.031 + uTime * 0.0022, dx * 0.031, dy * 0.031).a);
+  return mix(vec3(plain), vec3(r, g, g * 0.75 + r * 0.25) * patches, k);
+}
+vec2 rockRelief(vec3 p, inout vec3 n, float strength) {
+  vec3 dx = dFdx(p), dy = dFdy(p); float k = close(uFine); vec2 plain = textureLod(tRock, vec2(0.5), 12.0).zw;
+  if (k <= 0.0) return plain;
+  vec3 w = pow(abs(n), vec3(4.0)); w /= w.x + w.y + w.z; vec3 d = vec3(0.0); vec2 sum = vec2(0.0); float all = 0.0;
+  // Seiten, die kaum beitragen, werden gar nicht erst nachgesehen
+  if (w.x > 0.06) { vec4 a = textureGrad(tRock, p.zy, dx.zy, dy.zy); d += w.x * vec3(0.0, a.y - 0.5, a.x - 0.5); sum += a.zw * w.x; all += w.x; }
+  if (w.y > 0.06) { vec4 b = textureGrad(tRock, p.xz, dx.xz, dy.xz); d += w.y * vec3(b.x - 0.5, 0.0, b.y - 0.5); sum += b.zw * w.y; all += w.y; }
+  if (w.z > 0.06) { vec4 c = textureGrad(tRock, p.xy, dx.xy, dy.xy); d += w.z * vec3(c.xy - 0.5, 0.0); sum += c.zw * w.z; all += w.z; }
+  n = normalize(n - d * strength * k);
+  return mix(plain, sum / all, k);
+}
+#else
 vec3 caustic(vec3 w) {
   vec2 p = w.xz - uSunDir.xz / uSunDir.y * w.y;
   vec2 a = p * 0.21 + vec2(uTime * 0.012, 0.0), b = mat2(0.8, 0.6, -0.6, 0.8) * p * 0.155 - vec2(0.0, uTime * 0.010);
@@ -61,7 +90,8 @@ vec2 rockRelief(vec3 p, inout vec3 n, float strength) {
   vec3 d = w.x * vec3(0.0, a.y - 0.5, a.x - 0.5) + w.y * vec3(b.x - 0.5, 0.0, b.y - 0.5) + w.z * vec3(c.xy - 0.5, 0.0);
   n = normalize(n - d * strength);
   return a.zw * w.x + b.zw * w.y + c.zw * w.z;
-}`;
+}
+#endif`;
 
 const WORLD_VERTEX = /* glsl */`{
   vec4 wp = vec4(transformed, 1.0);
@@ -89,7 +119,7 @@ export function seaMaterial(material, extra = {}) {
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${extra.vertex || ''}\n${WORLD_VERTEX}`);
     const sun = 'getDirectionalLightInfo( directionalLight, directLight );';
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${SEA}\n${extra.fragmentHead || ''}`)
+      .replace('#include <common>', `#include <common>\n${frugal.on ? '#define FRUGAL' : ''}\n${SEA}\n${extra.fragmentHead || ''}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         vec3 nw = normalize(vWorldNormal);
         #ifdef DOUBLE_SIDED
@@ -115,7 +145,7 @@ export function seaMaterial(material, extra = {}) {
       .replace('#include <lights_fragment_begin>', T.ShaderChunk.lights_fragment_begin
         .replace(sun, `${sun} directLight.color *= sunTint;`));
   };
-  material.customProgramCacheKey = () => JSON.stringify({ ...extra, uniforms: 0 });
+  material.customProgramCacheKey = () => JSON.stringify({ ...extra, uniforms: 0, frugal: frugal.on });
   return material;
 }
 

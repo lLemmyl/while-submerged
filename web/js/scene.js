@@ -1,6 +1,7 @@
 // Spielfeld, Drohnen, Effekte, Kamera und Rendering.
 import { Lens } from './lens.js';
-import { Governor, guess, software } from './governor.js';
+import { Coarse } from './coarse.js';
+import { Governor, guess, software, TRIM } from './governor.js';
 import { tr } from './lang.js';
 import * as T from '../vendor/three.js';
 import { Ascent } from './ascent.js';
@@ -10,7 +11,7 @@ import { beaconBody, cornerPost, createDrone, crystalGeometry, dress, drillBit, 
   from './models.js';
 import { Particles } from './particles.js';
 import { Post } from './post.js';
-import { CRYSTAL, BASE, RAY_VERTEX, RING_FRAGMENT, SUN, TILE, WATER, seaMaterial, uniforms }
+import { CRYSTAL, BASE, RAY_VERTEX, RING_FRAGMENT, SUN, TILE, WATER, seaMaterial, frugal, uniforms }
   from './shaders.js';
 import { CHAPTERS } from './meridian.js';
 import { Residents } from './residents.js';
@@ -122,7 +123,7 @@ export class Scene {
     this.refills = new Map();   // Felder, die der Server gleich wieder gefüllt hat, siehe refill()
     this.orbit = { yaw: 0, pitch: 0.6, zoom: 1, goalYaw: 0, goalPitch: 0.6, goalZoom: 1, own: false };   // own: Der Spieler hat den Blick selbst gedreht
     this.free = { x: 0, y: 90, w: 700, h: 600 };
-    this.distance = 26;
+    this.distance = 26; this.warming = 0;
     this.span = 3;
     this.intro = 1;
     this.surface = 0;            // Sekunden seit Beginn des Auftauchens, 0 = gerade nicht, siehe ascent.js
@@ -255,7 +256,7 @@ export class Scene {
   // --------------------------------------------------------------- Qualität
   /** "auto" sucht selbst die beste Stufe, saved ist die vom letzten Mal. */
   setQuality(name, saved) {
-    this.governor = new Governor(name, devicePixelRatio || 1, saved ?? guess(this.gpu));
+    this.governor = new Governor(name, devicePixelRatio || 1, saved ?? guess(this.gpu), software(this.gpu));
     this.applyQuality();
   }
 
@@ -272,7 +273,9 @@ export class Scene {
     const first = this.compile(this.level).then(() => { this.ready = true; });
     // Die anderen Stufen erst, wenn das Bild schon läuft: Gleichzeitig übersetzt, würden sie es aufhalten
     first.then(() => new Promise((done) => { setTimeout(done, 4000); })).then(async () => {
+      this.warming = performance.now() + 15000;   // Solange sagt ein Ruckeln nichts über die Grafikkarte, siehe adapt
       for (const level of Object.keys(QUALITY)) if (level !== this.level) await this.compile(level);
+      this.warming = 0;
     });
     return first;
   }
@@ -290,12 +293,12 @@ export class Scene {
     const add = (materials) => { for (const m of materials) { programs.add(r.properties.get(m).currentProgram); if (level !== this.level) m.needsUpdate = true; } };
     for (let i = 0, k = 0; i < objects.length || k < post.length;) {
       const shadows = r.shadowMap.enabled, end = performance.now() + 6;
-      r.shadowMap.enabled = this.sun.castShadow = q.shadow > 0;
+      r.shadowMap.enabled = this.sun.castShadow = q.shadow > 0; frugal.on = level === 'low';
       try {
         while (i < objects.length && performance.now() < end) add(r.compile(objects[i++], camera, scene));
         while (k < post.length && performance.now() < end) add(this.post.prepare(post[k++]));
       } finally {
-        r.shadowMap.enabled = this.sun.castShadow = shadows;
+        r.shadowMap.enabled = this.sun.castShadow = shadows; frugal.on = this.level === 'low';
       }
       await new Promise((done) => { setTimeout(done); });
     }
@@ -306,11 +309,11 @@ export class Scene {
   }
 
   applyQuality() {
-    const { level, ratio } = this.governor, q = QUALITY[level];
+    const { level, ratio, trim } = this.governor, q = QUALITY[level], less = TRIM[trim];
     if (this.level !== level) {
       this.level = level;
       this.environment.meridian.cheap = level === 'low';
-      this.environment.lush = { low: 0.42, medium: 0.7 }[level] ?? 1;
+      frugal.on = level === 'low';
       this.renderer.shadowMap.enabled = this.sun.castShadow = q.shadow > 0;
       this.turn = 0;
       if (q.shadow) {
@@ -321,6 +324,9 @@ export class Scene {
       for (const root of [this.scene, this.horizon?.scene]) root?.traverse((o) => { if (o.material?.isMeshStandardMaterial) o.material.needsUpdate = true; });
       this.post.configure(q);
     }
+    (this.coarse ??= new Coarse(this.scene)).set(less.dots);
+    uniforms.uFine.value = less.fine;
+    Object.assign(this.environment, { lush: ({ low: 0.42, medium: 0.7 }[level] ?? 1) * less.lush, reach: less.reach, crowd: less.crowd });
     this.ratio = ratio;
     this.resize();
   }
@@ -339,7 +345,7 @@ export class Scene {
 
   /** Passt die Grafik an den Rechner an, siehe governor.js. */
   adapt(dt) {
-    if (document.hidden || !this.governor.step(dt, this.timer.ms)) return;
+    if (document.hidden || (dt < 0.25 && performance.now() < this.warming) || !this.governor.step(dt, this.timer.ms)) return;
     this.applyQuality();
     this.timer.ms = null;
     this.onQuality?.(this.governor);
@@ -716,6 +722,7 @@ export class Scene {
   /** Zeichnet, was gerade zu sehen ist: den Meeresgrund oder die Szene über Wasser. */
   draw() {
     const top = this.above;
+    if (!top) this.coarse?.update(this.camera, this.height * this.ratio);
     if (top) {
       top.update(this.reduced ? 3 : uniforms.uTime.value, top.clock ?? (this.reduced ? OVER.end : this.age), this.width / this.height);
       top.scale.value = this.particles.material.uniforms.uScale.value;

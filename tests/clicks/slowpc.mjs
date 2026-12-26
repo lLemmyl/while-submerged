@@ -28,7 +28,7 @@ for (let t = 1; t <= (SOFT ? 25 : 15); t++) {
 const after = (from, key) => Math.max(...seconds.slice(from).map((s) => s[key]));
 
 if (SOFT) {
-  const bottom = seconds.findIndex((s) => s.level === 'low:0.35') + 1;
+  const bottom = seconds.findIndex((s) => s.level === 'low:0.35:4') + 1;
   T('Grafik geht schnell ganz herunter', bottom > 0 && bottom <= 15, seconds.at(-1).level + ` nach ${bottom} s`);
   // Einmal hängt es hier in jedem Lauf rund eine Sekunde, mal früher, mal später. Öfter oder länger darf es nicht vorkommen
   const [most, second] = seconds.slice(10).map((s) => s.late).sort((a, b) => b - a);
@@ -57,6 +57,6 @@ if (SOFT) {
   const before = await ev(`localStorage.getItem('quality-auto')`);
   const back = await reloaded(() => ev(`document.querySelector('#world').getContext('webgl2').getExtension('WEBGL_lose_context').loseContext()`));
   const now = await ev(`localStorage.getItem('quality-auto')`);
-  T('Nach Absturz der Grafik neu geladen, mit weniger Grafik', back && (now !== before || before === 'low:0.35'), [before, now]);
+  T('Nach Absturz der Grafik neu geladen, mit weniger Grafik', back && (now !== before || before.startsWith('low:0.7:4') || before.startsWith('low:0.35')), [before, now]);
 }
 close();

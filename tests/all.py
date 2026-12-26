@@ -25,6 +25,7 @@ def tasks():
         yield name, [*python, os.path.join(HERE, "test_game.py"), name]
     yield "governor", ["node", os.path.join(HERE, "governor.mjs")]
     yield "played", ["node", os.path.join(HERE, "played.mjs")]
+    yield "shrink", ["node", os.path.join(HERE, "shrink.mjs")]
     for lang, size in (("de", "1400x850"), ("en", "960x600")):
         for first in range(0, len(missions.MISSIONS), 29):
             yield f"missions_{lang}_{first}", ["node", os.path.join(clicks, "missions.mjs"), lang, str(first), "29", size]
