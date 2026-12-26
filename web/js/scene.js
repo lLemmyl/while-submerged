@@ -43,6 +43,8 @@ const heatColor = (heat, out) => {
   return out.setRGB(...a.map((v, k) => v + (b[k] - v) * t));
 };
 
+const OVERLOAD = 14;   // Millisekunden je Bild: Braucht die Grafikkarte länger, ist sie es, die bremst
+
 /** Misst, wie lange die Grafikkarte für ein Bild braucht. Kann das Gerät das nicht, bleibt ms leer. */
 class Stopwatch {
   constructor(gl) {
@@ -123,7 +125,7 @@ export class Scene {
     this.refills = new Map();   // Felder, die der Server gleich wieder gefüllt hat, siehe refill()
     this.orbit = { yaw: 0, pitch: 0.6, zoom: 1, goalYaw: 0, goalPitch: 0.6, goalZoom: 1, own: false };   // own: Der Spieler hat den Blick selbst gedreht
     this.free = { x: 0, y: 90, w: 700, h: 600 };
-    this.distance = 26; this.warming = 0;
+    this.distance = 26; this.warming = 0; this.prepared = new Set();
     this.span = 3;
     this.intro = 1;
     this.surface = 0;            // Sekunden seit Beginn des Auftauchens, 0 = gerade nicht, siehe ascent.js
@@ -271,14 +273,20 @@ export class Scene {
       this.ring(0, 0, 0, color, 0.01, 0.01);
       this.rings[0].active = this.rings[0].mesh.visible = false;
     }
-    const first = this.compile(this.level).then(() => { this.ready = true; });
+    const first = this.compile(this.level).then(() => { this.ready = true; this.prepared.add(this.level); });
     // Die anderen Stufen erst, wenn das Bild schon läuft: Gleichzeitig übersetzt, würden sie es aufhalten
     first.then(() => new Promise((done) => { setTimeout(done, 4000); })).then(async () => {
       this.warming = performance.now() + 15000;   // Solange sagt ein Ruckeln nichts über die Grafikkarte, siehe adapt
-      for (const level of Object.keys(QUALITY)) if (level !== this.level) await this.compile(level);
+      for (const level of Object.keys(QUALITY)) await this.prepare(level);
       this.warming = 0;
     });
     return first;
+  }
+
+  /** Bereitet eine andere Stufe einmal vor. Wer sie inzwischen haben will, bekommt sie, sobald sie fertig ist. */
+  prepare(level) {
+    if (this.prepared.has(level)) return null;
+    return (this.preparing ??= {})[level] ??= this.compile(level).then(() => { this.prepared.add(level); if (this.governor.level === level) this.applyQuality(); });
   }
 
   /**
@@ -314,6 +322,9 @@ export class Scene {
 
   applyQuality() {
     const { level, ratio, trim } = this.governor, q = QUALITY[level], less = TRIM[trim];
+    // Noch nicht vorbereitet: Bis es so weit ist, läuft das Bild wie bisher weiter, statt stillzustehen
+    this.pending = this.ready && this.level !== level && !this.prepared.has(level) && Boolean(this.renderer.extensions.get('KHR_parallel_shader_compile'));
+    if (this.pending) { this.prepare(level); return; }
     if (this.level !== level) {
       this.level = level;
       this.environment.meridian.cheap = level === 'low';
@@ -351,7 +362,8 @@ export class Scene {
   adapt(dt) {
     // Auf einem anderen Bildschirm (oder nach dem Zoomen der Seite) hat ein Punkt andere Bildpunkte. Dann sofort so fein zeichnen, wie er zeigen kann
     if (devicePixelRatio !== this.density) { this.setQuality(this.quality, this.governor.id); this.timer.ms = null; return; }
-    if (document.hidden || (dt < 0.25 && performance.now() < this.warming) || !this.governor.step(dt, this.timer.ms)) return;
+    // Während im Hintergrund vorbereitet wird, sagt ein Ruckeln nichts. Braucht die Grafikkarte selbst zu lange, dagegen schon
+    if (document.hidden || this.pending || (dt < 0.25 && performance.now() < this.warming && !(this.timer.ms > OVERLOAD)) || !this.governor.step(dt, this.timer.ms)) return;
     this.applyQuality();
     this.timer.ms = null;
     this.onQuality?.(this.governor);
