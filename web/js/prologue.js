@@ -182,7 +182,7 @@ export class Prologue {
     const blink = calm ? Number(s > CUT.wake) : s < CUT.wake ? 0 : s < CUT.wake + 0.12 ? 0.55 : s < CUT.wake + 0.42 ? 0.05 : smooth(s, CUT.wake + 0.42, CUT.wake + 0.75);
     for (const [material, color] of this.lights) material.color.copy(color).multiplyScalar(0.012 + 0.988 * blink);
     for (const cone of this.cones) cone.visible = blink > 0.3;
-    uniforms.uWake.value = smooth(s, CUT.wake + 0.5, CUT.wake + 1.25);   // das Auge geht auf
+    uniforms.uWake.value = smooth(s, CUT.wake + 0.5, CUT.wake + 1.25);   // die Lampe vorn geht an, eine LED nach der anderen
     scene.lamp.intensity = this.power * blink;
     if (s < CUT.end) {
       const seat = group.localToWorld(w.set(-0.42, 1.14, 0)), own = v.copy(g.position), size = 0.80 * z, yaw = turn + 1.5708 - 0.0;

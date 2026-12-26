@@ -2,7 +2,7 @@
 import * as T from '../vendor/three.js';
 import { gear, TURN, turning } from './gear.js';
 import { LAMPS, PAINTS, STICKERS } from './look.js';
-import { CONE_FRAGMENT, CONE_VERTEX, EYE_FRAGMENT, EYE_VERTEX, MARK_FRAGMENT, RAY_VERTEX, seaMaterial, uniforms } from './shaders.js';
+import { CONE_FRAGMENT, CONE_VERTEX, LED_FRAGMENT, LED_VERTEX, MARK_FRAGMENT, RAY_VERTEX, seaMaterial, uniforms } from './shaders.js';
 
 export function random(seed) {
   let a = seed * 2654435761 >>> 0;
@@ -258,6 +258,30 @@ export function toyDrone(color) {
   return T.mergeGeometries([hull, bare, part(p.dome.clone(), '#123a4a', { at: [0, 0, 0.21] })]);
 }
 
+// Arbeitslampe vorn: Plätze der sieben LEDs, wie Bienenwaben
+const LEDS = [[0, 0], ...Array.from({ length: 6 }, (_, i) => { const a = i / 6 * Math.PI * 2 + Math.PI / 6; return [Math.cos(a) * 0.0365, Math.sin(a) * 0.0365]; })], CUP = 0.0163, FACE = 0.262;
+/** Die sieben Reflektoren mit ihren Chips. Wie sie leuchten, steht in LED_FRAGMENT in shaders.js */
+function cluster() {
+  const all = LEDS.map(([x, y], i) => {
+    const cup = new T.LatheGeometry(Array.from({ length: 8 }, (_, k) => new T.Vector2(0.0042 + (CUP - 0.0042) * k / 7, -0.0165 + 0.0165 * (k / 7) ** 1.7)), 26), chip = new T.SphereGeometry(0.0050, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, -0.0172, 0);
+    const parts = [cup, chip].map((g) => g.toNonIndexed()), n = parts.map((g) => g.attributes.position.count), g = T.mergeGeometries(parts.map((q) => { q.deleteAttribute('uv'); return q; })), p = g.attributes.position, led = new Float32Array(p.count * 2);
+    for (let q = 0; q < p.count; q++) led.set([i, q < n[0] ? 0.03 + 0.97 * (Math.hypot(p.getX(q), p.getZ(q)) - 0.0042) / (CUP - 0.0042) : 0], q * 2);
+    g.setAttribute('aLed', new T.BufferAttribute(led, 2));
+    return g.rotateX(Math.PI / 2).translate(x, y, FACE);
+  });
+  return T.mergeGeometries(all);
+}
+/** Gehäuse dazu: Topf mit Kühlrippen, gelochte Blende, Rand mit Schrauben */
+function housing(dark, steel) {
+  const flat = [Math.PI / 2, 0, 0], brass = '#b98a3a', plate = new T.Shape().absarc(0, 0, 0.0640, 0, Math.PI * 2), p = [];
+  for (const [x, y] of LEDS) plate.holes.push(new T.Path().absarc(x, y, CUP - 0.0003, 0, Math.PI * 2, true));
+  p.push(part(new T.ExtrudeGeometry(plate, { depth: 0.0035, bevelEnabled: false, curveSegments: 26 }), '#39454c', { at: [0, 0, FACE - 0.0025] }), part(new T.CylinderGeometry(0.0650, 0.0560, 0.075, 32, 1, true), dark, { at: [0, 0, FACE - 0.0375], turn: flat }), part(new T.CircleGeometry(0.0565, 28), dark, { at: [0, 0, FACE - 0.072], turn: [0, Math.PI, 0] }));
+  for (let i = 0; i < 4; i++) p.push(part(new T.TorusGeometry(0.0625 - i * 0.0014, 0.0032, 6, 32), steel, { at: [0, 0, FACE - 0.016 - i * 0.0125] }));
+  p.push(part(new T.TorusGeometry(0.0655, 0.0058, 10, 40), steel, { at: [0, 0, FACE + 0.001] }));
+  for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; p.push(part(cylinder(0.0042, 0.0042, 0.006, 6), brass, { at: [Math.cos(a) * 0.0552, Math.sin(a) * 0.0552, FACE + 0.003], turn: flat })); }
+  return p;
+}
+
 function droneParts() {
   if (shared) return shared;
   const dark = '#1a2732', steel = '#8ea4b1', white = '#8796a0';   // Reinweiß würde unter der hellen Wasseroberfläche ausbrennen
@@ -302,8 +326,8 @@ function droneParts() {
       part(cylinder(0.04, 0.03, 0.05, 16), steel, { at: [s * 0.125, 0.1, 0.205], turn: [Math.PI / 2, 0, 0] }),
       strut([s * 0.036, -0.166, 0.045], [s * 0.083, -0.142, 0.140], 0.0085, steel, 10), part(new T.SphereGeometry(0.0125, 10, 7), dark, { at: [s * 0.036, -0.166, 0.047] }));   // Strebe vom Bauchkasten zur Schulter
   }
-  // Das Auge: Halterung mit drei Streben, Ring und Linsenfassung. Die Linse selbst zeichnet ein Shader
-  details.push(part(new T.TorusGeometry(0.071, 0.0085, 8, 32), steel, { at: [0, 0, 0.236] }), part(new T.TorusGeometry(0.060, 0.006, 6, 30), dark, { at: [0, 0, 0.268] }), part(cylinder(0.050, 0.066, 0.05, 24), dark, { at: [0, 0, 0.165], turn: [Math.PI / 2, 0, 0] }));
+  // Arbeitslampe hinter dem Glas, von drei Streben gehalten
+  details.push(...housing(dark, steel));
   for (let i = 0; i < 3; i++) { const a = i * 2.094 + Math.PI / 2, c = Math.cos(a), n = Math.sin(a); details.push(strut([c * 0.074, n * 0.074, 0.236], [c * 0.134, n * 0.134, 0.216], 0.007, steel, 8), part(new T.SphereGeometry(0.011, 10, 7), '#b98a3a', { at: [c * 0.076, n * 0.076, 0.238] })); }
   const blades = [];
   for (let i = 0; i < 4; i++) {
@@ -315,14 +339,14 @@ function droneParts() {
   shared = {
     hull: weld(T.mergeGeometries(hull)), bare: weld(turning(T.mergeGeometries(details))), blades: weld(turning(T.mergeGeometries(blades))),
     dome: new T.SphereGeometry(0.133, 32, 20, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI / 2),
-    mark: new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), inside: new T.SphereGeometry(0.07, 36, 24), lamp: new T.SphereGeometry(0.032, 14, 10), cone,
+    mark: new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), inside: cluster(), lamp: new T.SphereGeometry(0.032, 14, 10), cone,
     detailMaterial: seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, metalness: 0.65, roughness: 0.36 }), { caustics: '0.4', vertexHead: `${TURN.vertexHead} varying vec3 vPart;`, vertex: `vPart = position; ${TURN.vertex}`, fragmentHead: 'varying vec3 vPart;', fragment: /* glsl */`{
       float hot = max(vColor.r, max(vColor.g, vColor.b)); vec4 grit = texture2D(tRock, vPart.zx * 2.6 + vPart.y * vec2(1.3, 0.9));
       if (hot > 1.0) { totalEmissiveRadiance += vColor.rgb * 0.42; diffuseColor.rgb /= hot; metalnessFactor = 0.0; roughnessFactor = 0.25; }   // leuchtende Teile
       else { diffuseColor.rgb *= 0.82 + 0.36 * grit.b; roughnessFactor = clamp(roughnessFactor + 0.30 * (grit.a - 0.45), 0.2, 0.8); } }` }),
     domeMaterial: new T.MeshPhysicalMaterial({ color: '#0d4a63', metalness: 0.1, roughness: 0.04, clearcoat: 1,
       transparent: true, opacity: 0.62, envMapIntensity: 3 }),
-    insideMaterial: new T.ShaderMaterial({ uniforms: { uTime: uniforms.uTime, uWake: uniforms.uWake }, vertexShader: EYE_VERTEX, fragmentShader: EYE_FRAGMENT }),
+    insideMaterial: new T.ShaderMaterial({ uniforms: { uTime: uniforms.uTime, uWake: uniforms.uWake }, vertexShader: LED_VERTEX, fragmentShader: LED_FRAGMENT, side: T.DoubleSide }),
     portMaterial: new T.MeshBasicMaterial({ color: new T.Color(3.5, 0.25, 0.15) }),
     starMaterial: new T.MeshBasicMaterial({ color: new T.Color(0.2, 3.2, 0.7) }),
     beaconMaterial: new T.MeshBasicMaterial({ color: new T.Color(5, 1.2, 0.5) }),
@@ -357,7 +381,6 @@ export function createDrone(id) {
   const dome = new T.Mesh(p.dome, p.domeMaterial);
   dome.position.z = 0.21;
   const inside = new T.Mesh(p.inside, p.insideMaterial);
-  inside.position.z = 0.23;
   body.add(hull, details, propeller, inside, dome);
   for (const s of [-1, 1]) {
     const lamp = new T.Mesh(p.lamp, p.lampMaterial), cone = new T.Mesh(p.cone, p.coneMaterial);

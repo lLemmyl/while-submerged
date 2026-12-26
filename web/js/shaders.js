@@ -125,20 +125,17 @@ export const CRYSTAL = /* glsl */`vec3 eye = normalize(vViewPosition); float rim
         float vein = texture2D(tRock, vWorld.xy * 0.45 + deep.xy * 0.22).b * texture2D(tRock, vWorld.zy * 0.3 - deep.yx * 0.3).b;
         totalEmissiveRadiance += vColor.rgb * (0.06 + rim * 0.42 + vein * vein * 0.8);`;
 
-// Das Auge der Drohne: eine Kameralinse mit Blende, leuchtender Iris und Spiegelungen. Ab und zu blinzelt es, und die Blende regelt nach
-export const EYE_VERTEX = /* glsl */`varying vec3 vPart, vN, vV; void main() { vPart = normalize(position); vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`;
-export const EYE_FRAGMENT = /* glsl */`varying vec3 vPart, vN, vV; uniform float uTime, uWake;
+// Die Arbeitslampe vorn in der Drohne: sieben LEDs, jede in einem verspiegelten Trichter, siehe cluster() in models.js. aLed: welche LED, 0 = Chip bis 1 = Rand des Trichters
+export const LED_VERTEX = /* glsl */`attribute vec2 aLed; varying vec2 vLed; varying vec3 vN, vV, vAxis, vPart;
+void main() { vLed = aLed; vPart = position; vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vAxis = normalize(normalMatrix * vec3(0.0, 0.0, 1.0)); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`;
+export const LED_FRAGMENT = /* glsl */`varying vec2 vLed; varying vec3 vN, vV, vAxis, vPart; uniform float uTime, uWake;
 void main() {
-  float a = atan(vPart.y, vPart.x), r = acos(clamp(vPart.z, -1.0, 1.0)) / 1.5708, facing = max(dot(normalize(vN), normalize(vV)), 0.0);
-  float open = 0.27 + 0.035 * sin(uTime * 0.7) + 0.025 * sin(uTime * 1.9), blade = abs(fract(a / 6.2832 * 7.0 + r * 1.4) - 0.5);   // sieben Lamellen
-  float fibre = 0.55 + 0.45 * sin(a * 46.0 + sin(r * 30.0) * 1.5) * (0.6 + 0.4 * sin(a * 17.0));
-  vec3 iris = mix(vec3(0.02, 0.42, 0.46), vec3(0.35, 1.75, 1.65), smoothstep(0.72, 0.30, r)) * (0.55 + 0.6 * fibre) * (0.72 + 0.28 * smoothstep(0.03, 0.10, blade));
-  vec3 c = mix(vec3(0.004, 0.012, 0.018), iris, smoothstep(open, open + 0.035, r) * smoothstep(0.76, 0.70, r));
-  c += vec3(0.30, 1.40, 1.35) * smoothstep(0.035, 0.0, abs(r - open - 0.025)) * 0.9 + vec3(0.10, 0.55, 0.60) * smoothstep(0.02, 0.0, abs(r - 0.80));   // Rand der Blende, Ring außen
-  c = mix(c, vec3(0.030, 0.045, 0.055) * (0.5 + facing), smoothstep(0.84, 0.88, r));   // Fassung
-  float lid = max(pow(max(0.0, sin(uTime * 0.43 + 1.0)), 90.0), 1.0 - uWake);   // uWake: im Einstiegsfilm geht es zum ersten Mal auf
-  c *= 0.04 + 0.96 * smoothstep(0.0, 0.25, uWake); c *= 1.0 - 0.92 * lid * smoothstep(0.02, 0.0, abs(vPart.y) - 1.0 + lid * 1.02);
-  vec3 h = normalize(normalize(vV) + normalize(vec3(-0.35, 0.8, 0.45))); c += vec3(1.6, 1.9, 1.9) * pow(max(dot(normalize(vN), h), 0.0), 130.0) + vec3(0.10, 0.28, 0.30) * pow(max(1.0 - facing, 0.0), 3.0);
+  vec3 n = normalize(vN), v = normalize(vV); if (dot(n, v) < 0.0) n = -n;
+  float start = vLed.x * 0.11, on = smoothstep(start, start + 0.14, uWake) * (0.88 + 0.12 * sin(uTime * 0.9 + vLed.x * 1.05));   // uWake: im Einstiegsfilm gehen sie nacheinander an
+  float into = max(dot(normalize(vAxis), v), 0.0), k = vLed.y, facet = 0.80 + 0.20 * sin(k * 21.0) * (0.6 + 0.4 * sin(atan(n.y, n.x) * 10.0));
+  vec3 cold = vec3(0.05, 0.065, 0.075) * (0.6 + 0.9 * max(n.y, 0.0)) + vec3(0.55, 0.75, 0.80) * pow(max(dot(reflect(-v, n), normalize(vec3(-0.35, 0.8, 0.45))), 0.0), 18.0) * 0.7;   // aus: blankes Metall
+  vec3 warm = mix(vec3(0.95, 2.05, 1.90), vec3(0.06, 0.42, 0.46), smoothstep(0.0, 0.85, k)) * facet * pow(into, 1.3);
+  vec3 c = k < 0.02 ? mix(vec3(0.30, 0.27, 0.10), vec3(2.6, 3.7, 3.4) * (0.45 + 0.55 * into), on) : cold + warm * on;
   gl_FragColor = vec4(c, 1.0);
 }`;
 
