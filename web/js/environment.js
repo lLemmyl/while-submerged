@@ -1,5 +1,6 @@
 // Die Umgebung rund um das Spielfeld: Landschaft, Riff, Tiere, das gesunkene U-Boot und später die Station.
 import * as T from '../vendor/three.js';
+import { Lane } from './lanes.js';
 import { BERTHS, Meridian } from './meridian.js';
 import { random, weld } from './models.js';
 import { anemone, brain, branching, fish, grass, kelp, manta, rock, sponge, starfish, table, whale }
@@ -135,11 +136,13 @@ export function around(p, solids, margin = 0, sharp = 4) {
   return p;
 }
 
+const TWICE = Math.PI * 4;
 export class Environment {
   constructor(scene) {
     this.group = new T.Group();
     scene.add(this.group);
     const rnd = random(11);
+    this.lanes = []; this.due = new Set();   // Bahnen der Tiere, siehe lanes.js
     this.movers = [];            // Boote, die sich gerade bewegen, siehe prologue.js: Alle Tiere machen ihnen Platz
     this.solids = [];            // woran Fische vorbeischwimmen und wovor die Kamera ausweicht, siehe around()
     this.sky(scene);
@@ -382,6 +385,7 @@ export class Environment {
       mesh.position.set(x, height(x, z) + 1.1 * s, z);
       mesh.scale.setScalar(s);
       this.group.add(mesh);
+      this.solids.push({ at: [x, height(x, z), z], r: [1.2 * s, 3.1 * s, 1.2 * s] });
       (s > 0.5 ? this.ventPositions : this.springs).push(new T.Vector3(x, height(x, z) + 2.45 * s, z));
     }
   }
@@ -417,6 +421,8 @@ export class Environment {
       vertex: `vTip = position.z; ${swim('0.035')}`,
       fragment: '{ float s = sin(vTip * 55.0); diffuseColor.rgb *= 0.80 + 0.20 * smoothstep(-0.5, 0.5, s) * smoothstep(-0.2, 0.6, nw.y); }' });
     this.schools = [[64, '#9fdcea', 0.85], [46, '#ffb24a', 1.15], [54, '#e6f0f2', 0.7], [18, '#4f86ff', 1.5], [40, '#ff8f7a', 0.75]];
+    // Zwei Runden, bis sich der Weg wiederholt. Schaut man die Station an, zieht er dahinter vorbei
+    this.schoolLanes = this.schools.map((_, school) => this.lane((t) => { const a = t * TWICE, away = Number(Boolean(this.away)); return [Math.cos(a) * (8.5 + school * 2) + Math.sin(a * 2.5) * 1.2, 1.2 + school * 0.8 + Math.sin(a * 1.5 + school) * 0.7, Math.sin(a) * (3.4 - 1.4 * away) - 10.5 - 4.2 * away - school]; }, { margin: 1.1, low: 1.05 }));
     this.fishCount = this.schools.reduce((n, [c]) => n + c, 0);
     this.fishMesh = new T.InstancedMesh(weld(fish()), material, this.fishCount);
     this.fishMesh.frustumCulled = false;
@@ -465,6 +471,7 @@ export class Environment {
       { mesh: new T.Mesh(geometry, ray), size: 1.5, speed: 0.085, at: (t) => [Math.cos(t) * 13, 4.0 + Math.sin(t * 2) * 0.7, Math.sin(t) * 4.5 - 13] },
       { mesh: new T.Mesh(geometry, ray), size: 1.05, speed: 0.1, at: (t) => [Math.cos(t + 2.6) * 9 + 1, 2.2 + Math.sin(t * 2) * 0.5, Math.sin(t + 2.6) * 5 - 11] },
       { mesh: new T.Mesh(whale(), skin), size: 1.7, speed: -0.028, at: (t) => [Math.cos(t - 1.2) * 27, 9.5 + Math.sin(t * 3) * 1.2, Math.sin(t - 1.2) * 14 - 17] }];
+    for (const t of this.travellers.slice(0, 2)) t.lane = this.lane((q) => t.at(q * TWICE / 2), { margin: t.size, low: 1.3, count: 100 });   // der Wal zieht hoch über allem
     for (const t of this.travellers) { t.mesh.frustumCulled = false; t.mesh.scale.setScalar(t.size); this.group.add(t.mesh); }
   }
 
@@ -534,6 +541,26 @@ export class Environment {
     this.group.add(points);
   }
 
+  /** Eine neue Bahn für ein Tier. Sie legt sich von selbst um alles, was dort steht */
+  lane(path, options) { const lane = new Lane(path, options); lane.plan(this.solids, height); lane.fresh = true; this.lanes.push(lane); this.due.add(lane); return lane; }
+
+  /** Am Grund hat sich etwas verändert: Alle Bahnen werden neu gelegt */
+  replan() { this.due = new Set(this.lanes); this.reefs = null; }
+
+  /** Eine Bahn je Bild, damit nichts stockt. Beim ersten Mal alle sofort */
+  swimlanes(dt) {
+    const away = this.back > 0, stands = this.built > 0 || Boolean(this.parade && this.parade !== 'wait');
+    if (away !== this.away || stands !== this.home.on) { this.away = away; this.home.on = stands; this.replan(); }
+    let turn = true;
+    for (const lane of this.due) if (lane.fresh || turn) { turn &&= lane.fresh; lane.plan(this.solids, height, lane.fresh); lane.fresh = false; this.due.delete(lane); }
+    for (const lane of this.lanes) lane.update(dt);
+    // Jeder Schwarm kennt nur die Hindernisse an seiner Bahn
+    this.reefs ??= this.schoolLanes.map((lane) => { const way = Array.from({ length: 80 }, (_, i) => lane.path(i / 80)); return this.solids.filter((o) => way.some((p) => Math.hypot(p[0] - o.at[0], p[2] - o.at[2]) < Math.max(o.r[0], o.r[2]) * 2 + 2)); });
+  }
+
+  /** Lenkt ein Tier weich um alles herum, was gerade da ist. margin: wie breit es ist */
+  steer(p, margin) { return around(around(p, this.solids, margin), this.movers, margin); }
+
   /** Hält die Kamera aus Wrack, Station und Felsen heraus und über dem Grund. */
   keepClear(p) {
     const k = this.group.scale.x, at = around([p.x / k, p.y / k, p.z / k], this.solids, 0.55, 8);
@@ -559,15 +586,12 @@ export class Environment {
     frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(this.group.matrixWorld));
     for (const c of this.crowds) c.update(frustum);
     this.back = this.visit ?? 0;   // schaut man die Station an, ziehen die Schwärme dahinter vorbei statt vor der Kamera
-    const at = (t, school) => [Math.cos(t) * (8.5 + school * 2) + Math.sin(t * 2.3) * 1.2,
-      1.2 + school * 0.8 + Math.sin(t * 1.7 + school) * 0.7, Math.sin(t) * (3.4 - 1.4 * this.back) - 10.5 - 4.2 * this.back - school];
     this.home.k = this.built;
-    // Jeder Schwarm kennt nur die Hindernisse an seiner Bahn
-    this.reefs ??= this.schools.map((_, school) => { const way = Array.from({ length: 60 }, (_, i) => at(i * 0.105, school)); return this.solids.filter((o) => way.some((p) => Math.hypot(p[0] - o.at[0], p[2] - o.at[2]) < Math.max(o.r[0], o.r[2]) * 2 + 2)); });
+    this.swimlanes(dt);
     this.fishData.forEach((f, i) => {
-      const s = f.school % 2 ? -1 : 1, t = (time * 0.11 + f.school * 2.1 - f.lag) * s;
+      const s = f.school % 2 ? -1 : 1, t = (time * 0.11 + f.school * 2.1 - f.lag) * s, lane = this.schoolLanes[f.school];
       if (!this.life.fish[f.school]) { this.fishMesh.setMatrixAt(i, dummy.matrix.makeScale(0, 0, 0)); return; }
-      const a = at(t, f.school), b = at(t + 0.02 * s, f.school), pulse = 1 + 0.25 * Math.sin(time * 0.5 + f.school * 2), w = Math.sin(time * 0.9 + f.wander) * 0.12;
+      const a = lane.at(t / TWICE), b = lane.at((t + 0.02 * s) / TWICE), pulse = 1 + 0.25 * Math.sin(time * 0.5 + f.school * 2), w = Math.sin(time * 0.9 + f.wander) * 0.12;
       const solids = this.movers.length ? [...this.reefs[f.school], ...this.movers] : this.reefs[f.school], bob = Math.sin(time + i) * 0.08;
       dummy.position.set(...around([a[0] + f.dx * pulse + w, a[1] + f.dy * pulse + bob, a[2] + f.dz * pulse], solids, 0.15));
       dummy.lookAt(...around([b[0] + f.dx * pulse + w * 1.4, b[1] + f.dy * pulse + bob, b[2] + f.dz * pulse], solids, 0.15));
@@ -577,7 +601,7 @@ export class Environment {
     });
     this.fishMesh.instanceMatrix.needsUpdate = true;
     for (const t of this.travellers) {
-      const k = time * t.speed, a = t.at(k), b = t.at(k + Math.sign(t.speed) * 0.03);
+      const k = time * t.speed, on = k + Math.sign(t.speed) * 0.03, a = t.lane ? t.lane.at(k / (TWICE / 2)) : t.at(k), b = t.lane ? t.lane.at(on / (TWICE / 2)) : t.at(on);
       if (this.movers.length) { around(a, this.movers, t.size); around(b, this.movers, t.size); }
       t.mesh.position.set(...a);
       dummy.position.set(...a);
@@ -592,8 +616,8 @@ export class Environment {
       j.g.position.y = j.y + Math.sin(time * 0.35 + j.seed) * 0.8 + Math.sin(time * 1.6 + j.seed - 0.8) * 0.07 + 5 * this.back;   // über der Station hingen sonst nur ihre Fäden ins Bild
       j.g.position.x = j.x + Math.sin(time * 0.13 + j.seed) * 1.4; j.g.position.z = j.z;
       j.g.rotation.set(0, 0, Math.sin(time * 0.3 + j.seed) * 0.16);
-      if (this.movers.length) {   // Das Wasser schiebt sie zur Seite, Schirm voran. Gemessen wird zwischen Schirm und Fäden
-        const { x, y, z } = j.g.position, s = j.g.scale.x, p = around([x, y - 0.5 * s, z], this.movers, 1.25 * s), dx = p[0] - x, dz = p[2] - z;
+      if (j.g.visible) {   // Das Wasser schiebt sie zur Seite, Schirm voran. Gemessen wird zwischen Schirm und Fäden
+        const { x, y, z } = j.g.position, s = j.g.scale.x, p = this.steer([x, y - 0.5 * s, z], 1.25 * s), dx = p[0] - x, dz = p[2] - z;
         j.g.position.set(p[0], p[1] + 0.5 * s, p[2]); j.g.rotation.x += clamp(dz * 0.16, -0.5, 0.5); j.g.rotation.z -= clamp(dx * 0.16, -0.5, 0.5);
       }
     }

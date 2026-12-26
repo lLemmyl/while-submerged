@@ -284,17 +284,19 @@ export class Residents {
     // Die Schildkröte kommt wieder und dreht ihre Runden hinter dem Feld
     this.turtle = turtle.clone();
     this.turtle.visible = true;
+    this.track = env.lane((q) => { const t = q * TAU * 2; return [1.2 + Math.cos(t) * 6.6, 2.35 + Math.sin(t * 2.5) * 0.5, -8.6 + Math.sin(t) * 2.7]; }, { margin: 1.0, low: 1.2 });
     this.home = { from: at('mussel_bed'), size: 0, group: new T.Group() };
     this.home.group.add(this.turtle);
     this.home.group.visible = false;
     this.group.add(this.home.group);
 
+    const pod = env.lane((t) => [-13 + 26 * t, 3.9 + Math.sin(t * 9) * 0.4, -10.9 + Math.sin(t * 5) * 1.6], { margin: 1.5, low: 1.6, loop: false, count: 80 });
     this.add('part_pearls', dolphin(), 3, (i, time, life) => {
       const q = ((time + 6) % 44) / 13 - i * 0.075, side = Math.floor((time + 6) / 44) % 2 ? -1 : 1;   // alle 44 Sekunden zieht die Gruppe vorbei
       if (q < 0 || q > 1) return 0;
-      const way = (t) => [(-13 + 26 * t) * side, 3.3 + i * 0.55 + Math.sin(t * 9 + i) * 0.65, -9.8 - i * 1.1 + Math.sin(t * 5) * 1.6];
-      dummy.position.set(...way(q));
-      dummy.lookAt(...way(q + 0.01));
+      const free = (t) => { const p = pod.at(side > 0 ? t : 1 - t); p[1] += (i - 1) * 0.55 + Math.sin(t * 9 + i) * 0.3; p[2] -= (i - 1) * 1.1; return p; };
+      dummy.position.set(...free(q));
+      dummy.lookAt(...free(q + 0.01));
       life[0] = time * 5.5 + i * 1.3; life[1] = 1;
       return smooth(q, 0, 0.06) * smooth(q, 1, 0.94) * (i === 2 ? 0.72 : 1.08);
     });
@@ -347,7 +349,7 @@ export class Residents {
     const { home, turtle } = this;
     home.size = clamp(home.size + (this.chapter >= home.from ? dt : -dt) / 2.4, 0, 1);
     if ((home.group.visible = home.size > 0)) {
-      const way = (t) => [1.2 + Math.cos(t) * 6.6, 2.35 + Math.sin(t * 2.3) * 0.5, -8.6 + Math.sin(t) * 2.7], t = time * 0.085;
+      const way = (t) => this.track.at(t / TAU / 2), t = time * 0.085;
       home.group.position.set(...way(t));
       dummy.position.set(...way(t));
       dummy.lookAt(...way(t + 0.03));

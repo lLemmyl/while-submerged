@@ -311,6 +311,7 @@ const deck = {
 };
 
 /** Alles, was dazukommt: from/to = ab und bis vor welchem Abschnitt, make = Form, at = Platz auf dem Meeresgrund (x, z). Ohne at hängt es am Boot.
+    keep = Schutzkörper [Höhe, halbe Breite, halbe Tiefe, dazu wenn nötig verschoben um x, z]: Tiere schwimmen darum herum.
     Nichts darf ineinanderstecken, bei keiner Feldgröße: tests/clicks/apart.mjs rechnet das nach und zeichnet mit PLAN= einen Lageplan. */
 export const CHAPTERS = ['first_run', 'first_move', 'ask', 'first_drill', 'edge', 'first_crystal', 'counting', 'part_nodules', 'first_signal', 'ping', 'directions', 'second_drone',
   'radio_2', 'cut', 'radio_3', 'places', 'mussel_bed', 'own_file', 'trade', 'ask_name', 'part_pearls', 'first_part', 'blueprint', 'part_make'];
@@ -321,35 +322,35 @@ export const BERTHS = [{ from: 'first_run', at: [-3.7, -9.4], turn: -0.32, lift:
 const beside = ({ at: [x, z], turn }, a, b) => [x + a * Math.cos(turn) + b * Math.sin(turn), z - a * Math.sin(turn) + b * Math.cos(turn)];
 export const THINGS = [
   { to: 'counting', make: deck.weeds, old: true }, { to: 'cut', make: deck.crust, old: true },
-  { to: 'part_nodules', make: skiff, at: [0.35, -5.95], turn: -0.77 },   // danach steht dort das Gestell für die Funkboje
-  { from: 'first_move', to: 'mussel_bed', make: lantern, at: [-0.58, -7.98], turn: -0.6 }, { from: 'mussel_bed', make: lantern, at: [-0.98, -7.72], turn: 0.3 },
+  { to: 'part_nodules', make: skiff, at: [0.35, -5.95], turn: -0.77, keep: [2.2, 1.6, 1.15] },   // danach steht dort das Gestell für die Funkboje
+  { from: 'first_move', to: 'mussel_bed', make: lantern, at: [-0.58, -7.98], turn: -0.6, keep: [1.6, 0.35, 0.35] }, { from: 'mussel_bed', make: lantern, at: [-0.98, -7.72], turn: 0.3, keep: [1.6, 0.35, 0.35] },
   { to: 'mussel_bed', make: (env) => lead(env, [-0.05, 0.50, -0.52], [[-0.12, -0.33]]), at: BOX }, { from: 'mussel_bed', make: (env) => lead(env, [-0.62, 0.72, -1.38], [[-0.55, -1.02], [-0.20, -0.82], [-0.30, -0.55], [-0.12, -0.36]]), at: BOX },
   { from: 'counting', make: deck.hatchOpen }, { from: 'first_drill', to: 'own_file', make: plans, at: [-4.25, -7.6], turn: 0.05 },
   { from: 'edge', make: floodlight, at: [-5.15, -7.30], turn: -0.22, size: 0.66 },
   { from: 'edge', to: 'part_pearls', make: posts, at: [-7.05, -6.55], turn: -0.08, size: 0.9 }, { from: 'part_pearls', make: posts, at: [-9.35, -6.65], turn: -0.05, size: 0.9 },   // die Werkbank braucht den Platz
-  { from: 'first_crystal', make: crevice, at: [-1.78, -7.10], turn: 0.08 },
+  { from: 'first_crystal', make: crevice, at: [-1.78, -7.10], turn: 0.08, keep: [1.3, 1.2, 0.9] },
   { from: 'counting', make: deck.chain },
   { from: 'counting', to: 'first_signal', make: lights, at: [0, 0], flat: true },
-  { from: 'part_nodules', to: 'first_signal', make: yardFrame, at: [-0.35, -5.75], turn: -0.02, size: 1.2 },
+  { from: 'part_nodules', to: 'first_signal', make: yardFrame, at: [-0.35, -5.75], turn: -0.02, size: 1.2, keep: [2.2, 1.4, 0.8] },
   { from: 'part_nodules', to: 'first_signal', make: wreckage, at: [1.45, -7.15], turn: 0.18 },
-  { from: 'first_signal', to: 'mussel_bed', make: radioBuoy, at: [0.35, -9.75] }, { from: 'mussel_bed', make: radioBuoy, at: [1.75, -13.2] }, { from: 'first_signal', make: deck.antenna },
+  { from: 'first_signal', to: 'mussel_bed', make: radioBuoy, at: [0.35, -9.75], keep: [3.9, 0.65, 0.65] }, { from: 'mussel_bed', make: radioBuoy, at: [1.75, -13.2], keep: [3.9, 0.65, 0.65] }, { from: 'first_signal', make: deck.antenna },
   { from: 'ping', make: deck.dish },
-  { from: 'directions', to: 'radio_3', make: () => tank(0), at: [1.5, -7.35], turn: -0.40, size: 0.9 },
-  { from: 'radio_3', to: 'places', make: () => tank(0.55), at: [1.5, -7.35], turn: -0.40, size: 0.9 },
+  { from: 'directions', to: 'radio_3', make: () => tank(0), at: [1.5, -7.35], turn: -0.40, size: 0.9, keep: [2.1, 2.1, 1.0] },
+  { from: 'radio_3', to: 'places', make: () => tank(0.55), at: [1.5, -7.35], turn: -0.40, size: 0.9, keep: [2.1, 2.1, 1.0] },
   { from: 'places', make: saddles }, { from: 'mussel_bed', make: legs },
   { from: 'second_drone', to: 'mussel_bed', make: drones, at: [-5.50, -8.26], turn: -0.27, size: 0.85 }, { from: 'mussel_bed', make: drones, at: [-2.25, -8.22], turn: -0.10, size: 0.80 },
   { from: 'radio_2', make: deck.patches },
-  { from: 'mussel_bed', make: mussels, at: [2.10, -7.28], turn: -0.12, size: 0.95 },
-  { from: 'own_file', make: shelf, at: [-0.02, -7.30], turn: 0.05 },
-  { from: 'trade', make: cargo, at: [0.45, -10.95], turn: -0.12, size: 0.9 },
-  { from: 'trade', to: 'blueprint', make: freight, at: [0.20, -5.65], turn: 0.05, size: 0.81 },
-  { from: 'ask_name', make: deck.flags }, { from: 'ask_name', to: 'first_part', make: lampions, at: [0, 0], flat: true }, { from: 'part_make', make: lampions, at: [0, 0], flat: true },
+  { from: 'mussel_bed', make: mussels, at: [2.10, -7.28], turn: -0.12, size: 0.95, keep: [1.0, 1.4, 0.9] },
+  { from: 'own_file', make: shelf, at: [-0.02, -7.30], turn: 0.05, keep: [1.8, 0.95, 0.5] },
+  { from: 'trade', make: cargo, at: [0.45, -10.95], turn: -0.12, size: 0.9, keep: [4.8, 0.85, 0.8] },
+  { from: 'trade', to: 'blueprint', make: freight, at: [0.20, -5.65], turn: 0.05, size: 0.81, keep: [1.4, 1.4, 0.6] },
+  { from: 'ask_name', make: deck.flags }, { from: 'ask_name', to: 'first_part', make: lampions, at: [0, 0], flat: true, keep: [2.2, 0.45, 0.45, 3.42, -7.02] }, { from: 'part_make', make: lampions, at: [0, 0], flat: true, keep: [2.2, 0.45, 0.45, 3.42, -7.02] },
   { from: 'ask_name', to: 'blueprint', make: nook, at: [-2.58, -5.60], turn: 0.0, size: 1.0 },
-  { from: 'part_pearls', to: 'first_part', make: () => rubble(0), station: true }, { from: 'first_part', to: 'blueprint', make: () => rubble(1), station: true }, { from: 'blueprint', to: 'part_make', make: () => rubble(2), station: true },
-  { from: 'part_pearls', to: 'first_part', make: () => workbench(false), at: [-4.72, -6.25], turn: 0.04 },
-  { from: 'first_part', make: () => workbench(true), at: [-4.72, -6.25], turn: 0.04, sparks: [0.28, 0.9, 0.18] },
-  { from: 'blueprint', make: drawingBoard, at: [-0.85, -5.62], turn: -0.12, size: 0.88 }, { from: 'blueprint', make: deck.searchlight },
-  { from: 'part_make', make: site, station: true },
+  { from: 'part_pearls', to: 'first_part', make: () => rubble(0), station: true, keep: [1.5, 3.7, 2.3] }, { from: 'first_part', to: 'blueprint', make: () => rubble(1), station: true, keep: [4.6, 3.9, 2.6] }, { from: 'blueprint', to: 'part_make', make: () => rubble(2), station: true, keep: [7.6, 4.1, 2.9] },
+  { from: 'part_pearls', to: 'first_part', make: () => workbench(false), at: [-4.72, -6.25], turn: 0.04, keep: [2.4, 1.4, 1.0] },
+  { from: 'first_part', make: () => workbench(true), at: [-4.72, -6.25], turn: 0.04, keep: [2.4, 1.4, 1.0], sparks: [0.28, 0.9, 0.18] },
+  { from: 'blueprint', make: drawingBoard, at: [-0.85, -5.62], turn: -0.12, size: 0.88, keep: [1.9, 0.9, 0.6] }, { from: 'blueprint', make: deck.searchlight },
+  { from: 'part_make', make: site, station: true, keep: [20, 4.2, 2.6] },
 ];
 // Wie der Rumpf aussieht: [Abschnitt, Bewuchs, Rost, neue Farbe, Schräglage, brennende Bullaugen]. Dazwischen wird gemittelt.
 const HULL = [['first_run', 1, 1, 0, 1, 0], ['ask', 0.95, 1, 0, 1, 1], ['counting', 0.7, 0.95, 0, 0.95, 2], ['directions', 0.45, 0.85, 0, 0.85, 2], ['cut', 0.12, 0.7, 0.18, 0.75, 4],
@@ -418,8 +419,13 @@ export class Meridian {
     this.fittings = seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.45 }), { relief: true, uniforms: this.look, vertexHead: 'varying vec3 vPart;', vertex: 'vPart = position;',   // wie env.steel, nur am Boot festgemacht
       fragmentHead: 'varying vec3 vPart; uniform float uWet;', fragment: '{ vec2 r = rockRelief(vPart, nw, 0.12); diffuseColor.rgb *= (0.55 + 0.7 * r.x) * (1.0 - 0.2 * uWet); roughnessFactor = mix(roughnessFactor, 0.12, uWet * 0.8); }' });
     const boat = this.boat = new T.Group(), yard = this.yard = new T.Group();
-    this.solids = [{ at: [0, 0, 0], r: [3.7, 1.15, 1.25], turn: 0 }, { at: [0, 0, 0], r: [0.95, 1.15, 0.65], turn: 0 }];   // davor weicht die Kamera aus
+    this.solids = [{ at: [0, 0, 0], r: [4.0, 1.25, 1.35], turn: 0 }, { at: [0, 0, 0], r: [2.3, 3.7, 0.9], turn: 0 }];   // Rumpf und Turm mit Antenne: Davor weichen Kamera und Tiere aus
     env.solids.push(...this.solids);
+    this.blocks = THINGS.filter((thing) => thing.keep).map((thing) => {
+      const [x, z] = thing.station ? [station[0], station[1] + 0.4] : thing.at, [high, wide, deep, dx = 0, dz = 0] = thing.keep;   // sie stehen auf dem Boden, deshalb drückt keiner ein Tier in den Sand
+      return { thing, at: [x + dx, env.height(x + dx, z + dz), z + dz], r: [wide, high, deep], turn: thing.turn ?? 0, k: 0 };
+    });
+    env.solids.push(...this.blocks);
     this.moor(BERTHS[0]);
     const ship = new T.Mesh(weld(submarine()), this.hull);
     this.lamps = { uTone: { value: [0, 0, 0, 0, 0] }, uCrew: { value: 0 } };
@@ -454,7 +460,7 @@ export class Meridian {
     const [x, z] = berth.at, { turn } = berth, ground = this.env.height(x, z) + berth.lift, [a, b] = beside(berth, 0.45, 0), [hull, top] = this.solids;
     Object.assign(this, { berth, x, z, turn, ground, tower: [a, ground + 1.75, b] });   // tower: Spitze des Turms, siehe frameField in scene.js
     this.env.hollow.value = Number(berth !== BERTHS[0]);   // die Mulde am alten Platz
-    hull.at = [x, ground, z]; top.at = [a, ground + 1.35, b]; hull.turn = top.turn = turn;
+    hull.at = [x, ground, z]; top.at = [a, ground, b]; hull.turn = top.turn = turn;
   }
 
   /** Lichtkegel: oben hell, nach unten und zum Rand hin aufgelöst */
@@ -512,6 +518,9 @@ export class Meridian {
       return mesh;
     }));
     this.sparks = after.find((thing) => thing.sparks);
+    for (const block of this.blocks) block.on = after.includes(block.thing);
+    this.env.replan();
+    if (first) this.guard(1);
     this.spot = null;
     // Wohin die Kamera schaut, wenn sie Neues zeigt: zwischen das Boot und das, was dazukam
     const fresh = after.findLast((thing) => !before.includes(thing) && thing.where === 'yard' && !thing.flat)?.root ?? [this.x + 0.3, 0, this.z + 0.7];
@@ -570,7 +579,11 @@ export class Meridian {
     this.show();
   }
 
+  /** Schutzkörper kommen und gehen langsam mit ihrer Sache, so weichen die Tiere ohne Ruck aus. share: Anteil des Wegs in diesem Schritt */
+  guard(share) { for (const block of this.blocks) block.k = clamp01(block.k + (block.on ? share : -share)); }
+
   update(time, dt, reduced) {
+    if (this.after) this.guard(dt / 3);
     if (this.landing) this.land(dt, reduced, time);   // solange wartet alles andere
     else if (this.t < 1) {
       this.t = Math.min(1, this.t + dt / 3);

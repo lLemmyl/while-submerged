@@ -95,6 +95,7 @@ const found = await ev(`(async () => {
   const hidden = [], { pitch, distance } = S.frameField(), eye = new T.Vector3(0, Math.sin(pitch), Math.cos(pitch)).multiplyScalar(distance / scaleOf(S.state.size));
   for (const { from, matrix } of hulls) for (let u = -1.2; u <= 1.2; u += 0.12) for (const a of [0.72, 0.90]) { const letter = new T.Vector3(u, Math.cos(a) * 0.83, Math.sin(a) * 0.83).applyMatrix4(matrix), way = eye.clone().sub(letter), long = way.length(); way.normalize();
     for (let d = 0.3; d < Math.min(9, long); d += 0.04) { const c = key(letter.x + way.x * d, letter.y + way.y * d, letter.z + way.z * d); for (const it of items) if (it.kind !== 'boat' && it.kind !== 'animal' && Math.max(it.from, from) <= it.to && it.from <= (hulls.find((h) => h.from === from).to) && it.set.has(c)) hidden.push(it.name); } }
+  window.found = { items, plants };
   return { plan, hidden: [...new Set(hidden)], pairs, items: items.map((i) => [i.name, i.set.size]), plants: plants.length };
 })()`);
 if (process.env.PLAN) fs.writeFileSync(process.env.PLAN, JSON.stringify(found.plan));
@@ -111,4 +112,39 @@ if (process.env.ALL) for (const [k, o] of [...seen].sort((a, b) => b[1].n - a[1]
 T(`Alles gefunden: ${found.items.length} Dinge, ${found.plants} Pflanzen und Steine`, found.items.length > 60 && found.plants > 400, [found.items.length, found.plants]);
 T('Nichts steckt ineinander', wrong.length === 0, wrong);
 T('Der Name der Meridian bleibt frei', found.hidden.length === 0, found.hidden);
+
+// --- Alle schwimmen um alles herum: in jedem Abschnitt ein paar Minuten lang, dazu zuletzt um die fertige Station
+const swum = await ev(`(async () => {
+  const T = await import('/vendor/three.js'), { CHAPTERS } = await import('/js/meridian.js'), S = window.S, env = S.environment, sea = S.surroundings, R = S.residents, boat = env.meridian, { items, plants } = window.found, STEP = 0.05, hits = new Map(), jumps = new Map(), seen = new Set();
+  const key = (x, y, z) => (Math.round(x / STEP) + 512) * 1048576 + (Math.round(y / STEP) + 512) * 1024 + Math.round(z / STEP) + 512, m4 = new T.Matrix4(), v = new T.Vector3(), hub = new T.Matrix4(), LAST = CHAPTERS.length;
+  /** Ein paar hundert Punkte der Form reichen: Er bewegt sich ja weiter */
+  const points = (g) => { const p = g.attributes.position, n = Math.max(1, Math.floor(p.count / 160)), out = []; for (let i = 0; i < p.count; i += n) out.push(p.getX(i), p.getY(i), p.getZ(i)); return out; };
+  const shapes = new Map(), shape = (g) => shapes.get(g) ?? shapes.set(g, points(g)).get(g), fishy = [0, 0, 0.12, 0, 0, 0, 0, 0, -0.18];
+  for (const k of [...R.kinds, R.home]) k.was = k.size;
+  for (let chapter = 0; chapter <= LAST; chapter++) {
+    const c = Math.min(chapter, LAST - 1), stands = chapter === LAST, cells = new Map(), last = new Map();
+    for (const it of [...items, ...plants.filter((p) => p.kind === 'rock')]) if (it.from <= c && it.to >= c && it.kind !== 'animal' && (it.name !== 'Station' || stands)) for (const q of it.set) cells.set(q, it.name);
+    boat.chapter = null; boat.set(c); sea.index = null; sea.set(c / LAST); sea.update(0, false, S.wonders.light); R.chapter = null; R.set(c); env.built = Number(stands); env.update(chapter * 300, 1, 0, stands, S.camera); for (const lane of env.lanes) lane.plan(env.solids, env.height, true); env.due.clear();
+    const check = (who, matrix, list) => {
+      const e = matrix.elements, was = last.get(who); seen.add(who.split(' ')[0]);
+      if (was) { const step = Math.hypot(e[12] - was[0], e[13] - was[1], e[14] - was[2]); if (step > (jumps.get(who.split(' ')[0]) ?? 0)) jumps.set(who.split(' ')[0], step); }
+      last.set(who, [e[12], e[13], e[14]]);
+      for (let i = 0; i < list.length; i += 3) { v.set(list[i], list[i + 1], list[i + 2]).applyMatrix4(matrix); const thing = cells.get(key(v.x, v.y, v.z)); if (thing) { const name = who.split(' ')[0] + ' <> ' + thing, o = hits.get(name) ?? { n: 0, chapters: new Set(), at: [v.x, v.y, v.z].map((q) => +q.toFixed(1)) }; o.n++; o.chapters.add(chapter); hits.set(name, o); } }
+    };
+    for (let time = 0; time < 300; time += 0.35) {
+      env.update(time + chapter * 300, 1, 0, stands, S.camera); R.update(0.35, [], 1, false); env.group.updateMatrixWorld(true); hub.copy(env.group.matrixWorld).invert();
+      for (let i = 0; i < env.fishData.length; i++) { env.fishMesh.getMatrixAt(i, m4); if (m4.elements[0]) check('Fisch ' + i, m4, fishy); }
+      const mesh = (who, o) => o.traverse((q) => { if (q.isMesh && !q.isInstancedMesh) check(who, m4.multiplyMatrices(hub, q.matrixWorld), shape(q.geometry)); });
+      env.travellers.forEach((t, i) => mesh((i < 2 ? 'Rochen ' : 'Wal ') + i, t.mesh));
+      env.jellyList.forEach((j, i) => { if (j.g.visible) mesh('Qualle ' + i, j.g.children[0]); });
+      if (R.home.group.visible) mesh('Schildkröte', R.home.group);
+      const pod = R.kinds.at(-1); if (pod.mesh.visible) for (let i = 0; i < pod.count; i++) { pod.mesh.getMatrixAt(i, m4); if (m4.elements[0] > 0.3 || Math.abs(m4.elements[2]) > 0.3) check('Delfin ' + i, m4, shape(pod.mesh.geometry)); }
+    }
+  }
+  return { seen: [...seen], hits: [...hits].sort((a, b) => b[1].n - a[1].n).map(([k, o]) => k + ': ' + o.n + ' mal bei ' + o.at.join(' ') + ', Abschnitt ' + [...o.chapters].join(' ')), jumps: Object.fromEntries([...jumps].map(([k, d]) => [k, +(d / 0.35).toFixed(2)])) };
+})()`);
+if (process.env.ALL) say(JSON.stringify(swum.jumps), '\n' + swum.hits.join('\n'));
+T(`Alle Schwimmer dabei: ${swum.seen.join(', ')}`, swum.seen.length === 6, swum.seen);
+T('Alle schwimmen ruhig, keins springt zur Seite', Math.max(...Object.values(swum.jumps)) < 3.5, swum.jumps);
+T('Kein Tier schwimmt durch etwas hindurch', swum.hits.length === 0, swum.hits);
 close();
