@@ -13,7 +13,7 @@
   --type: 1; --code: 1;   /* Textgröße der Oberfläche und des Codes, aus den Einstellungen */
   --panel: min(46vw, 720px); --gap: 36px;   /* --gap: Abstand vom Fensterrand, dort liegt der Rahmen aus Stahl */
   --ui: "Barlow Semi Condensed", "Segoe UI", sans-serif; --display: var(--ui); --title: "Saira Stencil One", var(--ui); --hand: "Patrick Hand", "Segoe UI", sans-serif; --book: Bitter, Georgia, serif;
-  --mono: "JetBrains Mono", Consolas, monospace;
+  --mono: "JetBrains Mono", Consolas, monospace; --sans: var(--ui);
 }
 * { box-sizing: border-box; }
 :is(pre, code, dt, .console, .coach-code, .versions-code, #variables, #ask *, .cards button, .hole, .write, dialog input) { font-variant-ligatures: none !important; }   /* != und <= bleiben überall zwei Zeichen, so wie man sie tippt. Jedes „font:“ würde das sonst wieder einschalten */

@@ -1,0 +1,98 @@
+"""Macht aus den Bauteilen von console.py die Bilder in web/surfaces: Kanten kachelbar, alles klein als WebP.
+
+Nur zum Entwickeln, braucht numpy und Pillow: python packaging/console_cut.py ORDNER [ZIEL]
+Mit „dial“ als zweitem Wort zeichnet es vorher das Zifferblatt: python packaging/console_cut.py ORDNER dial
+"""
+import math
+import os
+import sys
+import numpy as np
+from PIL import Image, ImageDraw
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SRC = sys.argv[1]
+OUT = sys.argv[2] if len(sys.argv) > 2 else os.path.join(HERE, "..", "web", "surfaces")
+
+
+def dial():
+    """Zifferblatt der Stromanzeige, ohne Schrift: Die Zahlen und das Wort setzt das Spiel darauf, in jeder Sprache"""
+    s, ink = 1024, (232, 228, 212)
+    im = Image.new("RGB", (s, s), (14, 15, 15))
+    d, c = ImageDraw.Draw(im), s / 2
+    at = lambda deg, r: (c + math.sin(math.radians(deg)) * c * r, c - math.cos(math.radians(deg)) * c * r)
+    for k in range(51):
+        deg = -120 + 240 * k / 50
+        big = k % 10 == 0
+        d.line([at(deg, .90), at(deg, .74 if big else .81 if k % 5 == 0 else .85)], fill=ink, width=12 if big else 7 if k % 5 == 0 else 4)
+    box = lambda r: [c - c * r, c - c * r, c + c * r, c + c * r]
+    d.arc(box(.90), 150, 390, fill=ink, width=5)
+    d.arc(box(.965), 150, 198, fill=(196, 52, 34), width=20)
+    d.arc(box(.965), 342, 390, fill=(70, 160, 96), width=20)
+    im.save(f"{SRC}/dial.png")
+
+
+def load(name):
+    return np.asarray(Image.open(f"{SRC}/{name}.png").convert("RGBA")).astype(float)
+
+
+def soft(a, edge):
+    """Der Schatten läuft am Bildrand aus, statt abgeschnitten zu sein"""
+    h, w = a.shape[:2]
+    y, x = np.minimum(np.arange(h), np.arange(h)[::-1])[:, None], np.minimum(np.arange(w), np.arange(w)[::-1])[None]
+    t = np.clip(np.minimum(x, y) / edge, 0, 1)
+    a = a.copy()
+    a[..., 3] *= t * t * (3 - 2 * t)
+    return a
+
+
+def save(name, a, quality=86, solid=False):
+    image = Image.fromarray(np.clip(a + .5, 0, 255).astype("uint8"), "RGBA")
+    (image.convert("RGB") if solid else image).save(f"{OUT}/{name}.webp", quality=quality, alpha_quality=92, method=6)
+
+
+def loop(a, start, stop, fade):
+    """Das Stück von start bis stop (waagerecht) passt danach hinten an sich selbst: Sein Ende läuft in das über, was vor seinem Anfang liegt."""
+    t = np.linspace(0, 1, fade)[None, :, None]
+    t = t * t * (3 - 2 * t)
+    a[:, stop - fade:stop] = a[:, stop - fade:stop] * (1 - t) + a[:, start - fade:start] * t
+    return a
+
+
+def turned(a):
+    return a.transpose(1, 0, 2)
+
+
+def frame(name, slice_, fade=16, quality=86, solid=False):
+    """Rahmen mit neun Feldern: oben und unten, links und rechts wiederholt sich die Mitte"""
+    a = load(name)
+    n, s = a.shape[0], slice_ * 2
+    band = loop(a.copy(), s, n - s, fade)
+    a[:s], a[-s:] = band[:s], band[-s:]
+    band = turned(loop(turned(a.copy()), s, n - s, fade))
+    a[:, :s], a[:, -s:] = band[:, :s], band[:, -s:]
+    save(name, a, quality, solid)
+
+
+def tile(name, size, quality=80):
+    a = load(name)
+    extra = a.shape[0] - size
+    a = np.roll(loop(a, extra, extra + size, extra), 0, 1)[:, extra:]
+    a = turned(loop(turned(a), extra, extra + size, extra))[extra:]
+    save(name, a, quality, True)
+
+
+if OUT == "dial":
+    dial()
+    sys.exit()
+tile("wall", 1024)
+frame("porthole", 150)
+frame("screen", 60)
+frame("card", 40)
+frame("sheet", 75)
+for name in ("key", "key-down", "go", "go-down", "halt", "halt-down", "slot", "meter"):
+    save(name, soft(load(name), 5), 88)
+save("counter", soft(load("counter"), 11))
+for name in ("gauge", "needle", "lamp", "lamp-on", "valve", "valve2", "bend", "bolts", "lever-off", "lever-on", "knob"):
+    save(name, load(name) if name in ("bend", "bolts") else soft(load(name), 26 if name in ("valve", "valve2", "lamp", "lamp-on", "gauge") else 8), 88)
+save("pipes", loop(load("pipes"), 200, 1000, 60)[:, 200:1000])
+save("riser", turned(loop(turned(load("riser")), 200, 1000, 60))[200:1000])

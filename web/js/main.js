@@ -634,7 +634,7 @@ function drawSea() {
   const box = $('#sea'), event = state.sea;
   put(box, 'hidden', !event);
   if (!event) return;
-  box.style.top = `${Math.round($('#resources').getBoundingClientRect().bottom) + 10}px`;
+  box.style.top = `${Math.round($('#resources').getBoundingClientRect().bottom) + 28}px`;
   const { kind, x, y, item } = event, key = [kind, x, y, item].join();
   if (box.dataset.key !== key) {
     box.dataset.key = key;
@@ -654,24 +654,17 @@ function drawPower(running) {
   if (drawPower.key === `${done} ${total}`) return;
   drawPower.key = `${done} ${total}`;
   box.style.setProperty('--v', done / total);
+  $('#deck').classList.toggle('faint', done < 3);   // am Anfang ist fast kein Strom da, die Lampe flackert
+  $('#deck').style.setProperty('--bright', Math.min(1, 0.55 + done / total).toFixed(2));
   box.querySelector('.value').textContent = `${percent} %`;
   box.title = box.ariaLabel = tr(`Bordstrom: ${percent} %. ${percent < 100 ? 'Am Ende der Skala ist eine kleine Sonne eingeritzt.' : 'Genug, um aufzutauchen.'}`, `Power on board: ${percent} %. ${percent < 100 ? 'A small sun is scratched in at the end of the scale.' : 'Enough to surface.'}`);
 }
 
-function buildPower() {
-  const at = (deg, r) => [50 + r * Math.sin(deg * Math.PI / 180), 50 - r * Math.cos(deg * Math.PI / 180)].map((n) => n.toFixed(1)).join(' ');
-  const marks = Array.from({ length: 21 }, (_, i) => `<path d="M${at(i * 12 - 120, 36)}L${at(i * 12 - 120, i % 5 ? 32.5 : 29)}" stroke="#2a2015" stroke-width="${i % 5 ? 0.9 : 1.8}"/>`).join('');
-  const screws = [45, 135, 225, 315].map((deg) => `<circle cx="${at(deg, 45).split(' ')[0]}" cy="${at(deg, 45).split(' ')[1]}" r="1.9" fill="#d9c08a" stroke="#3a2a10" stroke-width=".7"/>`).join('');
-  $('#power').innerHTML = `<svg viewBox="0 0 100 100" aria-hidden="true"><defs>
-    <linearGradient id="pw-ring" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f3deaa"/><stop offset=".45" stop-color="#b58c48"/><stop offset="1" stop-color="#5e4119"/></linearGradient>
-    <radialGradient id="pw-face" cx=".42" cy=".36" r=".75"><stop offset="0" stop-color="#f1e8d2"/><stop offset=".68" stop-color="#d9caa4"/><stop offset="1" stop-color="#8d7a54"/></radialGradient>
-    <radialGradient id="pw-lit" cx=".5" cy=".62" r=".6"><stop offset="0" stop-color="#ffe2a0"/><stop offset="1" stop-color="#f0a850" stop-opacity="0"/></radialGradient>
-    <linearGradient id="pw-glass" x1="0" y1="0" x2=".7" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".5"/><stop offset=".42" stop-color="#fff" stop-opacity=".06"/><stop offset=".44" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>
-    <circle cx="50" cy="50" r="49" fill="url(#pw-ring)" stroke="#1a1206" stroke-width="1"/><circle cx="50" cy="50" r="41" fill="#20160a"/><circle cx="50" cy="50" r="39.5" fill="url(#pw-face)"/><circle class="lit" cx="50" cy="50" r="39.5" fill="url(#pw-lit)"/>
-    <path d="M${at(-120, 34)}A34 34 0 0 1 ${at(-72, 34)}" fill="none" stroke="#a83a26" stroke-width="3.4"/><path d="M${at(72, 34)}A34 34 0 0 1 ${at(120, 34)}" fill="none" stroke="#3b7a4a" stroke-width="3.4"/>${marks}${screws}
-    <g transform="translate(0 -13)" fill="none" stroke="#2a2015" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" opacity=".8"><path d="M27 59.500v8M24 63.600c.3 2.700 1.500 4 3 4s2.700-1.300 3-4M25.400 61.700h3.200"/><circle cx="27" cy="58.300" r="1.200"/><path d="M69.600 65.600a3.500 3.500 0 0 1 6.800 0M73 59.200v-1.500M68.900 61.400l-1-1.100M77.100 61.400l1-1.100M67.600 68.200c.9-.9 1.800-.9 2.700 0s1.800.9 2.700 0 1.800-.9 2.700 0 1.800.9 2.700 0"/></g>
-    <text x="50" y="83">${tr('STROM', 'POWER')}</text><text class="value" x="50" y="71"></text>
-    <g class="needle"><path d="M49.4 60L50.4 20h1.4L53 60z" fill="#0004"/><path d="M48.2 60L49.3 18h1.4L51.8 60z" fill="#8a2413"/></g><circle cx="50" cy="50" r="5" fill="url(#pw-ring)" stroke="#1a1206" stroke-width=".8"/><circle cx="50" cy="50" r="39.5" fill="url(#pw-glass)" opacity=".7"/></svg>`;
+function buildPower() {   // Blatt, Rand und Zeiger sind Bilder, die Zahlen kommen hier dazu
+  const at = (deg, r) => [90 + r * Math.sin(deg * Math.PI / 180), 90 - r * Math.cos(deg * Math.PI / 180)].map((n) => n.toFixed(1)), [x, y] = at(139, 50);
+  $('#power').innerHTML = `<svg viewBox="0 0 180 180" aria-hidden="true">${[0, 20, 40, 60, 80, 100].map((n) => { const [a, b] = at(n * 2.4 - 120, n === 100 ? 35 : 37); return `<text class="mark" x="${a}" y="${+b + 4.6}">${n}</text>`; }).join('')}
+    <g transform="translate(${x} ${y})" fill="none" stroke="#d9b56a" stroke-width="1.5" stroke-linecap="round"><circle r="2.6"/><path d="M0-5.200v-1.800M0 5.200v1.800M-5.200 0h-1.800M5.200 0h1.800M3.700-3.700l1.200-1.200M-3.700-3.700l-1.200-1.200M3.700 3.700l1.200 1.200M-3.700 3.700l-1.200 1.200"/></g>
+    <text class="name" x="90" y="127">${tr('STROM', 'POWER')}</text><text class="value" x="90" y="142"></text></svg><i class="needle"></i>`;
   $('#power').onclick = showMissions;
 }
 
@@ -2041,7 +2034,11 @@ function receive(next) {
 }
 
 function layout() {
-  const g = 14, rim = view === 'play' ? $('#resources').offsetLeft - g : 0, bottom = innerHeight - g - rim;   // rim: so breit ist der Rahmen um die Welt
+  const head = Math.round($('#resources').getBoundingClientRect().bottom) + 11, ring = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ring'));
+  const signs = [...$('#resources').children].filter((n) => n.offsetWidth).at(-1);
+  $('#bulkhead').hidden = !signs || $('#deck').clientWidth - signs.offsetLeft - $('#resources').offsetLeft - signs.offsetWidth < 124;   // die Lampe nur, wenn neben den Zählwerken Platz ist
+  if (view === 'play' && layout.head !== head) document.documentElement.style.setProperty('--head', `${layout.head = head}px`);   // unter den Zählwerken fängt das Bullauge an
+  const g = 14, rim = view === 'play' ? ring - 6 : 0, bottom = innerHeight - g - rim;   // rim: so breit ist der Rahmen um die Welt
   if (view !== 'play') {
     scene.free = { x: g, y: g, w: innerWidth - 2 * g, h: bottom - g };
     let x = 0, y = 0; const nav = $('#start nav');
@@ -2049,11 +2046,11 @@ function layout() {
     scene.signs = [x, y, x + nav.offsetWidth, y + nav.offsetHeight];
     return;
   }
-  const left = $('#panel').offsetLeft - rim, top = $('#resources').getBoundingClientRect().bottom;
+  const left = $('#panel').offsetLeft - rim, top = head + ring;
   let x = g + rim;
   if (helpOpen()) {   // Die Rohstoffe bleiben sichtbar, und die Welt rückt neben die Hilfe, wenn Platz ist
     const sheetBox = $('#coach');
-    sheetBox.style.top = `${Math.round(top) + 10}px`;
+    sheetBox.style.top = `${head + 4}px`;
     const right = sheetBox.offsetLeft + sheetBox.offsetWidth + g;
     if (left - right > 240) x = right;
   }
@@ -2082,10 +2079,24 @@ function show(next) {
   if (play && state.mission === 0 && !seen.has('tour') && !game.developer && (before === 'menu' || before === 'ending')) setTimeout(() => { if (view === 'play' && !tour.active) startTour(); }, 900);
   if (play) { editor.focus(); scene.coolPrologue(); }
   else if (next === 'menu') { drawStart(); $('#play').focus(); }
-  if (next === 'photo') scene.framePhoto();
+  clearTimeout(photoKeys.later);
+  if (next === 'photo') { scene.framePhoto(); photoKeys(true); }
   else if (before === 'photo') scene.lookHome();
   show.back = before === 'photo' ? 'play' : before;
   layout();
+}
+
+/** Wie man sich im Fotomodus bewegt. Steht am Anfang kurz da und verschwindet, sobald man losgegangen ist */
+function photoKeys(open) {
+  const box = $('#photo-keys'), finger = matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches;
+  const rows = finger ? [[tr('Ein Finger', 'One finger'), tr('drehen', 'turn')], [tr('Zwei Finger', 'Two fingers'), tr('gehen und zoomen', 'move and zoom')], [tr('Doppelt tippen', 'Double tap'), tr('zum ersten Blick', 'back to the first view')]]
+    : [[tr('Ziehen', 'Drag'), tr('drehen', 'turn')], [tr('Rechts ziehen', 'Drag with right button'), tr('verschieben', 'move')], [tr('Mausrad', 'Wheel'), tr('hin zu dem, worauf du zeigst', 'towards what you point at')],
+      ['W A S D', tr('gehen', 'walk')], ['Q  E', tr('tiefer, höher', 'down, up')], [tr('Doppelklick', 'Double click'), tr('zum ersten Blick', 'back to the first view')]];
+  box.replaceChildren(...rows.map(([key, what]) => el('div', {}, el('dt', { textContent: key }), el('dd', { textContent: what }))));
+  box.classList.toggle('open', open); $('#photo-help').setAttribute('aria-expanded', open);
+  clearTimeout(photoKeys.later);
+  const from = performance.now(), hide = () => { if (performance.now() - scene.lens.used < 700 && performance.now() - from > 5000 || performance.now() - from > 14000) photoKeys(false); else photoKeys.later = setTimeout(hide, 500); };
+  if (open) photoKeys.later = setTimeout(hide, 5000);
 }
 
 function drawStart() {
@@ -2116,6 +2127,7 @@ function savePhoto() {
 function setPanel(width) {
   const w = Math.max(400, Math.min(width, innerWidth - 420));
   document.documentElement.style.setProperty('--panel', `${w}px`);
+  document.documentElement.style.setProperty('--turn', `${Math.round(-w * 0.9)}deg`);   // das Rad am Rohr dreht sich mit
   store.set('panel', String(w));
 }
 
@@ -2350,7 +2362,7 @@ function showKeys() {
     [tr('Beim Schreiben', 'While writing'), [[`${ctrl}+Z`, tr('Rückgängig', 'Undo')], [mac ? `${shift}+⌘+Z` : `${ctrl}+Y`, tr('Doch wieder so', 'Redo')], ['Tab', tr('Einrücken oder Vorschlag annehmen', 'Indent or accept a suggestion')], [`${shift}+Tab`, tr('Weniger einrücken', 'Indent less')], [tr('Esc, dann Tab', 'Esc, then Tab'), tr('Ohne Maus aus dem Code heraus (mit einem Vorlese-Programm zweimal Esc)', 'Leave the code without a mouse (press Esc twice with a screen reader)')],
       [`${mac ? tr('Ctrl', 'Ctrl') : ctrl}+${space}`, tr('Vorschläge zeigen', 'Show suggestions')], [`${ctrl}+${tr('#', '/')}`, tr('Zeilen zur Notiz machen und zurück', 'Turn lines into notes and back')], [`${ctrl}+F`, tr('Suchen und ersetzen', 'Search and replace')], [`${ctrl}+S`, tr('Speichern, geschieht auch von selbst', 'Save, also happens by itself')]]],
     [tr('Fenster', 'Windows'), [['F11', tr('Vollbild', 'Full screen')], ['F2', tr('Fotomodus', 'Photo mode')], ['Esc', tr('Schließen, was gerade offen ist', 'Close whatever is open')]]],
-    [tr('Maus und Finger', 'Mouse and fingers'), [[tr('Ziehen', 'Drag'), tr('Ansicht drehen', 'Turn the view')], [tr('Mausrad, zwei Finger', 'Wheel, two fingers'), tr('Näher heran oder weiter weg', 'Closer or further away')], [tr('Doppelklick', 'Double-click'), tr('Ansicht zurücksetzen', 'Reset the view')],
+    [tr('Maus und Finger', 'Mouse and fingers'), [[tr('Ziehen', 'Drag'), tr('Ansicht drehen', 'Turn the view')], [tr('Mausrad, zwei Finger', 'Wheel, two fingers'), tr('Näher heran an das, worauf du zeigst, oder weiter weg', 'Closer to what you point at, or further away')], [tr('Rechts ziehen, zwei Finger', 'Drag with right button, two fingers'), tr('Nah am Feld die Ansicht verschieben', 'Move the view when close to the field')], [tr('Doppelklick', 'Double-click'), tr('Ansicht zurücksetzen', 'Reset the view')],
       [tr('Auf ein Feld zeigen', 'Point at a tile'), tr('Temperatur, Frequenz und Ertrag sehen', 'See temperature, frequency and yield')],
       [tr('Auf ein Ding zeigen oder tippen', 'Point at a thing or tap it'), tr('Lesen, was da auf dem Meeresgrund steht', 'Read what is standing on the seabed')], [tr('Pfeiltasten im Bild', 'Arrow keys in the view'), tr('Von einem Ding zum nächsten schauen', 'Look from one thing to the next')], [`${ctrl}+${tr('Mausrad', 'wheel')}`, tr('Upgrades größer oder kleiner', 'Upgrades larger or smaller')]]]];
   const box = $('#keys');
@@ -2680,6 +2692,7 @@ async function start() {
   $('#start-photo').onclick = $('#photo').onclick = () => show('photo');
   $('#to-start').onclick = () => show('menu');
   $('#photo-save').onclick = savePhoto;
+  $('#photo-help').onclick = () => photoKeys(!$('#photo-keys').classList.contains('open'));
   $('#photo-close').onclick = () => show(show.back);
   scene.onBuild = () => sound.build();
   // Licht auf dem Stahl: wandert in kleinen Schritten. Als Animation in jedem Bild halbierte es ohne Grafikkarte die Geschwindigkeit
