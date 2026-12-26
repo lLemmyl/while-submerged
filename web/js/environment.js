@@ -138,6 +138,7 @@ export class Environment {
     this.group = new T.Group();
     scene.add(this.group);
     const rnd = random(11);
+    this.movers = [];            // Boote, die sich gerade bewegen, siehe prologue.js: Alle Tiere machen ihnen Platz
     this.solids = [];            // woran Fische vorbeischwimmen und wovor die Kamera ausweicht, siehe around()
     this.sky(scene);
     this.ground();
@@ -487,7 +488,7 @@ export class Environment {
       g.position.set(x, y, z);
       g.scale.setScalar(0.8 + rnd() * 0.7);
       this.group.add(g);
-      this.jellyList.push({ g, y, x, seed: i * 2, size: g.scale.x });
+      this.jellyList.push({ g, y, x, z, seed: i * 2, size: g.scale.x });
     });
   }
 
@@ -543,7 +544,7 @@ export class Environment {
       const s = f.school % 2 ? -1 : 1, t = (time * 0.11 + f.school * 2.1 - f.lag) * s;
       if (!this.life.fish[f.school]) { this.fishMesh.setMatrixAt(i, dummy.matrix.makeScale(0, 0, 0)); return; }
       const a = at(t, f.school), b = at(t + 0.02 * s, f.school), pulse = 1 + 0.25 * Math.sin(time * 0.5 + f.school * 2), w = Math.sin(time * 0.9 + f.wander) * 0.12;
-      const solids = this.reefs[f.school], bob = Math.sin(time + i) * 0.08;
+      const solids = this.movers.length ? [...this.reefs[f.school], ...this.movers] : this.reefs[f.school], bob = Math.sin(time + i) * 0.08;
       dummy.position.set(...around([a[0] + f.dx * pulse + w, a[1] + f.dy * pulse + bob, a[2] + f.dz * pulse], solids, 0.15));
       dummy.lookAt(...around([b[0] + f.dx * pulse + w * 1.4, b[1] + f.dy * pulse + bob, b[2] + f.dz * pulse], solids, 0.15));
       dummy.scale.setScalar(f.size * this.life.fish[f.school]);
@@ -553,6 +554,7 @@ export class Environment {
     this.fishMesh.instanceMatrix.needsUpdate = true;
     for (const t of this.travellers) {
       const k = time * t.speed, a = t.at(k), b = t.at(k + Math.sign(t.speed) * 0.03);
+      if (this.movers.length) { around(a, this.movers, t.size); around(b, this.movers, t.size); }
       t.mesh.position.set(...a);
       dummy.position.set(...a);
       dummy.lookAt(...b);
@@ -564,8 +566,12 @@ export class Environment {
       j.g.visible = size > 0.01;
       j.g.scale.setScalar(Math.max(0.01, j.size * size));
       j.g.position.y = j.y + Math.sin(time * 0.35 + j.seed) * 0.8 + Math.sin(time * 1.6 + j.seed - 0.8) * 0.07 + 5 * this.back;   // über der Station hingen sonst nur ihre Fäden ins Bild
-      j.g.position.x = j.x + Math.sin(time * 0.13 + j.seed) * 1.4;
-      j.g.rotation.z = Math.sin(time * 0.3 + j.seed) * 0.16;
+      j.g.position.x = j.x + Math.sin(time * 0.13 + j.seed) * 1.4; j.g.position.z = j.z;
+      j.g.rotation.set(0, 0, Math.sin(time * 0.3 + j.seed) * 0.16);
+      if (this.movers.length) {   // Das Wasser schiebt sie zur Seite, Schirm voran. Gemessen wird zwischen Schirm und Fäden
+        const { x, y, z } = j.g.position, s = j.g.scale.x, p = around([x, y - 0.5 * s, z], this.movers, 1.25 * s), dx = p[0] - x, dz = p[2] - z;
+        j.g.position.set(p[0], p[1] + 0.5 * s, p[2]); j.g.rotation.x += clamp(dz * 0.16, -0.5, 0.5); j.g.rotation.z -= clamp(dx * 0.16, -0.5, 0.5);
+      }
     }
     // Außerhalb der Schlussszene ist sie einfach da. In der Szene kommen die Räume nacheinander vom Schiff herunter, dann gehen die Lichter an
     if (this.parade === 'wait' || !(hasStation || this.parade)) this.built = this.lit = 0; else {

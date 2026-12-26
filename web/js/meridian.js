@@ -3,16 +3,12 @@
 import * as T from '../vendor/three.js';
 import { crystalGeometry, cylinder, musselShell, part, random, strut, toyDrone, weld } from './models.js';
 import { cabins, panes } from './cabins.js';
-import { anemone, branching, grass, rock, sponge, submarine, tube, wing } from './nature.js';
+import { ball, box, brass, can, cream, dark, flat, orange, red, ring, rope, side, steel, V, wood } from './forms.js';
+import { anemone, branching, grass, rock, sponge, submarine, tube } from './nature.js';
 import { seaMaterial, uniforms } from './shaders.js';
+import { acrylic, hide, LEAN, propeller, PROPS, skiff, wreckage } from './skiff.js';
 import { plan } from './station.js';
 
-const V = (x, y, z) => new T.Vector3(x, y, z), flat = [Math.PI / 2, 0, 0], side = [0, 0, Math.PI / 2];
-const steel = '#8f9ea4', dark = '#27343c', brass = '#c2913f', orange = '#e8892b', red = '#b8432e', wood = '#7d5a38', cream = '#cfc6b0', rope = '#8d8468';
-const box = (w, h, d, color, at, turn = [0, 0, 0], round = 0.02) => part(new T.RoundedBoxGeometry(w, h, d, Math.min(w, h, d) > 0.2 ? 2 : 1, Math.min(round, w / 3, h / 3, d / 3)), color, { at, turn });
-const ball = (r, color, at, scale = [1, 1, 1]) => part(new T.SphereGeometry(r, 16, 12), color, { at, scale });
-const ring = (r, thick, color, at, turn = [0, 0, 0], arc = Math.PI * 2) => part(new T.TorusGeometry(r, thick, 8, Math.max(12, Math.round(arc * 6)), arc), color, { at, turn });
-const can = (top, bottom, h, color, at, turn = [0, 0, 0], sides = 20) => part(cylinder(top, bottom, h, sides), color, { at, turn });
 const place = (parts, x, z, { turn = 0, size = 1, y = 0 } = {}) => parts.map((g) => g.scale(size, size, size).rotateY(turn).translate(x, y, z));
 /** Graue Form aus nature.js einfärben und hinstellen */
 function grown(g, color, x, y, z, size, turn = [0, 0, 0]) {
@@ -75,16 +71,6 @@ function buoyBody(y = 0) {
     ...[0, 1, 2].map((i) => strut([Math.cos(i * 2.094) * 0.17, y + 0.46, Math.sin(i * 2.094) * 0.17], [Math.cos(i * 2.094) * 0.05, y + 0.95, Math.sin(i * 2.094) * 0.05], 0.013, steel, 6)), ring(0.1, 0.01, steel, [0, y + 0.76, 0], flat),
     // Die Tauchtanks des eigenen Boots tragen sie, siehe skiff()
     ...[-1, 1].flatMap((s) => [part(new T.CapsuleGeometry(0.112, 0.60, 8, 22), '#1f6472', { at: [0, y + 0.14, s * 0.35], turn: side }), ...[-0.22, 0.22].flatMap((x) => [ring(0.115, 0.012, dark, [x, y + 0.14, s * 0.35], [0, Math.PI / 2, 0]), strut([x, y + 0.20, s * 0.26], [x * 0.7, y + 0.32, s * 0.20], 0.013, steel, 7)])])];
-}
-/** Was vom eigenen Boot übrig ist, während aus ihm die Boje wird: eine halbe Hülle voller Teile, ein Schutzring, der Sitz */
-function wreckage() {
-  const shell = '#cfd0c2', p = [], hull = (points, color) => part(new T.LatheGeometry(points.map(([r, x]) => new T.Vector2(r, x)), 26, 0, Math.PI), color, { at: [0, 0.42, 0], turn: [0, Math.PI / 2, -Math.PI / 2] });
-  p.push(hull([[0.475, -0.42], [0.475, 0.42], [0.448, 0.42], [0.448, -0.42], [0.475, -0.42]], shell), hull([[0.4751, -0.24], [0.482, -0.22], [0.482, -0.06], [0.4751, -0.04]], '#1f6472'));
-  for (const x of [-0.30, 0, 0.30]) p.push(hull([[0.449, x - 0.018], [0.425, x - 0.018], [0.425, x + 0.018], [0.449, x + 0.018]], '#6d7269'));
-  // Darin liegen Rohre, der Sitz und eine Kufe, daneben lehnt ein Schutzring vom Antrieb
-  p.push(box(0.09, 0.34, 0.28, '#7a3b26', [0.12, 0.36, 0.05], [0.25, 0.4, 1.15], 0.04), strut([-0.52, 0.30, -0.16], [0.46, 0.62, 0.22], 0.026, dark, 10), strut([-0.34, 0.62, 0.20], [0.30, 0.16, -0.08], 0.013, '#a8552a', 8), strut([-0.40, 0.50, -0.06], [0.40, 0.24, 0.12], 0.012, steel, 8),
-    part(new T.TorusGeometry(0.185, 0.030, 10, 34), orange, { at: [0.62, 0.17, 0.30], turn: [0.32, 0.5, 0], scale: [1, 1, 2.0] }), ...[0, 1, 2].map((k) => strut([0.62, 0.17, 0.30], [0.62 + Math.cos(k * 2.09 + 0.5) * 0.17 * 0.88, 0.17 + Math.sin(k * 2.09 + 0.5) * 0.17, 0.30 - Math.cos(k * 2.09 + 0.5) * 0.17 * 0.48], 0.010, steel, 6)));
-  return { steel: p };
 }
 function yardFrame() {   // Gerüst, in dem die Funkboje entsteht
   const p = [...buoyBody(0.12)];
@@ -234,62 +220,6 @@ function shelf() {   // jede Schublade hat ihren Platz und ihr Schild
   }
   light.push(box(1.2, 0.02, 0.03, '#ffe2a8', [0, 1.16, 0.2], [0, 0, 0], 0.004));
   return { steel: p, light };
-}
-/** Das eigene Boot, mit dem alles anfing: ein kleines Tauchboot für eine Person, Bug bei +x. lean: so liegt es im Sand */
-const LEAN = [0.17, -0.10];
-function skiff(lean = true) {
-  const shell = '#cfd0c2', petrol = '#1f6472', coal = '#1c262c', p = [], cabin = [], light = [], glass = [], side = [Math.PI / 2, 0, 0], across = [0, 0, Math.PI / 2], up = 0.72;
-  const hull = (points, color, sides = 40) => part(new T.LatheGeometry(points.map(([r, y]) => new T.Vector2(r, y)), sides), color, { at: [0, up, 0], turn: [0, 0, -Math.PI / 2] });
-  p.push(hull([[0, -1.18], [0.10, -1.17], [0.24, -1.06], [0.37, -0.82], [0.455, -0.45], [0.475, -0.10], [0.475, 0.34], [0.468, 0.37]], shell), hull([[0.480, -0.30], [0.4845, -0.28], [0.4845, -0.12], [0.480, -0.10]], petrol),
-    hull([[0.478, 0.33], [0.505, 0.345], [0.505, 0.415], [0.478, 0.43], [0.44, 0.43], [0.44, 0.33]], coal));
-  cabin.push(hull([[0.44, 0.36], [0.34, 0.345], [0.22, 0.325], [0.10, 0.305], [0, 0.30]], '#4d534e'));
-  // Rückwand: Spanten, Rohre, ein Druckmesser, die Luftflasche und ein Fach mit dem Logbuch
-  for (const y of [-0.16, 0.13]) cabin.push(box(0.022, 0.028, 0.70 - Math.abs(y) * 0.5, '#6d7269', [0.352, up + y, 0], [0, 0, 0], 0.006));
-  for (const [z, color] of [[-0.255, '#a8552a'], [-0.215, '#8f9a98'], [0.275, '#a8552a']]) cabin.push(tube([V(0.375, up - 0.30, z), V(0.375, up, z), V(0.372, up + 0.24, z * 0.86), V(0.36, up + 0.33, z * 0.5)], 0.011, 0.011, color, color, 7, 18));
-  cabin.push(can(0.052, 0.052, 0.022, '#b08a3c', [0.368, up + 0.055, -0.235], across, 22), can(0.042, 0.042, 0.024, '#e9e2cc', [0.370, up + 0.055, -0.235], across, 22), strut([0.384, up + 0.055, -0.235], [0.384, up + 0.082, -0.215], 0.004, red, 5),
-    can(0.040, 0.040, 0.25, '#c8871f', [0.40, up - 0.03, 0.245], [0, 0, 0], 16), ball(0.040, '#c8871f', [0.40, up + 0.095, 0.245]), can(0.014, 0.014, 0.05, brass, [0.40, up + 0.145, 0.245], [0, 0, 0], 8),
-    box(0.05, 0.016, 0.20, wood, [0.372, up + 0.205, 0.10], [0, 0, 0], 0.004), box(0.036, 0.085, 0.026, '#7a2f22', [0.378, up + 0.256, 0.055], [0, 0, 0], 0.004), box(0.036, 0.075, 0.022, '#2c5a68', [0.378, up + 0.251, 0.084], [0, 0, 0], 0.004), box(0.036, 0.08, 0.028, '#c9b98c', [0.378, up + 0.252, 0.118], [0.16, 0, 0], 0.004));   // Rumpf, Streifen, Ring der Kuppel, Rückwand
-  for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8; p.push(part(cylinder(0.012, 0.012, 0.018, 6), brass, { at: [0.437, up + Math.cos(a) * 0.473, Math.sin(a) * 0.473], turn: across })); }
-  glass.push(part(new T.SphereGeometry(0.455, 40, 20, 0, Math.PI * 2, 0, 1.72), '#ffffff', { at: [0.50, up, 0], turn: [0, 0, -Math.PI / 2] }));
-  // Innen: Sitz, Pult mit Anzeigen, zwei Hebel
-  cabin.push(box(0.09, 0.36, 0.30, '#7a3b26', [0.40, up - 0.02, 0], [0, 0, 0.18], 0.04), box(0.26, 0.08, 0.30, '#7a3b26', [0.50, up - 0.20, 0], [0, 0, 0.05], 0.03), box(0.12, 0.16, 0.44, coal, [0.72, up - 0.24, 0], [0, 0, -0.5], 0.025));
-  for (const z of [-0.13, 0, 0.13]) light.push(part(cylinder(0.034, 0.034, 0.012, 16), '#ffd59a', { at: [0.692, up - 0.165, z], turn: [0, 0, 1.07] }));
-  for (const z of [-0.19, 0.19]) cabin.push(strut([0.62, up - 0.25, z], [0.60, up - 0.08, z], 0.011, steel, 8), ball(0.024, red, [0.60, up - 0.07, z]));
-  light.push(part(new T.SphereGeometry(0.030, 12, 8), '#ffe7bd', { at: [0.42, up + 0.33, 0] }));
-  if (!lean) {   // Solange das Boot fährt, sitzt man am Steuer: im Taucheranzug mit Haube, beide Hände an den Hebeln
-    const suit = '#c9622a', hood = '#22424c', skin_ = '#b98463', limb = (points, r, color) => cabin.push(tube(points.map(([x, y, z]) => V(x, up + y, z)), r, r * 0.86, color, color, 10, 18));
-    cabin.push(part(new T.CapsuleGeometry(0.078, 0.15, 8, 20), suit, { at: [0.485, up - 0.045, 0], turn: [0, 0, 0.10], scale: [0.86, 1, 1.22] }), ring(0.052, 0.017, hood, [0.474, up + 0.085, 0], [Math.PI / 2, 0.1, 0]),
-      part(new T.SphereGeometry(0.066, 26, 20), hood, { at: [0.478, up + 0.150, 0], scale: [1, 1.12, 0.96] }), part(new T.SphereGeometry(0.056, 24, 18), skin_, { at: [0.497, up + 0.144, 0], scale: [0.92, 1.05, 0.80] }),
-      box(0.020, 0.030, 0.082, coal, [0.545, up + 0.160, 0], [0, 0, 0], 0.012), box(0.012, 0.019, 0.068, '#8fd0dc', [0.552, up + 0.160, 0], [0, 0, 0], 0.006), box(0.012, 0.022, 0.158, cream, [0.548, up - 0.055, 0], [0, 0, 0.1], 0.004));
-    for (const s of [-1, 1]) {
-      limb([[0.478, 0.045, s * 0.088], [0.505, -0.035, s * 0.158], [0.560, -0.075, s * 0.185], [0.598, -0.062, s * 0.190]], 0.027, suit); cabin.push(ball(0.027, hood, [0.600, up - 0.060, s * 0.190]));
-      limb([[0.480, -0.135, s * 0.055], [0.590, -0.130, s * 0.075], [0.640, -0.170, s * 0.075], [0.650, -0.27, s * 0.070]], 0.038, suit);
-    }
-  }
-  // Tauchtanks links und rechts mit Bändern, Kufen, Streben
-  for (const s of [-1, 1]) {
-    p.push(part(new T.CapsuleGeometry(0.165, 1.16, 8, 20), petrol, { at: [-0.12, up - 0.22, s * 0.545], turn: across }), part(new T.CapsuleGeometry(0.042, 1.72, 6, 12), coal, { at: [0.02, 0.045, s * 0.46], turn: across }));
-    for (const x of [-0.52, -0.02, 0.36]) p.push(ring(0.169, 0.014, coal, [x, up - 0.22, s * 0.545], [0, Math.PI / 2, 0]));
-    for (const x of [-0.55, 0.45]) p.push(strut([x, 0.06, s * 0.46], [x * 0.92, up - 0.36, s * 0.30], 0.024, steel, 9), strut([x, 0.06, s * 0.46], [x * 0.92 + 0.16, up - 0.34, s * 0.30], 0.016, steel, 8));
-    // Antrieb im Schutzring
-    p.push(part(new T.TorusGeometry(0.185, 0.028, 10, 32), orange, { at: [-1.02, up + 0.02, s * 0.44], turn: [0, Math.PI / 2, 0], scale: [1, 1, 2.0] }), can(0.050, 0.038, 0.24, coal, [-1.02, up + 0.02, s * 0.44], across, 14), strut([-0.80, up, s * 0.30], [-0.98, up + 0.02, s * 0.40], 0.030, steel, 9));
-    for (let k = 0; k < 3; k++) p.push(strut([-1.05, up + 0.02, s * 0.44], [-1.05, up + 0.02 + Math.cos(k * 2.09) * 0.18, s * 0.44 + Math.sin(k * 2.09) * 0.18], 0.010, steel, 6));
-    for (let k = 0; k < 4; k++) p.push(part(new T.BoxGeometry(0.018, 0.135, 0.055), brass, { at: [0, 0.088, 0], turn: [0, 0.6, 0] }).applyMatrix4(new T.Matrix4().makeRotationX(k * 1.571 + s)).translate(-0.94, up + 0.02, s * 0.44));
-    // Scheinwerfer am Bügel über der Kuppel, Haltegriffe
-    p.push(can(0.064, 0.048, 0.10, coal, [0.44, up + 0.60, s * 0.20], across, 16)); light.push(can(0.054, 0.054, 0.012, '#fff2d2', [0.496, up + 0.60, s * 0.20], across, 18));
-    p.push(tube([V(-0.55, up + 0.40, s * 0.20), V(-0.52, up + 0.49, s * 0.23), V(-0.22, up + 0.52, s * 0.24), V(-0.18, up + 0.43, s * 0.20)], 0.013, 0.013, steel, steel, 7, 14));
-  }
-  p.push(tube([V(0.38, up + 0.36, -0.33), V(0.39, up + 0.58, -0.30), V(0.40, up + 0.60, 0), V(0.39, up + 0.58, 0.30), V(0.38, up + 0.36, 0.33)], 0.020, 0.020, orange, orange, 9, 26));
-  // Luke, Halterung für die Drohne, Leitwerk, Antenne, Kiste
-  p.push(can(0.185, 0.205, 0.10, coal, [0.06, up + 0.49, 0], [0, 0, 0], 28), part(new T.SphereGeometry(0.178, 28, 9, 0, Math.PI * 2, 0, 1.2), shell, { at: [0.06, up + 0.478, 0], scale: [1, 0.55, 1] }), ring(0.062, 0.013, steel, [0.06, up + 0.605, 0], flat), strut([0.06, up + 0.56, 0], [0.06, up + 0.605, 0], 0.014, steel, 7));
-  for (const z of [-0.17, 0.17]) p.push(strut([-0.78, up + 0.235, z * 0.9], [-0.78, up + 0.40, z], 0.018, steel, 8), strut([-0.28, up + 0.40, z * 0.9], [-0.28, up + 0.43, z], 0.018, steel, 8));
-  p.push(wing(10, 10, (t) => { const front = 0.17 - 0.12 * t; return [t * 0.42, front, front - 0.34 + 0.10 * t, 0.020, 0.020]; }).rotateZ(Math.PI / 2).rotateY(Math.PI / 2).translate(-1.02, up + 0.12, 0));
-  p.push(strut([-0.62, up + 0.36, -0.24], [-0.66, up + 1.00, -0.28], 0.008, steel, 6), ball(0.018, red, [-0.66, up + 1.01, -0.28]), box(0.34, 0.17, 0.24, wood, [0.80, 0.14, 0], [0, 0, 0], 0.02), box(0.36, 0.025, 0.05, coal, [0.80, 0.16, 0.10]), box(0.36, 0.025, 0.05, coal, [0.80, 0.16, -0.10]));
-  const plain = (g) => { if (!g.attributes.color) g.setAttribute('color', new T.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(0.6), 3)); return g; };
-  if (lean) for (const g of light) { const c = g.attributes.color; for (let i = 0; i < c.count; i++) c.setXYZ(i, 0.20, 0.23, 0.22); }   // kein Strom: Die Lampen sind nur noch Glas
-  const out = lean ? { steel: [...p, ...cabin, ...light].map(plain), glass } : { steel: p.map(plain), cabin: cabin.map(plain), light, glass };
-  if (lean) { const m = new T.Matrix4().makeRotationFromEuler(new T.Euler(LEAN[0], 0, LEAN[1])).setPosition(0, -0.05, 0); for (const parts of Object.values(out)) for (const g of parts) g.applyMatrix4(m); }
-  return out;
 }
 function cargo() {   // Handel: ein Container schwebt am Hebeballon herab, der andere steht schon
   const p = [], light = [ball(0.04, '#ffcf8a', [0, 2.72, 0])], hang = (x, y, color, turn) => {
@@ -477,10 +407,10 @@ export class Meridian {
     yard.rotation.y = turn;
     env.group.add(boat, yard);
     // Fest gebaut ist alles Alte in je einem Netz pro Material, Neues wächst daneben kurz heran und kommt dann dazu
-    this.materials = { steel: env.steel, rust: env.rust, light: env.light, stone: env.coral, beam: this.shine(), glass: new T.MeshStandardMaterial({ color: '#8fd0dc', transparent: true, opacity: 0.20, roughness: 0.04, metalness: 0.1, envMapIntensity: 3, depthWrite: false }), rock: seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), env.stone) };
+    this.materials = { steel: env.steel, rust: env.rust, light: env.light, stone: env.coral, beam: this.shine(), glass: new T.MeshStandardMaterial({ color: '#8fd0dc', transparent: true, opacity: 0.20, roughness: 0.04, metalness: 0.1, envMapIntensity: 3, depthWrite: false }), rock: seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), env.stone), hide: hide(), dome: acrylic() };
     this.fixed = Object.fromEntries(['boat', 'yard'].map((where) => [where, Object.fromEntries(Object.keys(this.materials).map((name) => {
       const mesh = new T.Mesh(new T.BufferGeometry(), this.paint(name, where));
-      mesh.castShadow = false; mesh.receiveShadow = name !== 'light' && name !== 'beam' && name !== 'glass'; mesh.renderOrder = name === 'beam' || name === 'glass' ? 4 : 0; mesh.visible = false;
+      mesh.castShadow = false; mesh.receiveShadow = !['light', 'beam', 'glass', 'dome'].includes(name); mesh.renderOrder = ['beam', 'glass', 'dome'].includes(name) ? 4 : 0; mesh.visible = false;
       this[where].add(mesh);
       return [name, mesh];
     }))]));
@@ -616,15 +546,16 @@ export class Meridian {
 
   /** Das eigene Boot als bewegliche Gruppe. home: sein Platz, lean: wie es dort liegt */
   loose() {
-    const thing = THINGS.find(({ make }) => make === skiff), [x, , z] = this.shapes(thing) && thing.root, c = Math.cos(this.turn), s = Math.sin(this.turn), group = new T.Group(), lamps = this.materials.light.clone(), glow = { value: 0 };
+    const thing = THINGS.find(({ make }) => make === skiff), [x, , z] = this.shapes(thing) && thing.root, c = Math.cos(this.turn), s = Math.sin(this.turn), group = new T.Group(), lamps = this.materials.light.clone(), glow = { value: 0 }, crash = { value: 0 }, coat = hide(crash);
     // Innen brennt eine kleine Lampe über dem Sitz
     const cabin = seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), { uniforms: { uCabin: glow }, vertexHead: 'varying vec3 vPart, vFace;', vertex: 'vPart = position; vFace = normal;', fragmentHead: 'varying vec3 vPart, vFace; uniform float uCabin;',
       fragment: '{ vec3 to = vec3(0.60, 1.03, 0.0) - vPart; float far = dot(to, to); totalEmissiveRadiance += diffuseColor.rgb * vec3(2.3, 1.55, 0.85) * uCabin * (0.12 + max(0.0, dot(normalize(vFace), to / sqrt(far)))) / (0.45 + far * 5.0); }' });
     for (const [name, parts] of Object.entries(skiff(false))) {
-      const mesh = new T.Mesh(weld(T.mergeGeometries(parts.map((g) => { g = g.index ? g.toNonIndexed() : g; g.deleteAttribute('uv'); return g; }))), name === 'light' ? lamps : name === 'cabin' ? cabin : name === 'steel' ? this.fittings : this.materials[name]);
-      mesh.renderOrder = name === 'glass' ? 4 : 0;
+      const mesh = new T.Mesh(weld(T.mergeGeometries(parts.map((g) => { g = g.index ? g.toNonIndexed() : g; g.deleteAttribute('uv'); return g; }))), name === 'light' ? lamps : name === 'cabin' ? cabin : name === 'hide' ? coat : name === 'steel' ? this.fittings : this.materials[name]);
+      mesh.renderOrder = name === 'dome' ? 4 : 0;
       group.add(mesh);
     }
+    const props = PROPS.map((at, i) => { const mesh = new T.Mesh(weld(T.mergeGeometries(propeller(i * 2 - 1))), this.fittings); mesh.position.set(...at); group.add(mesh); return mesh; });
     const rays = this.shine(), cones = [-1, 1].map((side_) => {   // die beiden Lichtkegel, nach vorn hin immer schwächer
       const g = new T.CylinderGeometry(0.06, 0.62, 4.2, 30, 14, true).translate(0, -2.1, 0).rotateZ(Math.PI / 2 - 0.16).rotateY(-0.07 * side_).translate(0.50, 1.32, 0.20 * side_), p = g.attributes.position, tone = [];
       for (let i = 0; i < p.count; i++) { const k = 1.35 * Math.max(0, 1 - (p.getX(i) - 0.5) / 4.2) ** 2.2; tone.push(k, k * 0.90, k * 0.68); }
@@ -633,7 +564,7 @@ export class Meridian {
     const beam = new T.Mesh(T.mergeGeometries(cones), rays); beam.renderOrder = 5; group.add(beam);
     this.env.group.add(group);
     const home = V(this.x + x * c + z * s, thing.root[1] - 0.05, this.z - x * s + z * c);
-    return { group, home, lamps, beam, cabin: glow, lean: LEAN, turn: this.turn + thing.turn, done: () => { group.removeFromParent(); for (const mesh of group.children) mesh.geometry.dispose(); lamps.dispose(); cabin.dispose(); rays.dispose(); } };
+    return { group, home, lamps, beam, props, crash, cabin: glow, lean: LEAN, turn: this.turn + thing.turn, done: () => { group.removeFromParent(); for (const mesh of group.children) mesh.geometry.dispose(); for (const m of [lamps, cabin, rays, coat]) m.dispose(); } };
   }
 
   /** Über Wasser ist der Rumpf nass und die Scheinwerfer vom Hof sind weit weg */
