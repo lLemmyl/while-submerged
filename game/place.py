@@ -79,6 +79,22 @@ def _reachable(box, screens):
     return False
 
 
+def sharp():
+    """Sagt Windows, dass sich das Spiel selbst um jeden Bildschirm kümmert. Sonst zeichnet es überall so fein wie auf dem Hauptbildschirm,
+    und Windows rechnet das fertige Bild danach um: auf dem einen Bildschirm vergeblich viele Bildpunkte, auf dem anderen ein unscharfes Bild.
+    Muss vor dem ersten Fenster stehen. Vor Windows 10 (1703) bleibt es, wie es war."""
+    with contextlib.suppress(AttributeError, OSError):
+        set_context = ctypes.WinDLL("user32").SetProcessDpiAwarenessContext
+        set_context.argtypes = [ctypes.c_void_p]
+        return bool(set_context(ctypes.c_void_p(-4)))   # PER_MONITOR_AWARE_V2
+    return False
+
+
+def least(dpi, work):
+    """Die kleinste Fenstergröße auf diesem Bildschirm in echten Bildpunkten, nie größer als er selbst"""
+    return tuple(min(size * dpi // 96, room) for size, room in zip(LEAST, work[2:]))
+
+
 class Windows:
     """Alles in echten Bildpunkten. Für ein Fenster auf einem Bildschirm mit anderer Vergrößerung rechnet Windows sonst um."""
     BORDER = 0x00CF0000   # WS_OVERLAPPEDWINDOW: Titelleiste, Rand und Knöpfe
@@ -92,9 +108,10 @@ class Windows:
         self.Placement, self.types = Placement, wintypes
         self.user32 = ctypes.WinDLL("user32")   # eigene Kopie, pywebview ruft dieselben Funktionen mit anderen Angaben auf
         for name in ("GetWindowRect", "GetWindowPlacement", "SetWindowPlacement", "IsZoomed", "IsIconic", "MonitorFromWindow",
-                     "GetWindowLongW", "SetWindowLongW", "SetWindowPos", "SetThreadDpiAwarenessContext"):
+                     "GetWindowLongW", "SetWindowLongW", "SetWindowPos", "SetThreadDpiAwarenessContext", "SetWindowLongPtrW", "CallWindowProcW"):
             with contextlib.suppress(AttributeError):   # das letzte erst seit Windows 10
-                getattr(self.user32, name).restype = ctypes.c_void_p if name in ("MonitorFromWindow", "SetThreadDpiAwarenessContext") else ctypes.c_long
+                pointer = name in ("MonitorFromWindow", "SetThreadDpiAwarenessContext", "SetWindowLongPtrW")
+                getattr(self.user32, name).restype = ctypes.c_void_p if pointer else ctypes.c_ssize_t if name == "CallWindowProcW" else ctypes.c_long
         self.window, self.path = window, path
         self.saved = read(path)
         self.full = False
@@ -147,7 +164,9 @@ class Windows:
         self.form = self.window.native
         self.handle = ctypes.c_void_p(self.form.Handle.ToInt64())
         with self._pixels():
-            box, big, full = fit(self.saved, self.screens())
+            screens = self.screens()
+            box, big, full = fit(self.saved, screens)
+            self._limit((self._around(box, screens) or screens[0])["dpi"])
             self.form.StartPosition = FormStartPosition.Manual
             self.form.WindowState = FormWindowState.Normal
             # Zweimal: Beim Wechsel auf einen Bildschirm mit anderer Vergrößerung kann Windows die Größe noch einmal anpassen
@@ -157,9 +176,34 @@ class Windows:
                 self._enter()
             elif big:
                 self.form.WindowState = FormWindowState.Maximized
+        _careful(self._follow)()
         note = _careful(self.note)
         self.form.ResizeEnd += lambda *_: note()   # verschoben oder an einem Rand gezogen
         self.form.Deactivate += lambda *_: note()  # falls der Rechner später einfach ausgeht
+
+    def _limit(self, dpi):
+        """Wie klein man das Fenster ziehen kann, je nach Vergrößerung des Bildschirms"""
+        from System.Drawing import Size
+        self.form.MinimumSize = Size(*least(dpi, max((s["work"] for s in self.screens() if s["dpi"] == dpi), default=(0, 0, 99999, 99999), key=lambda work: work[2])))
+
+    def _follow(self):
+        """Kommt das Fenster auf einen Bildschirm mit anderer Vergrößerung, schickt Windows die passende neue Größe. Die Seite darin passt sich selbst an."""
+        call, wt = self.user32.CallWindowProcW, self.types
+        call.argtypes = [ctypes.c_void_p, ctypes.c_void_p, wt.UINT, ctypes.c_size_t, ctypes.c_ssize_t]
+        self.user32.SetWindowLongPtrW.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p]
+
+        def moved(dpi, box):
+            self._limit(dpi)
+            self.user32.SetWindowPos(self.handle, None, *(self._here(self.screens())["screen"] if self.full else box), 0x14)
+
+        @ctypes.WINFUNCTYPE(ctypes.c_ssize_t, ctypes.c_void_p, wt.UINT, ctypes.c_size_t, ctypes.c_ssize_t)
+        def hear(handle, message, first, second):
+            if message == 0x02E0:   # WM_DPICHANGED
+                _careful(lambda: moved(first & 0xFFFF, _box(wt.RECT.from_address(second))))()
+                return 0
+            return call(before, handle, message, first, second) or 0
+        self.hear = hear   # muss so lange leben wie das Fenster
+        before = self.user32.SetWindowLongPtrW(self.handle, -4, ctypes.cast(hear, ctypes.c_void_p))   # GWLP_WNDPROC
 
     def toggle_fullscreen(self):
         from System import Func, Type

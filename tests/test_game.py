@@ -2724,6 +2724,12 @@ class PlaceTests(unittest.TestCase):
             self.assertEqual(place.read(path), good)
             self.assertEqual(os.listdir(folder), ["window.json"])
 
+    def test_smallest_size(self):
+        self.assertEqual(place.least(96, self.LEFT["work"]), place.LEAST)
+        self.assertEqual(place.least(192, self.MAIN["work"]), tuple(2 * size for size in place.LEAST))
+        for dpi, work in ((192, [0, 0, 1366, 728]), (240, [0, 0, 1920, 1040])):   # nie größer als der Bildschirm
+            self.assertTrue(all(size <= room for size, room in zip(place.least(dpi, work), work[2:])))
+
     def test_not_part_of_a_save(self):
         """Der Platz gehört zum Computer: Ein mitgenommener Spielstand bringt ihn nicht auf einen anderen."""
         for name in ("parcel.py", "server.py"):

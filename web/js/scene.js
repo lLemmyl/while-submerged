@@ -258,6 +258,17 @@ export class Scene {
   setQuality(name, saved) {
     this.governor = new Governor(name, devicePixelRatio || 1, saved ?? guess(this.gpu), software(this.gpu));
     this.applyQuality();
+    this.watchScreen(name);
+  }
+
+  /** Auf einem anderen Bildschirm (oder nach dem Zoomen der Seite) hat ein Punkt andere Bildpunkte. Dann wird sofort so fein gezeichnet, wie er zeigen kann. */
+  watchScreen(name) {
+    this.screen?.abort();
+    this.screen = new AbortController();
+    matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener('change', () => {
+      this.setQuality(name, this.governor.id);
+      this.timer.ms = null;
+    }, { once: true, signal: this.screen.signal });
   }
 
   /**

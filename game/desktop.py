@@ -192,6 +192,7 @@ def run_window(url, data):
         return False
     if sys.platform == "win32":
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("WhileSubmerged.Game")
+        place.sharp()
     webview.settings["ALLOW_DOWNLOADS"] = True   # Fotomodus
     window = webview.create_window(NAME, url, width=place.SIZE[0], height=place.SIZE[1], min_size=place.LEAST, maximized=True,
                                    background_color="#03141D", text_select=True, zoomable=True)
