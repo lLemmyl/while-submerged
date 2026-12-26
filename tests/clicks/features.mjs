@@ -5,6 +5,7 @@ import os from 'node:os';
 import { open, sleep, until } from './browser.mjs';
 const [, , lang = 'de', part = '1', size] = process.argv,
   PART = Number(part);
+if (!(PART >= 1 && PART <= 4)) throw Error(`Welcher Teil? 1 bis 4 statt ${part}`);
 const {
   data: d,
   width: W,

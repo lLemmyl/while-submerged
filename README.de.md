@@ -105,7 +105,8 @@ Alle Funktionen stehen im Spiel im Reiter **Handbuch**.
 - `web/`: 3D-Oberfläche. `js/scene.js` Spielfeld, `js/models.js` Modelle, `js/environment.js`
   und `js/nature.js` Umgebung, `js/shaders.js`, `js/textures.js` und `js/post.js` Oberflächen und
   Licht, `js/audio.js` Musik und Effekte, `js/main.js` Anzeigen. Modelle, Meer und Töne entstehen im Code, dafür gibt es
-  keine Dateien. Bilder sind nur Stahl und Papier der Fenster (`web/surfaces/`, berechnet von `packaging/surfaces.py`) und die
+  keine Dateien. Bilder sind nur die Bauteile der Zentrale (`web/surfaces/`: Tasten, Anzeigen und Rahmen aus den
+  3D-Modellen in `packaging/console.py` und `packaging/goods.py`, gerechnet mit Blender, Papier und Leder aus `packaging/surfaces.py`) und die
   Tuschezeichnungen im Logbuch (`web/drawings/`, aus den 3D-Modellen gemacht von `packaging/drawings.mjs` und `packaging/drawings.py`)
 - `web/vendor/`: Three.js, CodeMirror und Schriften (Lizenzen in `LICENSES.txt`)
 - `extras/`: **Spoiler:** beste Farm für volle Upgrades
