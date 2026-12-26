@@ -81,7 +81,7 @@ const SEA_FRAGMENT = /* glsl */`
     vec2 drop = toward * cos(ring * 42.0) * exp(-ring * ring * 420.0) * (1.0 - beat) * 0.9 * smoothstep(17.0, 6.0, away);
     vec2 slope = w.yz * mix(0.45, 1.0, calm) + small.xy * calm + drop;
     vec3 n = normalize(vec3(-slope.x, 1.0, -slope.y)), mirror = reflect(-view, n); mirror.y = abs(mirror.y) + 0.02;
-    float fresnel = 0.02 + 0.98 * pow(1.0 - max(dot(n, view), 0.0), 5.0), crest = smoothstep(0.1, 1.6, w.x);
+    float fresnel = 0.02 + 0.98 * pow(clamp(1.0 - dot(n, view), 0.0, 1.0), 5.0), crest = smoothstep(0.1, 1.6, w.x);
     vec3 sky = heaven(normalize(mirror), 0.6), deep = mix(vec3(0.0018, 0.0080, 0.0115), vec3(0.006, 0.040, 0.046), crest) * (1.0 + 3.2 * uBolt.x);
     vec3 c = mix(deep, sky, min(fresnel, 0.82));
     vec3 light = normalize(vec3(sin(uBolt.y), 0.30, -cos(uBolt.y))); c += vec3(0.70, 0.86, 1.15) * uBolt.x * pow(max(dot(mirror, light), 0.0), 26.0) * 0.9;

@@ -102,6 +102,12 @@ export function seaMaterial(material, extra = {}) {
   return material;
 }
 
+// Kristall: Schlieren im Inneren und ein heller Rand. Auf dem Feld und in der Kristallspalte (crevice.js) derselbe Stoff
+export const CRYSTAL = /* glsl */`vec3 eye = normalize(vViewPosition); float rim = pow(clamp(1.0 - abs(dot(normalize(normal), eye)), 0.0, 1.0), 2.0);
+        vec3 deep = refract(-eye, normalize(normal), 0.65);   // Schlieren im Inneren wandern mit dem Blickwinkel
+        float vein = texture2D(tRock, vWorld.xy * 0.45 + deep.xy * 0.22).b * texture2D(tRock, vWorld.zy * 0.3 - deep.yx * 0.3).b;
+        totalEmissiveRadiance += vColor.rgb * (0.06 + rim * 0.42 + vein * vein * 0.8);`;
+
 // Das Auge der Drohne: eine Kameralinse mit Blende, leuchtender Iris und Spiegelungen. Ab und zu blinzelt es, und die Blende regelt nach
 export const EYE_VERTEX = /* glsl */`varying vec3 vPart, vN, vV; void main() { vPart = normalize(position); vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`;
 export const EYE_FRAGMENT = /* glsl */`varying vec3 vPart, vN, vV; uniform float uTime, uWake;
@@ -115,7 +121,7 @@ void main() {
   c = mix(c, vec3(0.030, 0.045, 0.055) * (0.5 + facing), smoothstep(0.84, 0.88, r));   // Fassung
   float lid = max(pow(max(0.0, sin(uTime * 0.43 + 1.0)), 90.0), 1.0 - uWake);   // uWake: im Einstiegsfilm geht es zum ersten Mal auf
   c *= 0.04 + 0.96 * smoothstep(0.0, 0.25, uWake); c *= 1.0 - 0.92 * lid * smoothstep(0.02, 0.0, abs(vPart.y) - 1.0 + lid * 1.02);
-  vec3 h = normalize(normalize(vV) + normalize(vec3(-0.35, 0.8, 0.45))); c += vec3(1.6, 1.9, 1.9) * pow(max(dot(normalize(vN), h), 0.0), 130.0) + vec3(0.10, 0.28, 0.30) * pow(1.0 - facing, 3.0);
+  vec3 h = normalize(normalize(vV) + normalize(vec3(-0.35, 0.8, 0.45))); c += vec3(1.6, 1.9, 1.9) * pow(max(dot(normalize(vN), h), 0.0), 130.0) + vec3(0.10, 0.28, 0.30) * pow(max(1.0 - facing, 0.0), 3.0);
   gl_FragColor = vec4(c, 1.0);
 }`;
 

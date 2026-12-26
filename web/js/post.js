@@ -91,7 +91,7 @@ const COMPOSE = /* glsl */`
 const HALF = /* glsl */`
   varying vec2 vUv; ${DEPTH} ${COMPOSE}
   void main() {
-    vec3 c = min(apply(texture2D(tScene, vUv).rgb, texture2D(tLight, vUv).rg), vec3(14.0));
+    vec3 c = clamp(apply(clamp(texture2D(tScene, vUv).rgb, 0.0, 14.0), texture2D(tLight, vUv).rg), 0.0, 14.0);   // clamp statt min: Eine ungültige Zahl wird 0 und nicht zum hellsten Punkt
     gl_FragColor = vec4(c, blurAt(depthAt(vUv)));
   }`;
 
@@ -110,7 +110,7 @@ const LENS = /* glsl */`
 
 const DOWN = /* glsl */`
   varying vec2 vUv; uniform sampler2D tSource; uniform vec2 uTexel; uniform float uThreshold;
-  vec3 tap(float x, float y) { return min(texture2D(tSource, vUv + vec2(x, y) * uTexel).rgb, vec3(14.0)); }
+  vec3 tap(float x, float y) { return clamp(texture2D(tSource, vUv + vec2(x, y) * uTexel).rgb, 0.0, 14.0); }
   void main() {
     vec3 c = tap(0.0, 0.0) * 0.25 + (tap(-1.0, -1.0) + tap(1.0, -1.0) + tap(-1.0, 1.0) + tap(1.0, 1.0)) * 0.125
       + (tap(-2.0, 0.0) + tap(2.0, 0.0) + tap(0.0, -2.0) + tap(0.0, 2.0)) * 0.0625;
@@ -139,7 +139,7 @@ const FINAL = /* glsl */`
     const mat3 b = mat3(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602);
     return clamp(b * fit(a * c), 0.0, 1.0);
   }
-  vec3 at(vec2 uv) { return min(texture2D(tScene, uv).rgb, vec3(14.0)); }
+  vec3 at(vec2 uv) { return clamp(texture2D(tScene, uv).rgb, 0.0, 14.0); }
   void main() {
     vec2 d = vUv - 0.5;
     float r2 = dot(d, d), depth = depthAt(vUv);

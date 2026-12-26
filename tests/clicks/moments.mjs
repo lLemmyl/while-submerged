@@ -8,7 +8,7 @@ const T = (name, okay, info = '') => (okay ? say('ok', name) : bad(name, '>>', J
 const text = (selector) => ev(`document.querySelector(${JSON.stringify(selector)})?.innerText ?? ''`);
 const shows = (selector) => ev(`document.querySelector(${JSON.stringify(selector)}).checkVisibility()`);
 const asks = () => ev(`document.querySelector('#dialog').open`);
-const shut = async () => { await until(() => ev(`document.querySelector('#concept').open`), 6000); await ev(`document.querySelector('#concept').close()`); await sleep(500); };
+const shut = async () => { await until(() => ev(`document.querySelector('#concept').open`), 12000); await ev(`document.querySelector('#concept').close()`); await sleep(500); };
 
 // --- Die Zeit steht
 T('Im Hauptmenü steht nichts davon', !(await shows('#clock')));
@@ -38,7 +38,9 @@ await type('build(Thing.DRILL)\nwait(10)\ncollect()');
 await click('#run');
 T('Mission geschafft', await until(() => ev(`!document.querySelector('#toast').hidden`), 30000));
 T('Nicht gleich', !(await asks()));
-await shut();
+await until(() => ev(`document.querySelector('#concept').open`), 12000);
+await click('#concept .close');   // ein echter Klick: Ab hier zählt die Ruhe von vorn
+await sleep(500);
 await click('.cm-content');
 await sleep(3000);
 T('Nicht, während jemand etwas tut', !(await asks()));

@@ -19,7 +19,9 @@ const around = (n, make, from = 0) => Array.from({ length: n }, (_, i) => { cons
 /** Rohstoffe: ab wie viel insgesamt Gesammeltem der erste Brocken liegt und wann der Behälter voll ist */
 const FULL = { nodule: [6, 30000], ore: [6, 60000], crystal: [10, 200000], data: [5, 5000], relic: [1, 1000], pearl: [2, 4000], coin: [2, 5000], alloy: [1, 60], glass: [1, 60], circuit: [1, 60], engine: [1, 20], module: [1, 10] };
 const ITEMS = Object.keys(FULL), GEAR = ['drive', 'speed', 'size', 'growth', 'cooling', 'beacons', 'sonar', 'tuner', 'lookout', 'fast_forward', 'fleet'], SLOTS = [...ITEMS, ...GEAR];
-const HALF = 3.6;   // für diese halbe Feldbreite sind die Plätze unten gedacht. Ist das Feld gerade kleiner, rückt alles nach
+const HALF = 3.6, POST = 3.71;   // für diese halbe Feldbreite sind die Plätze unten gedacht, und dort steht dann der Eckpfosten. Ist das Feld gerade kleiner, rückt alles nach
+/** Wie weit alles nachrückt [hinten, an den Seiten, an den Ecken]. half: halbe Feldbreite, scale: Größe der Umgebung. Das Lager bleibt immer neben dem Eckpfosten, der seine Größe nicht ändert. */
+export function shifts(half, scale) { const post = half + 0.2 / scale; return [half - HALF, Math.max(half - HALF, post + 0.17 / scale - 3.80), post - POST]; }
 
 /** Ein Brocken Gestein mit weichen Kanten */
 function stone(seed, rough, color, pose) {
@@ -30,7 +32,9 @@ function stone(seed, rough, color, pose) {
   return part(w, color, pose);
 }
 /** Alle Behälter stehen im Raster rechts vom Feld, die ersten hinten, wo man sie am besten sieht */
-const spotOf = (i) => [4.24 + (i % 2) * 0.80, -2.72 + Math.floor(i / 2) * 0.86];
+/** Womit ein Gerät mitrückt: an der Ecke mit dem Pfosten, sonst zur Seite oder nach hinten */
+const pushOf = (x, z) => (Math.abs(x) > 3.9 ? (Math.abs(z) > 3 ? [2 * Math.sign(x), 2 * Math.sign(z)] : [Math.sign(x), 0]) : [0, -1]);
+const spotOf = (i) => [4.24 + (i % 2) * 0.82, -2.72 + Math.floor(i / 2) * 0.86];
 
 /** Baut den Behälter eines Rohstoffs um den Nullpunkt: feste Teile und die Stücke, die nach und nach hineinkommen */
 const STORES = {
@@ -184,7 +188,7 @@ const PARTS = {
     p.push(ball(0.020, brass, [0, 0.553, 0]));
     return { p, light: [ring(0.112, 0.008, '#ffb45a', [0, 0.40, 0], flat)], phase: 0.2 + i * 0.3 };
   }]),
-  size: [[0, 4.12, -3.62, flood(-0.95)], [1, -4.20, -3.62, flood(0.95)], [2, 4.10, 2.95, flood(-2.2)], [3, -4.20, 3.05, flood(2.2)], [4, -4.95, -0.30, flood(1.571)], [5, 5.66, 0.45, flood(-1.571)]],
+  size: [[0, 4.80, -4.26, flood(-0.95)], [1, -4.24, -4.22, flood(0.95)], [2, 4.20, 3.68, flood(-2.2)], [3, -4.22, 3.78, flood(2.2)], [4, -4.98, -0.30, flood(1.571)], [5, 5.74, 0.45, flood(-1.571)]],
   growth: [0, 1, 2].map((i) => [i, -0.88 + i * 0.34, -4.46, () => {   // Nährstoffe in Glaszylindern
     const h = 0.40 - i * 0.04, p = [can(0.135, 0.15, 0.07, dark, [0, 0.05, 0]), can(0.12, 0.13, 0.05, brass, [0, 0.105 + h, 0]), can(0.03, 0.03, 0.06, steel, [0, 0.155 + h, 0], [0, 0, 0], 10), ring(0.04, 0.010, '#b8432e', [0, 0.195 + h, 0], flat, 14)];
     p.push(...around(3, (c, s) => [strut([c * 0.128, 0.08, s * 0.128], [c * 0.128, 0.10 + h, s * 0.128], 0.008, brass, 6)]));
@@ -218,11 +222,11 @@ const PARTS = {
     const k = 1 - i * 0.22, p = [box(0.20 * k, 0.10, 0.28 * k, '#8a5a30', [0, 0.07, 0]), can(0.012, 0.014, 0.12 * k, steel, [0, 0.12 + 0.06 * k, 0], [0, 0, 0], 10), ...[-1, 1].map((s) => strut([s * 0.048 * k, 0.12 + 0.17 * k, 0], [s * 0.048 * k, 0.12 + 0.46 * k, 0], 0.013, '#c9d6dc', 8)), part(new T.TorusGeometry(0.048 * k, 0.013, 8, 16, Math.PI), '#c9d6dc', { at: [0, 0.12 + 0.17 * k, 0], turn: [Math.PI, 0, 0] })];
     return { p, light: [can(0.026, 0.026, 0.006, '#b58cff', [0, 0.07, 0.143 * k], flat, 14)], phase: 0.6 + i * 0.2 };
   }]),
-  lookout: [[0, 3.20, -4.42, () => {   // Fernrohr auf Dreibein
+  lookout: [[0, 3.08, -4.42, () => {   // Fernrohr auf Dreibein
     const p = [...around(3, (c, s) => [strut([c * 0.20, 0, s * 0.20], [0, 0.46, 0], 0.013, wood, 7)], 0.2), ball(0.035, brass, [0, 0.47, 0]), can(0.034, 0.034, 0.22, brass, [0, 0.52, 0.02], [1.15, 0, 0], 18), can(0.045, 0.045, 0.18, '#6b4526', [0, 0.60, 0.20], [1.15, 0, 0], 18), ring(0.047, 0.009, brass, [0, 0.635, 0.28], [-0.42, 0, 0], 18), ring(0.047, 0.009, brass, [0, 0.565, 0.12], [-0.42, 0, 0], 18), can(0.045, 0.03, 0.03, rubber, [0, 0.465, -0.10], [1.15, 0, 0], 14)];
     return { p, light: [part(new T.CircleGeometry(0.040, 18), '#9fe8ff', { at: [0, 0.639, 0.289], turn: [-0.42, 0, 0] })], phase: 0.1 };
   }]],
-  fast_forward: [[0, 3.66, -4.30, () => {   // die Schiffsuhr für den Zeitraffer
+  fast_forward: [[0, 3.50, -4.38, () => {   // die Schiffsuhr für den Zeitraffer
     const p = [can(0.11, 0.15, 0.06, dark, [0, 0.04, 0]), can(0.024, 0.030, 0.52, brass, [0, 0.30, 0], [0, 0, 0], 12), can(0.135, 0.135, 0.07, brass, [0, 0.66, 0], flat, 30), can(0.115, 0.115, 0.006, '#efe6c8', [0, 0.66, 0.036], flat, 28), ring(0.120, 0.010, '#8a6420', [0, 0.66, 0.037], [0, 0, 0], 28), box(0.010, 0.075, 0.006, rubber, [0.014, 0.69, 0.043], [0, 0, -0.45], 0.002), box(0.008, 0.095, 0.006, '#b8432e', [-0.034, 0.645, 0.044], [0, 0, 1.15], 0.002)];
     p.push(...around(12, (c, s, a, i) => [box(i % 3 ? 0.005 : 0.009, 0.020, 0.004, rubber, [c * 0.096, 0.66 + s * 0.096, 0.041], [0, 0, a - Math.PI / 2], 0.001)]));
     return { p, turn: -0.25 };
@@ -234,9 +238,9 @@ const PARTS = {
   }]),
 };
 
-/** Das Kabel vom Boot zum Verteiler und weiter unter das Feld, mit kleinen Lampen. Es liegt auf dem Sand auf und ist hier und da festgemacht */
+/** Das Kabel vom Kasten im Hof (lead in meridian.js) zum Verteiler und weiter unter das Feld, mit kleinen Lampen. Es liegt auf dem Sand auf und ist hier und da festgemacht */
 function cable(ground) {
-  const p = [], light = [], way = [[-3.35, -8.35], [-2.95, -7.75], [-3.45, -6.95], [-3.95, -6.05], [-3.30, -5.35], [-2.80, -4.90], [-2.75, -4.50]].map(([x, z], i) => V(x, i ? ground(x, z) + 0.035 : ground(x, z) + 0.34, z));
+  const p = [], light = [], way = [[-3.30, -7.90], [-3.10, -7.45], [-2.98, -6.90], [-2.90, -6.35], [-3.08, -5.75], [-3.02, -5.18], [-2.80, -4.82], [-2.75, -4.50]].map(([x, z], i) => V(x, i ? ground(x, z) + 0.035 : ground(x, z) + 0.12, z));
   const curve = new T.CatmullRomCurve3(way), points = curve.getSpacedPoints(46), push = (z) => T.MathUtils.smoothstep(z, -6.4, -4.7);
   points.forEach((q, i) => { if (i > 3) q.y = Math.max(q.y, ground(q.x, q.z) + 0.03); });
   p.push([tube(points, 0.034, 0.034, rubber, '#26323a', 9, 92), push]);
@@ -247,11 +251,11 @@ function cable(ground) {
   return { p, light };
 }
 
-const LOOK = (n) => ({ vertexHead: `attribute vec3 aHave, aRoot, aPush; uniform float uHave[${n}], uShift; varying float vPhase;`, fragmentHead: 'varying float vPhase; uniform float uRun;',
-  // aHave: Platz in uHave, ab welchem Wert es da ist, wie hoch es herabfällt. aRoot: worum es wächst. aPush: wie es mit dem Feldrand rückt, dazwischen das Leuchten
+const LOOK = (n) => ({ vertexHead: `attribute vec3 aHave, aRoot, aPush; uniform float uHave[${n}]; uniform vec3 uShift; varying float vPhase;`, fragmentHead: 'varying float vPhase; uniform float uRun;',
+  // aHave: Platz in uHave, ab welchem Wert es da ist, wie hoch es herabfällt. aRoot: worum es wächst. aPush: wie es mit dem Feldrand rückt, dazwischen das Leuchten. x mit den Seiten, z nach hinten, ±2 mit der Ecke
   vertex: /* glsl */`{ float k = clamp(uHave[int(aHave.x + 0.5)] - aHave.y, 0.0, 1.0), q = k - 1.0, left = q * q;
       transformed = aRoot + (transformed - aRoot) * max(0.0, 1.0 + 2.2 * q * left + 1.2 * left);
-      transformed.y += aHave.z * left * step(0.001, k); transformed.xz += aPush.xz * uShift; vPhase = aPush.y; }` });
+      transformed.y += aHave.z * left * step(0.001, k); transformed.xz += abs(aPush.x) > 1.5 ? aPush.xz * 0.5 * uShift.z : aPush.xz * uShift.yx; vPhase = aPush.y; }` });
 
 export class Traces {
   /** ground(x, z): Höhe des Bodens, material: das Stahl der Umgebung */
@@ -263,7 +267,7 @@ export class Traces {
     this.count = {};
     this.roots = [];     // Platz jedes Behälters und Geräts, für den aufwirbelnden Sand
     this.run = 0;
-    this.look = { uHave: { value: this.have }, uShift: { value: 0 }, uRun: { value: 0 } };
+    this.look = { uHave: { value: this.have }, uShift: { value: new T.Vector3() }, uRun: { value: 0 } };
     const stamp = (name, g, slot, order, drop, root, push, phase = 0) => all[name].push([bare(g), slot, order, drop, root, push, phase]);
     ITEMS.forEach((item, slot) => {
       const { p, light = [], glass = [], pieces, turn = 0 } = STORES[item](), [x, z] = spotOf(slot), y = ground(x, z) - 0.02, yaw = turn + (rnd() - 0.5) * 0.14, set = (g) => g.rotateY(yaw).translate(x, y, z), root = [x, y, z];
@@ -280,9 +284,9 @@ export class Traces {
     });
     GEAR.forEach((name, i) => {
       const slot = ITEMS.length + i;
-      this.roots.push(PARTS[name].map(([, x, z]) => [x, ground(x, z), z, Math.abs(x) > 3.9 ? Math.sign(x) : 0, Math.abs(x) > 3.9 ? 0 : 1]));
+      this.roots.push(PARTS[name].map(([, x, z]) => [x, ground(x, z), z, ...pushOf(x, z)]));
       for (const [order, x, z, make] of PARTS[name]) {
-        const { p, light = [], glass = [], beam = [], soft = [], phase = 0, turn = 0, root = 0 } = make(), y = ground(x, z) - 0.02, set = (g) => g.rotateY(turn).translate(x, y, z), foot = [x, y + root, z], push = Math.abs(x) > 3.9 ? [Math.sign(x), Math.abs(z) > 2.8 ? Math.sign(z) : 0] : [0, -1];
+        const { p, light = [], glass = [], beam = [], soft = [], phase = 0, turn = 0, root = 0 } = make(), y = ground(x, z) - 0.02, set = (g) => g.rotateY(turn).translate(x, y, z), foot = [x, y + root, z], push = pushOf(x, z);
         for (const [kind, list] of [['steel', p], ['light', light], ['glass', glass], ['beam', beam]]) for (const g of list) stamp(kind, set(g), slot, order, 0, foot, push, kind === 'light' ? phase : 0);
         for (const [g, glow] of soft) stamp('steel', set(g), slot, order, 0, foot, push, glow);
       }
@@ -315,7 +319,7 @@ export class Traces {
       diffuseColor.rgb *= b; }`);
     const beams = glow({ transparent: true, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide, fog: false }, 'diffuseColor.rgb *= 0.16 * pow(clamp(1.0 - vSpan / 2.7, 0.0, 1.0), 1.6) * smoothstep(0.02, 0.85, vFace);');
     const glass = seaMaterial(new T.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.03, metalness: 0.1, transparent: true, opacity: 0.16, envMapIntensity: 4, depthWrite: false }), { ...look, uniforms: this.look, caustics: '0.0',
-      fragment: '{ float edge = pow(1.0 - abs(dot(normalize(vViewPosition), normalize(vNormal))), 2.0); diffuseColor.rgb *= vec3(0.62, 0.90, 0.93); diffuseColor.a = 0.06 + 0.40 * edge; }' });
+      fragment: '{ float edge = pow(max(1.0 - abs(dot(normalize(vViewPosition), normalize(vNormal))), 0.0), 2.0); diffuseColor.rgb *= vec3(0.62, 0.90, 0.93); diffuseColor.a = 0.06 + 0.40 * edge; }' });
     this.group = new T.Group();
     this.group.add(...[['steel', hull], ['light', lamps], ['glass', glass], ['beam', beams]].map(([name, material], i) => { const mesh = new T.Mesh(join(all[name]), material); mesh.frustumCulled = false; mesh.receiveShadow = i === 0; mesh.renderOrder = [0, 0, 3, 4][i]; return mesh; }));
   }
@@ -333,15 +337,16 @@ export class Traces {
   }
 
   /** half: halbe Feldbreite in den Maßen der Umgebung, puff(x, y, z): lässt Sand aufwirbeln */
-  update(dt, half, running, reduced, puff) {
-    this.look.uShift.value = half - HALF;
+  update(dt, half, scale, running, reduced, puff) {
+    const [back, side_, corner] = shifts(half, scale);
+    this.look.uShift.value.set(back, side_, corner);
     this.run += (Number(running) - this.run) * (1 - Math.exp(-dt * 3));
     this.look.uRun.value = reduced ? 0 : this.run;
     for (let i = 0; i < SLOTS.length; i++) {
       const now = this.have[i], goal = this.goal[i];
       if (now === goal) continue;
       const next = reduced || goal < now ? goal : Math.min(goal, now + dt * (i < ITEMS.length ? (now < 1 ? 0.9 : Math.max(3, (goal - now) * 1.5)) : 0.9));
-      if (!reduced) (i < ITEMS.length ? [0] : PARTS[GEAR[i - ITEMS.length]].map(([order]) => order)).forEach((order, k) => { if (now <= order && next > order) { const [x, y, z, a, b] = this.roots[i][k]; puff(x + a * (half - HALF), y, z - b * (half - HALF)); } });
+      if (!reduced) (i < ITEMS.length ? [0] : PARTS[GEAR[i - ITEMS.length]].map(([order]) => order)).forEach((order, k) => { if (now <= order && next > order) { const [x, y, z, a, b] = this.roots[i][k]; puff(x + a * (Math.abs(a) > 1.5 ? corner / 2 : side_), y, z + b * (Math.abs(a) > 1.5 ? corner / 2 : back)); } });
       this.have[i] = next;
     }
   }

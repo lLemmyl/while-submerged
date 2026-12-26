@@ -1,0 +1,114 @@
+// Klicktest: Nichts steckt ineinander. Zerlegt alles auf dem Meeresgrund in kleine Würfel und vergleicht es in jedem Abschnitt und bei jeder Feldgröße.
+// node tests/clicks/apart.mjs de|en [GRÖSSE]. ALL=1 zeigt auch die erlaubten Paare, PLAN=datei.json schreibt den Lageplan von oben (alle Plätze je Abschnitt und Feldgröße)
+import fs from 'node:fs';
+import { open, until } from './browser.mjs';
+
+const lang = process.argv[2] ?? 'de', size = process.argv[3] ?? '1400x850';
+const { say, bad, ev, close } = await open({ name: `apart_${lang}_${size}`, lang, mission: 'mussel_bed', speed: '4', size, minutes: 8 });
+const T = (name, okay, info = '') => (okay ? say('ok', name) : bad(name, '>>', JSON.stringify(info)));
+
+await ev(`import('/js/scene.js').then(({ Scene }) => { const { draw } = Scene.prototype; Scene.prototype.draw = function (...a) { window.S = this; return draw.apply(this, a); }; })`);
+T('Szene gefunden', await until(() => ev(`Boolean(window.S?.state)`), 30000));
+
+const found = await ev(`(async () => {
+  const T = await import('/vendor/three.js'), { BERTHS, THINGS, CHAPTERS } = await import('/js/meridian.js'), { LANDMARKS } = await import('/js/landmarks.js'), { shifts } = await import('/js/traces.js');
+  const S = window.S, env = S.environment, boat = env.meridian, STEP = 0.05, LAST = CHAPTERS.length - 1, sizes = [3, 4, 5, 6, 8, 10, 12, 14, 16, 18, 20];
+  const scaleOf = (n) => Math.max(0.6, (n + 1.2) / 7.9), v = [0, 1, 2].map(() => new T.Vector3()), rel = new T.Matrix4(), hub = env.group;
+  hub.updateMatrixWorld(true);
+  const key = (x, y, z) => (Math.round(x / STEP) + 512) * 1048576 + (Math.round(y / STEP) + 512) * 1024 + Math.round(z / STEP) + 512;
+  /** Alle Würfel, durch die die Oberfläche geht. Was im Sand steckt, zählt nicht. */
+  const cells = (list, into = new Set(), near = null) => {
+    for (const { geometry: g, matrix, keep, move } of list) {
+      const p = g.attributes.position, ix = g.index, n = ix ? ix.count : p.count;
+      for (let i = 0; i < n; i += 3) {
+        const at = [0, 1, 2].map((k) => (ix ? ix.getX(i + k) : i + k));
+        if (keep && !keep(at[0], g)) continue;
+        at.forEach((q, k) => { v[k].fromBufferAttribute(p, q); if (move) move(v[k], q, g); if (matrix) v[k].applyMatrix4(matrix); });
+        const [a, b, c] = v, steps = Math.max(1, Math.ceil(Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a)) / (STEP * 0.8)));
+        for (let s = 0; s <= steps; s++) for (let t = 0; t <= steps - s; t++) {
+          const u = s / steps, w = t / steps, r = 1 - u - w, x = a.x * r + b.x * u + c.x * w, y = a.y * r + b.y * u + c.y * w, z = a.z * r + b.z * u + c.z * w;
+          if (Math.abs(x) > 14 || Math.abs(z) > 16 || y > 12 || y < env.height(x, z) + 0.015) continue;
+          into.add(key(x, y, z));
+        }
+      }
+    }
+    return into;
+  };
+  const items = [], when = (k, other) => (k ? CHAPTERS.indexOf(k) : other), inHub = (mesh) => new T.Matrix4().copy(hub.matrixWorld).invert().multiply(mesh.matrixWorld);
+  const add = (name, kind, set, from = 0, to = LAST, more = {}) => { if (set.size && from <= to) items.push({ name, kind, set, from, to, ...more }); };
+
+  // Das Boot selbst und alles, was mit ihm und in seinem Hof steht
+  const bare = boat.boat.children.filter((m) => m.geometry && !m.isInstancedMesh && !Object.values(boat.fixed.boat).includes(m) && m !== boat.dish);
+  const hulls = BERTHS.map((berth, i) => { const from = when(berth.from, 0), to = i + 1 < BERTHS.length ? when(BERTHS[i + 1].from) - 1 : LAST; boat.chapter = null; boat.set(to); boat.show(); boat.boat.updateMatrixWorld(true); boat.yard.updateMatrixWorld(true);
+    add('Meridian ' + i, 'boat', cells(bare.map((m) => ({ geometry: m.geometry, matrix: inHub(m) }))), from, to); return { from, to, matrix: inHub(boat.boat) }; });
+  THINGS.forEach((thing, i) => {
+    const shapes = Object.entries(boat.shapes(thing)).filter(([name]) => name !== 'beam');
+    for (const { from, to, matrix } of thing.where === 'boat' ? hulls : [{ from: 0, to: LAST, matrix: undefined }]) {
+    add('Hof ' + i + ' ' + (['make', ''].includes(thing.make.name) ? String(thing.make).match(/=> *([A-Za-z]+)/)[1] : thing.make.name) + (thing.from ? ' ab ' + thing.from : ''), thing.where === 'boat' ? 'boat' : thing.station ? 'station' : 'yard', cells(shapes.map(([, geometry]) => ({ geometry, matrix }))), Math.max(from, when(thing.from, 0)), Math.min(to, thing.to ? when(thing.to) - 1 : LAST)); }
+  });
+  // Wahrzeichen
+  const home = env.station, stood = home.visible; env.base.show(1, 1); home.updateMatrixWorld(true); const rooms = []; home.traverse((m) => { if (m.isMesh && !m.isInstancedMesh && !m.material.transparent) rooms.push({ geometry: m.geometry, matrix: inHub(m) }); });
+  add('Station', 'station', cells(rooms), LAST); home.visible = stood;
+  LANDMARKS.forEach((mark, i) => { const { group, ground } = S.surroundings.marks[i], was = group.position.y; group.position.y = ground; group.updateMatrixWorld(true);
+    add('Wahrzeichen ' + mark.make.name, 'mark', cells(group.children.map((m) => ({ geometry: m.geometry, matrix: inHub(m) }))), mark.from, (mark.to ?? LAST + 1) - 1); group.position.y = was; });
+  // Heiße Quellen
+  for (const m of hub.children) if (m.isMesh && !m.isInstancedMesh && m.geometry.type === 'CylinderGeometry' && m.position.length() < 14) add('Schlot ' + m.position.x.toFixed(1), 'vent', cells([{ geometry: m.geometry, matrix: inHub(m) }]));
+  // Was mit dem Feldrand mitrückt: Lager, Geräte, Kabel. aHave.x ist der Platz, aHave.y die Stufe
+  const traces = env.traces, solid = traces.group.children.filter((_, i) => i < 3), slots = new Map();
+  for (const m of solid) { const h = m.geometry.attributes.aHave; for (let i = 0; i < h.count; i++) slots.set(h.getX(i) + '/' + (h.getX(i) < traces.roots.length - 11 ? 0 : h.getY(i)), 0); }
+  const crates = traces.roots.length - 11;
+  // Eckpfosten und Feld in den Maßen der Umgebung
+  const moving = (n) => {
+    const scale = scaleOf(n), half = n / 2 / scale, out = [], [back, sides, corner] = shifts(half, scale);
+    for (const id of slots.keys()) { const [slot, order] = id.split('/').map(Number);
+      const list = solid.map((m) => ({ geometry: m.geometry, keep: (i, g) => { const h = g.attributes.aHave; return h.getX(i) === slot && (slot < crates || h.getY(i) === order); }, move: (q, i, g) => { const u = g.attributes.aPush, a = u.getX(i), b = u.getZ(i), edge = Math.abs(a) > 1.5; q.x += a * (edge ? corner / 2 : sides); q.z += b * (edge ? corner / 2 : back); } }));
+      out.push({ name: (slot < crates ? 'Lager ' : 'Gerät ') + id, kind: 'gear', set: cells(list), from: 0, to: LAST, size: n }); }
+    const post = n / 2 + 0.2, low = -hub.position.y / scale, posts = [];
+    for (let i = 0; i < 4; i++) posts.push({ geometry: S.posts.mesh.geometry, matrix: new T.Matrix4().makeTranslation((i & 1 ? 1 : -1) * post / scale, low - 0.5 / scale, (i & 2 ? 1 : -1) * post / scale).scale(new T.Vector3(1 / scale, 1 / scale, 1 / scale)) });
+    out.push({ name: 'Eckpfosten', kind: 'field', set: cells(posts), from: 0, to: LAST, size: n });
+    const w = (n + 0.22) / scale; out.push({ name: 'Feld', kind: 'field', set: cells([{ geometry: new T.BoxGeometry(w, 0.6 / scale, w), matrix: new T.Matrix4().makeTranslation(0, low - 0.3 / scale, 0) }]), from: 0, to: LAST, size: n });
+    return out;
+  };
+  // Tiere, die einen festen Platz oder Weg haben, über eine Weile. Clownfische und Delfine schwimmen umher
+  const R = S.residents, sizesWere = R.kinds.map((k) => k.size), clock = R.clock; for (const k of R.kinds) k.size = 1;
+  const homes = R.kinds.map(() => new Set());
+  for (let time = 0; time < 1200; time += 1) { R.update(0.25, time % 160 > 130 ? [[4.2, 1.5], [-3, 0], [-3, -4]] : [], 1, false); R.kinds.forEach((kind, k) => { if (k === 1 || k > 4 || time % (k ? 300 : 3)) return;   // fünf Minuten, ab und zu kommt eine Drohne vorbei
+    for (let i = 0; i < kind.count; i++) { const m = new T.Matrix4(); kind.mesh.getMatrixAt(i, m); cells([{ geometry: kind.mesh.geometry, matrix: m }], homes[k]); } }); }
+  R.kinds.forEach((k, i) => { k.size = sizesWere[i]; add('Tier ' + ['Krabben', '', 'Seepferdchen', 'Krake', 'Röhrenaale'][i], 'animal', homes[i], k.from); }); R.clock = clock;
+  // Pflanzen und Steine: nur die in der Nähe
+  const plants = [];
+  env.crowds.forEach((crowd, k) => { const m4 = new T.Matrix4();
+    for (let i = 0; i < crowd.count; i++) { m4.fromArray(crowd.matrices, i * 16); const x = m4.elements[12], z = m4.elements[14]; if (k === 5 || Math.hypot(x, z) > 13 || crowd.since?.[i] > 1) continue;
+      const box = crowd.spheres[i].radius - 0.5; if (box < 0.13) continue;
+      plants.push({ name: (k === 6 || k === 8 ? 'Gras ' : k < 5 ? 'Stein ' : 'Pflanze ') + k + '/' + i + ' @' + x.toFixed(1) + ',' + z.toFixed(1), kind: k < 5 ? 'rock' : 'plant', crowd: k, set: cells([{ geometry: crowd.mesh.geometry, matrix: m4.clone() }]), from: 0, to: LAST }); } });
+  const flat = (it, size) => ({ name: it.name, kind: it.kind, from: it.from, to: it.to, size, spots: [...new Set([...it.set].map((c) => (Math.floor(c / 1048576) - 512) + ',' + (c % 1024 - 512)))] });
+  const plan = ${Boolean(process.env.PLAN)} ? [...items.map((i) => flat(i, 0)), ...[3, 6, 12].flatMap((n) => moving(n).map((i) => flat(i, n))), ...plants.map((i) => flat(i, 0))] : null;
+  const pairs = [], hit = (a, b, size) => {
+    const from = Math.max(a.from, b.from), to = Math.min(a.to, b.to); if (from > to) return;
+    const [s, l] = a.set.size < b.set.size ? [a.set, b.set] : [b.set, a.set]; let n = 0, first = null;
+    for (const c of s) if (l.has(c)) { n++; first ??= c; }
+    if (n) { const c = first, z = c % 1024 - 512, y = Math.floor(c / 1024) % 1024 - 512, x = Math.floor(c / 1048576) - 512; pairs.push({ a: a.name, b: b.name, n, size, from, to, at: [x, y, z].map((q) => +(q * STEP).toFixed(2)) }); }
+  };
+  for (let i = 0; i < items.length; i++) { for (let j = i + 1; j < items.length; j++) { const a = items[i], b = items[j]; if (a.kind === 'boat' && b.kind === 'boat') continue; hit(a, b, 0); } for (const p of plants) hit(items[i], p, 0); }
+  for (const n of sizes) { const out = moving(n); for (let i = 0; i < out.length; i++) { for (let j = i + 1; j < out.length; j++) hit(out[i], out[j], n); for (const it of items) hit(out[i], it, n); for (const p of plants) hit(out[i], p, n); } }
+  // Steht etwas aus dem Hof zwischen dem üblichen Blick und dem Namen am Rumpf?
+  const hidden = [], { pitch, distance } = S.frameField(), eye = new T.Vector3(0, Math.sin(pitch), Math.cos(pitch)).multiplyScalar(distance / scaleOf(S.state.size));
+  for (const { from, matrix } of hulls) for (let u = -1.2; u <= 1.2; u += 0.12) for (const a of [0.72, 0.90]) { const letter = new T.Vector3(u, Math.cos(a) * 0.83, Math.sin(a) * 0.83).applyMatrix4(matrix), way = eye.clone().sub(letter), long = way.length(); way.normalize();
+    for (let d = 0.3; d < Math.min(9, long); d += 0.04) { const c = key(letter.x + way.x * d, letter.y + way.y * d, letter.z + way.z * d); for (const it of items) if (it.kind !== 'boat' && it.kind !== 'animal' && Math.max(it.from, from) <= it.to && it.from <= (hulls.find((h) => h.from === from).to) && it.set.has(c)) hidden.push(it.name); } }
+  return { plan, hidden: [...new Set(hidden)], pairs, items: items.map((i) => [i.name, i.set.size]), plants: plants.length };
+})()`);
+if (process.env.PLAN) fs.writeFileSync(process.env.PLAN, JSON.stringify(found.plan));
+// Was sich berühren darf, weil es so gebaut ist
+const MEANT = [/^Eckpfosten <> Feld$/, /^Gerät 12\/0 <> Feld$/,                         // die Pfosten stehen am Feld, das Kabel läuft darunter
+  /^Schlot .* <> Schlot/, /^Gerät (\d+)\/\d <> Gerät \1\/\d$/,                        // die Schlote sind verwachsen, jede Stufe baut auf der vorigen auf
+  /^(Meridian \d|Gerät 12\/0|Hof \d+ \w+) <> Hof \d+ lead|^Hof \d+ lead.* <> Hof \d+ saddles/,   // die Leitung kommt aus dem Rumpf und geht in den Kasten
+  /^(Meridian \d|Hof \d+ (hatchOpen|chain|crust|patches)).* <> Hof \d+ (lights|lampions)/,   // Ketten und Seile hängen am selben Turm
+  /^Hof \d+ site.* <> Station$/, /^Wahrzeichen .* <> Gras/];                             // auf dem Bauplatz steht am Ende die Station, um alte Wracks wächst Gras
+const seen = new Map();
+for (const p of found.pairs) { const k = `${p.a} <> ${p.b}`, o = seen.get(k) ?? { ...p, n: 0, sizes: [] }; o.n = Math.max(o.n, p.n); if (p.size) o.sizes.push(p.size); seen.set(k, o); }
+const wrong = [...seen].filter(([k, o]) => o.n > 2 && !MEANT.some((rule) => rule.test(k))).sort((a, b) => b[1].n - a[1].n).map(([k, o]) => `${k}: ${o.n} Würfel bei ${o.at.join(' ')}, Abschnitt ${o.from} bis ${o.to}${o.sizes.length ? `, Feldgröße ${o.sizes.join(' ')}` : ''}`);
+if (process.env.ALL) for (const [k, o] of [...seen].sort((a, b) => b[1].n - a[1].n)) console.log(String(o.n).padStart(5), k, o.sizes.join(',') || '-', `${o.from}-${o.to}`, o.at.join(' '));
+T(`Alles gefunden: ${found.items.length} Dinge, ${found.plants} Pflanzen und Steine`, found.items.length > 60 && found.plants > 400, [found.items.length, found.plants]);
+T('Nichts steckt ineinander', wrong.length === 0, wrong);
+T('Der Name der Meridian bleibt frei', found.hidden.length === 0, found.hidden);
+close();

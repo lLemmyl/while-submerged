@@ -9,7 +9,7 @@ import { beaconBody, cornerPost, createDrone, crystalGeometry, dress, drillBit, 
   from './models.js';
 import { Particles } from './particles.js';
 import { Post } from './post.js';
-import { BASE, RAY_VERTEX, RING_FRAGMENT, SUN, TILE, WATER, seaMaterial, uniforms }
+import { CRYSTAL, BASE, RAY_VERTEX, RING_FRAGMENT, SUN, TILE, WATER, seaMaterial, uniforms }
   from './shaders.js';
 import { CHAPTERS } from './meridian.js';
 import { Residents } from './residents.js';
@@ -118,6 +118,7 @@ export class Scene {
     this.glow = new Float32Array(CELLS);
     this.rings = [];
     this.hover = null;
+    this.refills = new Map();   // Felder, die der Server gleich wieder gefüllt hat, siehe refill()
     this.orbit = { yaw: 0, pitch: 0.6, zoom: 1, goalYaw: 0, goalPitch: 0.6, goalZoom: 1, own: false };   // own: Der Spieler hat den Blick selbst gedreht
     this.free = { x: 0, y: 90, w: 700, h: 600 };
     this.distance = 26;
@@ -228,10 +229,7 @@ export class Scene {
     this.bulbs = new Batch(this.scene, bulb(0.05), new T.MeshBasicMaterial({ vertexColors: true }), CELLS, false);
     this.crystals = new Batch(this.scene, crystalGeometry(), seaMaterial(standard({ vertexColors: true, roughness: 0.12,
       metalness: 0.05, flatShading: true, envMapIntensity: 2.2 }), { caustics: '0.3',
-      fragment: `vec3 eye = normalize(vViewPosition); float rim = pow(clamp(1.0 - abs(dot(normalize(normal), eye)), 0.0, 1.0), 2.0);
-        vec3 deep = refract(-eye, normalize(normal), 0.65);   // Schlieren im Inneren wandern mit dem Blickwinkel
-        float vein = texture2D(tRock, vWorld.xy * 0.45 + deep.xy * 0.22).b * texture2D(tRock, vWorld.zy * 0.3 - deep.yx * 0.3).b;
-        totalEmissiveRadiance += vColor.rgb * (0.06 + rim * 0.42 + vein * vein * 0.8);` }), CELLS);
+      fragment: CRYSTAL }), CELLS);
     this.shells = new Batch(this.scene, musselShell(), seaMaterial(standard({ vertexColors: true, roughness: 0.34,
       envMapIntensity: 0.55, side: T.DoubleSide }), { caustics: '0.6', relief: true, fragment: /* glsl */`
         { float v = clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);   // Perlmutt schillert innen
@@ -391,7 +389,7 @@ export class Scene {
    * ihrem Turm. Wird der Platz knapp, schaut die Kamera etwas flacher, dann rücken die beiden zusammen.
    */
   frameField() {
-    const { width: w, height: h, free: f } = this, n = this.state?.size ?? 3, key = [w, h, f.x, f.y, f.w, f.h, n, this.state?.stands != null].map(Math.round).join();
+    const { width: w, height: h, free: f } = this, n = this.state?.size ?? 3, key = [w, h, f.x, f.y, f.w, f.h, n, this.state?.stands != null, this.environment.meridian.z * 10].map(Math.round).join();
     if (this.fit?.key === key) return this.fit;
     const c = new T.PerspectiveCamera(this.camera.fov, w / h, 0.5, 500), v = new T.Vector3(), half = n / 2, k = envScale(n), high = [this.environment.meridian.tower, ...(this.state?.stands != null ? [this.environment.summit] : [])];
     const at = (x, y, z) => { v.set(x, y, z).project(c); return [(v.x + 1) / 2 * w, (1 - v.y) / 2 * h]; }, left = f.x - 10, right = f.x + f.w + 10, top = f.y + 5;
@@ -477,7 +475,7 @@ export class Scene {
     this.peek = damp(this.peek, Number(this.glance > 0), this.glance > 0 ? 2.1 : 3.4, dt);
     const g = this.peek * this.peek * (3 - 2 * this.peek);
     if (g > 0.001) {
-      this.camera.position.lerp(size3.set((this.environment.meridian.focus[0] * 0.8 + 1.3) * z, 4.8 * z, (this.environment.meridian.focus[2] + 9.6) * z), g);
+      this.camera.position.lerp(size3.set((this.environment.meridian.focus[0] * 0.8 + 1.3) * z, (4.8 + this.environment.meridian.far * 0.35) * z, (this.environment.meridian.focus[2] + 9.6 + this.environment.meridian.far) * z), g);
       vector.lerp(size3.fromArray(this.environment.meridian.focus).multiplyScalar(z), g);
     }
     if (this.surface) this.ascent.film(this.surface, z, w / h, this.camera.position, vector);
@@ -543,6 +541,8 @@ export class Scene {
         this.kinds[i] = null;
       }
     }
+    this.seen = first ? state.time : this.state.time;   // bis hierhin war die Zeit schon zu sehen
+    if (first) this.refills.clear();
     this.state = { ...this.state, ...state };
     this.times.nodule = state.grow;   // das Upgrade „Nährstoffe“ verkürzt die Zeit
     if (this.clock === null) this.clock = state.time;
@@ -603,6 +603,7 @@ export class Scene {
       return;
     }
     const flash = kind === 'flash', amount = flash ? 12 : 9;
+    if (kind === 'gain' && text.startsWith('+')) this.refill(y * this.state.size + x);
     for (let i = 0; i < amount; i++) {
       const a = Math.random() * 6.283, s = 0.4 + Math.random() * (flash ? 1.8 : 0.9);
       this.particles.spawn(wx, 0.3, wz, Math.cos(a) * s, 0.8 + Math.random() * 1.6, Math.sin(a) * s,
@@ -619,6 +620,25 @@ export class Scene {
           0.42, 0.13, c.clone().multiplyScalar(3), 1);
       }
     }
+  }
+
+  /**
+   * Nach der allerersten Ernte ist das Feld für den Server sofort wieder reif, damit collect() in Mission 2 nicht ins Leere greift.
+   * Zu sehen ist es trotzdem richtig: Die Knollen sind weg, und erst wenn die Einführung zu Ende ist, wachsen neue nach.
+   */
+  refill(i) {
+    const [kind, t0] = this.state.cells[i];
+    this.refills.delete(i);
+    if (kind === 'n' && t0 < this.seen - 1 && this.state.time - t0 >= this.times.nodule - 0.01) this.refills.set(i, { at: performance.now() / 1000, from: null });
+  }
+
+  refilled(i, now) {
+    const r = this.refills.get(i);
+    if (!r) return 1;
+    if (r.from === null && (this.state.running ? now - r.at > 1.5 : now - r.at > 2.2 && !this.patient?.())) r.from = now;
+    const part = r.from === null ? 0 : (now - r.from) / 2.4;
+    if (part >= 1) this.refills.delete(i);
+    return Math.min(1, part);
   }
 
   ring(x, y, z, tint, size, life, delay = 0) {
@@ -692,6 +712,10 @@ export class Scene {
     this.smoke(step, scale);
     this.environment.meridian.update(time, step, this.reduced);
     this.environment.meridian.spray(this.particles, step, scale, time);
+    if (this.environment.meridian.touched) {   // sie hat aufgesetzt
+      const m = this.environment.meridian, y = m.ground - 0.85; m.touched = false;
+      for (const [a, b] of [[-1.8, 1.0], [1.9, 1.0], [-1.8, -1.0], [1.9, -1.0], [0, 0.4]]) this.dust(m.x + a, y, m.z + b, a ? 0.8 : 1.9, a ? 150 : 220, scale);
+    }
     this.particles.update(step);
     this.ascent.update(this.surface, step, scale, time);
     this.residents.update(step, [...this.drones.values()].filter((d) => d.group.visible).map((d) => [d.group.position.x, d.group.position.z]), scale, this.reduced);
@@ -699,7 +723,7 @@ export class Scene {
     this.land(scale);
     if (this.state?.yard) {
       this.environment.traces.set(this.state.yard);
-      this.environment.traces.update(step, this.span / 2 / scale, this.state.running && this.state.paused === null, this.reduced, (x, y, z) => this.dust(x, y, z, 0.32, 26, scale));
+      this.environment.traces.update(step, this.span / 2 / scale, scale, this.state.running && this.state.paused === null, this.reduced, (x, y, z) => this.dust(x, y, z, 0.32, 26, scale));
     }
     this.environment.still = this.reduced;
     if (this.prologue?.active) this.prologue.update(step, scale, time);
@@ -755,7 +779,7 @@ export class Scene {
     this.calm = clear ? (this.calm ?? 0) + dt : 0;
     if (this.chapter !== undefined && this.chapter !== meridian.chapter && this.calm > (this.mode === 'play' ? 1.2 : 0)) {
       const news = meridian.set(this.chapter);
-      if (news && this.mode === 'play' && !this.reduced && performance.now() - this.touched > 2500) this.glance = 4.6;
+      if (news && this.mode === 'play' && !this.reduced && (meridian.landing || performance.now() - this.touched > 2500)) this.glance = meridian.landing ? 10 : 4.6;
     }
     this.glance = this.mode === 'play' && !this.cover ? Math.max(0, this.glance - dt) : 0;
   }
@@ -935,7 +959,7 @@ export class Scene {
       const ring = color;
 
       if (kind === 'n') {
-        const ripe = clamp(age / T0.nodule, 0, 1);
+        const ripe = this.refills.size ? Math.min(clamp(age / T0.nodule, 0, 1), this.refilled(i, now)) : clamp(age / T0.nodule, 0, 1);
         for (const [k, [ox, oz, r, a, b]] of this.seeds[i].entries()) {
           const g = clamp(ripe * 1.6 - k * 0.15, 0, 1), size = r * (0.25 + 0.75 * g);
           if (g <= 0) continue;

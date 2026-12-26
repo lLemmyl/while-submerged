@@ -218,12 +218,12 @@ function clam() {
 
 /** Alle Wahrzeichen: Form, Platz, Drehung, Größe, from/to = in welchen Abschnitten es zu sehen ist, solid = daran schwimmen Fische vorbei, height = wie tief es sonst versinkt. */
 export const LANDMARKS = [
-  { make: anchor, from: 1, to: 5, at: [2.75, -8.3], turn: 0.25, size: 0.60, height: 6.0 },
-  { make: arch, from: 5, to: 8, at: [2.7, -8.4], turn: -0.2, size: 0.62, height: 5.2 },
-  { make: relay, from: 8, to: 10, at: [2.75, -8.5], turn: 0, size: 0.60, height: 5.6 },
-  { make: rig, from: 10, to: 13, at: [2.6, -8.6], turn: 0.35, size: 0.6, height: 6.6, solid: [1.0, 3.9, 1.0] },
-  { make: plane, from: 13, to: 15, at: [2.75, -8.6], turn: -0.75, size: 0.66, height: 4.4 },
-  { make: bones, from: 15, to: 18, at: [2.7, -8.5], turn: 0.2, size: 0.62, height: 3.6 },
-  { make: clam, from: 18, to: 20, at: [2.65, -8.2], turn: -0.12, size: 0.72, height: 3.4 },
-  { make: buoys, from: 20, at: [-0.4, -13.6], turn: 1.0, size: 0.75, height: 9.2 },
+  { make: anchor, from: 1, to: 5, at: [3.0, -10.0], turn: 0.25, size: 0.60, height: 6.0 },
+  { make: arch, from: 5, to: 8, at: [3.4, -10.9], turn: -0.2, size: 0.66, height: 5.2 },
+  { make: relay, from: 8, to: 10, at: [3.4, -10.8], turn: 0, size: 0.62, height: 5.6 },
+  { make: rig, from: 10, to: 13, at: [3.5, -10.2], turn: 0.35, size: 0.56, height: 6.6, solid: [1.0, 3.9, 1.0] },
+  { make: plane, from: 13, to: 15, at: [3.7, -11.7], turn: -0.75, size: 0.74, height: 4.4 },
+  { make: bones, from: 15, to: 18, at: [3.7, -11.7], turn: 0.2, size: 0.76, height: 3.6 },
+  { make: clam, from: 18, to: 20, at: [3.6, -10.8], turn: -0.12, size: 0.80, height: 3.4 },
+  { make: buoys, from: 20, at: [0.7, -14.6], turn: 1.0, size: 0.75, height: 9.2 },
 ];

@@ -47,7 +47,8 @@ class Mission:
     names: tuple = ()
     looped: tuple = ()
     tours: bool = False
-    forms: tuple = ()            # Schlüssel aus checks.FORMS
+    forms: tuple = ()            # Schlüssel aus checks.FORMS: die Bausteine der Lösung
+    insist: tuple = None         # Davon ist nur das Pflicht, siehe missions._insist. None: alles
     proof: Callable = None       # World -> erledigt? Für alles, was man am Code nicht sieht
     unproven: tuple = None       # was die Hilfe sagt, wenn nur das noch fehlt: ((Titel), (Text), (Schritt))
     rate: dict = None            # Köpfchen-Aufgabe: so viel soll in einer Minute zusammenkommen
@@ -88,13 +89,18 @@ class Mission:
         """Was der Prüfstand aufruft, muss der Spieler nicht selbst aufrufen."""
         return code.calling(re.findall(r"\w+(?=\()", " ".join(self.bench))) if self.bench else code
 
+    def lacking(self, code):
+        """Pflicht-Bausteine, die im Code noch fehlen."""
+        code = self.called(code)
+        return [form for form in (self.forms if self.insist is None else self.insist) if form not in code.forms]
+
     def missing(self, code):
         """Was im Code noch fehlt, als Texte für die Hilfe."""
         code = self.called(code)
         result = [show(n) for n in self.names if n not in code.names]
         result += [tr(f"{show(n)} in einer Schleife", f"{show(n)} inside a loop")
                    for n in self.looped if n not in code.looped]
-        result += [tr(*FORMS[form]) for form in self.forms if form not in code.forms]
+        result += [tr(*FORMS[form]) for form in self.lacking(code)]
         if self.tours and not code.tours:
             result.append(tr("eine eigene Funktion mit def, die in einer Schleife move() benutzt "
                              "und auch aufgerufen wird",

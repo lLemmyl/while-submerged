@@ -3,7 +3,7 @@
 // jedes Tier bringt seine Uhr mit (aLife). So kostet eine neue Art keinen neuen Shader.
 import * as T from '../vendor/three.js';
 import { CHAPTERS } from './meridian.js';
-import { part, weld } from './models.js';
+import { part, random, weld } from './models.js';
 import { body, fbm, fin, fish, grass } from './nature.js';
 import { seaMaterial } from './shaders.js';
 import { paddling } from './visitors.js';
@@ -67,7 +67,7 @@ function crab() {
   }
   return bend(weld(T.mergeGeometries(p2)), (x, y, z) => {
     const a = Math.abs(x), leg = smooth(a, 0.15, 0.31);
-    if (z > 0.13 && a < 0.24) return [0, 0.012 * smooth(z, 0.18, 0.3), 0, x > 0 ? 0 : 2];
+    if (z > 0.13 && a < 0.24) return [Math.sign(x) * 0.05 * smooth(z, 0.10, 0.32), 0.17 * smooth(z, 0.10, 0.30), -0.05 * smooth(z, 0.12, 0.3), x > 0 ? 100 : 102.4];
     return leg ? [0.035 * leg, 0.032 * leg, 0, Math.round((z / (0.4 + a * 5)) * 16) * Math.PI + (x > 0 ? 0 : 1.6)] : [0, 0, 0, 0];
   });
 }
@@ -182,10 +182,40 @@ function dolphin() {
 
 // ------------------------------------------------------------------------------------------------ Wer wann einzieht
 const dummy = new T.Object3D(), tone = new T.Color(), at = (key) => CHAPTERS.indexOf(key);
-/** Pause, hin, Pause, zurück: gibt Weg 0..1 und Tempo -1..1 für eine Krabbe */
-function stroll(t, walk, rest) {
-  const round = 2 * (walk + rest), q = ((t % round) + round) % round, half = q % (round / 2), k = clamp(half / walk, 0, 1), way = k * k * (3 - 2 * k);
-  return [q < round / 2 ? way : 1 - way, half < walk ? Math.sin(k * Math.PI) : 0];
+/** Eine Krabbe auf ihrem Weg: kurze Sprints, dann bleibt sie stehen, winkt manchmal mit den Scheren, und vor der Drohne rennt sie weg und duckt sich in den Sand.
+    way: Punkte (x, z), immer etwa quer zum Blick, denn Krabben laufen seitwärts */
+class Stroller {
+  constructor(way, size, seed) {
+    const curve = new T.CatmullRomCurve3(way.map(([x, z]) => V(x, 0, z)));
+    Object.assign(this, { curve, size, long: curve.getLength(), rnd: random(seed), s: 0.5, goal: 0.5, speed: 0, wait: seed % 3, wave: 0, waves: false, duck: 0, yaw: null, at: V(0, 0, 0), to: V(0, 0, 0) });
+  }
+
+  /** fear: Angst vor der Drohne, 0 bis 1. away: in welche Richtung des Wegs es von ihr weggeht */
+  step(dt, fear, away) {
+    const { long, rnd } = this, scared = fear > 0.25;
+    if (scared && !this.scared) { this.goal = clamp(this.s + away * (0.6 + 0.5 * rnd()) / long, 0, 1); this.wait = 0; this.waves = false; }
+    this.scared = scared;
+    const left = (this.goal - this.s) * long;
+    if (Math.abs(left) < 0.012) {
+      this.speed = 0;
+      this.wait -= dt;
+      if (this.wait < 0 && !scared) {   // mal ein paar Schritte, mal ein ganzes Stück
+        const far = (rnd() < 0.6 ? 0.12 + 0.2 * rnd() : 0.4 + 0.6 * rnd()) / long, way = this.s < 0.15 ? 1 : this.s > 0.85 ? -1 : rnd() < 0.5 ? -1 : 1;
+        this.goal = clamp(this.s + way * far, 0, 1);
+        this.wait = rnd() < 0.45 ? 0.25 + 0.5 * rnd() : 1.5 + 4 * rnd();
+        this.waves = this.wait > 1.5 && rnd() < 0.55;
+      }
+    } else {
+      this.speed += (Math.min(scared ? 1.15 : 0.55, Math.abs(left) * 7) - this.speed) * (1 - Math.exp(-dt * 12));
+      this.s = clamp(this.s + Math.sign(left) * Math.min(Math.abs(left), this.speed * dt) / long, 0, 1);
+    }
+    const still = this.speed < 0.05, ease = 1 - Math.exp(-dt * 5);
+    this.wave += (Number(still && this.waves && this.wait > 0.4) - this.wave) * ease;
+    this.duck += (Number(still && scared) - this.duck) * ease;
+    this.curve.getPointAt(this.s, this.at); this.curve.getTangentAt(this.s, this.to);
+    const yaw = Math.atan2(-this.to.z, this.to.x);
+    this.yaw = this.yaw === null ? yaw : this.yaw + (yaw - this.yaw) * (1 - Math.exp(-dt * 6));
+  }
 }
 
 export class Residents {
@@ -195,20 +225,22 @@ export class Residents {
     this.group = new T.Group();
     env.group.add(this.group);
     this.material = seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.52, metalness: 0.05, side: T.DoubleSide }), { caustics: '0.6',
-      vertexHead: 'attribute vec4 aBend; attribute vec2 aLife;', vertex: 'transformed += aBend.xyz * sin(aLife.x + aBend.w) * aLife.y;' });
+      vertexHead: 'attribute vec4 aBend; attribute vec2 aLife;', vertex: 'transformed += aBend.w > 90.0 ? aBend.xyz * floor(aLife.y * 0.1) * 0.1 * (0.6 + 0.4 * sin(aLife.x * 0.42 + aBend.w)) : aBend.xyz * sin(aLife.x + aBend.w) * mod(aLife.y, 10.0);' });   // ab 90 sind es die Scheren einer Krabbe, die sie zum Winken hebt
     this.kinds = [];
     this.near = [];   // Drohnen, in den Maßen der Umgebung
     this.chapter = null;
     this.clock = 20;
     const ground = (x, z) => env.height(x, z);
 
-    const paths = [[-1.6, -5.15, 1.9, 0.62], [5.0, 3.2, 0.7, 0.5], [-5.35, 1.0, 0.6, 0.55]];
-    this.add('first_move', crab(), paths.length, (i, time, life) => {
-      const [x, z, far, size] = paths[i], [k, go] = stroll(time + i * 5.3, 3.4 + i * 0.6, 4.2 + i * 1.7), px = x + (k - 0.5) * 2 * far;
-      dummy.position.set(px, ground(px, z) + 0.015, z);
-      dummy.rotation.set(0, i * 0.2 - 0.1, 0);
-      life[0] = time * 15; life[1] = 0.12 + go;
-      return size * 1.55;
+    // Ihre Wege sind bei jeder Feldgröße und in jedem Abschnitt frei: rechts vor dem Lager, links neben den Ladeplätzen und hinten links am Hof
+    const crabs = [[[[4.70, 3.02], [5.3, 2.82], [5.95, 3.10]], 0.80], [[[-6.10, 1.15], [-5.6, 1.0], [-5.08, 1.25]], 0.85], [[[-5.0, -5.22], [-4.3, -5.0], [-3.68, -5.22]], 0.92]].map(([way, size], i) => new Stroller(way, size, 7 + i * 5));
+    this.add('first_move', crab(), crabs.length, (i, time, life, dt) => {
+      const c = crabs[i], fear = this.fear(c.at.x, c.at.z, 2.4), near = this.near.reduce((a, b) => (a && Math.hypot(a[0] - c.at.x, a[1] - c.at.z) < Math.hypot(b[0] - c.at.x, b[1] - c.at.z) ? a : b), null);
+      c.step(dt, fear, near && (near[0] - c.at.x) * c.to.x + (near[1] - c.at.z) * c.to.z > 0 ? -1 : 1);
+      dummy.position.set(c.at.x, ground(c.at.x, c.at.z) + 0.012 - 0.055 * c.duck, c.at.z);
+      dummy.rotation.set((ground(c.at.x, c.at.z - 0.1) - ground(c.at.x, c.at.z + 0.1)) * 5, c.yaw, 0);
+      life[0] = time * 15 + i * 3; life[1] = Math.min(1.4, c.speed * 2.6) + 10 * Math.round(c.wave * 10);
+      return c.size;
     }, ['#ffffff', '#ffd9b0', '#ffb0a0']);
 
     const homes = env.anemones, fishes = 7;
@@ -221,7 +253,7 @@ export class Residents {
       return 0.74 + (i % 3) * 0.16;
     });
 
-    const stalks = [[5.55, -3.1, 0.9], [-5.75, -1.9, 0.78]];
+    const stalks = [[6.0, -3.1, 0.9], [-5.75, -1.9, 0.78]];
     this.add('counting', seahorses(), stalks.length, (i, time, life) => {
       const [x, z, size] = stalks[i];
       dummy.position.set(x, ground(x, z), z);
@@ -239,7 +271,7 @@ export class Residents {
     });
     this.octopus = this.kinds.at(-1);
 
-    const eels = Array.from({ length: 15 }, (_, i) => { const a = i * 2.39996, r = 0.24 * Math.sqrt(i) + 0.05; return [3.75 + Math.cos(a) * r * 1.35, -6.5 + Math.sin(a) * r * 0.75, 0.72 + (i * 7 % 5) * 0.09, 0]; });
+    const eels = Array.from({ length: 15 }, (_, i) => { const a = i * 2.39996, r = 0.24 * Math.sqrt(i) + 0.05; return [4.02 + Math.cos(a) * r * 1.0, -6.45 + Math.sin(a) * r * 0.62, 0.72 + (i * 7 % 5) * 0.09, 0]; });
     this.add('radio_2', eel(), eels.length, (i, time, life, dt) => {
       const e = eels[i], [x, z, size] = e, dive = Math.max(this.fear(x, z, 3.4), Math.sin(time * 0.31 + i * 1.9) > 0.96 ? 1 : 0);
       e[3] += (dive - e[3]) * (1 - Math.exp(-dt * (dive > e[3] ? 9 : 1.1)));   // schnell weg, vorsichtig zurück

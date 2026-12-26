@@ -61,7 +61,7 @@ Unter „Alle Missionen“ kannst du alles, was du hinter dir hast, noch einmal 
 Für jede geschaffte Mission gibt es beim ersten Mal Rohstoffe als Belohnung, für „Köpfchen“-Aufgaben doppelt so viele. Bei Kauf-Missionen ist das Upgrade die Belohnung.
 
 # Du kannst schon programmieren?
-Schalte im Menü „Ich kann schon programmieren“ ein. Übungen fallen dann weg, und Erklärungen bleiben zugeklappt. Alle Befehle stehen kurz und knapp unter „Nachschlagen“.
+Schalte im Menü „Ich kann schon programmieren“ ein. Übungen fallen dann weg, und Erklärungen bleiben zugeklappt. Mit „Weiter vorn einsteigen“ beantwortest du ein paar kurze Fragen und beginnst an einer Stelle, die zu dir passt. Danach zeigt dir „Deine Befehle“, womit du bis dahin gearbeitet hättest. War das zu weit, geht es mit „Früher einsteigen“ wieder ein Stück zurück. Alle Befehle stehen kurz und knapp unter „Nachschlagen“.
 
 # Echtes Python
 Was du hier schreibst, ist das echte Python, wie es überall benutzt wird, ohne Einschränkungen. Auch Klassen, List Comprehensions und import gehen. Die Befehle des Spiels sind immer da, du musst nichts importieren.

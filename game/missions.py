@@ -14,6 +14,57 @@ from .mission import Mission  # noqa: F401
 MISSIONS = [m for mission in (*route1.MISSIONS, *route2.MISSIONS, *route3.MISSIONS, *route4.MISSIONS)
             for m in (*steps.BEFORE.get(mission.key, ()), mission, *topics.AFTER.get(mission.key, ()))]
 
+# Pflicht ist ein Baustein nur dort, wo er neu ist. Danach zählt jeder richtige Weg, und ob er richtig ist, zeigt der Probelauf.
+# Ausnahmen: Die Aufgabe nennt ihn selbst, etwa „erfinde einen Befehl“ oder „ohne Ende“, oder ohne ihn ginge es nur mit Schummeln.
+ASKED = {
+    "move": ("endless",), "tour": ("endless",), "remember": ("variable", "calc"), "check_build": ("if",), "compare": ("if",), "either": ("if",),
+    "fix_call": ("own",), "look": ("if",), "every_row": ("go",), "clear": ("own",), "part_nodules": ("own",), "part_ore": ("own",),
+    "part_crystals": ("own",), "nothing": ("if",), "solve": ("parameter", "return"), "warmer": ("if",), "stop_early": ("parameter",),
+    "supply": ("parameter",), "outside": ("own",), "part_get": ("parameter",), "alphabet": ("variable", "spot"), "contains": ("if",),
+    "places": ("entry",), "sort_round": ("own",), "cargo": ("class",),
+}
+
+
+def _insist():
+    known = set()
+    for mission in MISSIONS:
+        mission.insist = tuple(form for form in mission.forms if form not in known or form in ASKED.get(mission.key, ())
+                               or form == "return" and mission.bench)   # ohne return kommt beim Prüfstand nie eine Antwort an
+        known.update(mission.forms)
+
+
+_insist()
+
+# Wer eine Mission ohne den Baustein schafft, erfährt danach, dass es ihn dafür gibt
+SHORTER = {
+    "add": ("Zum Dazuzählen gibt es auch die kurze Form: Statt zahl = zahl + 1 reicht zahl += 1.",
+            "There is a short form for adding, too: instead of number = number + 1 you can write number += 1."),
+    "elif": ("Gilt immer nur einer von mehreren Fällen, geht es auch mit elif. Dann hört Python auf zu fragen, sobald einer passt.",
+             "If only one of several cases can be true, elif does the job, too. Python then stops asking as soon as one fits."),
+    "else": ("Das Gegenteil musst du nicht noch einmal fragen. Dafür gibt es else:, also „sonst“.",
+             "You don’t have to ask for the opposite again. That is what else: is for."),
+    "unpack": ("Beide Teile eines Signals bekommst du auch auf einmal: links vom = zwei Namen, mit einem Komma dazwischen.",
+               "You can also get both parts of a signal at once: two names on the left of the =, with a comma in between."),
+    "pairs": ("Eine for-Schleife kann auch zwei Namen auf einmal füllen, etwa for item, amount in tabelle.items():",
+              "A for loop can also fill two names at once, for example for item, amount in table.items():"),
+    "edge": ("Bis zum Rand geht es auch, ohne die Felder zu zählen: while move(North): fährt, solange dort Platz ist.",
+             "You can also reach the edge without counting tiles: while move(North): keeps going as long as there is room."),
+    "fstring": ("Text und Werte lassen sich auch in einem Stück schreiben: mit einem f vor den Anführungszeichen und den Werten in geschweiften Klammern.",
+                "Text and values can also be written in one piece: with an f in front of the quotation marks and the values in curly brackets."),
+    "letters": ("Eine for-Schleife geht auch direkt durch einen Text, Buchstabe für Buchstabe.", "A for loop can also go straight through a text, letter by letter."),
+    "with_file": ("Mit with open(...) as datei: schließt Python die Datei von selbst wieder, auch wenn dazwischen etwas schiefgeht.",
+                  "With with open(...) as file: Python closes the file by itself, even if something goes wrong in between."),
+}
+
+
+def shorter(mission, code):
+    """Der freundliche Hinweis nach einer geschafften Mission: So geht es auch, und kürzer. None, wenn es nichts zu sagen gibt."""
+    code = mission.called(code)
+    form = next((form for form in mission.forms if form not in mission.insist and form not in code.forms and form in SHORTER
+                 and (form != "else" or "if" in code.forms)), None)
+    return form and pick(SHORTER[form])
+
+
 # Abschnitte: Schlüssel der ersten Mission -> Überschrift
 SECTIONS = {
     "first_run": ("Erste Befehle", "First commands"),
@@ -134,8 +185,8 @@ def advance(world, code, skip_practice=False):
     """Hakt alle Missionen ab, die der Reihe nach erledigt sind."""
     while world.mission < len(MISSIONS):
         mission = MISSIONS[world.mission]
-        if mission.key in LATER and mission.key in world.practised and mission.key not in world.skipped:
-            pass   # schon geschafft, als sie noch weiter vorn stand
+        if (mission.key in world.ahead or mission.key in LATER and mission.key in world.practised) and mission.key not in world.skipped:
+            world.ahead.discard(mission.key)   # schon geschafft, als sie noch weiter vorn stand
         elif mission.done(world, code):
             world.learned(mission.key)
         elif skip_practice and mission.practice:

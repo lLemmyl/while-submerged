@@ -119,7 +119,7 @@ FEATS = (
     ("own", ("Eigener Kopf", "On my own"), ("Schaffe 25 Missionen, ohne die Lösung anzusehen.", "Complete 25 missions without looking at the solution."), 25, lambda w, r: sum(OWN in s for s in r.stars.values())),
     ("short", ("Kurz und gut", "Short and sweet"), ("Schaffe 25 Missionen mit höchstens so vielen Anweisungen wie die Lösung.", "Complete 25 missions with no more statements than the solution."), 25, lambda w, r: sum(SHORT in s for s in r.stars.values())),
     ("again", ("Übung macht den Meister", "Practice makes perfect"), ("Wiederhole 5 Missionen an einem späteren Tag.", "Repeat 5 missions on a later day."), 5, lambda w, r: sum(times > 0 for _, times in w.practised.values())),
-    ("smart", ("Köpfchen", "Sharp mind"), ("Löse 5 Aufgaben zum Nachdenken.", "Solve 5 “Think smart” missions."), 5, lambda w, r: _done(w, lambda m: m.smart)),
+    ("smart", ("Köpfchen", "Sharp mind"), ("Löse 5 Aufgaben zum Nachdenken.", "Solve 5 “Think smart” missions."), 5, lambda w, r: _done(w, lambda m: m.challenge)),
     ("riddles", ("Scharfer Blick", "A keen eye"), ("Löse 10 Rätsel.", "Solve 10 puzzles."), 10, lambda w, r: len(w.riddles)),
     ("projects", ("Eigene Ideen", "Your own ideas"), ("Schaffe 5 Projekte.", "Finish 5 projects."), 5, lambda w, r: len(w.projects)),
     ("signals", ("Alle Funkrätsel", "Every radio puzzle"), ("Löse jede Art von Funkrätsel einmal.", "Solve every kind of radio puzzle once."), sum(map(len, puzzles.TASKS.values())), lambda w, r: len(w.kinds)),

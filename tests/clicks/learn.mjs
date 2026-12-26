@@ -12,7 +12,6 @@ const opened = selector => until(() => ev(`document.querySelector(${JSON.stringi
 const clear = () => until(() => ev(`(() => { const d = document.querySelector('dialog[open]'); d?.close(); return !d; })()`), 5000);
 const mark = async (list, words) => ev(`(() => { const n = [...document.querySelectorAll(${JSON.stringify(list)})].find((n) => n.checkVisibility() && n.innerText.includes(${JSON.stringify(words)})); document.querySelectorAll('[data-hit]').forEach((o) => o.removeAttribute('data-hit')); n?.setAttribute('data-hit', ''); return Boolean(n); })()`);
 
-await ev(`localStorage.setItem('tour', '1'); localStorage.setItem('pace', '4')`);
 await click('#play');
 await opened('#concept');
 await clear();

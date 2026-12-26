@@ -274,7 +274,7 @@ export class Station {
     const leaves = sea(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, side: T.DoubleSide }), { thin: '0.10', caustics: '0.5',
       fragment: 'totalEmissiveRadiance += diffuseColor.rgb * vec3(1.05, 0.90, 0.95) * uLit * 0.30;' });   // das Pflanzenlicht
     const glass = sea(new T.MeshPhysicalMaterial({ color: '#9fe8ee', roughness: 0.03, metalness: 0.1, transparent: true, opacity: 0.13, envMapIntensity: 5, depthWrite: false }), { caustics: '0.0', fragment: /* glsl */`
-      { float edge = pow(1.0 - abs(dot(normalize(vViewPosition), normalize(vNormal))), 2.0); diffuseColor.a = 0.05 + 0.34 * edge; totalEmissiveRadiance += vec3(1.0, 0.66, 0.36) * uLit * (0.035 + 0.10 * edge); }` });
+      { float edge = pow(max(1.0 - abs(dot(normalize(vViewPosition), normalize(vNormal))), 0.0), 2.0); diffuseColor.a = 0.05 + 0.34 * edge; totalEmissiveRadiance += vec3(1.0, 0.66, 0.36) * uLit * (0.035 + 0.10 * edge); }` });
     const light = new T.MeshBasicMaterial({ vertexColors: true });
     light.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, uniforms, this.look);

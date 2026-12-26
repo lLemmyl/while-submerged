@@ -122,6 +122,8 @@ export class Prologue {
     boat.position.set(m.x + this.along.x * -y * 0.16, m.ground + 0.12 * (1 - tilt) + y, m.z + this.along.z * -y * 0.16);
     boat.rotation.set(lerp(0.30 * Math.sin(u * 7) * (1 - u * 0.4) + 0.12, -0.16 * tilt, rest) + Math.sin(s * 61) * shudder, m.turn, lerp(0.34 * (1 - u) + 0.13 + 0.05 * Math.sin(u * 9), 0.09 * tilt, rest) + Math.sin(s * 53) * shudder);
     boat.updateMatrixWorld();
+    // Beide Boote verdrängen Wasser: Kein Tier ist da, wo sie gerade hindurchfahren
+    env.movers = [{ at: boat.position.toArray(), r: [3.9, 1.4 + 1.2 * (1 - rest), 1.5], turn: m.turn, k: Number(s < CUT.years + 2) }];
     m.propeller.visible = true; m.propeller.rotation.x = -time * 0.7 * (1 - rest);
     const age = this.grow; this.past(age);
     for (const [i, mesh] of this.grown.entries()) mesh.scale.setScalar(Math.max(0.001, soft(age, 0.28 + i * 0.2, 0.75 + i * 0.2)));
@@ -136,16 +138,25 @@ export class Prologue {
     m.tones.forEach((tone, i) => { const off = CUT.years + 0.5 + [1.4, 0.5, 0, 2.2, 0.9][i] * 0.62, shiver = s > TOUCH && s < TOUCH + 0.7 || s > off - 0.35 ? 0.35 + 0.65 * Math.abs(Math.sin(s * 11 + i)) : 1; tone.now = tone.goal = s < off ? shiver : 0; m.lamps.uTone.value[i] = tone.now; });
 
     // --- Das eigene Boot
-    const { group, home, lamps, beam, cabin, turn } = this.skiff, on = s >= CUT.boat - 0.05, near = clamp((s - CUT.boat) / (CUT.fail - CUT.boat), 0, 1), way = 1 - (1 - near) ** 1.7, drop = clamp((s - CUT.fail) / (FALL - CUT.fail), 0, 1), still = smooth(s, FALL, FALL + 1.1), loose = smooth(s, CUT.fail, CUT.fail + 0.9);
+    const { group, home, lamps, beam, cabin, turn, props, crash } = this.skiff, on = s >= CUT.boat - 0.05, near = clamp((s - CUT.boat) / (CUT.fail - CUT.boat), 0, 1), way = 1 - (1 - near) ** 1.7, drop = clamp((s - CUT.fail) / (FALL - CUT.fail), 0, 1), still = smooth(s, FALL, FALL + 1.1), loose = smooth(s, CUT.fail, CUT.fail + 0.9);
     group.visible = on || calm && s > CUT.boat;
     // Es sucht mit seinen Scheinwerfern am alten Rumpf entlang. Dann ist der Strom weg, und es fällt
     const a = -6.4 * (1 - way) - 0.35 * (1 - drop), high = lerp(3.0, 2.0, way) + 0.07 * Math.sin(s * 1.9), o = 0.5 * (1 - way);
     group.position.set(home.x + this.along.x * a + this.out.x * o, home.y + high * (1 - drop * drop), home.z + this.along.z * a + this.out.z * o);
     group.rotation.set(lerp(lerp(0.05 * Math.sin(s * 1.6), 0.30 * Math.sin((s - CUT.fail) * 2.4), loose), this.skiff.lean[0], still), turn + 0.45 * (1 - way) + 0.34 * (1 - drop), lerp(lerp(-0.10, -0.30, loose), this.skiff.lean[1], still), 'YXZ');
     group.updateMatrixWorld();
+    env.movers.push({ at: [group.position.x, group.position.y + 0.7, group.position.z], r: [1.6, 1.15, 1.15], turn, k: Number(group.visible) });
+    // Die Propeller laufen schnell, solange es zügig fährt, und nach dem Stromausfall langsam aus. Beim Aufprall verbeult das Blech
+    const push = s < CUT.boat ? 0 : s < CUT.fail ? 11 + 19 * (1 - near) ** 0.7 : 11 * Math.exp(-(s - CUT.fail) * 1.5) * (1 - smooth(s, FALL - 0.5, FALL));
+    if (!calm) props.forEach((prop, i) => { prop.rotation.x += (i ? 1 : -1) * push * Math.min(dt, 0.05); });
+    crash.value = smooth(s, FALL, FALL + 0.12);
     const sick = s > CUT.fail ? (0.12 + 0.60 * Number(Math.sin(s * 9.5) + Math.sin(s * 5.7) > 0.1)) * lerp(1, 0.55, drop) : 1, glow = (calm ? 1 : sick) * (1 - smooth(s, CUT.dark, CUT.dark + 0.9));   // flackert langsam, nie als Blitz
     lamps.color.setRGB(1.25 * glow + 0.012, 1.15 * glow + 0.016, 1.0 * glow + 0.018); cabin.value = glow; beam.material.uniforms.uPower.value = glow ** 1.5; beam.visible = glow > 0.02;
     if (on && !calm && s < CUT.dark) for (let i = many(s < CUT.fail ? 26 : s < FALL + 0.5 ? 150 : 34); i--;) ascent.bubble(group.localToWorld(w.set(-0.9 + either() * 0.5, 0.7, either() * 0.5)), 0.08 * z, 0.036 * z, z);
+    if (on && !calm) for (let i = many(push * 2.6); i--;) {   // zwei Fahnen kleiner Bläschen, die sich hinter den Propellern aufdrehen
+      const side = Math.random() < 0.5 ? 0 : 1, back = Math.random() ** 1.6 * 0.9, a = Math.random() * 6.28, r = 0.10 + back * 0.12, [px, py, pz] = props[side].position.toArray();
+      ascent.bubble(group.localToWorld(w.set(px - 0.12 - back, py + Math.cos(a) * r, pz + Math.sin(a) * r)), 0.035 * z, 0.017 * z, z);
+    }
     if (!this.thud && s >= FALL) { this.thud = true; if (!calm) { scene.dust(home.x, home.y - 0.3, home.z, 0.9, 130, z); scene.dust(home.x + 0.7, home.y - 0.3, home.z, 0.6, 60, z); } }
 
     // --- Licht: Sturmnacht, dann ziehen Tage und Jahre vorbei, zuletzt ist es ganz dunkel und wird mit der Drohne wieder hell
@@ -203,7 +214,7 @@ export class Prologue {
     scene.lamp.intensity = this.power;
     if (!this.tiles) for (let i = 0; i < scene.state.size ** 2; i++) scene.births[i] = now - 10;
     if (d) { d.group.visible = true; d.group.rotation.set(0, d.yaw, 0, 'XYZ'); d.body.rotation.x = 0; }
-    env.past = null; env.traces.group.visible = true;
+    env.past = null; env.traces.group.visible = true; env.movers = [];
     m.look.uFray.value = 0;
     this.skiff.done();
     m.young(this.grown);

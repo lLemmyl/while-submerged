@@ -1,6 +1,6 @@
 // Die Umgebung rund um das Spielfeld: Landschaft, Riff, Tiere, das gesunkene U-Boot und später die Station.
 import * as T from '../vendor/three.js';
-import { Meridian } from './meridian.js';
+import { BERTHS, Meridian } from './meridian.js';
 import { random, weld } from './models.js';
 import { anemone, brain, branching, fish, grass, kelp, manta, rock, sponge, starfish, table, whale }
   from './nature.js';
@@ -9,15 +9,17 @@ import { Traces } from './traces.js';
 import { SKY_FRAGMENT, SNOW_FRAGMENT, SNOW_VERTEX, WHALE, seaMaterial, uniforms } from './shaders.js';
 
 const CLEAR = 5.6;   // Radius, der für das Spielfeld frei bleibt (bei Skalierung 1)
-const WRECK = [-3.7, -9.4], STATION = [4.05, -9.75];
+const WRECK = BERTHS[0].at, STATION = [4.05, -9.75];
 // Hier wächst nichts: U-Boot mit seinem Hof, Station, Sicht der Kamera von vorn (x, z, Radius)
 // Hier wohnen Tiere (siehe residents.js), dort räumen Korallen, Gras und Steine den Platz (x, z, Radius)
 const ANEMONES = [[2.0, -5.5, 1.35], [-5.75, -3.5, 1.2], [6.35, -0.9, 1.45]];   // mit Clownfischen (x, z, Größe)
-const HOMES = [...ANEMONES.map(([x, z]) => [x, z, 0.75]), [5.35, -5.7, 1.25], [3.75, -6.5, 1.4], [4.0, -5.05, 0.9], [5.55, -3.1, 0.75], [-5.75, -1.9, 0.65], [5.0, 3.2, 0.7], [-5.35, 1.0, 0.7]];
+const HOMES = [...ANEMONES.map(([x, z]) => [x, z, 0.75]), [5.35, -5.7, 1.25], [3.95, -6.45, 1.3], [4.0, -5.05, 0.9], [6.0, -3.1, 1.0], [-5.75, -1.9, 0.65], [4.8, 3.0, 0.55], [5.5, 2.95, 0.55], [6.0, 3.1, 0.55], [-5.2, 1.2, 0.5], [-5.7, 1.05, 0.5], [-6.1, 1.15, 0.55]];
 const PLOT = [[STATION[0] - 2.3, STATION[1] + 0.9, 1.5], [...STATION, 2.6], [STATION[0] + 2.4, STATION[1] + 0.9, 1.7], [STATION[0] + 0.2, STATION[1] + 1.9, 1.5]];   // auf dem Bauplatz der Station wächst auch nichts
 const VIEW = [[-5.6, -5.3, 1.9], [-3.1, -5.1, 1.9], [-1.0, -6.1, 1.3], [0.4, -7.6, 1.0]];   // vor der Meridian wächst nichts Hohes, sonst verdeckt es sie
 const LANE = [[6.7, 8.9, 2.0]];   // hier gleitet die Kamera im Hauptmenü entlang, ein Blatt vor der Linse wäre ein riesiger Zacken im Bild
 const KEEP = [[...WRECK, 3.4], [WRECK[0] - 0.9, WRECK[1] + 2.4, 2.1], [WRECK[0] + 2.0, WRECK[1] + 2.9, 1.9], [WRECK[0] + 4.4, WRECK[1] + 1.8, 1.4], [5.0, -10.6, 3.9], [0, 13, 4.5], [-9.5, -10, 1.6], [-12, -8.4, 1.2], [10.5, -13, 1.8]];
+// Hier steht etwas: der Hof mit dem neuen Liegeplatz, Lager und Geräte rund ums Feld bei jeder Feldgröße [links, hinten, rechts, vorn]. Was dort wachsen würde, rückt nach außen
+const USED = [[0.8, -13.2, 6.2, -9.0], [-9.6, -6.95, -5.8, -6.2], [-1.0, -13.4, 1.0, -12.0], [1.45, -13.5, 2.05, -12.9], [-5.9, -8.4, 3.45, -4.6], [-7.2, -12.0, 0.2, -8.4], [-0.3, -11.7, 1.2, -10.2], [-4.75, -4.7, 4.5, 4.0], [4.4, -3.2, 5.55, 2.1], [-5.35, -0.6, -4.7, 0.05], [5.5, 0.1, 6.1, 0.8]];
 const dummy = new T.Object3D();
 const smooth = T.MathUtils.smoothstep, clamp = T.MathUtils.clamp;
 const standard = (o) => new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, ...o });
@@ -138,6 +140,7 @@ export class Environment {
     this.group = new T.Group();
     scene.add(this.group);
     const rnd = random(11);
+    this.movers = [];            // Boote, die sich gerade bewegen, siehe prologue.js: Alle Tiere machen ihnen Platz
     this.solids = [];            // woran Fische vorbeischwimmen und wovor die Kamera ausweicht, siehe around()
     this.sky(scene);
     this.ground();
@@ -146,6 +149,7 @@ export class Environment {
     this.reef(rnd);
     for (const mesh of this.group.children.filter((m) => m.isInstancedMesh)) {
       const since = mesh.userData.since ??= new Float32Array(mesh.count), m = mesh.instanceMatrix.array;
+      this.clear(mesh);
       for (let i = mesh.userData.keep ?? 0; i < mesh.count; i++) if ([...HOMES, ...PLOT, ...(mesh.userData.tall ? VIEW : []), ...(mesh.userData.kelp ? LANE : [])].some(([x, z, r]) => Math.hypot(m[i * 16 + 12] - x, m[i * 16 + 14] - z) < r)) since[i] = 9;
     }
     this.crowds = this.group.children.filter((m) => m.isInstancedMesh).map((m) => new Crowd(m));
@@ -157,6 +161,23 @@ export class Environment {
     this.giants();
     this.jellies(rnd);
     this.snow(rnd);
+  }
+
+  /** Räumt die belegten Plätze: Pflanzen und Steine rücken vom Feld weg nach außen, bis nichts mehr im Weg ist. Kies darf bleiben, er liegt im Sand. */
+  clear(mesh) {
+    const m = mesh.instanceMatrix.array, g = mesh.geometry, all = [...HOMES, ...PLOT, ...(mesh.userData.tall ? VIEW : [])];
+    g.computeBoundingBox();
+    const wide = Math.max(g.boundingBox.max.x, -g.boundingBox.min.x, g.boundingBox.max.z, -g.boundingBox.min.z) * 0.85;
+    if (mesh.count === 900) return;
+    for (let i = mesh.userData.keep ?? 0; i < mesh.count; i++) {
+      const o = i * 16, r = wide * Math.hypot(m[o], m[o + 1], m[o + 2]), used = (x, z) => USED.some(([a, b, c, d]) => x > a - r && x < c + r && z > b - r && z < d + r);
+      let x = m[o + 12], z = m[o + 14];
+      if (!used(x, z)) continue;
+      const far = Math.hypot(x, z), step = 1 + 0.15 / far, was = height(x, z), solid = this.solids.find(({ at }) => at[0] === x && at[2] === z);
+      for (let k = 0; k < 90 && (used(x, z) || all.some(([a, b, q]) => Math.hypot(x - a, z - b) < q)); k++) { x *= step; z *= step; }
+      m[o + 12] = x; m[o + 14] = z; m[o + 13] += height(x, z) - was;
+      if (solid) solid.at = [x, m[o + 13], z];
+    }
   }
 
   sky(scene) {
@@ -178,7 +199,7 @@ export class Environment {
       p.setXYZ(i, x, height(x, z), z);
     }
     g.computeVertexNormals();
-    const mesh = new T.Mesh(g, seaMaterial(new T.MeshStandardMaterial({ roughness: 0.92 }), { relief: true, caustics: '1.15', fragment: /* glsl */`
+    const mesh = new T.Mesh(g, seaMaterial(new T.MeshStandardMaterial({ roughness: 0.92 }), { relief: true, caustics: '1.15', uniforms: { uHollow: this.hollow = { value: 0 } }, vertexHead: 'varying vec3 vPart;', vertex: 'vPart = position;', fragmentHead: 'varying vec3 vPart; uniform float uHollow;', fragment: /* glsl */`
       {
         vec2 p = vWorld.xz; const mat2 R = mat2(0.6, 0.8, -0.8, 0.6);
         float wide = texture2D(tSand, p * 0.023 + 0.3).a, soft = texture2D(tSand, p * 0.071).a;
@@ -188,11 +209,18 @@ export class Environment {
         float h = mix(a.b, b.b, k), calm = smoothstep(0.25, 0.6, soft);
         vec3 stone = nw; vec2 rock = rockRelief(vWorld * 0.22, stone, 1.5);
         float bare = smoothstep(0.86, 0.72, nw.y + (rock.x - 0.5) * 0.18);
+        // Die Mulde, in der die Meridian im ersten Kapitel lag: dunkler Grund, aufgeworfener Rand, Schleifspuren vom Kiel und Rost
+        vec2 off = vPart.xz - vec2(${WRECK[0].toFixed(2)}, ${WRECK[1].toFixed(2)}), bed = vec2(dot(off, vec2(${Math.cos(BERTHS[0].turn).toFixed(4)}, ${(-Math.sin(BERTHS[0].turn)).toFixed(4)})), dot(off, vec2(${Math.sin(BERTHS[0].turn).toFixed(4)}, ${Math.cos(BERTHS[0].turn).toFixed(4)})));
+        float lay = length(bed / vec2(3.45, 1.02)) + (a.b - 0.5) * 0.30 + (soft - 0.5) * 0.30, sunk = uHollow * smoothstep(1.0, 0.45, lay), wall = uHollow * smoothstep(0.42, 0.75, lay) * smoothstep(1.02, 0.80, lay), lip = uHollow * smoothstep(0.90, 1.06, lay) * smoothstep(1.42, 1.14, lay);
+        vec2 outward = normalize(bed / vec2(11.9, 1.04) + 1e-4); outward = vec2(outward.x * ${Math.cos(BERTHS[0].turn).toFixed(4)} + outward.y * ${Math.sin(BERTHS[0].turn).toFixed(4)}, -outward.x * ${Math.sin(BERTHS[0].turn).toFixed(4)} + outward.y * ${Math.cos(BERTHS[0].turn).toFixed(4)});
+        float keel = sunk * smoothstep(0.10, 0.03, abs(abs(bed.y + 0.05 * sin(bed.x * 2.3)) - 0.34));
+        nw = normalize(nw + vec3(outward.x, 0.0, outward.y) * (lip * 0.55 - wall * 0.75) + vec3(0.0, 0.0, keel * 0.25));
         nw = normalize(nw - vec3(slope.x, 0.0, slope.y) * mix(1.0, 2.6, calm));
         nw = normalize(mix(nw, stone, bare));
         vec3 sand = mix(vec3(0.085, 0.074, 0.056), vec3(0.250, 0.212, 0.152), clamp(h * 1.15 + (soft - 0.5) * 0.7, 0.0, 1.0));
         float algae = smoothstep(0.50, 0.76, wide + (h - 0.4) * 0.25 + (soft - 0.5) * 0.5);
         sand = mix(sand, vec3(0.030, 0.050, 0.030) * (0.6 + h), algae * 0.8);
+        sand *= 1.0 - 0.42 * sunk + 0.30 * lip; sand = mix(sand, vec3(0.115, 0.045, 0.020) * (0.5 + h), sunk * smoothstep(0.52, 0.70, b.b + soft * 0.25) * 0.75); sand *= 1.0 - 0.35 * keel;
         vec3 cliff = mix(vec3(0.045, 0.055, 0.060), vec3(0.16, 0.15, 0.13), rock.x * rock.x);
         diffuseColor.rgb = mix(sand, cliff, bare);
         roughnessFactor = mix(0.9, 0.75, bare);
@@ -304,8 +332,11 @@ export class Environment {
       return mesh;
     };
     const near = CLEAR + 0.5;
+    // An den Kanten der Dreiecke liegt vTip manchmal knapp unter 0. Eine Potenz davon ist keine Zahl und wurde zum grellen Punkt, deshalb die Grenzen.
+    // Weiches Gewebe lässt am Rand Licht durch, wo es dünn ist. Von vorn und von oben gesehen leuchtet es kaum, und tief unten nicht mehr als doppelt so stark
+    const soft = 'float tip = clamp(vTip, 0.0, 1.0), rim = clamp(1.0 - abs(dot(nw, normalize(cameraPosition - vWorld))), 0.0, 1.0), thin = min(uGlow, 1.0 + 0.45 * log(max(uGlow, 1.0))) * (0.10 + 0.55 * rim * rim);';
     const glow = (k) => ({ ...TIP, vertex: 'vTip = color.r;', relief: true,
-      fragment: `${porous} totalEmissiveRadiance += diffuseColor.rgb * pow(vTip, 6.0) * uGlow * (${k} + 0.5 * sin(uTime * 1.1 + vWorld.x * 1.7 + vWorld.z));` });
+      fragment: `${porous} ${soft} totalEmissiveRadiance += diffuseColor.rgb * pow(tip, 6.0) * thin * (${k} + 0.3 * sin(uTime * 1.1 + vWorld.x * 1.7 + vWorld.z));` });
     add(branching(3), 26, ['#d8643c', '#c98a4a', '#b5486a'], near, 18, [0.7, 1.5], { extra: glow('0.9'), tall: true });
     add(branching(8, { depth: 5, ways: 2, spread: 0.6, thick: 0.035, length: 0.26 }), 24, ['#7a5bd0', '#3fa7a0', '#d05a8c'], near, 18, [0.7, 1.4], { extra: glow('1.6'), tall: true });
     add(branching(5, { depth: 5, flat: 0.1, ways: 3, spread: 0.62, thick: 0.035, length: 0.27 }), 30, ['#b8304e', '#d9772f', '#8a3fa8'], near, 20, [0.9, 1.9], { tall: true });
@@ -314,11 +345,12 @@ export class Environment {
       fragment: /* glsl */`{ ${pale} vec2 r = rockRelief(vWorld * 1.5, nw, 1.1);   // Wuchsringe und Poren
         float rings = 0.5 + 0.5 * sin(vTip * 95.0 + r.y * 9.0); diffuseColor.rgb *= (0.30 + 0.75 * r.x) * (0.6 + 0.5 * rings);
         nw = normalize(nw + vec3(0.0, 0.0, cos(vTip * 95.0 + r.y * 9.0) * 0.12)); }`, thin: '0.05' } });
-    add(sponge(4), 26, ['#d0a52e', '#b04a7c', '#4a78c8', '#c8582c'], near, 18, [0.7, 1.5], { tall: true });
-    add(starfish(), 34, ['#d8552c', '#c83a52', '#d89a3c', '#5a6fc0'], CLEAR - 0.4, 14, [0.6, 1.3], { sink: -0.02, cast: false });
-    const tentacles = (k) => ({ ...TIP, vertex: sway('0.35', 'vTip = color.r;'),
-      fragment: `${pale} totalEmissiveRadiance += diffuseColor.rgb * pow(vTip, 5.0) * uGlow * ${k};` });
-    const homes = add(anemone(), 34, ['#39c6b4', '#e26aa4', '#8f7bff', '#e8b24a'], near, 15, [0.7, 1.6], { extra: tentacles('2.2') });
+    add(sponge(4), 26, ['#d0a52e', '#b04a7c', '#4a78c8', '#c8582c'], near, 18, [0.7, 1.5], { tall: true, extra: { caustics: '0.6' } });
+    add(starfish(), 34, ['#d8552c', '#c83a52', '#d89a3c', '#5a6fc0'], CLEAR - 0.4, 14, [0.6, 1.3], { sink: -0.02, cast: false, extra: { caustics: '0.5' } });
+    const tentacles = (k) => ({ ...TIP, caustics: '0.7', vertex: sway('0.35', 'vTip = color.r;'),
+      fragment: `${pale} ${soft} diffuseColor.rgb = pow(max(diffuseColor.rgb, 0.0), vec3(1.5 - 0.5 * tip)) * (0.92 - 0.22 * smoothstep(0.75, 1.0, tip));   // unten satter, die Spitzen nicht weiß
+        totalEmissiveRadiance += diffuseColor.rgb * tip * thin * ${k};` });
+    const homes = add(anemone(), 34, ['#39c6b4', '#e26aa4', '#8f7bff', '#e8b24a'], near, 15, [0.7, 1.6], { extra: tentacles('0.9') });
     ANEMONES.forEach(([x, z, size], i) => {
       dummy.position.set(x, height(x, z), z); dummy.rotation.set(0, i * 2, 0); dummy.scale.setScalar(size); dummy.updateMatrix();
       homes.setMatrixAt(i, dummy.matrix);
@@ -355,7 +387,6 @@ export class Environment {
   }
 
   wreck() {
-    const [x, z] = WRECK;
     this.rust = seaMaterial(standard({ roughness: 0.75, metalness: 0.35 }), { relief: true, fragment: /* glsl */`
       { float up = nw.y; vec2 r = rockRelief(vWorld * 0.55, nw, 0.65);
         float worn = smoothstep(0.35, 0.65, r.y + (r.x - 0.5) * 0.5);
@@ -363,15 +394,13 @@ export class Environment {
         float moss = smoothstep(0.35, 0.9, up + (r.x - 0.5) * 0.7);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.085, 0.125, 0.070) * (0.5 + r.x), moss * 0.72);
         metalnessFactor *= 1.0 - max(worn, moss); roughnessFactor = mix(0.5, 0.95, max(worn, moss)); }` });
-    const deck = height(x, z) + 0.62, turn = -0.32;
-    this.solids.push({ at: [x, deck, z], r: [3.7, 1.15, 1.25], turn }, { at: [x + 0.4, deck + 1.35, z + 0.1], r: [0.95, 1.15, 0.65], turn });
 
     const base = height(...STATION) + 0.05, home = this.station = (this.base = new Station((x, z) => height(STATION[0] + x, STATION[1] + z) - base)).group;
     this.steel = seaMaterial(standard({ roughness: 0.4, metalness: 0.45 }), { relief: true,
       fragment: '{ vec2 r = rockRelief(vWorld * 0.8, nw, 0.12); diffuseColor.rgb *= 0.55 + 0.7 * r.x; }' });
     this.light = new T.MeshBasicMaterial({ vertexColors: true, color: new T.Color(1.25, 1.15, 1.0) });
     this.coral = seaMaterial(standard({ roughness: 0.75, side: T.DoubleSide }), { relief: true, fragment: '{ vec2 r = rockRelief(vWorld * 1.7, nw, 0.7); diffuseColor.rgb *= 0.65 + 0.7 * r.x; }' });
-    this.meridian = new Meridian(this, WRECK, STATION, turn);
+    this.meridian = new Meridian(this, STATION);
     this.group.add((this.traces = new Traces(height)).group);
     home.position.set(STATION[0], base, STATION[1]);
     this.summit = [STATION[0], base + TOP, STATION[1]];   // höchster Punkt, siehe frameField in scene.js
@@ -483,7 +512,7 @@ export class Environment {
       g.position.set(x, y, z);
       g.scale.setScalar(0.8 + rnd() * 0.7);
       this.group.add(g);
-      this.jellyList.push({ g, y, x, seed: i * 2, size: g.scale.x });
+      this.jellyList.push({ g, y, x, z, seed: i * 2, size: g.scale.x });
     });
   }
 
@@ -539,7 +568,7 @@ export class Environment {
       const s = f.school % 2 ? -1 : 1, t = (time * 0.11 + f.school * 2.1 - f.lag) * s;
       if (!this.life.fish[f.school]) { this.fishMesh.setMatrixAt(i, dummy.matrix.makeScale(0, 0, 0)); return; }
       const a = at(t, f.school), b = at(t + 0.02 * s, f.school), pulse = 1 + 0.25 * Math.sin(time * 0.5 + f.school * 2), w = Math.sin(time * 0.9 + f.wander) * 0.12;
-      const solids = this.reefs[f.school], bob = Math.sin(time + i) * 0.08;
+      const solids = this.movers.length ? [...this.reefs[f.school], ...this.movers] : this.reefs[f.school], bob = Math.sin(time + i) * 0.08;
       dummy.position.set(...around([a[0] + f.dx * pulse + w, a[1] + f.dy * pulse + bob, a[2] + f.dz * pulse], solids, 0.15));
       dummy.lookAt(...around([b[0] + f.dx * pulse + w * 1.4, b[1] + f.dy * pulse + bob, b[2] + f.dz * pulse], solids, 0.15));
       dummy.scale.setScalar(f.size * this.life.fish[f.school]);
@@ -549,6 +578,7 @@ export class Environment {
     this.fishMesh.instanceMatrix.needsUpdate = true;
     for (const t of this.travellers) {
       const k = time * t.speed, a = t.at(k), b = t.at(k + Math.sign(t.speed) * 0.03);
+      if (this.movers.length) { around(a, this.movers, t.size); around(b, this.movers, t.size); }
       t.mesh.position.set(...a);
       dummy.position.set(...a);
       dummy.lookAt(...b);
@@ -560,8 +590,12 @@ export class Environment {
       j.g.visible = size > 0.01;
       j.g.scale.setScalar(Math.max(0.01, j.size * size));
       j.g.position.y = j.y + Math.sin(time * 0.35 + j.seed) * 0.8 + Math.sin(time * 1.6 + j.seed - 0.8) * 0.07 + 5 * this.back;   // über der Station hingen sonst nur ihre Fäden ins Bild
-      j.g.position.x = j.x + Math.sin(time * 0.13 + j.seed) * 1.4;
-      j.g.rotation.z = Math.sin(time * 0.3 + j.seed) * 0.16;
+      j.g.position.x = j.x + Math.sin(time * 0.13 + j.seed) * 1.4; j.g.position.z = j.z;
+      j.g.rotation.set(0, 0, Math.sin(time * 0.3 + j.seed) * 0.16);
+      if (this.movers.length) {   // Das Wasser schiebt sie zur Seite, Schirm voran. Gemessen wird zwischen Schirm und Fäden
+        const { x, y, z } = j.g.position, s = j.g.scale.x, p = around([x, y - 0.5 * s, z], this.movers, 1.25 * s), dx = p[0] - x, dz = p[2] - z;
+        j.g.position.set(p[0], p[1] + 0.5 * s, p[2]); j.g.rotation.x += clamp(dz * 0.16, -0.5, 0.5); j.g.rotation.z -= clamp(dx * 0.16, -0.5, 0.5);
+      }
     }
     // Außerhalb der Schlussszene ist sie einfach da. In der Szene kommen die Räume nacheinander vom Schiff herunter, dann gehen die Lichter an
     if (this.parade === 'wait' || !(hasStation || this.parade)) this.built = this.lit = 0; else {

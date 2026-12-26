@@ -14,7 +14,7 @@ const {
   reloaded,
   close,
 } = await open({ name: `missions_${lang}_${first}`, lang, mission: first, speed: process.env.SPEED ?? '10', size, minutes: 50 });
-await ev(`localStorage.setItem('tour','1');localStorage.setItem('pace','4');localStorage.setItem('quality','low');localStorage.setItem('script','main.py')`);
+await ev(`localStorage.setItem('quality','low');localStorage.setItem('script','main.py')`);
 await reloaded(() => c('Page.reload'));
 await sleep(500);
 await click('#play');

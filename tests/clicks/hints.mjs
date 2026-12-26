@@ -1,21 +1,24 @@
 // Hinweise und Namen: Code-Namen, gesperrte Befehle, Hilfe nur zur offenen Datei, Cursor bleibt im Bild.
 // node tests/clicks/hints.mjs SPRACHE TEIL      TEIL 1: „Eins von beiden reicht“, TEIL 2: „Schau auf das Thermometer“,
 // TEIL 3: „Zwei Dinge müssen stimmen“, direkt nach der Ernte, TEIL 4: Zeitraffer kaufen und benutzen
+// TEIL 5: Die Hilfe nennt die genaue Zeile und zeigt sie erst auf Wunsch
 import fs from 'node:fs';
 import { open, sleep, until } from './browser.mjs';
-const [, , lang = 'de', part = '1'] = process.argv;
+const [, , lang = 'de', part = '1', size = '1366x768'] = process.argv;
 const { data, say, bad, command, ev, api, click, type, shot, close } = await open({
   name: `hints_${lang}_${part}`,
   lang,
-  mission: { 1: 'either', 2: 'thermometer', 3: 'both', 4: 'drill_field' }[part],
+  mission: { 1: 'either', 2: 'thermometer', 3: 'both', 4: 'drill_field', 5: 'tune_to' }[part],
   speed: '4',
-  size: '1366x768',
+  size,
   minutes: 5,
   prepare: folder => {
     if (part !== '4') return;
     const file = `${folder}/save.json`, save = JSON.parse(fs.readFileSync(file));
     Object.assign(save.items, { ore: 3000, crystal: 1500 });
     fs.writeFileSync(file, JSON.stringify(save));
+    const desk = JSON.parse(fs.readFileSync(`${folder}/desk.json`));   // hier soll der Hinweis zum Zeitraffer kommen
+    fs.writeFileSync(`${folder}/desk.json`, JSON.stringify({ ...desk, seen: desk.seen.filter((name) => !/fast|pace/.test(name)) }));
   },
 });
 const T = (name, okay, info = '') => (okay ? say('ok', name) : bad(name, '>>', JSON.stringify(info)));
@@ -74,6 +77,39 @@ if (part === '1') {
   T('Hilfe hakt nichts aus anderen Dateien ab', steps.filter(([name]) => /count|\bor\b/.test(name)).every(([, done]) => !done) && finding, steps);
   const other = await api('help', { name: 'other.py' });
   T('Hilfe zur richtigen Datei', other.steps.filter(([name]) => /count|\bor\b/.test(name)).every(([, done]) => done), other.steps);
+} else if (part === '5') {
+  await ev(`document.querySelector('#concept').close()`);
+  const now = () => text('.coach-now'), exact = () => ev(`(() => { const n = document.querySelector('.coach-exact'); return n && !n.hidden ? n.innerText : ''; })()`);
+  const fits = () => ev(`(() => { const s = document.querySelector('#coach .coach-body'); return s.scrollWidth <= s.clientWidth + 1; })()`);
+  await type('build(Thing.CRYSTAL)\nwhile measure() == 1:\n    tune()\n');
+  await click('#open-coach');
+  T('Die Hilfe nennt die Zeile', await until(async () => L(/Vergleich in Zeile 2/, /comparison in line 2/).test(await now()), 25000), await now());
+  T('Sie sagt, was die Zeile gerade fragt', L(/Ist measure\(\) genau gleich 1\?/, /is measure\(\) exactly equal to 1\?/).test(await now()), await now());
+  T('Und dass der Rest stimmt', L(/Alles andere stimmt schon/, /Everything else is right already/).test(await now()), await now());
+  T('Die fertige Zeile steht noch nicht da', !(await now()).includes('!=') && (await exact()) === '', await now());
+  await sleep(300);
+  await shot('closer');
+  await ev(`[...document.querySelectorAll('.coach-now button')].find((b) => /${L('Genauer', 'exactly')}/.test(b.textContent)).id = 'exactly'`);
+  await click('#exactly');
+  T('Genauer zeigen', await until(async () => /while measure\(\) != 1:/.test(await exact()), 3000), await exact());
+  await sleep(2500);   // die Hilfe fragt inzwischen mehrmals nach
+  T('Es bleibt offen', /!= 1:/.test(await exact()), await exact());
+  T('Nichts ragt heraus', await fits());
+  await ev(`document.querySelector('.coach-exact').scrollIntoView({ block: 'center' })`);
+  await sleep(300);
+  await shot('closer_exact');
+  // Zwei Zeilen vertauscht: Beide stehen untereinander da
+  await type('while measure() != 1:\n    tune()\nbuild(Thing.CRYSTAL)\n');
+  T('Falsche Reihenfolge', await until(async () => L(/zu (früh|spät)|fehlt noch|kommt nie/, /too (early|late)|missing|never gets/).test(await now()), 25000), await now());
+  await shot('closer_order');
+  // Nichts Genaues zu beweisen: Dann steht da, was das Programm getan hat
+  await type('wait(1)\nbuild(Thing.CRYSTAL)\nx = measure()\nif x > 40:\n    while measure() != 77:\n        tune()\nprint(x)\nwait(3)\nprint(measure())\nwait(2)\nmove(North)\ncollect()\nmove(South)\n');
+  T('Erzählt, was im Probelauf passiert ist', await until(async () => L(/Im Probelauf hat dein Programm/, /In the trial run your program/).test(await now()), 40000), await now());
+  T('Hinweis, dass noch gesucht wird, ist weg', await until(async () => ev(`document.querySelector('.coach-looking').hidden`), 30000));
+  await shot('closer_story');
+  // Ein richtiges Programm wird nicht bemängelt
+  await type('build(Thing.CRYSTAL)\nwhile measure() != 1:\n    tune()\n    wait(0.1)\n');
+  T('Richtig ist richtig', await until(async () => L(/sieht gut aus/i, /looks good/i).test(await now()), 25000), await now());
 } else if (part === '3') {
   await ev(`document.querySelector('#concept').close()`);
   const idle = () => until(() => ev(`document.querySelector('#stop').disabled`), 30000);
@@ -110,7 +146,7 @@ if (part === '1') {
   T('Danach abgehakt', await until(async () => (await api('peek')).key === 'either', 5000));
   await sleep(500);
   const found = await notes();
-  T('Notiz neben dem if', found.length === 1 && /← (Ja|Yes)$/.test(found[0][1]), found);
+  T('Notiz neben dem if', found.length === 1 && /← (Ja: das war vor dem Einsammeln|Yes: that was before collecting)$/.test(found[0][1]), found);
   await until(() => ev(`document.querySelector('#concept').open`), 8000);
   await ev(`document.querySelector('#concept').close()`);
 
@@ -170,7 +206,7 @@ if (part === '1') {
   await until(() => ev(`!document.querySelector('.console .mute')`), 8000);   // ein langsamer Rechner braucht einen Moment
   T('Abgeschaltet', await until(async () => (await notes()).length === 0 && !(await ev(`document.querySelector('.console .why') !== null`)), 8000), await notes());
   T('Sagt, wo man es wieder einschaltet', await until(async () => L(/Einstellungen/, /Settings/).test(await text('.console')), 5000), await text('.console'));
-  T('Gespeichert', JSON.parse(fs.readFileSync(data + '/settings.json')).explain === false);
+  T('Gespeichert', JSON.parse(fs.readFileSync(data + '/save.json')).explain === false);
   await start(both);
   T('Bleibt abgeschaltet', (await notes()).length === 0 && !(await ev(`document.querySelector('.console .why, .console .mute') !== null`)), await text('.console'));
   await click('#open-menu');
@@ -198,8 +234,8 @@ if (part === '1') {
   await click('#upgrades .close');
   T('Zeitraffer wird erklärt', await shows('#tour h2', L(/Zeitraffer/, /Fast-forward/)));
   await sleep(600);
-  const off = await ev(`(([a, b]) => Math.hypot(a.x + a.width / 2 - b.x - b.width / 2, a.y + a.height / 2 - b.y - b.height / 2))(['#pace', '#tour-light'].map(s => document.querySelector(s).getBoundingClientRect()))`);
-  T('Rahmen sitzt auf dem Knopf', off < 12, off);
+  const away = () => ev(`(([a, b]) => Math.hypot(a.x + a.width / 2 - b.x - b.width / 2, a.y + a.height / 2 - b.y - b.height / 2))(['#pace', '#tour-light'].map(s => document.querySelector(s).getBoundingClientRect()))`);
+  T('Rahmen sitzt auf dem Knopf', await until(async () => (await away()) < 12, 4000), await away());
   await shot('tip');
   await click('#tour .primary');
   await sleep(300);

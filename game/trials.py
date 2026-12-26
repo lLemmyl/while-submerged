@@ -16,7 +16,7 @@ from collections import Counter
 from . import balance as B
 from . import desktop, practice, puzzles
 from .engine import Session
-from .lang import tr
+from .lang import pick, tr
 from .practice import ripen
 from .world import Cell
 
@@ -54,6 +54,11 @@ class Run:
             if not name.endswith(".py") and os.path.isfile(os.path.join(folder, name)):
                 with open(os.path.join(folder, name), encoding="utf-8", errors="replace") as f:
                     self.files[name] = f.read()
+
+    def lines_after(self, op):
+        """Was das Programm anzeigt, nachdem dieser Befehl zum ersten Mal dran war."""
+        start = next((i for i, e in enumerate(self.events) if e["op"] == op), len(self.events))
+        return [line for e in self.events[start:] if e["op"] == "print" for line in e["args"][0].split("\n") if line.strip()]
 
     def all(self, *ops, drone=0):
         return [e for e in self.events if e["op"] in ops and e["drone"] == drone]
@@ -124,6 +129,10 @@ class Source:
                     result.append(list(value) if kind is list else value)
         return result
 
+    def names(self):
+        """Alle Namen, auch mitgebrachte wie in „from string import ascii_lowercase“ und string.ascii_lowercase"""
+        return {name for n in self.nodes for name in (getattr(n, "id", None), getattr(n, "attr", None)) if name}
+
     def numbers(self, least):
         return [v for v in self.literals(list) if len(v) >= least and all(type(n) in (int, float) for n in v)]
 
@@ -169,6 +178,10 @@ def check(*keys, **options):
 
 def _are(number):
     return "ist" if number == 1 else "sind"
+
+
+class Unsure(str):
+    """Der Satz, wenn sich das Programm gerade nicht prüfen lässt. Es ist dann weder richtig noch fast richtig."""
 
 
 class Broken(str):
@@ -219,7 +232,7 @@ def attempt(mission, sources, name, cancelled=lambda: False, runs=None):
     """Probiert das Programm aus. None: alles erfüllt. Sonst ein Satz, was noch nicht stimmt. runs: Liste für die Probeläufe"""
     plan, runs = CHECKS[mission.key], [] if runs is None else runs
     for number, scene in enumerate(plan.scenes):
-        world = practice.field(mission, seed=number + 1)
+        world = practice.field(mission, seed=number + 1, bare=True)
         if scene:
             scene(world)
         world.total.update(world.items)
@@ -278,6 +291,54 @@ def watched(slot, now, ends=False):
     return long_enough or not session.stopped   # von selbst fertig, oder erst nach einer Weile angehalten
 
 
+TOLD = {"collect": ("eingesammelt", "collected something"), "salvage": ("etwas geborgen", "salvaged something"), "remove": ("das Feld geräumt", "cleared the tile"),
+        "receive": ("ein Signal abgeholt", "picked up a signal"), "send": ("eine Antwort gesendet", "sent an answer"), "tune": ("weitergeschaltet", "tuned"),
+        "measure": ("gemessen", "measured"), "sonar": ("das Sonar benutzt", "used the sonar"), "craft": ("etwas hergestellt", "crafted something"), "sell": ("etwas verkauft", "sold something")}
+WAYS = {"North": ("nach oben", "up"), "East": ("nach rechts", "right"), "South": ("nach unten", "down"), "West": ("nach links", "left")}
+
+
+def story(runs, most=6):
+    """Was das Programm im ersten Probelauf der Reihe nach getan hat, in einem Satz. Leer, wenn es nichts zu erzählen gibt."""
+    if not runs:
+        return ""
+    steps = []
+    for event in runs[0].events:
+        op, args, value = event["op"], event["args"], event["value"]
+        if event["drone"]:
+            continue
+        if op == "print":
+            text = args[0].strip()
+            if not text:
+                continue
+            step = tr(f"„{text[:40]}“ angezeigt", f"shown “{text[:40]}”")
+        elif op == "move":
+            way = tr(*WAYS[args[0]])
+            step = tr(f"{way} gefahren", f"moved {way}") if value else tr(f"{way} wollen, aber da ist der Rand", f"tried to move {way}, but there is the edge")
+        elif op == "wait":
+            long = tidy(args[0])
+            step = tr(f"{str(long).replace('.', ',')} Sekunde{'n' * (long != 1)} gewartet", f"waited {long} second{'s' * (long != 1)}")
+        elif op == "build":
+            thing = pick(B.THINGS[args[0]])
+            step = tr(f"gebaut: {thing}", f"built: {thing.lower()}") if value else tr(f"nicht gebaut, das Feld war nicht frei: {thing}", f"not built, the tile was not free: {thing.lower()}")
+        elif op == "collect" and not value:
+            step = tr("sammeln wollen, aber da war nichts", "tried to collect, but there was nothing")
+        elif op in TOLD and value is not None and value is not False:
+            step = tr(*TOLD[op])
+        else:
+            continue
+        if steps and steps[-1][0] == step:
+            steps[-1][1] += 1
+        elif len(steps) > most:
+            break
+        else:
+            steps.append([step, 1])
+    if not steps:
+        return tr("Im Probelauf ist nichts zu sehen gewesen.", "Nothing could be seen in the trial run.")
+    said = [tr(f"{times}-mal {step}", f"{step} ({times} times)") if times > 1 else step for step, times in steps[:most]]
+    more = tr(" und so weiter", " and so on") if len(steps) > most else ""
+    return tr("Im Probelauf hat dein Programm der Reihe nach: ", "In the trial run your program did this, in order: ") + ", ".join(said) + more + "."
+
+
 class Examiner:
     """Macht im Hintergrund den Probelauf, sobald der Spieler mit Tippen fertig ist."""
 
@@ -286,6 +347,7 @@ class Examiner:
         self.task = self.thread = None
         self.since = 0.0
         self.ends = False     # Wird das Programm von selbst fertig?
+        self.told = ""        # was das Programm dabei getan hat
         self.verdict = None   # Satz, was noch fehlt. None: noch nicht geprüft oder alles gut
         self.hurry = False    # sofort anfangen, der Spieler hat um Hilfe gebeten
 
@@ -316,12 +378,13 @@ class Examiner:
                 break
             except Exception:   # zum Beispiel hält ein Virenscanner den Testordner fest
                 if not attempts:
-                    verdict = tr("Das Spiel konnte dein Programm gerade nicht prüfen. Ändere etwas daran, dann versucht es das noch einmal.",
-                                 "The game could not check your program just now. Change something in it and it will try again.")
+                    verdict = Unsure(tr("Das Spiel konnte dein Programm gerade nicht prüfen. Ändere etwas daran, dann versucht es das noch einmal.",
+                                        "The game could not check your program just now. Change something in it and it will try again."))
                 time.sleep(0.5)
         with self.lock:
             if self.task is task:
                 self.verdict, self.ends = verdict, all(run.ended for run in runs)
+                self.told = story(runs) if verdict else ""
                 if verdict is None:
                     world.proven.add(mission.key)
 
@@ -401,6 +464,14 @@ def prints(run):
 
 def differ(some, others, german, english):
     want(not {r.text for r in some} & {r.text for r in others}, german, english)
+
+
+def apart(groups, german, english):
+    """Zu jedem Fall gehört ein Satz, der in keinem anderen erscheint. Eine Begrüßung in allen Fällen stört nicht."""
+    lines = [[set(r.lines) for r in group] for group in groups]
+    for i, group in enumerate(lines):
+        others = set().union(*(own for j, other in enumerate(lines) if j != i for own in other))
+        want(all(own - others for own in group), german, english)
 
 
 def shown(run, value, german, english):
@@ -562,6 +633,16 @@ def keep_asking(runs, _):
     want(waits, "Ist nichts da, soll die Drohne warten.", "If there is nothing, the drone should wait.")
     for e in waits:
         waited(tidy(e["args"][0]), 1)
+    asked = ""
+    for e in run.all("can_collect", "collect", "wait"):
+        if e["op"] == "wait":
+            want(asked != "found", "Hat die Drohne etwas gefunden, soll sie nicht warten, sondern gleich weiter nachsehen.",
+                 "When the drone has found something, it should not wait but check again right away.")
+            asked = ""
+        else:   # nach jedem Nein muss ein Warten kommen, bevor sie wieder fragt
+            want(asked != "nothing", "Ist nichts da, soll die Drohne eine Sekunde warten, bevor sie wieder nachsieht.",
+                 "If there is nothing, the drone should wait one second before it checks again.")
+            asked = "found" if e["value"] else "nothing"
 
 
 @check("sentence", scenes=(items(nodule=37),))
@@ -575,8 +656,8 @@ def sentence(runs, source):
 def calculate(runs, _):
     prints(runs[0])
     want(not any(runs[0].shows(n - 60) for n in stocked(runs[0])),
-         "Fast! Du hast andersherum gerechnet. Was fehlt, ist der Preis minus das, was du hast: erst die 60, dann deine Knollen.",
-         "Almost! You calculated the other way round. What is missing is the price minus what you have: first the 60, then your nodules.")
+         "Du hast andersherum gerechnet. Was fehlt, ist der Preis minus das, was du hast: erst die 60, dann deine Knollen.",
+         "You calculated the other way round. What is missing is the price minus what you have: first the 60, then your nodules.")
     want(any(runs[0].shows(60 - n) for n in stocked(runs[0])),
          "In der Ausgabe steht noch nicht, wie viele Knollen bis 60 fehlen.", "The output does not show yet how many nodules are missing to reach 60.")
 
@@ -587,8 +668,8 @@ def remember(runs, _):
     want(len(run.all("count")) > 1 and run.gained("nodule"), "Zähl vor und nach dem Einsammeln.", "Count before and after collecting.")
     gain = run.gained("nodule")[0]["gain"]["nodule"]
     want(not run.shows(-gain),
-         "Fast! Du hast andersherum gerechnet. Der Unterschied ist die neue Zahl minus die gemerkte.",
-         "Almost! You calculated the other way round. The difference is the new number minus the remembered one.")
+         "Du hast andersherum gerechnet. Der Unterschied ist die neue Zahl minus die gemerkte.",
+         "You calculated the other way round. The difference is the new number minus the remembered one.")
     shown(run, gain, "In der Ausgabe steht noch nicht der Unterschied zwischen vorher und nachher.",
           "The output does not show the difference between before and after yet.")
 
@@ -620,6 +701,8 @@ def check_build(runs, _):
     drilled(runs[0])
     speaks(*runs)
     differ(runs[:1], runs[1:], "Es erscheint immer derselbe Satz, egal ob das Bauen klappt.", "The same sentence always appears, whether building works or not.")
+    apart((runs[:1], runs[1:]), "Es soll immer nur einer der beiden Sätze erscheinen: der eine, wenn das Bauen klappt, der andere, wenn nicht.",
+          "Only one of the two sentences should appear each time: one if building works, the other if it does not.")
 
 
 @check("thermometer", scenes=(items(nodule=100),))
@@ -640,6 +723,8 @@ def compare(runs, _):
     speaks(*runs)
     differ(runs[:2], runs[2:], "Der Satz passt noch nicht immer. Der eine gehört zu mehr als 20 Knollen, der andere zu 20 oder weniger.",
            "The sentence is not always right yet. One belongs to more than 20 nodules, the other to 20 or fewer.")
+    apart((runs[:2], runs[2:]), "Es soll immer nur einer der beiden Sätze erscheinen: der eine bei mehr als 20 Knollen, der andere bei 20 oder weniger.",
+          "Only one of the two sentences should appear each time: one for more than 20 nodules, the other for 20 or fewer.")
 
 
 @check("both", scenes=(items(nodule=100), items(nodule=499), items(nodule=500), both(items(nodule=100), unripe)))
@@ -757,6 +842,8 @@ def stop_when(runs, _):
 def look(runs, _):
     speaks(*runs)
     differ(runs[:1], runs[1:], "Es erscheint immer derselbe Satz, egal ob dort ein Bohrer steht.", "The same sentence always appears, whether there is a drill or not.")
+    apart((runs[:1], runs[1:]), "Es soll immer nur einer der beiden Sätze erscheinen: der eine bei einem Bohrer, der andere sonst.",
+          "Only one of the two sentences should appear each time: one for a drill, the other otherwise.")
 
 
 # ------------------------------------------------------------- Kristalle
@@ -891,6 +978,7 @@ def choose(runs, _):
     want(all(runs[i].text == runs[i + 1].text for i in (0, 2, 4)) and len({r.text for r in runs}) == 3,
          "Es erscheint noch nicht immer das Richtige: unter 100 Knollen das Erste, sonst bei unter 100 Erz das Zweite, sonst das Dritte.",
          "The right thing does not always appear yet: below 100 nodules the first, otherwise below 100 ore the second, otherwise the third.")
+    apart((runs[:2], runs[2:4], runs[4:]), "Es soll immer nur eins von den dreien erscheinen.", "Only one of the three should appear each time.")
 
 
 # ------------------------------------------------------------- Bausteine der großen Programme (steps.py)
@@ -1089,6 +1177,8 @@ def stop_early(runs, _):
         now = abs(run.spot[0] - x) + abs(run.spot[1] - y)
         want(now <= min(run.values("sonar"), default=0), "Wird es kälter, soll die Drohne genau einen Schritt zurückfahren und dann aufhören.",
              "If it gets colder, the drone should go exactly one step back and then stop.")
+    want(any(run.spot == run.world.relic for run in runs), "Wird es wärmer, soll die Drohne weiterfahren und nicht umkehren.",
+         "If it gets warmer, the drone should keep going and not turn back.")
 
 
 # ------------------------------------------------------------- Vorausplanen
@@ -1212,7 +1302,7 @@ def letters(runs, source):
 @check("alphabet")
 def alphabet(runs, source):
     prints(runs[0])
-    want(puzzles.ALPHABET in source.literals(str), "Das Alphabet ist noch nicht vollständig: a bis z, klein und ohne Lücken.", "The alphabet is not complete yet: a to z, lower case and without gaps.")
+    want(puzzles.ALPHABET in source.literals(str) or "ascii_lowercase" in source.names(), "Das Alphabet ist noch nicht vollständig: a bis z, klein und ohne Lücken.", "The alphabet is not complete yet: a to z, lower case and without gaps.")
     want(runs[0].shows(2), "Zeig an, an welcher Stelle das c steht.", "Show at which place the c stands.")
     want(runs[0].shows("f"), "Zeig an, welcher Buchstabe an Stelle 5 steht.", "Show which letter stands at place 5.")
 
@@ -1406,7 +1496,8 @@ def guess(runs, _):
     ends(*runs)
     want(all(len(r.lines) >= len(r.all("input")) for r in runs), "Nach jedem Versuch soll dein Programm etwas dazu sagen.", "Your program should say something after every try.")
     want(len({len(r.all("input")) for r in runs}) > 1, "Die gesuchte Zahl soll jedes Mal eine andere sein.", "The number to guess should be different each time.")
-    low, high = ({line for r in runs[start::2] for line in r.lines[:-1] if len(r.all("input")) > 1} for start in (0, 1))
+    # Was vor dem ersten Versuch steht, ist eine Begrüßung und sagt nichts darüber, ob die Zahl zu klein oder zu groß war
+    low, high = ({line for r in runs[start::2] for line in r.lines_after("input")[:-1] if len(r.all("input")) > 1} for start in (0, 1))
     want(not low & high, "Dein Programm sagt dasselbe, egal ob die Zahl zu klein oder zu groß war.", "Your program says the same, whether the number was too small or too big.")
 
 
