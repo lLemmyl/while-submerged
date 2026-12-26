@@ -26,7 +26,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 from game import balance as B  # noqa: E402
-from game import advanced, checks, closer, coach, course, docs, docs_en, lang, missions, names, place, practice, puzzles, repair, solutions, story, trials, walkthroughs  # noqa: E402
+from game import advanced, checks, closer, coach, course, docs, docs_en, lang, missions, names, place, practice, puzzles, repair, sights, solutions, story, trials, walkthroughs  # noqa: E402
 from game.engine import Session  # noqa: E402
 from game.runner import API  # noqa: E402
 from game.world import Cell, GameError, World  # noqa: E402
@@ -1562,6 +1562,45 @@ class StoryTests(unittest.TestCase):
             self.assertTrue(all(len(part) == 2 and all(part) for part in parts), key)
         told = [m["key"] for m in missions.overview() if m["story"]]
         self.assertEqual(told, list(missions.SECTIONS))
+
+
+class SightTests(unittest.TestCase):
+    def test_everything_on_the_seabed_is_explained(self):
+        order = list(missions.SECTIONS)
+        for key, entries in sights.SIGHTS.items():
+            starts = [order.index(start) for start, _, _ in entries]
+            self.assertEqual(starts, sorted(set(starts)), key)
+            for _, name, text in entries:
+                self.assertTrue(len(name) == len(text) == 2 and max(map(len, name)) < 34, key)
+                for part in text:
+                    self.assertTrue(60 < len(part) < 185, (key, len(part)))
+                    self.assertNotRegex(part, r"\w\(|Mission|mission", key)   # nur zum Stöbern, nie eine Aufgabe
+        for lang_ in ("de", "en"):
+            lang.use(lang_)
+            told = sights.every(order)
+            self.assertEqual(set(told), set(sights.SIGHTS))
+            self.assertEqual(told["anchor"][0][1], {"de": "Der alte Anker", "en": "The old anchor"}[lang_])
+
+    def test_nothing_is_told_too_early(self):
+        """Wer wie heißt, weiß man erst, wenn es im Logbuch stand."""
+        order = list(missions.SECTIONS)
+        for word, first in (("Ada", "first_crystal"), ("Meridian", "ask"), ("Leitstelle", "first_signal"), ("Sonar", "ping"), ("Schiffe", "trade")):
+            for key, entries in sights.SIGHTS.items():
+                for start, name, text in entries:
+                    if word in name[0] + text[0] and (key, word) != ("plans", "Meridian"):
+                        self.assertGreaterEqual(order.index(start), order.index(first), (key, word))
+
+    def test_the_story_mentions_every_landmark(self):
+        with open(os.path.join(ROOT, "web", "js", "landmarks.js"), encoding="utf-8") as f:
+            marks = re.findall(r"sight: '(\w+)', from: (\d+)(?:, to: (\d+))?", f.read())
+        words = {"anchor": ("Anker", "anchor"), "arch": ("Felsbogen", "rock arch"), "relay": ("Funkschüssel", "radio dish"), "rig": ("Bohrturm", "drilling rig"), "plane": ("Wasserflugzeug", "seaplane"),
+                 "bones": ("Walskelett", "whale skeleton"), "clam": ("Riesenmuschel", "giant clam"), "buoys": ("Bojenkette", "chain of buoys")}
+        self.assertEqual([key for key, _, _ in marks], list(words))
+        told = list(story.STORY.values())
+        for key, start, end in marks:   # genau dann, wenn es auch dasteht
+            for i, word in enumerate(words[key]):
+                self.assertTrue(any(word in entry[i] for entry in told[int(start):int(end or 99)]), (key, word))
+                self.assertFalse(any(word in entry[i] for entry in told[:int(start)]), (key, word))
 
 
 class RiddleTests(unittest.TestCase):

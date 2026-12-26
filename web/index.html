@@ -11,9 +11,11 @@
   <script type="module" src="js/main.js"></script>
 </head>
 <body class="menu wide">
-  <canvas id="world" aria-label="Meeresgrund mit deiner Drohne" data-en-label="Seabed with your drone"></canvas>
+  <canvas id="world" role="application" tabindex="-1" aria-label="Meeresgrund mit deiner Drohne. Mit den Pfeiltasten siehst du dich um" data-en-label="Seabed with your drone. Look around with the arrow keys"></canvas>
   <div id="floaters" aria-hidden="true"></div>
   <div id="tip" hidden></div>
+  <i id="sight-pin" hidden></i>
+  <aside id="sight" role="status" hidden><h2></h2><p></p></aside>
 
   <header id="resources" aria-label="Rohstoffe" data-en-label="Resources"></header>
   <button id="sea" type="button" title="Im Handbuch nachlesen" data-en-label="Read about it in the handbook" hidden><i></i><span role="status"></span></button>

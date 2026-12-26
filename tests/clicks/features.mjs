@@ -61,7 +61,7 @@ const con = () => $t('.console:not([hidden])');
 const st = () => $t('#status');
 if (PART > 1) {
   await ev(`localStorage.setItem('quality','low')`);
-  await api('desk', { seen: ['tour', 'tip:help', 'tip:book', 'tip:step'] });
+  await api('desk', { seen: ['tour', 'tip:help', 'tip:book', 'tip:step', 'tip:look'] });
   await reloaded(() => c('Page.reload'));
   await click('#play');
   await until(() => ev(`document.querySelector('#concept').open`), 15000);

@@ -32,7 +32,7 @@ const fits = async name =>
 const downloads = fs.mkdtempSync(path.join(os.tmpdir(), 'submerged-saved-'));
 await command('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: downloads });
 await command('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: calm ? 'reduce' : 'no-preference' }] });
-await api('desk', { seen: ['tour', 'tip:help', 'tip:book', 'tip:step', 'tip:fast'] });
+await api('desk', { seen: ['tour', 'tip:help', 'tip:book', 'tip:step', 'tip:look', 'tip:fast'] });
 await reloaded(() => command('Page.reload'));
 await click('#play');
 

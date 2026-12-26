@@ -317,6 +317,7 @@ const deck = {
 };
 
 /** Alles, was dazukommt: from/to = ab und bis vor welchem Abschnitt, make = Form, at = Platz auf dem Meeresgrund (x, z). Ohne at hängt es am Boot.
+    sight = unter diesem Namen steht in game/sights.py, was es ist.
     keep = Schutzkörper [Höhe, halbe Breite, halbe Tiefe, dazu wenn nötig verschoben um x, z]: Tiere schwimmen darum herum.
     Nichts darf ineinanderstecken, bei keiner Feldgröße: tests/clicks/apart.mjs rechnet das nach und zeichnet mit PLAN= einen Lageplan. */
 export const CHAPTERS = ['first_run', 'first_move', 'ask', 'first_drill', 'edge', 'first_crystal', 'counting', 'part_nodules', 'first_signal', 'ping', 'directions', 'second_drone',
@@ -329,35 +330,35 @@ export const BERTHS = [{ from: 'first_run', at: [-3.7, -9.4], turn: -0.32, lift:
 const beside = ({ at: [x, z], turn }, a, b) => [x + a * Math.cos(turn) + b * Math.sin(turn), z - a * Math.sin(turn) + b * Math.cos(turn)];
 export const THINGS = [
   { to: 'counting', make: deck.weeds, old: true }, { to: 'cut', make: deck.crust, old: true },
-  { to: 'part_nodules', make: skiff, at: [0.35, -5.95], turn: -0.77, keep: [2.2, 1.6, 1.15] },   // danach steht dort das Gestell für die Funkboje
-  { from: 'first_move', to: 'mussel_bed', make: lantern, at: [-0.58, -7.98], turn: -0.6, keep: [1.6, 0.35, 0.35] }, { from: 'mussel_bed', make: lantern, at: [-0.98, -7.72], turn: 0.3, keep: [1.6, 0.35, 0.35] },
+  { to: 'part_nodules', make: skiff, sight: 'skiff', at: [0.35, -5.95], turn: -0.77, keep: [2.2, 1.6, 1.15] },   // danach steht dort das Gestell für die Funkboje
+  { from: 'first_move', to: 'mussel_bed', make: lantern, sight: 'lantern', at: [-0.58, -7.98], turn: -0.6, keep: [1.6, 0.35, 0.35] }, { from: 'mussel_bed', make: lantern, sight: 'lantern', at: [-0.98, -7.72], turn: 0.3, keep: [1.6, 0.35, 0.35] },
   { to: 'mussel_bed', make: (env) => lead(env, [-0.05, 0.50, -0.52], [[-0.12, -0.33]]), at: BOX }, { from: 'mussel_bed', make: (env) => lead(env, [-0.62, 0.72, -1.38], [[-0.55, -1.02], [-0.20, -0.82], [-0.30, -0.55], [-0.12, -0.36]]), at: BOX },
-  { from: 'counting', make: deck.hatchOpen }, { from: 'first_drill', to: 'own_file', make: plans, at: [-4.25, -7.6], turn: 0.05 },
-  { from: 'edge', make: floodlight, at: [-5.15, -7.30], turn: -0.22, size: 0.66 },
-  { from: 'edge', to: 'part_pearls', make: posts, at: [-7.05, -6.55], turn: -0.08, size: 0.9 }, { from: 'part_pearls', make: posts, at: [-9.35, -6.65], turn: -0.05, size: 0.9 },   // die Werkbank braucht den Platz
-  { from: 'first_crystal', make: crevice, at: [-1.78, -7.10], turn: 0.08, keep: [1.3, 1.2, 0.9] },
+  { from: 'counting', make: deck.hatchOpen }, { from: 'first_drill', to: 'own_file', make: plans, sight: 'plans', at: [-4.25, -7.6], turn: 0.05 },
+  { from: 'edge', make: floodlight, sight: 'floodlight', at: [-5.15, -7.30], turn: -0.22, size: 0.66 },
+  { from: 'edge', to: 'part_pearls', make: posts, sight: 'posts', at: [-7.05, -6.55], turn: -0.08, size: 0.9 }, { from: 'part_pearls', make: posts, sight: 'posts', at: [-9.35, -6.65], turn: -0.05, size: 0.9 },   // die Werkbank braucht den Platz
+  { from: 'first_crystal', make: crevice, sight: 'crevice', at: [-1.78, -7.10], turn: 0.08, keep: [1.3, 1.2, 0.9] },
   { from: 'counting', make: deck.chain },
   { from: 'counting', to: 'first_signal', make: lights, at: [0, 0], flat: true },
-  { from: 'part_nodules', to: 'first_signal', make: yardFrame, at: [-0.35, -5.75], turn: -0.02, size: 1.2, keep: [2.2, 1.4, 0.8] },
-  { from: 'part_nodules', to: 'first_signal', make: wreckage, at: [1.45, -7.15], turn: 0.18 },
-  { from: 'first_signal', to: 'mussel_bed', make: radioBuoy, at: [0.35, -9.75], keep: [3.9, 0.65, 0.65] }, { from: 'mussel_bed', make: radioBuoy, at: [1.75, -13.2], keep: [3.9, 0.65, 0.65] }, { from: 'first_signal', make: deck.antenna },
-  { from: 'ping', make: deck.dish },
-  { from: 'directions', to: 'radio_3', make: () => tank(0), at: [1.5, -7.35], turn: -0.40, size: 0.9, keep: [2.1, 2.1, 1.0] },
-  { from: 'radio_3', to: 'places', make: () => tank(0.55), at: [1.5, -7.35], turn: -0.40, size: 0.9, keep: [2.1, 2.1, 1.0] },
-  { from: 'places', make: saddles }, { from: 'mussel_bed', make: legs },
-  { from: 'second_drone', to: 'mussel_bed', make: drones, at: [-5.50, -8.26], turn: -0.27, size: 0.85 }, { from: 'mussel_bed', make: drones, at: [-2.25, -8.22], turn: -0.10, size: 0.80 },
+  { from: 'part_nodules', to: 'first_signal', make: yardFrame, sight: 'yard', at: [-0.35, -5.75], turn: -0.02, size: 1.2, keep: [2.2, 1.4, 0.8] },
+  { from: 'part_nodules', to: 'first_signal', make: wreckage, sight: 'wreckage', at: [1.45, -7.15], turn: 0.18 },
+  { from: 'first_signal', to: 'mussel_bed', make: radioBuoy, sight: 'buoy', at: [0.35, -9.75], keep: [3.9, 0.65, 0.65] }, { from: 'mussel_bed', make: radioBuoy, sight: 'buoy', at: [1.75, -13.2], keep: [3.9, 0.65, 0.65] }, { from: 'first_signal', make: deck.antenna },
+  { from: 'ping', make: deck.dish, sight: 'sonar' },
+  { from: 'directions', to: 'radio_3', make: () => tank(0), sight: 'tank', at: [1.5, -7.35], turn: -0.40, size: 0.9, keep: [2.1, 2.1, 1.0] },
+  { from: 'radio_3', to: 'places', make: () => tank(0.55), sight: 'tank', at: [1.5, -7.35], turn: -0.40, size: 0.9, keep: [2.1, 2.1, 1.0] },
+  { from: 'places', make: saddles, sight: 'tanks' }, { from: 'mussel_bed', make: legs },
+  { from: 'second_drone', to: 'mussel_bed', make: drones, sight: 'fleet', at: [-5.50, -8.26], turn: -0.27, size: 0.85 }, { from: 'mussel_bed', make: drones, sight: 'fleet', at: [-2.25, -8.22], turn: -0.10, size: 0.80 },
   { from: 'radio_2', make: deck.patches },
-  { from: 'mussel_bed', make: mussels, at: [2.10, -7.28], turn: -0.12, size: 0.95, keep: [1.0, 1.4, 0.9] },
-  { from: 'own_file', make: shelf, at: [-0.02, -7.30], turn: 0.05, keep: [1.8, 0.95, 0.5] },
-  { from: 'trade', make: cargo, at: [0.45, -10.95], turn: -0.12, size: 0.9, keep: [4.8, 0.85, 0.8] },
-  { from: 'trade', to: 'blueprint', make: freight, at: [0.20, -5.65], turn: 0.05, size: 0.81, keep: [1.4, 1.4, 0.6] },
-  { from: 'ask_name', make: deck.flags }, { from: 'ask_name', to: 'first_part', make: lampions, at: [0, 0], flat: true, keep: [2.2, 0.45, 0.45, 3.42, -7.02] }, { from: 'part_make', make: lampions, at: [0, 0], flat: true, keep: [2.2, 0.45, 0.45, 3.42, -7.02] },
-  { from: 'ask_name', to: 'blueprint', make: nook, at: [-2.58, -5.60], turn: 0.0, size: 1.0 },
-  { from: 'part_pearls', to: 'first_part', make: () => rubble(0), station: true, keep: [1.5, 3.7, 2.3] }, { from: 'first_part', to: 'blueprint', make: () => rubble(1), station: true, keep: [5.2, 4.4, 3.2] }, { from: 'blueprint', to: 'part_make', make: () => rubble(2), station: true, keep: [7.6, 4.1, 2.9] },
-  { from: 'part_pearls', to: 'first_part', make: () => workbench(false), at: [-4.72, -6.25], turn: 0.04, keep: [2.4, 1.4, 1.0] },
-  { from: 'first_part', make: () => workbench(true), at: [-4.72, -6.25], turn: 0.04, keep: [2.4, 1.4, 1.0], sparks: [0.28, 0.9, 0.18] },
-  { from: 'blueprint', make: drawingBoard, at: BOARD, turn: -0.12, size: 0.88, keep: [1.9, 0.9, 0.6] }, { from: 'blueprint', make: deck.searchlights },
-  { from: 'part_make', make: site, station: true, keep: [20, 4.2, 2.6] },
+  { from: 'mussel_bed', make: mussels, sight: 'mussels', at: [2.10, -7.28], turn: -0.12, size: 0.95, keep: [1.0, 1.4, 0.9] },
+  { from: 'own_file', make: shelf, sight: 'shelf', at: [-0.02, -7.30], turn: 0.05, keep: [1.8, 0.95, 0.5] },
+  { from: 'trade', make: cargo, sight: 'cargo', at: [0.45, -10.95], turn: -0.12, size: 0.9, keep: [4.8, 0.85, 0.8] },
+  { from: 'trade', to: 'blueprint', make: freight, sight: 'freight', at: [0.20, -5.65], turn: 0.05, size: 0.81, keep: [1.4, 1.4, 0.6] },
+  { from: 'ask_name', make: deck.flags }, { from: 'ask_name', to: 'first_part', make: lampions, sight: 'lampions', at: [0, 0], flat: true, keep: [2.2, 0.45, 0.45, 3.42, -7.02] }, { from: 'part_make', make: lampions, sight: 'lampions', at: [0, 0], flat: true, keep: [2.2, 0.45, 0.45, 3.42, -7.02] },
+  { from: 'ask_name', to: 'blueprint', make: nook, sight: 'nook', at: [-2.58, -5.60], turn: 0.0, size: 1.0 },
+  { from: 'part_pearls', to: 'first_part', make: () => rubble(0), sight: 'ground', station: true, keep: [1.5, 3.7, 2.3] }, { from: 'first_part', to: 'blueprint', make: () => rubble(1), sight: 'ground', station: true, keep: [5.2, 4.4, 3.2] }, { from: 'blueprint', to: 'part_make', make: () => rubble(2), sight: 'ground', station: true, keep: [7.6, 4.1, 2.9] },
+  { from: 'part_pearls', to: 'first_part', make: () => workbench(false), sight: 'bench', at: [-4.72, -6.25], turn: 0.04, keep: [2.4, 1.4, 1.0] },
+  { from: 'first_part', make: () => workbench(true), sight: 'bench', at: [-4.72, -6.25], turn: 0.04, keep: [2.4, 1.4, 1.0], sparks: [0.28, 0.9, 0.18] },
+  { from: 'blueprint', make: drawingBoard, sight: 'board', at: BOARD, turn: -0.12, size: 0.88, keep: [1.9, 0.9, 0.6] }, { from: 'blueprint', make: deck.searchlights },
+  { from: 'part_make', make: site, sight: 'ground', station: true, keep: [20, 4.2, 2.6] },
 ];
 // Wie der Rumpf aussieht: [Abschnitt, Bewuchs, Rost, neue Farbe, Schräglage, brennende Bullaugen]. Dazwischen wird gemittelt.
 const HULL = [['first_run', 1, 1, 0, 1, 0], ['ask', 0.95, 1, 0, 1, 1], ['counting', 0.7, 0.95, 0, 0.95, 2], ['directions', 0.45, 0.85, 0, 0.85, 2], ['cut', 0.12, 0.7, 0.18, 0.75, 4],
@@ -434,7 +435,7 @@ export class Meridian {
     });
     env.solids.push(...this.blocks);
     this.moor(BERTHS[0]);
-    const ship = new T.Mesh(weld(submarine()), this.hull);
+    const ship = this.ship = new T.Mesh(weld(submarine()), this.hull);
     this.lamps = { uTone: { value: [0, 0, 0, 0, 0] }, uCrew: { value: 0 } };
     this.glass = new T.Mesh(panes(), cabins(this.lamps));
     this.tones = Array.from({ length: 5 }, () => ({ now: 0, goal: 0 }));

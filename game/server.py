@@ -22,7 +22,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import balance as B
-from . import closer, coach, course, crash, desk, desktop, developer, docs, docs_en, feats, freeplay, headstart, lang, missions, names, news, parcel, practice, projects, riddles, sea, search, story, takeaway, toolbox, trials
+from . import closer, coach, course, crash, desk, desktop, developer, docs, docs_en, feats, freeplay, headstart, lang, missions, names, news, parcel, practice, projects, riddles, sea, sights, search, story, takeaway, toolbox, trials
 from .engine import Session
 from .lang import pick, tr
 from .runner import API
@@ -750,7 +750,7 @@ class Game:
             "times": {"nodule": B.NODULE_TIME, "crystal": B.CRYSTAL_TIME,
                       "beacon": B.BEACON_TIME, "mussel": B.MUSSEL_TIME, "drill": B.DRILL_HEAT_TIME},
             "lang": lang.current, "language": load_settings()["language"],
-            "developer": self.developer, "experienced": self.experienced, "explain": self.explain, "tips": self.habits["tips"], "story": bool(load_settings()["story"]), "feats": feats.titles(), "endings": story.endings(), "trouble": missions.TROUBLE, "handbook": texts().HANDBOOK, "search": search.hints(), "groups": {i: pick(t) for i, t in course.GROUPS.items()}, "pictures": course.PICTURES,
+            "developer": self.developer, "experienced": self.experienced, "explain": self.explain, "tips": self.habits["tips"], "story": bool(load_settings()["story"]), "feats": feats.titles(), "endings": story.endings(), "sights": sights.every(list(missions.SECTIONS)), "trouble": missions.TROUBLE, "handbook": texts().HANDBOOK, "search": search.hints(), "groups": {i: pick(t) for i, t in course.GROUPS.items()}, "pictures": course.PICTURES,
             "missions": missions.overview(), "riddles": riddles.overview(), "projects": projects.overview(), "stations": headstart.overview(),
             "api": api, "scripts": self.scripts(), "desk": self.desk, "notice": notice,
             "runs": len(run_ids()), "run": run_name(self.run, {"name": self.name}), "run_id": self.run,

@@ -26,7 +26,7 @@
   color: var(--text); color-scheme: light;
 }
 /* ------------------------------------------------------------ Papier */
-#handbook, #coach, #tour, dialog:is(#concept, #missions, #topics, #riddles, #projects, #free, #progress, #better, #news, #ending, #keys, #head, #tools) {
+#handbook, #coach, #tour, #sight, dialog:is(#concept, #missions, #topics, #riddles, #projects, #free, #progress, #better, #news, #ending, #keys, #head, #tools) {
   --text: #1a1c2b; --muted: #57432b; --soft: #26283a; --sun: #98251b; --glow: #1c4a80; --good: #1e5a2b; --warm: #7c3f00; --danger: #a3271d;
   --edge: rgba(90, 60, 30, .32); --edge-strong: rgba(90, 60, 30, .68); --field: rgba(255, 249, 228, .5); --sheet: #e9d9ae; --code-bg: rgba(255, 250, 233, .72); --track: rgba(26, 28, 43, .2); --gutter: #96794c;
   --raised: rgba(255, 247, 220, .45); --hover: #f7e2a4; --key-ink: #1a1c2b; --go: #1f3558; --go-ink: #fbf0d2;
@@ -172,6 +172,12 @@ input[type=range]::-webkit-slider-thumb { appearance: none; width: 18px; height:
 .pick button, #missions-find button, #riddles .cards button, #head .cards button, #tools nav button { border-radius: 2px; } .pick [aria-pressed=true], #missions-find [aria-pressed=true] { background: var(--hover); } .pick i { box-shadow: 0 0 0 1px #0006; } #free .goals div { color: color-mix(in srgb, var(--c) 42%, #1a1c2b); } #free .goals i { background: linear-gradient(90deg, color-mix(in srgb, var(--c) 75%, #1a1c2b) var(--p), var(--track) var(--p)); } .chart .dot { box-shadow: 0 0 0 2px #e9d9ae; } .total i { background: linear-gradient(90deg, var(--sun) var(--p), var(--track) var(--p)); } :is(#missions, #topics, #free, #progress) :is(.total, .goals) i, .feats small::before { box-shadow: none; height: 6px; border-radius: 0; } .keys-list kbd { border-radius: 3px; border-bottom-width: 3px; background: var(--field); font-family: "Barlow Semi Condensed", sans-serif; word-spacing: 0; letter-spacing: 0; } #refresh { border-radius: 2px; }
 #tour { background: linear-gradient(#0000 70%, #8a5a1c30), url(surfaces/stains.webp) 60% 10%/1100px, url(surfaces/paper.webp) 0 0/512px; border: 0; border-radius: 2px; box-shadow: 0 20px 50px #000d; } #tour { width: min(470px, 100vw - 24px); } #tour .dialog-buttons button:first-child { border-color: transparent; background: none; } #tour .dialog-buttons { flex-wrap: wrap; } #tour .dialog-buttons button { white-space: nowrap; }
 #ending h2 { font-size: calc(32px * var(--type)); }
+/* Ein Zettel zu dem, worauf man zeigt, siehe sights.js. Er liegt über der Welt und fängt nie einen Klick ab */
+#sight { position: fixed; z-index: 5; left: 0; top: 0; width: min(300px, 100vw - 40px); box-sizing: border-box; padding: 13px 17px 15px; pointer-events: none; border-radius: 2px; background: linear-gradient(#0000 65%, #8a5a1c2b), url(surfaces/stains.webp) 25% 60%/900px, url(surfaces/paper.webp) 0 0/512px; box-shadow: 0 10px 26px #000b, 0 1px 3px #0008; }
+#sight::before { content: ""; position: absolute; top: -9px; left: calc(50% - 34px); width: 68px; height: 19px; rotate: -2deg; background: linear-gradient(90deg, #d9c58f00, #e6d7a8c9 5% 95%, #d9c58f00); box-shadow: 0 1px 2px #0004; }   /* ein Streifen Klebeband */
+#sight h2 { margin: 0 0 5px; font: 700 calc(21px * var(--type))/1.15 var(--title); color: #1c2f6b; -webkit-text-stroke: .3px; } #sight p { margin: 0; font-size: calc(14.5px * var(--type)); line-height: 1.5; color: var(--soft); text-wrap: pretty; }
+#world:focus-visible { outline: 3px solid var(--brass); outline-offset: -27px; border-radius: 40px; }
+#sight-pin { position: fixed; z-index: 4; left: -13px; top: -13px; width: 26px; height: 26px; box-sizing: border-box; pointer-events: none; border: 2.5px solid var(--brass); border-radius: 50%; box-shadow: 0 0 0 1.5px #0009, inset 0 0 0 1.5px #0009; }
 
 /* Ein echtes Buch: links liegen die gelesenen Seiten, rechts die übrigen. --read ist, wie weit man geblättert hat. */
 dialog:is(#concept, #missions, #topics, #riddles, #projects, #free, #progress, #better, #news, #ending, #keys, #head, #tools), #coach { background: var(--stack), var(--edges), var(--page); } #concept { background: var(--stack), var(--edges), url(surfaces/coffee.webp) calc(100% + 66px) -64px/200px no-repeat padding-box, var(--page); }

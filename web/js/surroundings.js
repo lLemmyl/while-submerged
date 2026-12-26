@@ -36,7 +36,7 @@ export class Surroundings {
   constructor(scene, environment, post, sky, sun) {
     Object.assign(this, { scene, environment, post, sky, sun, index: null, part: null, mark: null, t: 1, murk: 0, light: null });
     this.now = structuredClone(SEAS[0]);
-    this.marks = LANDMARKS.map((mark) => this.build(mark));
+    this.marks = LANDMARKS.map((mark) => Object.assign(this.build(mark), { sight: mark.sight }));
     this.apply();
   }
 

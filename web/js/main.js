@@ -18,6 +18,7 @@ import { Riddles } from './riddles.js';
 import { Progress } from './progress.js';
 import { Scene } from './scene.js';
 import { Search } from './search.js';
+import { Sights } from './sights.js';
 import { Tour } from './tour.js';
 
 const $ = (selector) => document.querySelector(selector);
@@ -1167,7 +1168,7 @@ function offerNews() {
 }
 
 // Hilfe-Blatt: solange es offen ist, fragt es immer wieder nach, wo es gerade hakt
-let voice, coach, tour, board, typed = 0, progress = { at: 0 };
+let voice, coach, tour, sights, board, typed = 0, progress = { at: 0 };
 const helpOpen = () => !$('#coach').hidden;
 
 function toggleHelp(open = !helpOpen()) {
@@ -1311,6 +1312,7 @@ const TIPS = {
   fast: () => !$('#pace').hidden,              // sobald der Zeitraffer gekauft ist
   book: () => reached('first_move'),
   step: () => reached('repeat'),
+  look: () => game.story && reached('ask'),    // Neugierige erfahren, was da alles herumliegt
 };
 const TIP_GAP = 40000;   // so viel Ruhe ist zwischen zwei Hinweisen mindestens
 function offerTip() {
@@ -2071,6 +2073,7 @@ function show(next) {
   body.toggle('ending', next === 'ending');
   $('#panel').inert = !play;
   $('#start').inert = next !== 'menu';
+  scene.canvas.tabIndex = play ? 0 : -1;   // dort sieht man sich mit den Pfeiltasten um, siehe sights.js
   $('#menu').hidden = true;
   sheet('#upgrades', false);
   // Das Bild wird erst schmaler, wenn die Konsole es ganz verdeckt
@@ -2348,7 +2351,8 @@ function showKeys() {
       [`${mac ? tr('Ctrl', 'Ctrl') : ctrl}+${space}`, tr('Vorschläge zeigen', 'Show suggestions')], [`${ctrl}+${tr('#', '/')}`, tr('Zeilen zur Notiz machen und zurück', 'Turn lines into notes and back')], [`${ctrl}+F`, tr('Suchen und ersetzen', 'Search and replace')], [`${ctrl}+S`, tr('Speichern, geschieht auch von selbst', 'Save, also happens by itself')]]],
     [tr('Fenster', 'Windows'), [['F11', tr('Vollbild', 'Full screen')], ['F2', tr('Fotomodus', 'Photo mode')], ['Esc', tr('Schließen, was gerade offen ist', 'Close whatever is open')]]],
     [tr('Maus und Finger', 'Mouse and fingers'), [[tr('Ziehen', 'Drag'), tr('Ansicht drehen', 'Turn the view')], [tr('Mausrad, zwei Finger', 'Wheel, two fingers'), tr('Näher heran oder weiter weg', 'Closer or further away')], [tr('Doppelklick', 'Double-click'), tr('Ansicht zurücksetzen', 'Reset the view')],
-      [tr('Auf ein Feld zeigen', 'Point at a tile'), tr('Temperatur, Frequenz und Ertrag sehen', 'See temperature, frequency and yield')], [`${ctrl}+${tr('Mausrad', 'wheel')}`, tr('Upgrades größer oder kleiner', 'Upgrades larger or smaller')]]]];
+      [tr('Auf ein Feld zeigen', 'Point at a tile'), tr('Temperatur, Frequenz und Ertrag sehen', 'See temperature, frequency and yield')],
+      [tr('Auf ein Ding zeigen oder tippen', 'Point at a thing or tap it'), tr('Lesen, was da auf dem Meeresgrund steht', 'Read what is standing on the seabed')], [tr('Pfeiltasten im Bild', 'Arrow keys in the view'), tr('Von einem Ding zum nächsten schauen', 'Look from one thing to the next')], [`${ctrl}+${tr('Mausrad', 'wheel')}`, tr('Upgrades größer oder kleiner', 'Upgrades larger or smaller')]]]];
   const box = $('#keys');
   box.querySelector('.keys-list').replaceChildren(...groups.flatMap(([title, rows]) => [el('h3', { textContent: title }), el('dl', {}, ...rows.map(([keys, what]) => el('div', {}, el('dt', {}, ...(keys.includes('+') ? keys.split('+') : keys.split(/, (dann|then) /)).map((key) => (/^(dann|then)$/.test(key) ? el('small', { textContent: key }) : el('kbd', { textContent: key })))), el('dd', { textContent: what }))))]));
   box.querySelector('.close').onclick = () => box.close();
@@ -2519,6 +2523,7 @@ async function start() {
     seen: guard((key) => api('peeked', { key })),
     copy: guard(async (text) => { remember(text); await navigator.clipboard.writeText(text); return true; }) });
   scene.patient = () => tour.active;
+  sights = new Sights(scene, { card: $('#sight'), pin: $('#sight-pin'), texts: game.sights, allowed: () => view === 'play' && !tour.active && !document.querySelector('dialog[open]'), top: () => $('#resources').getBoundingClientRect().bottom });
   tour = new Tour({ area: () => scene.free, started: () => program().start, expert: () => { skipAhead.offer = true; return setExperienced(true); },
     done: (single) => {
       if (single) { editor.focus(); return; }
@@ -2630,6 +2635,7 @@ async function start() {
     drawResources(dt);
     drawFloaters(dt);
     drawTip();
+    sights.frame(now);
   };
   requestAnimationFrame(frame);
 

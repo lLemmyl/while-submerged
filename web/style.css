@@ -426,7 +426,7 @@ dialog p { color: var(--soft); white-space: pre-line; overflow-wrap: anywhere; }
 /* ---------------------------------------------- Hauptmenü und Fotomodus */
 body.wide #world { width: 100vw; }
 #panel { transition: transform .75s cubic-bezier(.3, .8, .25, 1); }
-#resources, #sea, #floaters, #tip { transition: opacity .5s; }
+#resources, #sea, #floaters, #tip, #sight { transition: opacity .5s; }
 :is(.menu, .photo, .ending) #panel { transform: translateX(calc(100% + 60px)); }
 :is(.menu, .photo, .ending) :is(#resources, #sea, #floaters, #tip) { opacity: 0; } :is(.menu, .photo, .ending) #sea { visibility: hidden; } .ending #toast { visibility: hidden; }
 #start { position: fixed; z-index: 12; inset: 0; display: flex; flex-direction: column; justify-content: center; padding: 0 0 4vh clamp(36px, 8vw, 150px); pointer-events: none; opacity: 0; visibility: hidden; transform: translateX(-30px); transition: opacity .6s, transform .6s, visibility 0s .6s; background: linear-gradient(90deg, rgba(1, 12, 19, .82), rgba(1, 12, 19, .35) 38%, transparent 62%); }
