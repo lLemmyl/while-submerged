@@ -17,6 +17,18 @@ class GameError(Exception):
     """Fehler, der im Spielercode als GameError ausgelöst wird."""
 
 
+def clock(data):
+    """Wie lange jemand wirklich gespielt hat. seconds: Zeit vor dem Bildschirm, won und station: wie viel es bei den beiden Kapitelenden war.
+    since: Fassung, seit der gezählt wird, None = von Anfang an. In Spielständen von davor ist die Zeit bis dahin nicht bekannt."""
+    from .desktop import VERSION
+    old, fresh = data.get("played"), {"seconds": 0.0, "since": None if not data.get("time") else VERSION, "won": None, "station": None}
+    if not isinstance(old, dict):
+        return fresh
+    number = lambda key: float(old[key]) if type(old.get(key)) in (int, float) and 0 <= old[key] < 1e9 else None  # noqa: E731
+    since = old.get("since")
+    return {"seconds": number("seconds") or 0.0, "since": since[:12] if isinstance(since, str) else None, "won": number("won"), "station": number("station")}
+
+
 class Cell:
     __slots__ = ("kind", "t0", "heat", "heat_t", "rate", "freq", "signal")
 
@@ -51,6 +63,7 @@ class World:
         self.levels = {k: 0 for k in B.UPGRADES}
         self.won_at = None
         self.station_at = None
+        self.played = {"seconds": 0.0, "since": None, "won": None, "station": None}   # echte Zeit vor dem Bildschirm, siehe clock()
         self.glut = {}                    # Markt: Item -> (Überangebot, Zeitpunkt)
         self.solved = 0
         self.passed = set()       # Missionen, deren Prüfstand gerade bestanden wurde (wird nicht gespeichert)
@@ -228,9 +241,9 @@ class World:
                 for x in range(self.size):
                     self._update_rates(x, y)
         if key == "surface":
-            self.won_at = self.time
+            self.won_at, self.played["won"] = self.time, self.played["seconds"]
         if key == "station":
-            self.station_at = self.time
+            self.station_at, self.played["station"] = self.time, self.played["seconds"]
         if key == "lookout":
             self.sea = sea.start(self)
         return True
@@ -553,7 +566,7 @@ class World:
                 "levels": self.levels, "won_at": self.won_at, "solved": self.solved, "kinds": sorted(self.kinds),
                 "missions": missions.finished(self.mission), "skipped": sorted(self.skipped), "attempts": sorted(self.attempts), "ahead": sorted(self.ahead), "jump": self.jump,
                 "record": self.record.to_dict(), "practised": self.practised, "riddles": sorted(self.riddles), "projects": sorted(self.projects), "refreshed": self.refreshed,
-                "station_at": self.station_at, "free": self.free.to_dict(), "sea": self.sea, "glut": self.glut,
+                "station_at": self.station_at, "played": dict(self.played), "free": self.free.to_dict(), "sea": self.sea, "glut": self.glut,
                 "relic": self.relic, "drone": [d.x, d.y],
                 "cells": [[c.to_list() for c in row] for row in self.cells]}
 
@@ -583,6 +596,7 @@ class World:
         from . import headstart   # braucht seinerseits World
         w.ahead, w.jump = {k for k in data.get("ahead", ()) if isinstance(k, str)}, headstart.load(data.get("jump"))
         w.station_at = data.get("station_at")
+        w.played = clock(data)
         w.free = freeplay.Free.from_dict(data.get("free"))
         w.kinds = set(data.get("kinds", ()))
         w.glut = {k: tuple(v) for k, v in data.get("glut", {}).items()}

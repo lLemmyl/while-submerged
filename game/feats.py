@@ -133,7 +133,7 @@ def progress(world):
     """Alles für das Fenster „Statistik und Erfolge“."""
     from . import missions
     record, counts = world.record, world.record.counts
-    return {"time": world.time, "minute": int(world.time // 60), "minutes": list(record.minutes), "best": record.best, "counts": counts,
+    return {"time": world.time, "played": dict(world.played), "minute": int(world.time // 60), "minutes": list(record.minutes), "best": record.best, "counts": counts,
             "stars": [sum(map(len, record.stars.values())), 2 * sum(map(starred, missions.MISSIONS))],
             "feats": [{"key": key, "title": pick(title), "text": pick(text), "need": need, "have": max(0, min(need, int(have(world, record)))), "done": key in record.earned}
                       for key, title, text, need, have in FEATS]}

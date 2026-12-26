@@ -430,7 +430,8 @@ export class Environment {
     this.summit = [STATION[0], base + TOP, STATION[1]];   // höchster Punkt, siehe frameField in scene.js
     home.visible = false;
     this.group.add(home);
-    this.built = this.lit = 0;   // Aufbau und Lichter, 0 bis 1
+    this.built = this.lit = 0;   // Steht sie? Brennen die Lichter?
+    this.staged = false;         // true: Der Film bestimmt, wo jedes Stück gerade ist
     this.parade = null;          // 'wait': gekauft, aber die Schlussszene kommt erst noch, 'go': Sie läuft, siehe finale() in main.js
     this.solids.push(this.home = { at: [STATION[0], home.position.y + 0.5, STATION[1] + 0.4], r: [3.7, 2.4, 2.2], k: 0 });
   }
@@ -603,13 +604,10 @@ export class Environment {
         j.g.position.set(p[0], p[1] + low, p[2]); j.g.rotation.x += clamp(dz * 0.16, -0.5, 0.5); j.g.rotation.z -= clamp(dx * 0.16, -0.5, 0.5);
       }
     }
-    // Außerhalb der Schlussszene ist sie einfach da. In der Szene kommen die Räume nacheinander vom Schiff herunter, dann gehen die Lichter an
-    if (this.parade === 'wait' || !(hasStation || this.parade)) this.built = this.lit = 0; else {
-      if (!this.parade || this.still) this.built = this.lit = 1;
-      this.built = Math.min(1, this.built + dt / 5.2);
-      if (this.built === 1) this.lit = Math.min(1, this.lit + dt / 3.6);
-    }
+    // Außerhalb der Schlussszene ist sie einfach da. Dort baut assembly.js sie Stück für Stück auf (staged) und macht die Lichter an
+    this.built = this.lit = Number(this.parade !== 'wait' && Boolean(hasStation || this.parade));
     this.station.visible = this.built > 0;
-    if (this.station.visible) this.base.show(this.built, this.lit);
+    if (this.station.visible && !this.staged) this.base.show(this.lit);
+    this.meridian.settled(this.station.visible);
   }
 }

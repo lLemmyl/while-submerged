@@ -14,7 +14,6 @@ import { CRYSTAL, BASE, RAY_VERTEX, RING_FRAGMENT, SUN, TILE, WATER, seaMaterial
   from './shaders.js';
 import { CHAPTERS } from './meridian.js';
 import { Residents } from './residents.js';
-import { LANDINGS } from './station.js';
 import { Studio } from './studio.js';
 import { Surroundings } from './surroundings.js';
 import { bakeTextures } from './textures.js';
@@ -437,9 +436,9 @@ export class Scene {
     const v = this.visit * this.visit * (3 - 2 * this.visit);
     if (v > 0.001) {
       // So weit weg, dass die ganze Station in jedes Fenster passt
-      const [sx, sy, sz] = this.environment.summit, away = Math.max(2.05 / Math.tan(this.camera.fov * Math.PI / 360), 3.9 / Math.tan(this.camera.fov * Math.PI / 360) / (w / h)), a = -0.44 + 0.08 * Math.sin(time * 0.10) * sway;
-      this.camera.position.lerp(size3.set((sx + Math.sin(a) * away) * z, (sy + 0.3) * z, (sz + Math.cos(a) * away) * z), v);
-      vector.lerp(size3.set(sx * z, (sy - 1.05) * z, sz * z), v);
+      const [sx, sy, sz] = this.environment.summit, away = Math.max(2.05 / Math.tan(this.camera.fov * Math.PI / 360), 4.25 / Math.tan(this.camera.fov * Math.PI / 360) / (w / h)), a = -0.44 + 0.08 * Math.sin(time * 0.10) * sway;
+      this.camera.position.lerp(size3.set((sx + 0.22 + Math.sin(a) * away) * z, (sy + 1.0) * z, (sz + Math.cos(a) * away) * z), v);
+      vector.lerp(size3.set((sx + 0.22) * z, (sy - 1.12) * z, sz * z), v);
     }
     this.peek = damp(this.peek, Number(this.glance > 0), this.glance > 0 ? 2.1 : 3.4, dt);
     const g = this.peek * this.peek * (3 - 2 * this.peek);
@@ -448,12 +447,13 @@ export class Scene {
       vector.lerp(size3.fromArray(this.environment.meridian.focus).multiplyScalar(z), g);
     }
     if (this.surface) this.ascent.film(this.surface, z, w / h, this.camera.position, vector);
+    const yard = this.assembly?.film(z, w / h, this.camera.position, vector) ?? 0;   // der Bau der Station: ebenso
     const film = this.prologue?.active ? this.prologue.film(z, w / h, this.camera.position, vector) : 0;   // 1: Der Film bestimmt den Blick, 0: wieder wie immer
     if (free) { this.lens.clear(this.camera.position, dt, vector); this.aside = null; }
     else if (this.surface < 2.4 && !film) {   // um Felsen herum, aber weich, damit es beim Drehen nie ruckt
       const p = this.camera.position, raw = p.toArray();
       this.environment.keepClear(p);
-      const goal = p.toArray().map((q, k) => q - raw[k]);
+      const goal = p.toArray().map((q, k) => (q - raw[k]) * (1 - yard));
       this.aside = this.aside ? this.aside.map((q, k) => damp(q, goal[k], 7, dt)) : goal;
       p.fromArray(raw.map((q, k) => q + this.aside[k]));
     }
@@ -465,7 +465,7 @@ export class Scene {
     this.camera.setViewOffset(w, h, w / 2 - this.middle[0] - e * w * clamp(0.13 + (1366 - w) * 0.00022, 0.13, 0.24), h / 2 - this.middle[1], w, h);
     if (this.mode === 'play' && !(e > 0.01 || v > 0.01 || g > 0.01 || film)) this.lens.follow(); else this.lens.hold = null;
     const close = free ? 1 - T.MathUtils.smoothstep(this.lens.sharp / this.far, 0.35, 0.85) : 0;   // je näher man etwas ist, desto mehr zählt nur noch das
-    this.shut = damp(this.shut ?? 0, close, 4, dt); this.camera.near = 0.5 - 0.44 * this.shut; this.camera.updateProjectionMatrix();
+    this.shut = damp(this.shut ?? 0, close, 4, dt); this.camera.near = 0.5 - Math.max(0.44 * this.shut, 0.3 * yard); this.camera.updateProjectionMatrix();
     this.scene.fog.density = (0.4 / (Math.max(d, this.framed * (this.far ?? 0) * 0.6) + 5)) * (1 - e) + e * 0.030 / z;
     if (this.surface) this.scene.fog.density = T.MathUtils.lerp(this.scene.fog.density, 0.024 / z, T.MathUtils.smoothstep(this.surface, 0, 2));
     if (film) this.scene.fog.density = T.MathUtils.lerp(this.scene.fog.density, 0.026 / z, film);
@@ -473,6 +473,7 @@ export class Scene {
     if (this.surface || film > 0.5) this.post.focus(0, 1e3, 1); else {
       const off = Math.hypot(this.lens.aim.x, this.lens.aim.z), lens = [mix(d - s * 0.85 - 0.8 - off, 1) * (1 - v), mix(d + s * 0.8 + 0.5 + off, 21 * z) + v * 12 * z, mix(d * 1.1 + 3, 26 * z)];
       if (this.shut > 0.001 && this.lens.sharp) { const at = this.lens.sharp, near = [at * 0.62 - 0.1, at * 1.45 + 0.5, at * 1.6 + 1.2]; lens.forEach((q, i) => { lens[i] = q + (near[i] - q) * this.shut; }); }
+      if (yard) this.assembly.lens.forEach((q, i) => { lens[i] += (q * z - lens[i]) * yard; });
       this.post.focus(...lens);
     }
     this.post.shared.uShafts.value = mix(clamp(9 / (d + 2), 0.2, 0.9), 0.75);
@@ -691,7 +692,7 @@ export class Scene {
     this.residents.update(step, [...this.drones.values()].filter((d) => d.group.visible).map((d) => [d.group.position.x, d.group.position.z]), scale, this.reduced);
     this.environment.update(time, scale, step, this.state?.stands != null, this.camera);
     this.ascent.meet(this.surface, step, time);
-    this.land(scale);
+    this.assembly?.update(step, scale, time);
     if (this.state?.yard) {
       this.environment.traces.set(this.state.yard);
       this.environment.traces.update(step, this.span / 2 / scale, scale, this.state.running && this.state.paused === null, this.reduced, (x, y, z) => this.dust(x, y, z, 0.32, 26, scale));
@@ -787,6 +788,16 @@ export class Scene {
     this.environment.parade = null;
     this.restage(this.sea ?? 0);
   }
+
+  /** Der Bau der Station am Ende von Kapitel 2, siehe assembly.js. Er endet genau auf der Kamera, mit der man sie auch sonst ansieht */
+  async prepareAssembly() {
+    const { Assembly } = await import('./assembly.js');
+    if (this.assembly) return;
+    const film = new Assembly(this);
+    await this.compile(this.level);
+    this.assembly = film;
+  }
+  endAssembly() { this.assembly?.end(); this.assembly = null; }
 
   /** Setzt das Meer ohne Übergang auf den Stand part */
   restage(part) {
@@ -1030,13 +1041,6 @@ export class Scene {
         (Math.random() - 0.5) * 0.3, hot ? 1.4 : 4, (hot ? 0.12 : 1) * scale,
         hot ? vectorTint.setRGB(3, 0.9, 0.2) : vectorTint.setRGB(0.22, 0.34, 0.36), hot ? 0.9 : 0.10, 0.9);
     }
-  }
-
-  /** Setzt in der Schlussszene ein Raum der Station auf, wirbelt rundherum Sand auf */
-  land(scale) {
-    const { built, station } = this.environment, before = this.landed ?? built;
-    this.landed = built;
-    if (this.mode === 'station' && !this.reduced) for (const [at, x, z, r] of LANDINGS) if (before < at && built >= at) this.dust(station.position.x + x, station.position.y + 0.08, station.position.z + z, r, 120, scale);
   }
 
   /** Aufgewirbelter Sand rund um etwas, das gerade aufsetzt. Platz und Radius in den Maßen der Umgebung */

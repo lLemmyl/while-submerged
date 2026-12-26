@@ -1,6 +1,7 @@
 // Das Fenster am Ende eines Kapitels: die letzten Sätze der Geschichte, eine Zusammenfassung, die Urkunde und der Abspann.
 import { turnPage } from './leaf.js';
 import { locale, tr } from './lang.js';
+import { sinceText } from './played.js';
 
 const el = (tag, props = {}, ...children) => {
   const node = Object.assign(document.createElement(tag), props);
@@ -42,12 +43,13 @@ export class Ending {
     part('[data-save]').onclick = () => this.canvas.toBlob((blob) => save(blob, tr('urkunde', 'certificate')), 'image/png');
   }
 
-  /** data: { chapter, title, text, station, more, seconds, missions, lines, ideas, topics, picture }. Erfüllt sich beim Schließen. */
+  /** data: { chapter, title, text, station, more, played: { seconds, since }, seconds, missions, lines, ideas, topics, picture }. Erfüllt sich beim Schließen. */
   async open(data) {
     this.data = data;
     this.part('.story-end').textContent = data.text;
     this.part('.facts').replaceChildren(...[
-      [duration(data.seconds), tr('Zeit auf dem Meeresgrund', 'time on the seabed')],
+      [duration(data.played.seconds), [tr('hast du gespielt', 'you have played'), sinceText(data.played, tr)].filter(Boolean).join(', ')],
+      [duration(data.seconds), tr('liefen deine Programme', 'your programs ran')],
       [number(data.missions), tr('Missionen geschafft', 'missions completed')],
       [number(data.lines), tr('Zeilen Code in deinen Programmen', 'lines of code in your programs')],
       [number(data.ideas), tr('neue Befehle und Ideen gelernt', 'new commands and ideas learned')],
@@ -132,7 +134,7 @@ export class Ending {
     const lines = d.station ? [tr('hat mit echtem Python eine Station', 'has built a station on the seabed'), tr('auf dem Meeresgrund gebaut.', 'with real Python.')]
       : [tr('hat sich mit echtem Python vom Meeresgrund', 'has programmed the way from the seabed'), tr('zurück ans Licht programmiert.', 'back to the light with real Python.')];
     lines.forEach((text, i) => write(text, 625 + i * 56, 42, '#1a1c2b', undefined, 500));
-    write([tr(`${number(d.missions)} Missionen`, `${number(d.missions)} missions`), tr(`${number(d.lines)} Zeilen Code`, `${number(d.lines)} lines of code`), duration(d.seconds)].join('   ·   '), 790, 40, '#98251b');
+    write([tr(`${number(d.missions)} Missionen`, `${number(d.missions)} missions`), tr(`${number(d.lines)} Zeilen Code`, `${number(d.lines)} lines of code`), duration(d.played.since ? d.seconds : d.played.seconds)].join('   ·   '), 790, 40, '#98251b');
     // Gelerntes auf so viele Zeilen verteilen, wie es braucht
     c.font = '500 27px Bitter, serif';
     const rows = [''];

@@ -284,8 +284,11 @@ function drawingBoard() {   // der eigene Bauplan, groß an der Tafel
 function site() {   // der freigeräumte Platz für die Station
   const p = [], light = [];
   for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2, x = Math.cos(a) * 3.7, z = Math.sin(a) * 1.8; p.push(can(0.09, 0.13, 0.16, dark, [x, 0.05, z], [0, 0, 0], 10), can(0.07, 0.09, 0.05, orange, [x, 0.15, z], [0, 0, 0], 10)); light.push(ball(0.05, i % 2 ? '#ffd48a' : '#7fe8ff', [x, 0.21, z])); }
-  // Das Schiff über uns leuchtet herunter, vier Seile mit Haken warten schon auf die Räume
-  const beam = [];
+  return { steel: p, light };
+}
+/** Das Schiff über uns leuchtet herunter, drei Seile mit Haken warten auf die Räume. Steht die Station, ist das wieder weg */
+export function hoist() {
+  const p = [], light = [], beam = [];
   for (const [x, z, sx] of [[-2.25, 0.35, -0.9], [0, -0.45, 0.2], [2.3, 0.40, 1.0]]) {
     const cone = part(new T.CylinderGeometry(0.16, 1.15, 13, 48, 24, true), '#ffeec8', { at: [x + sx * 0.5, 6.4, z - 0.6], turn: [0.09, 0, sx * 0.075] }), { position, color } = cone.attributes;
     for (let i = 0; i < position.count; i++) {   // Wasser schluckt Licht: Nach unten wird es schwächer und kühler
@@ -296,8 +299,11 @@ function site() {   // der freigeräumte Platz für die Station
     p.push(tube([V(x, 1.5, z), V(x + 0.05, 5, z - 0.1), V(x + sx * 0.4, 13, z - 0.6)], 0.030, 0.030, rope, '#b3a987', 8, 30), can(0.07, 0.09, 0.16, orange, [x, 1.46, z]), ring(0.075, 0.022, steel, [x, 1.28, z], [0, 0.4, 0], 5.0));
     light.push(ball(0.045, '#ff8a5a', [x, 1.60, z + 0.05]));
   }
-  p.push(...Array.from({ length: 3 }, (_, i) => ring([1.32, 0.86, 0.78][i], 0.022, orange, [[0, 2.3, -2.25][i], 0.05, [-0.4, 0.38, 0.32][i]], flat)), ...[0, 1, 2, 3].map((i) => box(0.9, 0.05, 0.16, '#5d6d73', [-0.6 + i * 0.4, 0.04 + i * 0.05, 1.75], [0, 0.08 * i, 0])));   // hier kommt jeder Raum hin
   return { steel: p, light, beam };
+}
+/** Ringe und Bretter am Boden: Hier kommt jeder Raum hin */
+export function marks() {
+  return { steel: [...Array.from({ length: 3 }, (_, i) => ring([1.32, 0.86, 0.78][i], 0.022, orange, [[0, 2.3, -2.25][i], 0.05, [-0.4, 0.38, 0.32][i]], flat)), ...[0, 1, 2, 3].map((i) => box(0.9, 0.05, 0.16, '#5d6d73', [-0.6 + i * 0.4, 0.04 + i * 0.05, 1.75], [0, 0.08 * i, 0]))] };
 }
 
 /** Was auch als Tuschezeichnung im Logbuch steht, siehe packaging/drawings.mjs. Nach einer Änderung hier die Zeichnung neu machen. */
@@ -358,7 +364,7 @@ export const THINGS = [
   { from: 'part_pearls', to: 'first_part', make: () => workbench(false), sight: 'bench', at: [-4.72, -6.25], turn: 0.04, keep: [2.4, 1.4, 1.0] },
   { from: 'first_part', make: () => workbench(true), sight: 'bench', at: [-4.72, -6.25], turn: 0.04, keep: [2.4, 1.4, 1.0], sparks: [0.28, 0.9, 0.18] },
   { from: 'blueprint', make: drawingBoard, sight: 'board', at: BOARD, turn: -0.12, size: 0.88, keep: [1.9, 0.9, 0.6] }, { from: 'blueprint', make: deck.searchlights },
-  { from: 'part_make', make: site, sight: 'ground', station: true, keep: [20, 4.2, 2.6] },
+  { from: 'part_make', make: site, sight: 'ground', station: true, keep: [20, 4.2, 2.6] }, { from: 'part_make', make: hoist, sight: 'ground', station: true, until: true }, { from: 'part_make', make: marks, sight: 'ground', station: true, until: true },
 ];
 // Wie der Rumpf aussieht: [Abschnitt, Bewuchs, Rost, neue Farbe, Schräglage, brennende Bullaugen]. Dazwischen wird gemittelt.
 const HULL = [['first_run', 1, 1, 0, 1, 0], ['ask', 0.95, 1, 0, 1, 1], ['counting', 0.7, 0.95, 0, 0.95, 2], ['directions', 0.45, 0.85, 0, 0.85, 2], ['cut', 0.12, 0.7, 0.18, 0.75, 4],
@@ -482,6 +488,17 @@ export class Meridian {
     this.show();
   }
 
+  /** Steht die Station? Dann braucht niemand mehr Seile und Haken auf ihrem Platz */
+  settled(stands) {
+    if (stands === Boolean(this.stands)) return;
+    this.stands = stands;
+    if (this.chapter === null) return;
+    const rest = this.after.filter(({ until }) => !until);
+    this.finish(); this.after = stands ? rest : [...rest, ...THINGS.filter(({ until, from }) => until && when(from) <= this.chapter)]; this.build(this.after);
+  }
+  /** Seile, Haken, Lichtkegel und was am Boden liegt (mark) als eigene Netze, die der Film bewegen kann: [Netz, Name] */
+  rigging() { return THINGS.filter(({ until }) => until).flatMap((thing) => Object.entries(this.shapes(thing)).map(([name, g]) => [Object.assign(new T.Mesh(g.clone(), name === 'beam' ? this.shine() : this.materials[name]), { renderOrder: name === 'beam' ? 4 : 0, frustumCulled: false }), thing.make === marks ? 'mark' : name])); }
+
   /** Legt das Boot an einen Liegeplatz. Alle anderen fragen hier nach: x, z, turn, ground und tower */
   moor(berth) {
     const [x, z] = berth.at, { turn } = berth, ground = this.env.height(x, z) + berth.lift, [a, b] = beside(berth, 0.45, 0), [hull, top] = this.solids;
@@ -524,7 +541,7 @@ export class Meridian {
   /** Beim ersten Mal steht gleich alles, danach wächst das Neue heran. Gibt true zurück, wenn es etwas zu sehen gibt. */
   set(chapter) {
     if (chapter === this.chapter) return false;
-    const first = this.chapter === null, has = (at) => THINGS.filter(({ from, to }) => (!from || when(from) <= at) && (!to || when(to) > at)), after = has(chapter), before = first ? after : has(this.chapter);
+    const first = this.chapter === null, has = (at) => THINGS.filter(({ from, to, until }) => (!from || when(from) <= at) && (!to || when(to) > at) && !(until && this.stands)), after = has(chapter), before = first ? after : has(this.chapter);
     this.finish();
     this.from = structuredClone(this.now);
     this.to = hullAt(chapter);

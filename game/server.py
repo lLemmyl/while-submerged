@@ -245,6 +245,7 @@ class Game:
             self.habits = dict(HABITS)
             self.developer = False          # ob das der Spielstand des Entwicklermodus ist, siehe developer.py
             self.world = self._load()
+            self.counted = time.monotonic()   # bis hierhin ist die Spielzeit gezählt, siehe cmd_played
             self.farm, self.lab = Slot(), Slot()
             self.versions = Versions(os.path.join(run_folder(run), "versions"), write_file, read_file)
             self.training = None            # Mission, die gerade freiwillig wiederholt wird
@@ -556,6 +557,16 @@ class Game:
         with self.lock:
             self._count()
             return feats.progress(self.world)
+
+    def cmd_played(self, seconds=0):
+        """Zählt die Zeit dazu, in der wirklich gespielt wurde. Wann das ist, weiß die Oberfläche: web/js/played.js. Mehr, als seit dem
+        letzten Mal vergangen ist, kommt nie dazu, auch nicht mit zwei offenen Fenstern."""
+        with self.lock:
+            now = time.monotonic()
+            if type(seconds) in (int, float) and seconds > 0:
+                self.world.played["seconds"] += min(seconds, now - self.counted)
+            self.counted = now
+            return dict(self.world.played)
 
     def cmd_riddle(self, key, answer):
         """Antwort auf ein Rätsel, siehe riddles.py"""
@@ -1052,7 +1063,7 @@ class Game:
         result = []
         for run in run_ids():
             path = os.path.join(run_folder(run), "save.json")
-            entry = {"id": run, "active": run == self.run, "state": "ok", "mission": None, "time": 0}
+            entry = {"id": run, "active": run == self.run, "state": "ok", "mission": None, "time": 0, "played": None}
             data = None
             try:
                 entry["saved"] = os.path.getmtime(path)
@@ -1061,7 +1072,7 @@ class Game:
                     entry["state"] = "newer"
                 else:
                     world = World.from_dict(data)
-                    entry["time"] = world.time
+                    entry["time"], entry["played"] = world.time, world.played
                     entry["mission"] = world.mission if world.mission < len(missions.MISSIONS) else None
             except FileNotFoundError:
                 continue

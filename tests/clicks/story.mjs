@@ -76,12 +76,12 @@ T('Nichts liegt über der Szene', !(await ev(`document.querySelector('dialog[ope
 await sleep(calm ? 700 : 2500);
 await shot('scene_1');
 const film = Date.now();
-if (!calm && one) for (const [i, wait] of [8000, 7000, 8000, 7000, 7000, 8000, 7000].entries()) {   // unter Wasser vier Einstellungen, darüber drei
+if (!calm) for (const [i, wait] of (one ? [8000, 7000, 8000, 7000, 7000, 8000, 7000] : [6000, 6000, 6000, 6000, 6000, 6000]).entries()) {   // aus jeder Einstellung ein Bild
   await sleep(wait);
   await shot(`scene_${i + 2}`);
 }
 T('Fenster am Ende', await until(() => shows('#ending'), 90000));
-if (!calm && one) T('Der Film ist nicht plötzlich vorbei', Date.now() - film > 45000, Date.now() - film);
+if (!calm) T('Der Film ist nicht plötzlich vorbei', Date.now() - film > (one ? 45000 : 40000), Date.now() - film);
 await sleep(600);
 T('Geschichte zu Ende erzählt', (await text('#ending h2')) === (one ? L('Aufgetaucht!', 'Surfaced!') : L('Die Station steht!', 'The station is built!')), await text('#ending h2'));
 await fits('Seite 1 passt');
@@ -91,7 +91,7 @@ T('Hinter dem Fenster sieht man die Welt', behind > 14, behind);
 await click('#ending .primary');
 await sleep(300);
 const facts = await ev(`[...document.querySelectorAll('.facts b')].filter((n) => !n.closest('.leaf')).map(n => n.textContent)`);
-T('vier Zahlen', facts.length === 4 && facts.every(Boolean) && Number(facts[1]) === (one ? 145 : 178), facts);
+T('fünf Zahlen, zuerst die gespielte Zeit', facts.length === 5 && facts.every(Boolean) && Number(facts[2]) === (one ? 145 : 178), facts);
 T('gelernte Themen', (await ev(`document.querySelectorAll('.topics li').length`)) >= 11, await text('.topics'));
 await fits('Seite 2 passt');
 await shot('ending_2');

@@ -568,6 +568,25 @@ class RuleTests(CodeCase):
         world = World.from_dict(json.loads(json.dumps(data)))
         self.assertEqual((world.levels["market"], world.items["module"], world.station_at), (0, 0, None))
 
+    def test_time_played(self):
+        """Gezählt wird echte Zeit. In Spielständen von davor ist sie nicht bekannt, das steht dann auch da."""
+        from game.desktop import VERSION
+        world = World(seed=1)
+        self.assertEqual(world.played, {"seconds": 0.0, "since": None, "won": None, "station": None})
+        world.played["seconds"] = 7200.5
+        world.items.update({key: 10 ** 9 for key in world.items})
+        world.levels.update({key: len(B.UPGRADES[key][3]) for key in world.levels if key not in ("surface", "station")})
+        self.assertTrue(world.unlock("surface"))
+        self.assertEqual(world.played["won"], 7200.5)
+        again = World.from_dict(json.loads(json.dumps(world.to_dict())))
+        self.assertEqual(again.played, world.played)
+        data = world.to_dict()
+        del data["played"]
+        data["time"] = 50.0
+        self.assertEqual(World.from_dict(data).played, {"seconds": 0.0, "since": VERSION, "won": None, "station": None})
+        for strange in (7, {"seconds": -5, "since": 9}, {"seconds": "viel", "won": [1]}, {"seconds": float("nan")}):
+            self.assertEqual(World.from_dict({**data, "played": strange}).played["seconds"], 0.0)
+
     def test_missions_survive_a_new_order(self):
         data = World(seed=1).to_dict()
         del data["missions"]
@@ -3979,6 +3998,9 @@ class ServerTests(unittest.TestCase):
             return self.game.snapshot()["edited"]
         wanted = {("main.py", loop + "    collect("): ["main.py"], ("helfer.py", "x = 1"): ["helfer.py"], ("anderes.py", "x = 1"): ["anderes.py", "helfer.py"], ("leer.py", "# leer"): ["anderes.py", "helfer.py"]}
         try:
+            self.game.counted -= 20                                  # vor zwanzig Sekunden zuletzt gemeldet
+            self.assertAlmostEqual(self.call("played", seconds=15)[1]["seconds"], 15, delta=0.5)
+            self.assertAlmostEqual(self.call("played", seconds=15)[1]["seconds"], 15, delta=1.5, msg="Zwei Fenster zählen nicht doppelt")
             self.call("run", name="main.py")
             self.assertEqual(self.game.snapshot()["used"], ["main.py", "helfer.py"])
             self.assertEqual(edited("main.py", loop + "# nur eine Notiz\n\n"), [])
@@ -4277,12 +4299,13 @@ class UpdateTests(unittest.TestCase):
 
 
 class GraphicsTest(unittest.TestCase):
-    def test_automatic_quality_settles(self):
+    def test_quality_settles_and_time_is_counted(self):
         node = shutil.which("node")
         if not node:
             self.skipTest("braucht Node.js")
-        result = subprocess.run([node, os.path.join(ROOT, "tests", "governor.mjs")], capture_output=True, text=True, timeout=60)
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        for name in ("governor.mjs", "played.mjs"):
+            result = subprocess.run([node, os.path.join(ROOT, "tests", name)], capture_output=True, text=True, timeout=60)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
 
 class MasterFarmTest(CodeCase):

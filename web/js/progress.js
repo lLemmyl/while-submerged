@@ -1,13 +1,14 @@
 // Fenster „Statistik und Erfolge“: Kennzahlen, Kurve der letzten Stunde, Rekorde und Erfolge.
 import { badge } from './badges.js';
 import { tr, locale } from './lang.js';
+import { sinceText } from './played.js';
 
 const NS = 'http://www.w3.org/2000/svg', W = 600, H = 150, TOP = 12;
 const number = (n) => Math.round(n).toLocaleString(locale());
 const el = (tag, props = {}, ...children) => { const node = Object.assign(document.createElement(tag), props); node.append(...children); return node; };
 const draw = (tag, attributes) => { const node = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attributes)) node.setAttribute(k, v); return node; };
 
-function duration(seconds) {
+export function duration(seconds) {
   const minutes = Math.floor(seconds / 60);
   return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
 }
@@ -29,7 +30,7 @@ export class Progress {
   open(data) {
     this.data = data;
     const { counts, stars } = data, tile = (value, text) => el('div', {}, el('b', { textContent: value }), el('small', { textContent: text }));
-    this.part('.tiles').replaceChildren(tile(duration(data.time), tr('Spielzeit', 'Game time')), tile(number(counts.starts), tr('Programme gestartet', 'Programs started')),
+    this.part('.tiles').replaceChildren(tile(duration(data.played.seconds), [tr('Gespielt', 'Time played'), sinceText(data.played, tr)].filter(Boolean).join(', ')), tile(duration(data.time), tr('So lange liefen deine Programme', 'Your programs ran for')), tile(number(counts.starts), tr('Programme gestartet', 'Programs started')),
       tile(number(counts.fixed), tr('Fehler behoben', 'Errors fixed')), tile(number(counts.lines), tr('Meiste Zeilen Code auf einmal', 'Most lines of code at once')), tile(`${stars[0]} / ${stars[1]}`, tr('Sterne ★ aus Missionen', 'Stars ★ from missions')));
     const known = this.items.filter((i) => this.known().includes(i.key)), found = known.find((i) => i.key === this.item) ?? known.find((i) => data.best[i.key]) ?? known[0];
     this.part('.pick').replaceChildren(...known.map((item) => {

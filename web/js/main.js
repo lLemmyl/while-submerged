@@ -16,7 +16,8 @@ import { showTakeaway } from './takeaway.js';
 import { Voice } from './voice.js';
 import { LAMPS, LookWindow, allowed, unlockedAt } from './look.js';
 import { Riddles } from './riddles.js';
-import { Progress } from './progress.js';
+import { Played, sinceText } from './played.js';
+import { duration as spell, Progress } from './progress.js';
 import { Scene } from './scene.js';
 import { Search } from './search.js';
 import { Sights } from './sights.js';
@@ -1310,7 +1311,7 @@ function offerNews() {
 }
 
 // Hilfe-Blatt: solange es offen ist, fragt es immer wieder nach, wo es gerade hakt
-let voice, coach, tour, sights, board, typed = 0, progress = { at: 0 };
+let stopwatch, voice, coach, tour, sights, board, typed = 0, progress = { at: 0 };
 const helpOpen = () => !$('#coach').hidden;
 
 function toggleHelp(open = !helpOpen()) {
@@ -1565,6 +1566,7 @@ const newStars = (now = '', before = '') => Object.entries(STARS()).filter(([k])
 
 const showProgress = guard(async () => {
   sound.open();
+  await stopwatch.flush().catch(() => {});
   board.open(await api('progress'));
 });
 
@@ -2126,6 +2128,8 @@ const animate = (ms, draw, stop = () => false) => new Promise((done) => {
   };
   next();
 });
+/** Schritte für einen Film, in Sekunden. Ein einzelner Ruckler hält ihn kurz an. Ist der Rechner dauernd langsam, springt er lieber weiter, statt ewig zu dauern */
+const strides = () => { let last = performance.now(), slow = 0; return () => { const now = performance.now(), dt = (now - last) / 1000; last = now; slow = dt > 0.13 ? slow + 1 : Math.max(0, slow - 1); return Math.min(slow > 10 ? 1.5 : 0.12, dt); }; };
 const flash = (value) => { scene.post.final.uniforms.uFlash.value = value; };
 
 /** Das Ende eines Kapitels ('surface' oder 'station'): erst die Szene, dann das Fenster. again: aus „Alle Missionen“ noch einmal ansehen. */
@@ -2150,10 +2154,9 @@ const finale = guard(async (key, again = false) => {
     if (key === 'surface') {
       const ready = scene.prepareAbove(), { reduced } = scene, [{ SECONDS }, { OVER }, reel] = await Promise.all([import('./ascent.js'), import('./horizon.js'), sound.film('dawn').catch(() => null)]);
       if (!reduced) {   // Bild und Ton folgen derselben Filmzeit. Stockt der Rechner, warten beide
-        let s = 0.001, last = performance.now();
+        let s = 0.001; const stride = strides();
         await animate(1e9, () => {
-          const now = performance.now();
-          s = Math.min(SECONDS, s + Math.min(0.12, (now - last) / 1000)); last = now;
+          s = Math.min(SECONDS, s + stride());
           scene.surface = s; reel?.follow(s); flash(Math.max(0, s - SECONDS + 0.8) / 0.8 * 0.95);
         }, () => skipped || s >= SECONDS);
       }
@@ -2165,20 +2168,29 @@ const finale = guard(async (key, again = false) => {
       flash(0);
       if (reduced) await watch(1500);
       else if (skipped) { scene.age = OVER.end; await pause(120); }   // hinter dem Fenster und auf der Urkunde ist immer das letzte Bild
-    } else {   // Kamerafahrt zur Station, während sie aus dem Boden wächst
+    } else {   // sie wird Stück für Stück gebaut, siehe assembly.js
+      const { reduced } = scene, tape = sound.film('yard').catch(() => null);
+      if (!reduced) await Promise.race([scene.prepareAssembly(), pause(8000)]);
+      const film = scene.assembly;
       scene.mode = 'station';
       scene.environment.parade = 'go';
-      setTimeout(() => sound.mission('section'), 900);
-      await (scene.reduced ? watch(2000) : watch(6000, 30000, () => scene.environment.lit === 1 && scene.visit > 0.999));
-      if (!scene.reduced) await watch(1200);
+      const reel = await Promise.race([tape, pause(1500)]);
+      if (film) {
+        const stride = strides();
+        await animate(1e9, () => { film.advance(stride()); reel?.follow(film.s); }, () => skipped || film.over);
+      } else { reel?.picture?.(); await watch(2000); }
+      scene.endAssembly();   // übersprungen oder zu Ende: Sie steht da wie immer, und die Kamera schaut schon richtig hin
+      if (skipped) { scene.visit = 1; await pause(120); }
     }
     const picture = await scene.photo();
     if (sound.reel) sound.filmed(skipped);
-    await ending.open({ ...chapterFacts(key), picture });
+    const played = await stopwatch.flush().catch(() => null);
+    await ending.open({ ...chapterFacts(key), played: { seconds: played?.[key === 'surface' ? 'won' : 'station'] ?? played?.seconds ?? 0, since: played?.since }, picture });
   } finally {
     if (sound.reel) sound.filmed(skipped);
     flash(0);
     scene.surface = 0;
+    scene.endAssembly();
     scene.environment.parade = null;
     scene.showAbove(false);
     show(before);
@@ -2320,7 +2332,8 @@ function receive(next) {
   tour?.watch(program(), !fresh && next.events.some(([kind]) => kind === 'gain'));
   if (next.update && !known) notify('Update', tr(`Version ${next.update.version} ist da`, `Version ${next.update.version} is here`), next.update.auto
     ? tr('Sie wird beim Schließen des Spiels installiert.', 'It will be installed when you close the game.') : tr('Lade sie dort herunter, wo du das Spiel herhast.', 'Download it where you got the game.'));
-  if (next.mission != null && game.missions[next.mission].key === 'surface') sound.warm('dawn');   // der Film kommt bald
+  if (next.mission != null && game.missions[next.mission].key === 'surface') sound.warm('dawn');
+  if (next.mission != null && game.missions[next.mission].key === 'station') sound.warm('yard');   // der Film kommt bald
   if (!fresh && next.won !== null && won === null) finale('surface');
   if (!fresh && next.station !== null && station === null) { scene.environment.parade = 'wait'; finale('station'); }
 }
@@ -2435,6 +2448,7 @@ const restart = () => { if (view === 'play') reload(); else location.reload(); }
 /** Wechselt den Spielstand. Danach darf nichts mehr aus dem alten Editor gespeichert werden. */
 async function changeRun(command, body) {
   await save();
+  await stopwatch.flush().catch(() => {});   // was bis hierhin gespielt wurde, gehört noch zum alten
   await api(command, body);
   current = null;
 }
@@ -2537,12 +2551,12 @@ async function showRuns(resetting) {
     : tr('Welches möchtest du spielen? Mit „Als Datei“ nimmst du eins auf einen anderen Rechner mit.', 'Which one do you want to play? “As a file” lets you take one to another computer.')); };
   const act = (action) => async () => { try { await action(); } catch (e) { say(e.message); } };
   const draw = async () => {
+    await stopwatch.flush().catch(() => {});
     const { runs } = await api('runs');
     game.runs = runs.length;
     list.replaceChildren(...runs.map((r) => {
       const progress = { damaged: tr('Beschädigt', 'Damaged'), newer: tr('Aus einer neueren Version', 'From a newer version') }[r.state]
         ?? (r.mission === null ? tr('Alle Missionen erfüllt', 'All missions completed') : tr(`Mission ${r.mission + 1} von ${game.missions.length}`, `Mission ${r.mission + 1} of ${game.missions.length}`));
-      const minutes = Math.floor(r.time / 60), played = minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
       const when = new Date(r.saved * 1000).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' });
       const button = (textContent, onclick, props = {}) => {
         const node = el('button', { type: 'button', textContent, onclick: act(onclick), ...props });
@@ -2550,7 +2564,8 @@ async function showRuns(resetting) {
         return node;
       };
       return el('li', { className: r.active ? 'active' : '' },
-        el('div', {}, el('b', { textContent: r.name }), el('small', { textContent: r.state === 'ok' ? `${progress}, ${tr('gespielt', 'played')}: ${played}` : progress }),
+        el('div', {}, el('b', { textContent: r.name }), el('small', { textContent: progress }),
+          ...(r.state === 'ok' ? [el('small', { textContent: [`${tr('Gespielt', 'Played')}: ${spell(r.played.seconds)}`, sinceText(r.played, tr)].filter(Boolean).join(', ') }), el('small', { textContent: `${tr('Programme liefen', 'Programs ran')}: ${spell(r.time)}` })] : []),
           el('small', { textContent: r.active ? tr('Wird gerade gespielt', 'Currently playing') : `${tr('Zuletzt', 'Last played')}: ${when}` })),
         ...(resetting ? [button(tr('Zurücksetzen', 'Reset'), () => resetRun(r))] : [
           button(tr('Laden', 'Load'), async () => {
@@ -2818,6 +2833,8 @@ async function start() {
   buildSplit();
   buildFeedback();
   buildHandbook();
+  stopwatch = new Played((seconds) => api('played', { seconds }), () => view !== 'menu');
+  stopwatch.start();
   board = new Progress($('#progress'), game.items, () => state.known);
   coach = new Coach($('.coach-body'), tasks(), { paint, showBook, tour: () => startTour(true), brief: () => game.experienced, trouble: game.trouble,
     ask: async () => { await save(); return api('help', { name: current }); },
