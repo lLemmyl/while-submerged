@@ -48,11 +48,12 @@ const sunk = (d) => { const c = clamp(d, -1, 1); return 0.5 + (c * Math.sqrt(1 -
 const FLOAT = sunk(0.16);   // so tief liegt sie in ruhigem Wasser
 
 /** Rechnet die Fahrt einmal voraus, in festen kleinen Schritten: Dann ist sie auf jedem Rechner dieselbe, und jede Stelle des Films lässt sich einzeln zeigen.
- *  take: from, to, at (Platz), heading (0 = Bug nach x), pace (Fahrt voraus) */
-export function voyage({ from, to, at = [0, 0], heading, pace = 0, doomed = false }) {
+ *  take: from, to, at (Platz), heading (0 = Bug nach x), pace (Fahrt voraus). Macht nach jedem Stück eine Pause, siehe voyage und storm.js */
+export function* sailing({ from, to, at = [0, 0], heading, pace = 0, doomed = false }) {
   const STEP = 1 / 60, WARM = 7, frames = [], slams = [];
   let [x, z] = at, y = swell(x, z, from - WARM), vx = 0, vy = 0, vz = 0, yaw = heading, wyaw = 0, pitch = 0, wpitch = 0, roll = 0, wroll = 0, wet = 0, calm = 0, gap = 0;
-  for (let t = from - WARM; t <= to + 0.1; t += STEP) {
+  for (let t = from - WARM, n = 0; t <= to + 0.1; t += STEP) {
+    if (++n % 12 === 0) yield;
     const c = Math.cos(yaw), s = -Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch), flood = doomed ? Math.max(0, t - HIT - 0.4) : 0;
     let fy = -G, turn = 0, fx = 0, fz = 0, spin = 0, hit = 0, deep = 0;
     HULL.forEach(([a, r], i) => {
@@ -82,3 +83,5 @@ export function voyage({ from, to, at = [0, 0], heading, pace = 0, doomed = fals
   }
   return { from, to, slams, at(t) { const u = clamp((t - from) / STEP, 0, frames.length - 1.001), i = Math.floor(u), k = u - i; return frames[i].map((v, j) => mix(v, frames[i + 1][j], k)); } };
 }
+/** Die ganze Fahrt auf einmal */
+export function voyage(take) { const sail = sailing(take); for (;;) { const { done, value } = sail.next(); if (done) return value; } }

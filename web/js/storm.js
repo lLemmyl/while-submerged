@@ -4,7 +4,7 @@
 import * as T from '../vendor/three.js';
 import { porthole } from './porthole.js';
 import { random } from './models.js';
-import { BREAK, chop, FALL, G, HIT, PACE, ROGUE, rogue, smooth, speed, STORM, swell, voyage, WAVES } from './seaway.js';
+import { BREAK, chop, FALL, G, HIT, PACE, ROGUE, rogue, sailing, smooth, speed, STORM, swell, voyage, WAVES } from './seaway.js';
 import { uniforms } from './shaders.js';
 
 export { HIT, STORM, BREAK as LIP };
@@ -17,7 +17,24 @@ export const BOLTS = [[3.4, 0.75, -0.30, 1], [7.6, 0.45, 0.5, 0], [11.8, 0.6, 0.
 
 let known;
 /** Die beiden Fahrten: erst gegen die Wellen an, dann quer vor der großen. Bild und Ton nehmen dieselben */
-export const voyages = () => known ??= [voyage({ from: 0, to: SHOTS.inside, at: [2, 7], heading: 2.25, pace: 2.2 }), voyage({ from: SHOTS.inside, to: STORM, heading: 0.05, doomed: true })];
+const ROUTES = [{ from: 0, to: SHOTS.inside, at: [2, 7], heading: 2.25, pace: 2.2 }, { from: SHOTS.inside, to: STORM, heading: 0.05, doomed: true }];
+export const voyages = () => known ??= ROUTES.map(voyage);
+/** Dasselbe in kleinen Stücken, solange noch niemand darauf wartet. So stockt im Hauptmenü nichts. */
+export async function chart() {
+  const done = [];
+  let end = performance.now() + 4;
+  for (const route of ROUTES) {
+    const sail = sailing(route);
+    let step = sail.next();
+    while (!step.done) {
+      if (performance.now() > end) { await new Promise((go) => { setTimeout(go, 12); }); end = performance.now() + 4; }
+      if (known) return;   // inzwischen hat sie jemand gebraucht und auf einmal gerechnet
+      step = sail.next();
+    }
+    done.push(step.value);
+  }
+  known ??= done;
+}
 /** Helligkeit des Blitzes: schnell da, ein Nachzucken, dann langsam weg */
 export function bolt(t, calm = false) {
   let light = 0, last = BOLTS[0];

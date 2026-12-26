@@ -285,15 +285,16 @@ export class Scene {
    * Legt die Shader einer Stufe in kleinen Portionen an, damit kein Bild hängt, und wartet, bis der Browser sie
    * nebenbei übersetzt hat. Die Stufe gilt dafür nur kurz, danach wird wieder mit der aktuellen gezeichnet.
    */
-  async compile(level, scene = this.scene, camera = this.camera) {
+  async compile(level, scene = this.scene, camera = this.camera, calm = level !== this.level) {
     const r = this.renderer, q = QUALITY[level], programs = new Set(), objects = [], post = this.post.materials(q);
+    const parallel = Boolean(r.extensions.get('KHR_parallel_shader_compile'));
     const sample = this.sample ??= createDrone(0).group;   // Drohnen kommen erst später dazu
     for (const root of scene === this.scene ? [scene, sample] : [scene]) root.traverse((o) => { if (o.material) objects.push(o); });
     // Danach muss jedes Material wieder die eigene Fassung bekommen. Materialien ohne Licht merken von selbst nicht, dass sie die
     // einer anderen Stufe haben, und das nächste Bild stünde, bis die übersetzt ist
     const add = (materials) => { for (const m of materials) { programs.add(r.properties.get(m).currentProgram); if (level !== this.level) m.needsUpdate = true; } };
     for (let i = 0, k = 0; i < objects.length || k < post.length;) {
-      const shadows = r.shadowMap.enabled, end = performance.now() + 6;
+      const shadows = r.shadowMap.enabled, end = performance.now() + (calm ? 3 : 6);
       r.shadowMap.enabled = this.sun.castShadow = q.shadow > 0; frugal.on = level === 'low';
       try {
         while (i < objects.length && performance.now() < end) add(r.compile(objects[i++], camera, scene));
@@ -302,9 +303,11 @@ export class Scene {
         r.shadowMap.enabled = this.sun.castShadow = shadows; frugal.on = this.level === 'low';
       }
       await new Promise((done) => { setTimeout(done); });
+      // Wartet noch niemand darauf, übersetzt der Browser immer nur wenige zugleich. Sonst belegt er alle Kerne, und das Bild steht
+      while (calm && parallel && [...programs].filter((p) => p?.program && !p.isReady()).length > 2) await new Promise((done) => { setTimeout(done, 15); });
     }
     // Ohne diese Erweiterung kann der Browser nicht nebenbei übersetzen. Dann geschieht es eben beim ersten Bild.
-    if (!r.extensions.get('KHR_parallel_shader_compile')) return;
+    if (!parallel) return;
     // p.program fehlt, wenn der Shader inzwischen weggeräumt ist, etwa nach einem übersprungenen Film. Der würde nie mehr fertig
     while (![...programs].every((p) => !p?.program || p.isReady())) await new Promise((done) => { setTimeout(done, 25); });
   }
@@ -772,11 +775,12 @@ export class Scene {
 
   /** Die Sturmnacht des Films schon im Hauptmenü bauen und übersetzen, solange noch niemand darauf wartet */
   async warmPrologue() {
-    const { Storm } = await import('./storm.js');
+    const { Storm, chart } = await import('./storm.js');
+    await chart();
     if (this.storm || this.prologue) return;
     this.storm = new Storm(this.renderer);
     this.storm.moor(this.environment.meridian);
-    await this.compile(this.level, this.storm.scene, this.storm.camera);
+    await this.compile(this.level, this.storm.scene, this.storm.camera, true);
   }
 
   coolPrologue() { this.storm?.done(); this.storm = null; }
