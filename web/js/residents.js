@@ -72,15 +72,43 @@ function crab() {
   });
 }
 
-/** Clownfisch: der Fisch aus nature.js, orange mit drei weißen Binden und schwarzen Rändern */
+/** Clownfisch: kurz, hoch und rund, mit stumpfem Kopf und runden Flossen. Die Ränder der drei Binden liegen genau auf Kanten der Form, deshalb sind sie scharf. */
 function clown() {
-  const g = paint(fish(), (x, y, z, old) => {
-    if (old.r + old.g + old.b < 0.02) return old;
-    const at = z + y * y * 3, d = Math.min(Math.abs(at - 0.105) - 0.017, Math.abs(at - 0.0) - 0.022, Math.abs(at + 0.118) - 0.012), c = mix('#ff5a0a', '#ff8a1c', smooth(y, 0.05, -0.05));
-    if (d < 0) return c.set('#f4f7f7');
-    return z < -0.225 || Math.abs(y) > 0.10 ? c.set('#1a1210') : c.lerp(new T.Color('#120c0a'), smooth(d, 0.012, 0.004));
-  });
-  return bend(weld(g), (x, y, z) => [0.04 * smooth(z, 0.12, -0.22), 0, 0, -z * 9]);
+  const parts = [], orange = (x, y, z) => mix('#f0560c', '#ff9a2e', smooth(y, 0.03, -0.07)).lerp(new T.Color('#d8430a'), 0.5 * smooth(y, 0.05, 0.10) + 0.25 * smooth(fbm(x * 30, y * 30, z * 30), 0, 0.3));
+  // Umriss von der Schnauze (z = 0,17) bis zur Schwanzwurzel: [z, halbe Breite, halbe Höhe, Mitte]
+  const outline = [[0.172, 0.005, 0.007, -0.010], [0.166, 0.018, 0.022, -0.009], [0.150, 0.030, 0.043, -0.005], [0.120, 0.041, 0.065, 0], [0.075, 0.047, 0.083, 0.003], [0.020, 0.046, 0.090, 0.003], [-0.035, 0.039, 0.083, 0.002], [-0.080, 0.028, 0.062, 0.001], [-0.112, 0.018, 0.040, 0.001], [-0.135, 0.013, 0.033, 0.001], [-0.150, 0.010, 0.033, 0.001]];
+  const at = (z) => { const i = Math.min(outline.length - 2, Math.max(0, outline.findIndex((r) => r[0] <= z) - 1)), k = clamp((outline[i][0] - z) / (outline[i][0] - outline[i + 1][0]), 0, 1), g = (j) => outline[Math.min(outline.length - 1, Math.max(0, i + j))]; return [1, 2, 3].map((c) => { const [p, q, r, s_] = [g(-1)[c], g(0)[c], g(1)[c], g(2)[c]]; return q + 0.5 * k * (r - p + k * (2 * p - 5 * q + 4 * r - s_ + k * (3 * (q - r) + s_ - p))); }); };
+  // Binden: hinter dem Auge, um die Mitte (dort nach vorn ausgebuchtet) und an der Schwanzwurzel, jede mit dünnem schwarzem Rand
+  const bands = [[0.086, 0.052], [0.022, -0.022], [-0.106, -0.124]], rim = 0.0065, stops = [];
+  for (let i = 0; i <= 26; i++) stops.push(0.172 - i / 26 * 0.322);
+  for (const [front, back] of bands) for (const z of [front + rim, front, back, back - rim]) stops.push(z + 0.0004, z - 0.0004);
+  stops.sort((p, q) => q - p);
+  const tone_ = (z, x, y) => { for (const [front, back] of bands) { if (z <= front && z >= back) return new T.Color('#f3f6f4'); if (z <= front + rim && z >= back - rim) return new T.Color('#0d0a09'); } return orange(x, y, z); };
+  const sides = 26, position = [], color = [], index = [];
+  stops.forEach((z, i) => { const [w, h, mid] = at(z); for (let k = 0; k <= sides; k++) {
+    const a = k / sides * TAU, c = Math.cos(a), s = Math.sin(a), y = mid + s * h, x = c * w * (1 - 0.10 * s * s), q = y / 0.09;
+    const slip = (z > 0.03 ? -0.020 * q * q + 0.010 : z > -0.06 ? 0.018 * Math.exp(-((q / 0.42) ** 2)) * smooth(z, -0.03, 0.02) - 0.006 * q * q : 0) * smooth(z, 0.172, 0.10) * smooth(z, -0.15, -0.09);
+    position.push(x, y, z + slip); tone_(z, x, y).toArray(color, color.length); if (i && k) { const n = i * (sides + 1) + k, m = n - sides - 1; index.push(m - 1, m, n - 1, n - 1, m, n); } } });
+  const trunk = new T.BufferGeometry(); trunk.setAttribute('position', new T.Float32BufferAttribute(position, 3)); trunk.setAttribute('color', new T.Float32BufferAttribute(color, 3)); trunk.setIndex(index); trunk.computeVertexNormals();
+  parts.push(trunk.toNonIndexed());
+  /** Flosse als Fläche: root(u) sitzt am Körper, edge(u) ist der runde Rand. Außen ein schwarzer Saum, dazwischen Strahlen */
+  const sheet = (root, edge, nu = 22, nv = 8) => { const p = [], c = [], id = []; for (let i = 0; i <= nu; i++) for (let k = 0; k <= nv; k++) { const u = i / nu, v = [0, 0.22, 0.44, 0.62, 0.76, 0.80, 0.805, 0.93, 1][k], a = root(u), b = edge(u), ray = 0.84 + 0.16 * Math.cos(u * TAU * 11);
+    p.push(...a.map((q, j) => q + (b[j] - q) * v)); (k > 5 ? new T.Color(k === 8 ? '#3a2a24' : '#0d0a09') : mix('#f26a14', '#ff9a34', v).multiplyScalar(ray)).toArray(c, c.length); if (i && k) { const n = i * (nv + 1) + k, m = n - nv - 1; id.push(m - 1, n - 1, m, m, n - 1, n); } }
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); g.setAttribute('color', new T.Float32BufferAttribute(c, 3)); g.setIndex(id); g.computeVertexNormals(); return g.toNonIndexed(); };
+  const back_ = (z, s) => { const [, h, mid] = at(z); return mid + s * h * 0.94; };
+  parts.push(
+    sheet((u) => { const z = 0.085 - 0.180 * u; return [0, back_(z, 1), z]; }, (u) => { const z = 0.085 - 0.180 * u, spiny = 0.036 * Math.sin(Math.PI * Math.min(1, u / 0.58)) ** 0.6 * (u < 0.58), soft = 0.052 * Math.sin(Math.PI * clamp((u - 0.52) / 0.48, 0, 1)) ** 0.55; return [0, back_(z, 1) + Math.max(spiny, soft, 0.004), z - 0.012 - 0.030 * smooth(u, 0.5, 1)]; }, 34),   // Rückenfinne: vorn niedrig, dann eine Kerbe, hinten rund
+    sheet((u) => { const z = -0.012 - 0.082 * u; return [0, back_(z, -1), z]; }, (u) => { const z = -0.012 - 0.082 * u; return [0, back_(z, -1) - 0.050 * Math.sin(Math.PI * (0.06 + 0.94 * u)) ** 0.6 - 0.002, z - 0.028]; }),
+    sheet((u) => [0, 0.001 + (0.5 - u) * 0.060, -0.146], (u) => { const a = (0.5 - u) * 2.35; return [0, 0.001 + Math.sin(a) * 0.066, -0.146 - 0.074 * Math.cos(a) ** 0.5]; }, 26));   // Schwanz: ein runder Fächer
+  for (const s of [-1, 1]) {
+    const arm = (u) => [s * (0.043 + 0.003 * Math.sin(u * 3)), -0.012 + (0.5 - u) * 0.040, 0.046 - 0.006 * u];
+    parts.push(sheet(arm, (u) => { const a = (0.5 - u) * 2.7, p = arm(0.5); return [p[0] + s * (0.030 + 0.030 * Math.cos(a)), p[1] - 0.006 + Math.sin(a) * 0.052, p[2] - 0.022 - 0.046 * Math.cos(a) ** 0.6]; }, 20),
+      sheet((u) => [s * 0.014, -0.078, 0.050 - u * 0.028], (u) => [s * (0.026 + 0.006 * u), -0.128 + 0.026 * u, 0.034 - u * 0.052 - 0.010 * Math.sin(u * 3.1)], 10));
+    // Auge: goldbrauner Ring, große dunkle Pupille, ein Lichtpunkt
+    parts.push(ball(0.0145, '#c8741a', [s * 0.0315, 0.018, 0.126], [0.45, 1, 1], 16), ball(0.0110, '#070605', [s * 0.0345, 0.018, 0.127], [0.45, 1, 1], 14), ball(0.0026, '#ffffff', [s * 0.0392, 0.0225, 0.1305], [0.6, 1, 1], 6));
+  }
+  parts.push(ball(1, '#7a2a08', [0, -0.017, 0.1685], [0.012, 0.0022, 0.004], 10));   // Maul
+  return bend(weld(T.mergeGeometries(parts)), (x, y, z) => (Math.abs(x) > 0.050 && z < 0.06 && z > -0.08 ? [Math.sign(x) * 0.35 * (Math.abs(x) - 0.048), 0, 0.9 * (Math.abs(x) - 0.048), x > 0 ? 0 : 2.6] : [0.045 * smooth(z, 0.10, -0.22) + 0.010 * smooth(z, 0.08, 0.17), 0, 0, -z * 8]));
 }
 
 /** Zwei Seepferdchen halten sich an einem Halm fest. */
@@ -243,14 +271,23 @@ export class Residents {
       return c.size;
     }, ['#ffffff', '#ffd9b0', '#ffb0a0']);
 
-    const homes = env.anemones, fishes = 7;
-    this.add('first_drill', clown(), fishes, (i, time, life) => {
-      const [x, y, z, s] = homes[i % homes.length], a = time * (0.55 + i * 0.07) * (i % 2 ? 1 : -1) + i * 2.1, shy = this.fear(x, z, 3.0);
-      const r = (0.26 + 0.10 * Math.sin(time * 0.6 + i)) * s * (1 - shy * 0.75), up = y + s * (0.42 + 0.10 * Math.sin(time * 0.9 + i * 1.7)) - shy * 0.14 * s;
-      dummy.position.set(x + Math.cos(a) * r, up, z + Math.sin(a) * r * 0.8);
-      dummy.rotation.set(0, (i % 2 ? -a : Math.PI - a) + 0.3 * Math.sin(time + i), 0.0);
-      life[0] = time * (9 + shy * 9) + i * 2; life[1] = 1;
-      return 0.74 + (i % 3) * 0.16;
+    // Clownfische bleiben dicht an ihrer Anemone. Je zwei Große und Kleine, sie stehen über den Armen, watscheln ein Stück und schlüpfen immer wieder hinein
+    const homes = env.anemones, CLOWNS = [[0, 1.0], [1, 0.95], [2, 1.05], [0, 0.70], [1, 0.62], [2, 0.74], [2, 0.48]], spot = V(0, 0, 0), next = V(0, 0, 0);
+    const hover = (i, t, out) => {
+      const [x, y, z, s] = homes[CLOWNS[i][0]], shy = this.fear(x, z, 3.0), nap = smooth(Math.sin(t * 0.23 + i * 2.3) + 0.35 * Math.sin(t * 0.61 + i), 0.72, 1.05), deep = Math.max(shy, nap);
+      const a = i * 2.4 + Math.sin(t * 0.21 + i) * 1.6 + Math.sin(t * 0.093 + i * 3) * 2.2, r = (0.24 + 0.07 * Math.sin(t * 0.47 + i * 1.7)) * s * (1 - 0.72 * deep);
+      return out.set(x + Math.cos(a) * r, y + s * (0.50 + 0.07 * Math.sin(t * 0.55 + i * 1.7) + 0.05 * (i % 3) - 0.20 * deep), z + Math.sin(a) * r * 0.85);
+    };
+    const facing = CLOWNS.map(() => null);
+    this.add('first_drill', clown(), CLOWNS.length, (i, time, life, dt) => {
+      hover(i, time, spot); hover(i, time + 0.12, next);
+      const go = next.clone().sub(spot), speed = Math.hypot(go.x, go.z) / 0.12, want = speed > 0.03 ? Math.atan2(go.x, go.z) : facing[i] ?? 0;
+      facing[i] = facing[i] === null ? want : facing[i] + Math.atan2(Math.sin(want - facing[i]), Math.cos(want - facing[i])) * (1 - Math.exp(-dt * 3.5));
+      const beat = time * (7.5 + (i % 3)) + i * 2;
+      dummy.position.copy(spot);
+      dummy.rotation.set(clamp(-go.y * 3, -0.45, 0.45), facing[i] + 0.10 * Math.sin(beat + 0.8), 0.13 * Math.sin(beat * 0.5));   // der watschelnde Gang
+      life[0] = beat; life[1] = 0.8 + Math.min(0.7, speed * 1.4);
+      return CLOWNS[i][1] * 0.95;
     });
 
     const stalks = [[6.0, -3.1, 0.9], [-5.75, -1.9, 0.78]];

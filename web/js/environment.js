@@ -1,5 +1,6 @@
 // Die Umgebung rund um das Spielfeld: Landschaft, Riff, Tiere, das gesunkene U-Boot und später die Station.
 import * as T from '../vendor/three.js';
+import { jellyfish } from './jellyfish.js';
 import { Lane } from './lanes.js';
 import { BERTHS, Meridian } from './meridian.js';
 import { random, weld } from './models.js';
@@ -420,7 +421,7 @@ export class Environment {
     const material = seaMaterial(standard({ metalness: 0.35, roughness: 0.28, envMapIntensity: 2.4, side: T.DoubleSide }), { ...TIP, relief: true,
       vertex: `vTip = position.z; ${swim('0.035')}`,
       fragment: '{ float s = sin(vTip * 55.0); diffuseColor.rgb *= 0.80 + 0.20 * smoothstep(-0.5, 0.5, s) * smoothstep(-0.2, 0.6, nw.y); }' });
-    this.schools = [[64, '#9fdcea', 0.85], [46, '#ffb24a', 1.15], [54, '#e6f0f2', 0.7], [18, '#4f86ff', 1.5], [40, '#ff8f7a', 0.75]];
+    this.schools = [[64, '#9fdcea', 0.74], [46, '#ffb24a', 0.92], [54, '#e6f0f2', 0.62], [18, '#4f86ff', 1.12], [40, '#ff8f7a', 0.66]];
     // Zwei Runden, bis sich der Weg wiederholt. Schaut man die Station an, zieht er dahinter vorbei
     this.schoolLanes = this.schools.map((_, school) => this.lane((t) => { const a = t * TWICE, away = Number(Boolean(this.away)); return [Math.cos(a) * (8.5 + school * 2) + Math.sin(a * 2.5) * 1.2, 1.2 + school * 0.8 + Math.sin(a * 1.5 + school) * 0.7, Math.sin(a) * (3.4 - 1.4 * away) - 10.5 - 4.2 * away - school]; }, { margin: 1.1, low: 1.05 }));
     this.fishCount = this.schools.reduce((n, [c]) => n + c, 0);
@@ -475,52 +476,10 @@ export class Environment {
     for (const t of this.travellers) { t.mesh.frustumCulled = false; t.mesh.scale.setScalar(t.size); this.group.add(t.mesh); }
   }
 
+  /** rnd läuft weiter wie früher, damit alles danach an seinem Platz bleibt */
   jellies(rnd) {
-    this.jellyList = [];
-    const bell = new T.SphereGeometry(0.5, 40, 24, 0, Math.PI * 2, 0, Math.PI * 0.56), strands = [];
-    for (let i = 0; i < 18; i++) {
-      const a = i * 0.349, arm = i % 3 === 0, r = arm ? 0.12 : 0.4, l = arm ? 1.5 : 1.0 + (i % 4) * 0.25;
-      strands.push(new T.PlaneGeometry(arm ? 0.11 : 0.016, l, 1, 22).rotateY(a).translate(Math.cos(a) * r, -l / 2 + (arm ? 0.2 : -0.04), Math.sin(a) * r));
-    }
-    const strand = T.mergeGeometries(strands);
-    const make = (color, tentacle) => new T.ShaderMaterial({
-      uniforms: { uTime: uniforms.uTime, uColor: { value: new T.Color(color) }, uSeed: { value: 0 } },
-      transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending,
-      vertexShader: /* glsl */`
-        uniform float uTime, uSeed; varying vec3 vN; varying vec3 vV; varying vec3 vP; varying vec2 vUv;
-        void main() {
-          vec3 p = position; float beat = sin(uTime * 1.6 + uSeed);
-          ${tentacle ? 'p.x += sin(p.y * 4.0 + uTime * 1.6 + uSeed) * 0.10 * -p.y; p.z += cos(p.y * 3.0 + uTime * 1.3) * 0.10 * -p.y; p.xz *= 1.0 + beat * 0.08;'
-    : 'float skirt = 1.0 - p.y * 1.4, a = atan(p.z, p.x); p.xz *= 1.0 + beat * 0.15 * skirt; p.y *= 1.0 - beat * 0.10; p.y += sin(a * 16.0) * 0.016 * skirt;'}
-          vec4 mv = modelViewMatrix * vec4(p, 1.0);
-          vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); vP = position; vUv = uv;
-          gl_Position = projectionMatrix * mv;
-        }`,
-      fragmentShader: /* glsl */`
-        uniform vec3 uColor; uniform float uTime, uSeed; varying vec3 vN; varying vec3 vV; varying vec3 vP; varying vec2 vUv;
-        void main() {
-          ${tentacle ? 'float a = 0.42 * smoothstep(-1.6, -0.1, vP.y) * smoothstep(0.0, 0.30, vUv.x) * smoothstep(1.0, 0.70, vUv.x) * (0.95 + 0.25 * sin(vP.y * 22.0 + uTime * 2.5)); vec3 c = uColor;'
-    : `float rim = pow(clamp(1.0 - abs(dot(normalize(vN), normalize(vV))), 0.0, 1.0), 2.0), t = atan(vP.z, vP.x);
-          float veins = pow(0.5 + 0.5 * cos(t * 16.0), 14.0) * 0.45 * smoothstep(0.5, 0.1, vP.y);
-          float heart = smoothstep(0.30, 0.05, abs(length(vP.xz) - 0.17 - 0.05 * cos(t * 4.0))) * step(0.2, vP.y) * 0.5;
-          float edge = smoothstep(0.06, -0.06, vP.y) * 0.7;
-          float a = 0.10 + 0.7 * rim + veins + heart + edge; vec3 c = mix(uColor, vec3(1.0, 0.85, 0.95), heart * 0.5 + edge * 0.3);`}
-          gl_FragColor = vec4(c * (1.35 + 0.35 * sin(uTime * 1.6 + uSeed)), a);
-        }` });
-    const spots = [[-5.4, 5.2, -9.8], [8.5, 4.2, -7.5], [-11, 5, 3], [3, 5.2, -14], [-2.5, 4.4, -15.5], [12, 6, 2]];
-    spots.forEach(([x, y, z], i) => {
-      const g = new T.Group(), color = ['#b06bff', '#ff5fa8', '#3fd8ff', '#b06bff', '#ff8a5f', '#5fffd0'][i];
-      for (const [geometry, t] of [[bell, false], [strand, true]]) {
-        const m = make(color, t);
-        m.uniforms.uSeed.value = i * 2;
-        m.depthWrite = !t;   // sonst hält die Tiefenschärfe die Glocke für Hintergrund
-        g.add(new T.Mesh(geometry, m));
-      }
-      g.position.set(x, y, z);
-      g.scale.setScalar(0.8 + rnd() * 0.7);
-      this.group.add(g);
-      this.jellyList.push({ g, y, x, z, seed: i * 2, size: g.scale.x });
-    });
+    this.jellyList = jellyfish();
+    for (const j of this.jellyList) { rnd(); this.group.add(j.g); }
   }
 
   snow(rnd) {
@@ -613,12 +572,12 @@ export class Environment {
       const size = this.life.jelly[i];
       j.g.visible = size > 0.01;
       j.g.scale.setScalar(Math.max(0.01, j.size * size));
-      j.g.position.y = j.y + Math.sin(time * 0.35 + j.seed) * 0.8 + Math.sin(time * 1.6 + j.seed - 0.8) * 0.07 + 5 * this.back;   // über der Station hingen sonst nur ihre Fäden ins Bild
-      j.g.position.x = j.x + Math.sin(time * 0.13 + j.seed) * 1.4; j.g.position.z = j.z;
-      j.g.rotation.set(0, 0, Math.sin(time * 0.3 + j.seed) * 0.16);
+      j.g.position.y = j.y + Math.sin(time * 0.17 + j.seed) * 0.35 + j.stroke(time) + 5 * this.back;   // über der Station hingen sonst nur ihre Fäden ins Bild
+      j.g.position.x = j.x + Math.sin(time * 0.10 + j.seed) * 0.8; j.g.position.z = j.z;
+      j.g.rotation.set(0, 0, Math.sin(time * 0.3 + j.seed) * 0.13);
       if (j.g.visible) {   // Das Wasser schiebt sie zur Seite, Schirm voran. Gemessen wird zwischen Schirm und Fäden
-        const { x, y, z } = j.g.position, s = j.g.scale.x, p = this.steer([x, y - 0.5 * s, z], 1.25 * s), dx = p[0] - x, dz = p[2] - z;
-        j.g.position.set(p[0], p[1] + 0.5 * s, p[2]); j.g.rotation.x += clamp(dz * 0.16, -0.5, 0.5); j.g.rotation.z -= clamp(dx * 0.16, -0.5, 0.5);
+        const { x, y, z } = j.g.position, s = j.g.scale.x, low = 0.45 * j.long * s, p = this.steer([x, y - low, z], (0.35 + 0.5 * j.long) * s), dx = p[0] - x, dz = p[2] - z;
+        j.g.position.set(p[0], p[1] + low, p[2]); j.g.rotation.x += clamp(dz * 0.16, -0.5, 0.5); j.g.rotation.z -= clamp(dx * 0.16, -0.5, 0.5);
       }
     }
     // Außerhalb der Schlussszene ist sie einfach da. In der Szene kommen die Räume nacheinander vom Schiff herunter, dann gehen die Lichter an
