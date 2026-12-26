@@ -4,7 +4,7 @@
 import * as T from '../vendor/three.js';
 import { createDiver } from './diver.js';
 import { ball, can, dark, ring, V } from './forms.js';
-import { createDrone, part, random, weld } from './models.js';
+import { createDrone, part, random, soften, weld } from './models.js';
 import { seaMaterial, uniforms } from './shaders.js';
 import { DOCK, GARDEN, LAB, PIECES, screw, screws } from './station.js';
 
@@ -37,7 +37,7 @@ function bag() {
   const rows = [[0.055, 0.10], [0.075, 0.13], [0.125, 0.22], [0.185, 0.34], [0.215, 0.45], [0.205, 0.56], [0.155, 0.65], [0.080, 0.70], [0, 0.715]].map(([r, y]) => new T.Vector2(r, y));
   const g = part(new T.LatheGeometry(new T.CatmullRomCurve3(rows.map((p) => V(p.x, p.y, 0))).getPoints(26).map((p) => new T.Vector2(Math.max(0, p.x), p.y)), 32), '#e8b52c').toNonIndexed(), { position: p, color: c } = g.attributes;
   for (let i = 0; i < p.count; i++) { const a = Math.atan2(p.getZ(i), p.getX(i)) / TAU * 8, seam = Math.abs(a - Math.round(a)), bulge = 1 - 0.07 * Math.exp(-seam * seam * 90); p.setX(i, p.getX(i) * bulge); p.setZ(i, p.getZ(i) * bulge); if (Math.floor((i % (32 * 6 * 26)) / 6 / 32) === 13) c.setXYZ(i, 0.55, 0.10, 0.04); }
-  g.computeVertexNormals();
+  soften(g);
   const more = [ring(0.058, 0.010, dark, [0, 0.10, 0], [Math.PI / 2, 0, 0]), can(0.022, 0.014, 0.05, dark, [0, 0.0, 0], [0, 0, 0], 10), ...Array.from({ length: 6 }, (_, i) => { const a = i / 6 * TAU; return can(0.004, 0.004, 0.11, dark, [Math.cos(a) * 0.028, 0.052, Math.sin(a) * 0.028], [-Math.sin(a) * -0.45, 0, -Math.cos(a) * 0.45], 5); })];
   for (const x of [g, ...more]) x.deleteAttribute('uv');
   return T.mergeGeometries([g, ...more.map((x) => x.toNonIndexed())]);

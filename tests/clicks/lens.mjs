@@ -22,14 +22,16 @@ const field = async (n) => {
   const [size, outer, station] = LEVELS[n], code = `from game import developer as D\nfor k, v in (('station', ${station}), ('size', ${size}), ('outer_field', ${outer})): D.level(world, k, v)\nout = world.size`;
   await api('poke', { code });
   T(`Feld ${n} steht`, await until(() => ev(`S.state.size === ${n} && Math.abs(S.span - ${n}) < .02`), 40000), await ev(`[S.state.size, S.span]`)); await ev(`S.lookHome()`); await sleep(1500); await calm();
+  let last = null; await until(async () => { const now = await ev(`S.distance`), still = last != null && Math.abs(now - last) < 0.002; last = now; if (!still) await sleep(400); return still; }, 30000);   // die Kamera steht, auch wenn der Rechner langsam zeichnet
 };
 
 for (const n of process.env.ONLY === 'photo' ? [] : process.env.ONLY === '16' ? [16] : [3, 16]) {
   await field(n);
   const start = await eye(), box = await ev(`S.free`), corner = async (x, z) => ev(`(() => { const v = S.camera.position.clone().set(${x}, .13, ${z}).project(S.camera); return [(v.x + 1) / 2 * S.width, (1 - v.y) / 2 * S.height]; })()`);
-  const edge = n / 2 - 0.5;
+  const edge = n / 2 - 0.5, over = []; for (const [x, z] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) for (const [a, b] of [[0, 0], [0.4, 0], [0.4, -0.4]]) { const p = await corner(x * (edge + a), z * (edge + b)), on = await ev(`document.elementFromPoint(${p})?.closest('[id]').id`); if (on !== 'world') over.push([x, z, on]); }
+  T(`Feld ${n}: Nichts verdeckt die Ecken`, !over.length, over);
   for (const [x, z] of [[-edge, -edge], [edge, edge], [edge, -edge], [0, 0]]) {
-    const [px, py] = await corner(x, z), before = await under(px, py); if (process.env.WO) console.log(await ev(`[${px}, ${py}, S.width, S.height, document.elementFromPoint(${px}, ${py})?.outerHTML.slice(0, 80), S.distance, S.orbit.goalZoom, S.span]`));
+    const [px, py] = await corner(x, z), before = await under(px, py);
     await wheel(px, py, -120, 16); await sleep(300); await calm();
     const after = await under(px, py), near = await ev(`S.camera.position.distanceTo(S.lens.aim)`), aim = await ev(`[S.lens.aim.x, S.lens.aim.z]`);
     T(`Feld ${n}: Ganz nah an ${x}, ${z}, der Punkt bleibt unter der Maus`, away(before, after) < 0.12 && near < 5.2, { before, after, near, aim });

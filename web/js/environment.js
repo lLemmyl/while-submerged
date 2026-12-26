@@ -17,7 +17,7 @@ const WRECK = BERTHS[0].at, STATION = [4.05, -9.75];
 // Hier wächst nichts: U-Boot mit seinem Hof, Station, Sicht der Kamera von vorn (x, z, Radius)
 // Hier wohnen Tiere (siehe residents.js), dort räumen Korallen, Gras und Steine den Platz (x, z, Radius)
 const ANEMONES = [[2.0, -5.5, 1.35], [-5.75, -3.5, 1.2], [6.35, -0.9, 1.45]];   // mit Clownfischen (x, z, Größe)
-const HOMES = [...ANEMONES.map(([x, z]) => [x, z, 0.75]), [5.35, -5.7, 1.25], [7.45, -4.55, 1.25], [7.90, -1.95, 1.7], [6.5, -5.35, 1.0], [7.05, -3.75, 1.05], [8.05, -3.65, 1.65], [3.95, -6.45, 1.3], [4.0, -5.05, 0.9], [5.0, -13.7, 1.8], [4.7, -12.4, 1.3], [6.2, -2.74, 0.9], [6.0, -3.9, 0.9], [-5.75, -1.9, 0.65], [4.8, 3.0, 0.55], [5.5, 2.95, 0.55], [6.0, 3.1, 0.55], [-5.2, 1.2, 0.5], [-5.7, 1.05, 0.5], [-6.1, 1.15, 0.55]];
+const HOMES = [...ANEMONES.map(([x, z]) => [x, z, 0.75]), [5.35, -5.7, 1.25], [7.45, -4.55, 1.25], [7.90, -1.95, 1.7], [6.5, -5.35, 1.3], [7.05, -3.75, 1.05], [8.05, -3.65, 1.65], [3.95, -6.45, 1.3], [4.0, -5.05, 0.9], [5.0, -13.7, 1.8], [4.7, -12.4, 1.3], [6.2, -2.74, 0.9], [6.0, -3.9, 0.9], [-5.75, -1.9, 0.65], [4.8, 3.0, 0.55], [5.5, 2.95, 0.55], [6.0, 3.1, 0.55], [-5.2, 1.2, 0.5], [-5.7, 1.05, 0.5], [-6.1, 1.15, 0.55]];
 const PLOT = [[STATION[0] - 2.3, STATION[1] + 0.9, 1.5], [...STATION, 2.6], [STATION[0] + 2.4, STATION[1] + 0.9, 1.7], [STATION[0] + 0.2, STATION[1] + 1.9, 1.5]];   // auf dem Bauplatz der Station wächst auch nichts
 const VIEW = [[-5.6, -5.3, 1.9], [-3.1, -5.1, 1.9], [-1.0, -6.1, 1.3], [0.4, -7.6, 1.0]];   // vor der Meridian wächst nichts Hohes, sonst verdeckt es sie
 const LANE = [[6.7, 8.9, 2.0]];   // hier gleitet die Kamera im Hauptmenü entlang, ein Blatt vor der Linse wäre ein riesiger Zacken im Bild
@@ -368,13 +368,18 @@ export class Environment {
       fragment: `${pale} ${soft} diffuseColor.rgb = pow(max(diffuseColor.rgb, 0.0), vec3(1.5 - 0.5 * tip)) * (0.92 - 0.22 * smoothstep(0.75, 1.0, tip));   // unten satter, die Spitzen nicht weiß
         totalEmissiveRadiance += diffuseColor.rgb * tip * thin * ${k};` });
     const homes = add(anemone(), 34, ['#39c6b4', '#e26aa4', '#8f7bff', '#e8b24a'], near, 15, [0.7, 1.6], { extra: tentacles('0.9') });
+    // Die drei mit den Clownfischen sieht man sich aus der Nähe an, sie sind deshalb viel feiner. Dafür fallen drei andere weg
+    const fine = new T.InstancedMesh(weld(anemone(true)), homes.material, ANEMONES.length);
     ANEMONES.forEach(([x, z, size], i) => {
       dummy.position.set(x, height(x, z), z); dummy.rotation.set(0, i * 2, 0); dummy.scale.setScalar(size); dummy.updateMatrix();
-      homes.setMatrixAt(i, dummy.matrix);
-      homes.setColorAt(i, tint.set(['#e26aa4', '#39c6b4', '#8f7bff'][i]));
-      homes.userData.since[i] = 0;
+      fine.setMatrixAt(i, dummy.matrix); homes.setMatrixAt(i, dummy.matrix);
+      fine.setColorAt(i, tint.set(['#e26aa4', '#39c6b4', '#8f7bff'][i]));
+      homes.userData.since[i] = 9;
     });
     homes.userData.keep = ANEMONES.length;
+    Object.assign(fine.userData, { since: new Float32Array(ANEMONES.length), alive: true, keep: ANEMONES.length });
+    fine.castShadow = fine.receiveShadow = true;
+    this.group.add(fine);
     this.anemones = ANEMONES.map(([x, z, size]) => [x, height(x, z), z, size]);
   }
 

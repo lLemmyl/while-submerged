@@ -15,7 +15,8 @@ const go = () => ev(`document.getAnimations().filter((a) => a.playState === 'pau
 const good = (m) => m && m.strips >= 6 && m.high === 0 && m.wide === 0 && m.ids === 0 && m.inert;
 /** Alles Bedienbare im Fenster liegt frei, auch während das Blatt fliegt */
 const free = (selector) => ev(`[...document.querySelectorAll('${selector}')].filter((n) => !n.closest('.leaf') && n.checkVisibility() && !n.disabled).filter((n) => { const r = n.getBoundingClientRect(); return !n.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }).map((n) => n.textContent)`);
-const box = (id) => ev(`(() => { const r = document.querySelector('${id}').getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round).join(); })()`);
+/** Erst messen, wenn das Fenster ganz aufgegangen ist, das dauert ohne Grafikkarte länger */
+const box = async (id) => { await until(() => ev(`!document.querySelector('${id}').getAnimations().some((a) => a.playState === 'running')`), 8000); return ev(`(() => { const r = document.querySelector('${id}').getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round).join(); })()`); };
 
 await click('#play');
 await until(() => ev(`document.querySelector('#concept').open`), 15000);
@@ -58,8 +59,7 @@ T('Jede Seite beginnt oben', (await ev(`document.querySelector('#handbook articl
 await click('#handbook .close');
 T('Zu ist sofort zu', await ev(`document.querySelector('#handbook').hidden && document.querySelector('#handbook').classList.contains('closing')`));
 await click('#open-handbook');   // noch bevor der Einband ganz zu ist
-await sleep(1200);
-T('Gleich wieder auf', await ev(`(() => { const b = document.querySelector('#handbook'), s = getComputedStyle(b); return !b.hidden && !b.classList.contains('closing') && s.opacity === '1' && s.transform === 'none' && !document.querySelector('.cover'); })()`));
+T('Gleich wieder auf', await until(() => ev(`(() => { const b = document.querySelector('#handbook'), s = getComputedStyle(b); return !b.hidden && !b.classList.contains('closing') && s.opacity === '1' && s.transform === 'none' && !document.querySelector('.cover'); })()`), 6000));
 await click('#handbook .close');
 T('Zugeklappt ist es weg', await until(() => ev(`getComputedStyle(document.querySelector('#handbook')).display === 'none' && !document.querySelector('.cover')`), 4000));
 // --- Rätsel

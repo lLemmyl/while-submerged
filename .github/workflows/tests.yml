@@ -169,6 +169,8 @@ jobs:
         if: "!cancelled() && matrix.part == 'extras'"
       - run: node tests/clicks/projects.mjs ${{ matrix.lang }} 700x560
         if: "!cancelled() && matrix.part == 'extras'"
+      - run: node tests/clicks/allprojects.mjs ${{ matrix.lang }} 1400x850
+        if: "!cancelled() && matrix.part == 'projects'"
       - run: node tests/clicks/crash.mjs ${{ matrix.lang }} 700x560
         if: "!cancelled() && matrix.part == 'extras'"
       - run: node tests/clicks/headstart.mjs ${{ matrix.lang }} 700x560
@@ -176,19 +178,19 @@ jobs:
       - run: node tests/clicks/takeaway.mjs ${{ matrix.lang }} 700x560
         if: "!cancelled() && matrix.part == 'extras'"
       - run: node tests/clicks/topbar.mjs ${{ matrix.lang }}
-        if: "!cancelled() && matrix.part == 'extras'"
+        if: "!cancelled() && matrix.part == 'views'"
       - run: node tests/clicks/board.mjs ${{ matrix.lang }} 1400x850
-        if: "!cancelled() && matrix.part == 'extras'"
+        if: "!cancelled() && matrix.part == 'views'"
       - run: node tests/clicks/board.mjs ${{ matrix.lang }} 700x560
-        if: "!cancelled() && matrix.part == 'extras'"
+        if: "!cancelled() && matrix.part == 'views'"
       - run: node tests/clicks/moving.mjs ${{ matrix.lang }} 700x560
-        if: "!cancelled() && matrix.part == 'extras'"
+        if: "!cancelled() && matrix.part == 'views'"
       - run: node tests/clicks/leaf.mjs ${{ matrix.lang }} 1400x850
-        if: "!cancelled() && matrix.part == 'extras'"
+        if: "!cancelled() && matrix.part == 'views'"
       - run: node tests/clicks/leaf.mjs ${{ matrix.lang }} 700x560
-        if: "!cancelled() && matrix.part == 'extras'"
+        if: "!cancelled() && matrix.part == 'views'"
       - run: node tests/clicks/lens.mjs ${{ matrix.lang }} 1100x700
-        if: "!cancelled() && matrix.part == 'extras'"
+        if: "!cancelled() && matrix.part == 'views'"
       - run: node tests/clicks/voice.mjs ${{ matrix.lang }} 700x560
         if: "!cancelled() && matrix.part == 'extras'"
       - run: node tests/clicks/sound.mjs ${{ matrix.lang }} 700x560
@@ -196,15 +198,15 @@ jobs:
       - run: node tests/clicks/reader.mjs ${{ matrix.lang }} 700x560
         if: "!cancelled() && matrix.part == 'extras'"
       - run: node tests/clicks/drone.mjs ${{ matrix.lang }} 700x560
-        if: "!cancelled() && matrix.part == 'extras'"
+        if: "!cancelled() && matrix.part == 'views'"
       - run: node tests/clicks/freeplay.mjs ${{ matrix.lang }} 700x560
         if: "!cancelled() && matrix.part == 'extras'"
       - run: node tests/clicks/surroundings.mjs ${{ matrix.lang }} 700x560
-        if: "!cancelled() && matrix.part == 'extras'"
+        if: "!cancelled() && matrix.part == 'views'"
       - run: node tests/clicks/sights.mjs ${{ matrix.lang }} 1100x700
-        if: "!cancelled() && matrix.part == 'extras'"
+        if: "!cancelled() && matrix.part == 'views'"
       - run: node tests/clicks/apart.mjs ${{ matrix.lang }} 700x560
-        if: "!cancelled() && matrix.part == 'extras'"
+        if: "!cancelled() && matrix.part == 'views'"
       - run: node tests/clicks/events.mjs ${{ matrix.lang }} 700x560
         if: "!cancelled() && matrix.part == 'extras'"
       - run: node tests/clicks/moments.mjs ${{ matrix.lang }} 700x560

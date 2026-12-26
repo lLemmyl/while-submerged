@@ -2392,7 +2392,8 @@ function layout() {
     const right = sheetBox.offsetLeft + sheetBox.offsetWidth + g;
     if (left - right > 240) x = right;
   }
-  scene.free = { x, y: top, w: Math.max(120, left - x - g), h: Math.max(120, bottom - top) };
+  const dial = $('#power');   // die Anzeige sitzt rechts unten auf dem Rahmen, siehe frameField() in scene.js
+  scene.free = { x, y: top, w: Math.max(120, left - x - g), h: Math.max(120, bottom - top), dial: dial.offsetWidth ? dial.offsetLeft - 2 : null };
 }
 
 // ------------------------------------------------- Hauptmenü und Fotomodus
@@ -2673,7 +2674,7 @@ function buildSplit() {
   const tall = () => farmOutput.offsetHeight || labOutput.offsetHeight;   // die verdeckte hat keine Höhe
   const set = (height) => {
     const room = tall() + $('#editor').offsetHeight;
-    const share = Math.max(70, Math.min(height, Math.max(70, room - 120))) / panel.clientHeight * 100;
+    const share = Math.max(70, Math.min(height, Math.max(70, room - 120, tall()))) / panel.clientHeight * 100;   // ist im kleinsten Fenster kein Platz mehr, bleibt sie, wie sie ist
     panel.style.setProperty('--console', `${share.toFixed(2)}%`);
     store.set('console', share.toFixed(2));
     panel.classList.remove('quiet');

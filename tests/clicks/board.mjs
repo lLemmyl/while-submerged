@@ -3,7 +3,7 @@
 import { open, sleep, until } from './browser.mjs';
 
 const lang = process.argv[2] ?? 'de', size = process.argv[3] ?? '1400x850';
-const { say, bad, command, ev, api, click, shot, close } = await open({ name: `board_${lang}_${size}`, lang, mission: 'mussel_bed', speed: '1', size, minutes: 5 });
+const { say, bad, command, ev, api, click, shot, close } = await open({ name: `board_${lang}_${size}`, lang, mission: 'mussel_bed', speed: '1', size, minutes: process.env.NO_GPU ? 14 : 5 });
 const T = (name, okay, info = '') => (okay ? say('ok', name) : bad(name, '>>', JSON.stringify(info)));
 const mouse = (type, x, y, more = {}) => command('Input.dispatchMouseEvent', { type, x, y, ...more });
 const CODES = { Tab: 9, ArrowRight: 39, '+': 187, '0': 48 }, key = async (name) => { for (const type of ['keyDown', 'keyUp']) await command('Input.dispatchKeyEvent', { type, key: name, code: name, windowsVirtualKeyCode: CODES[name] }); };
@@ -92,15 +92,15 @@ await command('Emulation.setTouchEmulationEnabled', { enabled: false });
 
 // Lampentest, und wie flüssig es läuft
 await key('0'); await rest();
-await ev(`document.querySelector('#lamp-test').click()`); await sleep(200); await shot('lampen');
-T('Lampentest zündet alle', await ev(`[...document.querySelectorAll('.node .pips i')].filter((n) => n.checkVisibility()).every((n) => getComputedStyle(n).backgroundImage.includes('bulb-green'))`));
-await sleep(1500); T('und geht wieder aus', await ev(`!document.querySelector('#tree').classList.contains('testing')`));
+const green = ev(`(async () => { document.querySelector('#lamp-test').click(); await new Promise(requestAnimationFrame); return [...document.querySelectorAll('.node .pips i')].filter((n) => n.checkVisibility()).every((n) => getComputedStyle(n).backgroundImage.includes('bulb-green')); })()`);
+await shot('lampen'); T('Lampentest zündet alle', await green);
+T('und geht wieder aus', await until(() => ev(`!document.querySelector('#tree').classList.contains('testing')`), 5000));
 await ev(`window.F = [], (function f(t) { F.push(t); if (F.length < 400) requestAnimationFrame(f); })(performance.now()), true`);
 for (let i = 0; i < 6; i++) { await wheel(mx, my, -120, 4); await wheel(mx, my, 120, 4); await drag(mx, my, i % 2 ? 200 : -200, 60, false); }
 const steps = await ev(`F.slice(1).map((t, i) => t - F[i]).sort((a, b) => a - b)`);
 say('Bilder beim Bewegen: Mitte', steps[steps.length >> 1]?.toFixed(1), 'ms, langsamste 5 %', steps[Math.floor(steps.length * 0.95)]?.toFixed(1), 'ms');
 T('Der Kauf blieb aus', await levels() === had);
 // Beim nächsten Öffnen ist wieder der gewohnte Blick da
-await click('#upgrades .close'); await sleep(200); await click('#open-upgrades'); now = await rest();
+await click('#upgrades .close'); await sleep(200); await click('#open-upgrades'); await sleep(300); await until(() => ev(`document.querySelector('#upgrades').getAnimations().length === 0`), 9000); now = await rest();
 T('Neu geöffnet: gewohnter Blick', near(now.z, start.z, 0.01), now.z);
 close();

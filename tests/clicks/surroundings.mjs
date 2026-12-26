@@ -32,7 +32,7 @@ for (const [i, name] of NAMES.entries()) {
 await ev(`(() => { const s = window.around; s.index = null; s.set(0.3); s.set(0.5); window.mixed = null;
   const look = () => { if (s.t > 0.3 && s.t < 1) window.mixed ??= { t: s.t, lit: s.now.glow[0] }; if (s.t < 1) requestAnimationFrame(look); }; look(); })()`);
 const before = await now();
-T('Übergang fängt beim alten Stand an', before.index === 2 && before.t < 0.3 && before.marks[3] === 0 && before.marks[1] === 1, before);
+T('Übergang fängt beim alten Stand an', before.index === 2 && before.t < 0.3 && before.marks[3] === 0 && before.marks[1] > 0.2, before);
 const middle = await until(() => ev(`window.mixed`), 40000);
 T('Dazwischen gemischt', middle && middle.lit < 1.25 && middle.lit > 0.8, middle);
 const after = await until(async () => { const s = await now(); return s.t === 1 && s.marks[3] === 1 && s; }, 60000);

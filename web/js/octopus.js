@@ -43,13 +43,17 @@ function head() {
     p.setXYZ(i, x * wide + 0.005 * fbm(x * 7, y * 7, z * 7), 0.120 + y * 0.158 - 0.055 * smooth(-z, 0.2, 1) * up, z * wide * 1.12 - 0.155 * up + 0.006 * fbm(x * 5 + 3, y * 5, z * 5));
   }
   g.computeVertexNormals(); g.deleteAttribute('uv');
-  const skin = [g.toNonIndexed()], shiny = [], tube = (points, r) => { const q = new T.TubeGeometry(new T.CatmullRomCurve3(points), 12, r, 10); q.deleteAttribute('uv'); return q.toNonIndexed(); }, ball = (r, at, scale = [1, 1, 1]) => { const q = new T.SphereGeometry(r, 20, 14).scale(...scale).translate(...at); q.deleteAttribute('uv'); return q.toNonIndexed(); };
+  const skin = [g.toNonIndexed()], shiny = [], ball = (r, at, scale = [1, 1, 1]) => { const q = new T.SphereGeometry(r, 20, 14).scale(...scale).translate(...at); q.deleteAttribute('uv'); return q.toNonIndexed(); };
   const lid = (r, open, s, tip) => { const q = new T.SphereGeometry(r, 26, 10, 0, TAU, 0, open).rotateX(tip).rotateY(s * 0.55).translate(s * 0.096, 0.130, 0.078); q.deleteAttribute('uv'); return q.toNonIndexed(); };
   for (const s of [-1, 1]) {
     skin.push(ball(0.047, [s * 0.083, 0.120, 0.055]), lid(0.0350, 1.22, s, -0.62), lid(0.0338, 0.80, s, Math.PI - 0.34));   // Augenhügel mit Lidern, die eng am Auge liegen
     shiny.push(part(new T.SphereGeometry(0.031, 22, 16), '#d9a838', { at: [s * 0.096, 0.130, 0.078] }), part(new T.SphereGeometry(1, 18, 12), '#050505', { at: [s * 0.1085, 0.129, 0.1030], turn: [0, s * 0.55, 0], scale: [0.0185, 0.0068, 0.0070] }), part(new T.SphereGeometry(0.0035, 8, 6), '#ffffff', { at: [s * 0.1165, 0.1370, 0.1035] }));
   }
-  skin.push(tube([V(0.09, 0.065, -0.02), V(0.145, 0.072, 0.02), V(0.165, 0.085, 0.055)], 0.022));   // Atemrohr
+  skin.push(ball(1, [0, 0.012, 0], [0.092, 0.058, 0.092]));   // Kranz: Hier laufen die Arme zusammen
+  // Atemrohr: ein weicher Trichter unter dem Auge, der vorn umschlägt und innen hohl ist
+  const line = new T.CatmullRomCurve3([V(0.060, 0.050, -0.045), V(0.105, 0.058, -0.012), V(0.128, 0.066, 0.030), V(0.134, 0.076, 0.062)]), rows = [[0, 0.030], [0.2, 0.029], [0.4, 0.026], [0.6, 0.022], [0.8, 0.0185], [0.93, 0.0175], [1, 0.0185], [1.015, 0.0165], [1, 0.0135], [0.85, 0.0120], [0.6, 0.0110], [0.5, 0.0005]], around_ = 18, q = new T.CylinderGeometry(1, 1, 1, around_, rows.length - 1, true), w = q.attributes.position, up = V(0, 1, 0), way = V(0, 0, 0), side = V(0, 0, 0), high = V(0, 0, 0);
+  for (let i = 0; i < w.count; i++) { const [t, r] = rows[Math.floor(i / (around_ + 1))], a = i % (around_ + 1) / around_ * TAU, c = line.getPointAt(Math.min(1, t)); line.getTangentAt(Math.min(1, t), way); side.crossVectors(up, way).normalize(); high.crossVectors(way, side); c.addScaledVector(way, Math.max(0, t - 1) * 0.2).addScaledVector(side, Math.cos(a) * r).addScaledVector(high, Math.sin(a) * r); w.setXYZ(i, c.x, c.y, c.z); }
+  q.computeVertexNormals(); q.deleteAttribute('uv'); skin.push(q.toNonIndexed());
   const hide = weld(T.mergeGeometries(skin)); hide.setAttribute('aRest', hide.attributes.position.clone());
   hide.setAttribute('aPale', new T.Float32BufferAttribute(new Float32Array(hide.attributes.position.count), 1));
   return [hide, weld(T.mergeGeometries(shiny.map((q) => { q = q.index ? q.toNonIndexed() : q; q.deleteAttribute('uv'); return q; })))];
@@ -131,10 +135,10 @@ export class Octopus {
 
   /** Legt die Arme: Fuß und Körper stehen fest, dazwischen ein Bogen, der auf Fels und Sand aufliegt, am Ende rollt er sich ein */
   shape(time) {
-    const { at, jet, limbs } = this, p = limbs.geometry.attributes.position.array, nrm = limbs.geometry.attributes.normal.array, thick = (t) => (0.047 * (1 - t) ** 0.8 + 0.0065) * this.grown, away = V(-Math.sin(this.path ?? 0), 0, -Math.cos(this.path ?? 0));
+    const { at, jet, limbs } = this, p = limbs.geometry.attributes.position.array, nrm = limbs.geometry.attributes.normal.array, thick = (t) => (0.047 * (1 - t) ** 0.8 + 0.0065) * this.grown, cap = (r) => (r < 4 ? Math.sqrt(1 - (1 - r / 4) ** 2) : 1) * (r > RINGS - 2 ? 0.05 + 0.475 * (RINGS - r) : 1), away = V(-Math.sin(this.path ?? 0), 0, -Math.cos(this.path ?? 0));
     const way = V(0, 0, 0), side = V(0, 0, 0), up = V(0, 1, 0), nose = V(0, 0, 0), HOLD = Math.round(RINGS * 0.70);
     this.arms.forEach((arm, i) => {
-      const { points } = arm, a = -arm.a - this.yaw + Math.PI / 2, bx = at.x + Math.cos(a) * 0.055, bz = at.z + Math.sin(a) * 0.055, by = at.y + 0.012, foot = arm.foot;
+      const { points } = arm, a = -arm.a - this.yaw + Math.PI / 2, bx = at.x + Math.cos(a) * 0.022, bz = at.z + Math.sin(a) * 0.022, by = at.y + 0.010, foot = arm.foot;
       const dx = foot.x - bx, dz = foot.z - bz, feel = arm.bow + 0.035 * Math.sin(time * 0.5 + i * 1.9), mx = (bx + foot.x) / 2 - dz * feel * 1.6, mz = (bz + foot.z) / 2 + dx * feel * 1.6;
       let heading = 0, x = 0, z = 0;
       for (let r = 0; r <= RINGS; r++) {
@@ -144,14 +148,14 @@ export class Octopus {
         const low = this.surface(x, z) + thick(t) * 0.72, free = by * (1 - u) ** 2 + (1 - (1 - u) ** 2) * low + arm.lift * 0.13 * Math.sin(Math.min(1, u) * 2.2) * (r <= HOLD ? 1 : 0.9);
         q.set(x, Math.max(low, free) + (r > HOLD ? 0.006 * Math.sin(time * 0.9 + i + r * 0.4) ** 2 : 0), z);
         if (jet > 0) {   // im Flug: alle Arme zusammengelegt hinter dem Körper her
-          const s = t * 0.86, spread = 0.050 * (1 - t) + 0.028 * Math.sin(t * 7 - time * 6 + i) * t + 0.10 * this.squeeze * Math.sin(t * 2.6);
-          nose.set(at.x + Math.cos(a) * spread - away.x * s, at.y - 0.01 + Math.sin(a * 2) * spread * 0.5 - s * 0.10 + 0.03 * Math.sin(t * 5 - time * 5), at.z + Math.sin(a) * spread - away.z * s);
-          q.lerp(nose, jet);
+          const s = t * 0.86, o = (i + 0.5) / ARMS * TAU, spread = (0.022 + 0.052 * smooth(t, 0, 0.14)) * (1 - 0.72 * t) + 0.10 * this.squeeze * Math.sin(t * 2.6), sway = 0.030 * Math.sin(t * 7 - time * 6 + i) * t, across = Math.cos(o) * spread + sway;   // ringsum um die Flugrichtung
+          nose.set(at.x - away.z * across + away.x * s, at.y + Math.sin(o) * spread - s * 0.10 + 0.03 * Math.sin(t * 5 - time * 5) * t, at.z + away.x * across + away.z * s);
+          q.lerp(nose, jet); q.y = Math.max(q.y, this.surface(q.x, q.z) + thick(t) * 0.72);
         }
       }
       for (let r = 0, n = i * (RINGS + 1) * (SIDES + 1); r <= RINGS; r++) {
         way.subVectors(points[Math.min(RINGS, r + 1)], points[Math.max(0, r - 1)]).normalize(); side.crossVectors(way, up).normalize(); nose.crossVectors(side, way);
-        const w = thick(r / RINGS) * (1 + 0.035 * Math.sin(r * 1.9 + i));
+        const w = thick(r / RINGS) * (1 + 0.035 * Math.sin(r * 1.9 + i)) * cap(r);
         for (let k = 0; k <= SIDES; k++, n++) { const o = k / SIDES * TAU, c = Math.cos(o) * w * 0.86, s = Math.sin(o) * w, q = points[r]; p[n * 3] = q.x + nose.x * c + side.x * s; p[n * 3 + 1] = q.y + nose.y * c + side.y * s; p[n * 3 + 2] = q.z + nose.z * c + side.z * s; nrm[n * 3] = nose.x * c + side.x * s; nrm[n * 3 + 1] = nose.y * c + side.y * s; nrm[n * 3 + 2] = nose.z * c + side.z * s; }
       }
     });
@@ -159,7 +163,7 @@ export class Octopus {
       for (let a = 0; a <= ACROSS; a++) { const u = a / ACROSS, short = 1 - 0.42 * Math.sin(u * Math.PI); for (let d = 0; d <= DOWN; d++, n++) {
         const f = d / DOWN * RINGS * 0.36 * short, k = Math.floor(f), m = f - k; way.lerpVectors(one[k], one[k + 1], m); side.lerpVectors(two[k], two[k + 1], m); way.lerp(side, u); way.y -= 0.010 * Math.sin(u * Math.PI) * d / DOWN;
         if (jet < 0.5) way.y = Math.max(way.y, this.surface(way.x, way.z) + 0.010); p[n * 3] = way.x; p[n * 3 + 1] = way.y; p[n * 3 + 2] = way.z; } }
-      for (let a = 0; a <= ACROSS; a++) for (let d = 0; d <= DOWN; d++) { const g = (q, w) => (start + Math.min(ACROSS, Math.max(0, q)) * (DOWN + 1) + Math.min(DOWN, Math.max(0, w))) * 3, l = g(a - 1, d), r = g(a + 1, d), o = g(a, d - 1), b = g(a, d + 1); way.set(p[r] - p[l], p[r + 1] - p[l + 1], p[r + 2] - p[l + 2]); side.set(p[b] - p[o], p[b + 1] - p[o + 1], p[b + 2] - p[o + 2]); nose.crossVectors(side, way).normalize(); nose.multiplyScalar(nose.y < 0 && jet < 0.5 ? -1 : 1).toArray(nrm, g(a, d)); }
+      for (let a = 0; a <= ACROSS; a++) for (let d = 0; d <= DOWN; d++) { const g = (q, w) => (start + Math.min(ACROSS, Math.max(0, q)) * (DOWN + 1) + Math.min(DOWN, Math.max(0, w))) * 3, l = g(a - 1, d), r = g(a + 1, d), o = g(a, d - 1), b = g(a, d + 1); way.set(p[r] - p[l], p[r + 1] - p[l + 1], p[r + 2] - p[l + 2]); side.set(p[b] - p[o], p[b + 1] - p[o + 1], p[b + 2] - p[o + 2]); nose.crossVectors(side, way).normalize().toArray(nrm, g(a, d)); }
     }
     limbs.geometry.attributes.position.needsUpdate = limbs.geometry.attributes.normal.needsUpdate = true;
   }

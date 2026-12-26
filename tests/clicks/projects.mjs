@@ -63,7 +63,7 @@ const before = (await api('peek')).items?.nodule;
 await click('#run');
 T('Geschafft', await until(async () => /Geschafft|Done/.test(await text('#mission-note')), 90000), [await text('#mission-note'), await text('#mission-almost'), await text('#console-lab')]);
 await shot('geschafft');
-T('Meldung mit Belohnung', /\+\d+ /.test(await text('#toast')), [before, await text('#toast')]);
+T('Meldung mit Belohnung', /\+\d+\s/.test(await text('#toast')), [before, await text('#toast')]);
 await click('#mission-end');
 await until(async () => !/Der erste Bericht|The first report/.test(await text('#mission h2')), 8000);
 await sleep(300);

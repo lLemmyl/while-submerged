@@ -2,7 +2,7 @@
 // Es kommt dreimal vor und muss jedes Mal dasselbe sein: im Film (prologue.js), im Sand neben dem Feld und später als halbe Hülle (wreckage).
 import * as T from '../vendor/three.js';
 import { ball, box, brass, can, cream, dark, flat, orange, red, ring, steel, V, wood } from './forms.js';
-import { cylinder, part, strut } from './models.js';
+import { cylinder, part, soften, strut } from './models.js';
 import { tube, wing } from './nature.js';
 import { seaMaterial } from './shaders.js';
 
@@ -29,14 +29,13 @@ function blade() {
 export function propeller(hand = 1) {
   const g = [turned([[0, -0.060], [0.016, -0.055], [0.030, -0.034], [0.038, 0], [0.038, 0.040], [0, 0.040]], '#8d6a31', [0, 0, 0], 22)], c = new T.Color('#b98a3d');
   for (let k = 0; k < 4; k++) {
-    const b = blade(), p = b.attributes.position, col = b.attributes.color, n = b.attributes.normal;
+    const b = blade(), p = b.attributes.position, col = b.attributes.color;
     for (let i = 0; i < p.count; i++) {   // jeder Schnitt wird um seine eigene Steigung verdreht
       const r = p.getX(i), a = hand * (Math.PI / 2 - Math.atan2(0.062, r)), y = p.getY(i), z = p.getZ(i), q = Math.min(1, (r - 0.036) / 0.128);
       p.setXYZ(i, z * Math.cos(a) - y * Math.sin(a), r, z * Math.sin(a) + y * Math.cos(a));
       const tone = 0.72 + 0.42 * q; col.setXYZ(i, c.r * tone, c.g * tone, c.b * tone);
     }
-    if (hand < 0) { /* gespiegelt verdreht, die Flächen zeigen weiter nach außen */ }
-    n.needsUpdate = true; b.computeVertexNormals();
+    soften(b);
     g.push(b.applyMatrix4(new T.Matrix4().makeRotationX(k * Math.PI / 2)));
   }
   for (const x of g) x.deleteAttribute('uv');

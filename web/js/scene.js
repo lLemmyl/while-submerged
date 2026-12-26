@@ -366,7 +366,7 @@ export class Scene {
    * ihrem Turm. Wird der Platz knapp, schaut die Kamera etwas flacher, dann rücken die beiden zusammen.
    */
   frameField() {
-    const { width: w, height: h, free: f } = this, n = this.state?.size ?? 3, key = [w, h, f.x, f.y, f.w, f.h, n, this.state?.stands != null, this.environment.meridian.z * 10].map(Math.round).join();
+    const { width: w, height: h, free: f } = this, n = this.state?.size ?? 3, key = [w, h, f.x, f.y, f.w, f.h, f.dial ?? 0, n, this.state?.stands != null, this.environment.meridian.z * 10].map(Math.round).join();
     if (this.fit?.key === key) return this.fit;
     const c = new T.PerspectiveCamera(this.camera.fov, w / h, 0.5, 500), v = new T.Vector3(), half = n / 2, k = envScale(n), high = [this.environment.meridian.tower, ...(this.state?.stands != null ? [this.environment.summit] : [])];
     const at = (x, y, z) => { v.set(x, y, z).project(c); return [(v.x + 1) / 2 * w, (1 - v.y) / 2 * h]; }, left = f.x - 10, right = f.x + f.w + 10, top = f.y + 5;
@@ -381,12 +381,13 @@ export class Scene {
         c.updateMatrixWorld();
         const back = at(half, 0, -half), front = at(half, 0, half), rim = at(half + 0.34, -0.4, half + 0.34), other = at(-half - 0.34, -0.4, half + 0.34);
         // Vorn liegt die Uhr über dem Rahmen des Felds, aber nie über einem Feld
-        const shift = Math.min(f.y + f.h - 28 - front[1], f.y + f.h + 8 - rim[1]), okay = other[0] > left && rim[0] < right && high.every(([bx, by, bz]) => at(bx * k, by * k, bz * k)[1] + shift > top);
-        if (okay) { far = d; view = { key, pitch, distance: d, middle: h / 2 + shift, score: (back[0] - f.x - f.w / 2 + front[0] - f.x - f.w / 2) * (front[1] - back[1]) }; } else near = d;
+        // Und die Stromanzeige rechts unten verdeckt kein Feld: Dafür rückt alles etwas nach links
+        const shift = Math.min(f.y + f.h - 28 - front[1], f.y + f.h + 8 - rim[1]), side = f.dial ? Math.max(0, front[0] - f.dial) : 0, okay = other[0] - side > left && rim[0] < right && high.every(([bx, by, bz]) => at(bx * k, by * k, bz * k)[1] + shift > top);
+        if (okay) { far = d; view = { key, pitch, distance: d, middle: h / 2 + shift, side, score: (back[0] - f.x - f.w / 2 + front[0] - f.x - f.w / 2) * (front[1] - back[1]) }; } else near = d;
       }
       if (view && view.score > (best?.score ?? 0)) best = view;
     }
-    return (this.fit = best ?? { key, pitch: 0.6, distance: n * 2.4 + 2, middle: f.y + f.h / 2 });
+    return (this.fit = best ?? { key, pitch: 0.6, distance: n * 2.4 + 2, middle: f.y + f.h / 2, side: 0 });
   }
 
   /** Erster Blick im Fotomodus: Farm, Drohne und Meridian ganz im Bild, bei jeder Feldgröße und Fensterform. Danach dreht man sich um dieselbe Mitte. */
@@ -470,7 +471,7 @@ export class Scene {
       p.fromArray(raw.map((q, k) => q + this.aside[k]));
     }
     this.camera.lookAt(vector);
-    const mx = f.x + f.w / 2, own = Math.max(this.turned, e, this.framed), my = fit.middle + (f.y + f.h / 2 + (1 - e) * h * 0.022 - fit.middle) * own;
+    const own = Math.max(this.turned, e, this.framed), mx = f.x + f.w / 2 - fit.side * (1 - own), my = fit.middle + (f.y + f.h / 2 + (1 - e) * h * 0.022 - fit.middle) * own;
     this.middle ??= [mx, my];
     this.middle = [damp(this.middle[0], mx, 5, dt), damp(this.middle[1], my, 5, dt)];
     // Im Hauptmenü rückt das Bild nach rechts, damit die Drohne nicht hinter Titel und Knöpfen schwebt. In schmalen Fenstern mehr

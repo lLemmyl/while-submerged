@@ -26,6 +26,26 @@ export function part(geometry, color, { at = [0, 0, 0], turn = [0, 0, 0], scale 
   return g;
 }
 
+/** Weiche Schattierung für eine Form aus einzelnen Dreiecken. computeVertexNormals() macht dort jede Fläche für sich platt.
+    Nachbarn, die um mehr als `edge` Grad abknicken, behalten ihre Kante. */
+export function soften(g, edge = 62) {
+  const p = g.attributes.position.array, count = p.length / 3, faces = new Float32Array(p.length), size = new Float32Array(count), out = new Float32Array(p.length), at = new Map(), limit = Math.cos(edge * Math.PI / 180);
+  for (let i = 0; i < p.length; i += 9) {
+    const ux = p[i + 3] - p[i], uy = p[i + 4] - p[i + 1], uz = p[i + 5] - p[i + 2], vx = p[i + 6] - p[i], vy = p[i + 7] - p[i + 1], vz = p[i + 8] - p[i + 2];
+    const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx, long = Math.hypot(x, y, z), k = long || 1;
+    for (let j = 0; j < 3; j++) { faces[i + j * 3] = x / k; faces[i + j * 3 + 1] = y / k; faces[i + j * 3 + 2] = z / k; size[i / 3 + j] = long; }
+  }
+  const key = (i) => `${Math.round(p[i * 3] * 5e4)},${Math.round(p[i * 3 + 1] * 5e4)},${Math.round(p[i * 3 + 2] * 5e4)}`, keys = Array.from({ length: count }, (_, i) => key(i));
+  keys.forEach((k, i) => { const all = at.get(k); if (all) all.push(i); else at.set(k, [i]); });
+  for (let i = 0; i < count; i++) {
+    const a = i * 3; let x = 0, y = 0, z = 0;
+    for (const n of at.get(keys[i])) { const b = n * 3; if (faces[a] * faces[b] + faces[a + 1] * faces[b + 1] + faces[a + 2] * faces[b + 2] >= limit) { x += faces[b] * size[n]; y += faces[b + 1] * size[n]; z += faces[b + 2] * size[n]; } }
+    const long = Math.hypot(x, y, z); out.set(long ? [x / long, y / long, z / long] : faces.subarray(a, a + 3), a);
+  }
+  g.setAttribute('normal', new T.BufferAttribute(out, 3));
+  return g;
+}
+
 /** Fasst gleiche Ecken zusammen: Die Grafikkarte muss jede dann nur einmal berechnen. */
 export function weld(g) {
   if (g.index || g.attributes.aState) return g;

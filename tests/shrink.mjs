@@ -30,3 +30,15 @@ for (const [name, g] of [['mit Liste', ball], ['einzelne Dreiecke', ball.toNonIn
 }
 assert.equal(shrink({ ...pack(new T.BoxGeometry(1, 1, 1)), cell: 0.05 }), null);   // wo nichts zu sparen ist, bleibt alles
 console.log('ALLES OK');
+
+// Kopiert jemand ein Ding, das gerade einfacher gezeichnet wird, bekommt auch die Kopie ihre Einzelheiten zurück
+const { Coarse } = await import('../web/js/coarse.js');
+globalThis.Worker = class { postMessage(job) { this.onmessage({ data: { id: job.id, out: shrink(job) } }); } };
+const scene = new T.Scene(), camera = new T.PerspectiveCamera(), mesh = new T.Mesh(ball), coarse = new Coarse(scene), settle = () => { for (let i = 0; i < 30; i++) coarse.update(camera, 600); };
+scene.add(mesh); camera.position.z = 40; camera.updateMatrixWorld(); coarse.set(2); settle();
+assert.ok(mesh.geometry !== ball && mesh.geometry.index.count < ball.index.count, 'wird einfacher');
+const copy = mesh.clone(); scene.add(copy); settle();
+assert.equal(coarse.full(copy), ball); assert.ok(coarse.fits(copy)); assert.equal(copy.geometry, mesh.geometry);
+coarse.set(0); settle();
+assert.ok(mesh.geometry === ball && copy.geometry === ball, 'genaue Form ist zurück');
+console.log('Kopien ok');

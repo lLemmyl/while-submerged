@@ -3,8 +3,8 @@
 // jedes Tier bringt seine Uhr mit (aLife). So kostet eine neue Art keinen neuen Shader.
 import * as T from '../vendor/three.js';
 import { CHAPTERS } from './meridian.js';
-import { part, random, weld } from './models.js';
-import { body, fbm, fin, fish, grass } from './nature.js';
+import { part, random, soften, weld } from './models.js';
+import { fbm, grass, wing } from './nature.js';
 import { Octopus } from './octopus.js';
 import { seaMaterial } from './shaders.js';
 import { paddling } from './visitors.js';
@@ -25,9 +25,7 @@ function snake(points, radius, color, sides = 10, segments = 40) {
   }
   g.setAttribute('color', new T.Float32BufferAttribute(c, 3));
   g.deleteAttribute('uv');
-  const out = g.toNonIndexed();
-  out.computeVertexNormals();
-  return out;
+  return soften(g.toNonIndexed());
 }
 /** Malt eine Form neu an: paint(x, y, z, alte Farbe) gibt die neue zurück */
 function paint(g, how) {
@@ -46,24 +44,24 @@ function bend(g, how) {
 // ------------------------------------------------------------------------------------------------ Die Formen
 /** Krabbe, läuft seitwärts entlang x und schaut nach +z */
 function crab() {
-  const shell = part(new T.SphereGeometry(1, 26, 14), '#fff'), p = shell.attributes.position;
+  const shell = part(new T.SphereGeometry(1, 56, 26), '#fff'), p = shell.attributes.position;
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), y = p.getY(i), z = p.getZ(i), rim = 1 + 0.05 * Math.cos(Math.atan2(z, x) * 14) * smooth(1 - Math.abs(y), 0.3, 0.9);
     p.setXYZ(i, x * 0.155 * rim * (1 + z * 0.12), y * (y > 0 ? 0.075 : 0.045) + 0.085 + 0.006 * fbm(x * 4, y * 4, z * 4), z * 0.115 * rim);
   }
-  shell.computeVertexNormals();
+  soften(shell);
   paint(shell, (x, y, z) => mix('#e9c9a0', mix('#c2391c', '#7a1f12', smooth(fbm(x * 16, 3, z * 16), -0.05, 0.3)), smooth(y, 0.07, 0.10)));
   const p2 = [shell], red = () => (t) => mix('#8f2512', '#d9552c', t);
   for (const s of [-1, 1]) {
-    p2.push(snake([V(s * 0.045, 0.12, 0.095), V(s * 0.05, 0.155, 0.115), V(s * 0.052, 0.185, 0.12)], () => 0.009, red(), 6, 6), ball(0.017, '#0a0708', [s * 0.053, 0.197, 0.122]));
-    p2.push(snake([V(s * 0.12, 0.08, 0.06), V(s * 0.215, 0.10, 0.10), V(s * 0.225, 0.095, 0.17), V(s * 0.17, 0.085, 0.215)], (t) => 0.02 + 0.008 * Math.sin(t * 9) ** 2, red(), 7, 10));
+    p2.push(snake([V(s * 0.045, 0.12, 0.095), V(s * 0.05, 0.155, 0.115), V(s * 0.052, 0.185, 0.12)], () => 0.009, red(), 10, 10), ball(0.017, '#0a0708', [s * 0.053, 0.197, 0.122], [1, 1, 1], 16), ball(0.0042, '#ffffff', [s * 0.053 + 0.006, 0.205, 0.134], [1, 1, 1], 8));
+    p2.push(snake([V(s * 0.12, 0.08, 0.06), V(s * 0.215, 0.10, 0.10), V(s * 0.225, 0.095, 0.17), V(s * 0.17, 0.085, 0.215)], (t) => 0.02 + 0.008 * Math.sin(t * 9) ** 2, red(), 12, 20));
     // Schere: ein dicker und ein beweglicher Finger
     p2.push(ball(1, '#d4502a', [s * 0.15, 0.09, 0.235], [0.05, 0.036, 0.042], 16),
-      snake([V(s * 0.155, 0.095, 0.255), V(s * 0.135, 0.10, 0.31), V(s * 0.09, 0.095, 0.335)], (t) => 0.023 * (1 - t * 0.85), (t) => mix('#d4502a', '#f0d9b8', t), 6, 6),
-      snake([V(s * 0.115, 0.085, 0.245), V(s * 0.085, 0.085, 0.285), V(s * 0.075, 0.09, 0.325)], (t) => 0.018 * (1 - t * 0.85), (t) => mix('#d4502a', '#f0d9b8', t), 6, 6));
+      snake([V(s * 0.155, 0.095, 0.255), V(s * 0.135, 0.10, 0.31), V(s * 0.09, 0.095, 0.335)], (t) => 0.023 * (1 - t * 0.85), (t) => mix('#d4502a', '#f0d9b8', t), 10, 10),
+      snake([V(s * 0.115, 0.085, 0.245), V(s * 0.085, 0.085, 0.285), V(s * 0.075, 0.09, 0.325)], (t) => 0.018 * (1 - t * 0.85), (t) => mix('#d4502a', '#f0d9b8', t), 10, 10));
     for (let i = 0; i < 4; i++) {
       const z = 0.045 - i * 0.042, out = 1 - Math.abs(i - 1.3) * 0.08;
-      p2.push(snake([V(s * 0.12, 0.08, z), V(s * 0.22 * out, 0.145, z * 1.7 - 0.01), V(s * 0.275 * out, 0.10, z * 2.3 - 0.02), V(s * 0.315 * out, 0.0, z * 2.9 - 0.03)], (t) => 0.0155 - 0.012 * t, red(), 5, 7));
+      p2.push(snake([V(s * 0.12, 0.08, z), V(s * 0.22 * out, 0.145, z * 1.7 - 0.01), V(s * 0.275 * out, 0.10, z * 2.3 - 0.02), V(s * 0.315 * out, 0.0, z * 2.9 - 0.03)], (t) => 0.0155 - 0.012 * t + 0.0022 * Math.max(0, Math.cos(t * 12.6)) * (1 - t), red(), 9, 15));
     }
   }
   return bend(weld(T.mergeGeometries(p2)), (x, y, z) => {
@@ -145,22 +143,43 @@ function stalks() {
 
 /** Röhrenaal: steht im Sand und schaut in die Strömung */
 function eel() {
-  const skin = (t, up) => mix('#c4bca4', '#2c2a34', smooth(Math.abs(Math.sin(t * 22 + up * 1.2)), 0.72, 0.9));
-  const parts = [snake([V(0, -0.35, 0), V(0, 0.1, 0), V(0.01, 0.42, 0), V(0.05, 0.60, 0), V(0.115, 0.655, 0), V(0.17, 0.645, 0)], (t) => 0.021 + 0.009 * smooth(t, 0.75, 0.92) - 0.012 * smooth(t, 0.95, 1), skin, 7, 26)];
-  for (const s of [-1, 1]) parts.push(ball(0.0125, '#f4e7b0', [0.135, 0.667, s * 0.022]), ball(0.008, '#050505', [0.139, 0.670, s * 0.029]));
+  // Ringe um den Körper, zum Kopf hin schmaler, und darüber feine Tupfen
+  const skin = (t, up) => mix('#d8ceb2', '#26242e', Math.max(smooth(Math.abs(Math.sin(t * 22)), 0.80, 0.90) * smooth(t, 0.97, 0.86), 0.45 * smooth(Math.sin(t * 173) * Math.sin(up * 9 + t * 40), 0.45, 0.75))).lerp(new T.Color('#b88a3a'), 0.55 * smooth(t, 0.90, 0.97) * smooth(up, -0.3, 0.5));
+  const nose = (t) => Math.sqrt(Math.max(0, 1 - (Math.max(0, t - 0.945) / 0.055) ** 2));   // die Schnauze ist rund und zu
+  const spine = [V(0, -0.35, 0), V(0, 0.1, 0), V(0.01, 0.42, 0), V(0.05, 0.60, 0), V(0.115, 0.655, 0), V(0.175, 0.640, 0)], thick = (t) => (0.021 + 0.009 * smooth(t, 0.75, 0.90) - 0.010 * smooth(t, 0.90, 0.99)) * nose(t) + 0.0004, line = new T.CatmullRomCurve3(spine);
+  const parts = [snake(spine, thick, skin, 14, 150)];
+  for (const s of [-1, 1]) parts.push(ball(0.0118, '#f4e7b0', [0.135, 0.664, s * 0.0205], [1, 1, 0.8], 14), ball(0.0078, '#050505', [0.1375, 0.6655, s * 0.0262], [1, 1, 0.7], 12), ball(0.0020, '#ffffff', [0.1405, 0.6695, s * 0.0305], [1, 1, 1], 6),
+    snake([0.999, 0.99, 0.975, 0.955, 0.93].map((t) => { const q = line.getPointAt(t), r = thick(t); return V(q.x, q.y - r * 0.30, s * r * 0.95); }), () => 0.0011, () => new T.Color('#2a1c18'), 5, 10));   // Maul
   return bend(weld(T.mergeGeometries(parts)), (x, y) => { const h = Math.max(0, y); return [0.10 * h * h, 0, 0.13 * h * h, -h * 3]; });
 }
 
-/** Delfin, schaut nach +z */
+/** Delfin, schaut nach +z: dunkler Sattel unter der Rückenflosse, graue Flanke, heller Bauch, Streifen vom Auge zur Brustflosse */
 function dolphin() {
-  const back = '#3f5866', parts = [
-    body([[1.12, 0.012, 0.012, -0.055], [1.08, 0.040, 0.034, -0.052], [0.93, 0.056, 0.044, -0.045], [0.86, 0.085, 0.075, -0.025], [0.78, 0.135, 0.140, 0.012], [0.62, 0.175, 0.185, 0.02], [0.35, 0.215, 0.225, 0.01], [0.05, 0.215, 0.230, 0], [-0.30, 0.165, 0.185, 0.005],
-      [-0.65, 0.092, 0.115, 0.012], [-0.92, 0.042, 0.062, 0.016], [-1.05, 0.026, 0.034, 0.016]], back, '#dfe8e8', 30),
-    fin([[0, 0.10], [0.14, 0.05], [0.34, -0.14], [0.10, -0.08], [0, -0.035], [-0.10, -0.08], [-0.34, -0.14], [-0.14, 0.05]], back, { at: [0, 0.016, -1.02], turn: [Math.PI / 2, 0, 0] }, 0.022),
-    fin([[0.17, -0.02], [0.02, 0.10], [-0.12, 0.215], [-0.135, 0.20], [-0.10, 0.09], [-0.12, -0.02]], back, { at: [0, 0.205, 0.0], turn: [0, -Math.PI / 2, 0] }, 0.02)];
-  for (const s of [-1, 1]) parts.push(fin([[0, 0.09], [s * 0.18, 0.0], [s * 0.34, -0.17], [s * 0.17, -0.13], [0, -0.06]], back, { at: [s * 0.155, -0.10, 0.42], turn: [Math.PI / 2, s * 0.45, 0] }, 0.02), ball(0.017, '#050708', [s * 0.128, 0.018, 0.745]));
-  const g = T.mergeGeometries(parts);
-  return bend(weld(g), (x, y, z) => [0, 0.17 * smooth(z, 0.35, -1.1) + 0.02 * smooth(z, 0.4, 1.1), 0, z * 1.9]);
+  // Umriss von der Schnauze zur Schwanzwurzel: [z, halbe Breite, halbe Höhe, Mitte]
+  const line = new T.CatmullRomCurve3([[1.125, 0.004, -0.056], [1.115, 0.020, -0.056], [1.07, 0.037, -0.053], [0.99, 0.047, -0.048], [0.91, 0.062, -0.040], [0.85, 0.095, -0.018], [0.78, 0.136, 0.010], [0.62, 0.178, 0.020], [0.35, 0.215, 0.012], [0.05, 0.219, 0.002], [-0.30, 0.172, 0.004], [-0.65, 0.096, 0.012], [-0.92, 0.042, 0.016], [-1.08, 0.022, 0.016]].map(([z, w, mid]) => V(w, mid, z)));
+  const rings = 96, sides = 40, position = [], color = [], index = [], dark = new T.Color('#22313d'), grey = new T.Color('#6f8a99'), pale = new T.Color('#e4ece9'), out = new T.Color(), bell = (x, m, w) => Math.exp(-(((x - m) / w) ** 2));
+  for (let i = 0; i <= rings; i++) {
+    const t = i / rings, { x: w, y: mid, z } = line.getPoint(t < 0.12 ? t * 0.8 : 0.096 + (t - 0.12) / 0.88 * 0.904), tall = 1 + 0.05 * smooth(z, 0.7, 0.3) + 0.35 * smooth(z, -0.45, -0.9);
+    for (let k = 0; k <= sides; k++) {
+      const a = k / sides * TAU - Math.PI / 2, c = Math.cos(a), h = Math.sin(a), melon = 1 + 0.10 * bell(z, 0.80, 0.07) * Math.max(0, h);   // Stirn
+      position.push(c * w * (1 - 0.06 * h * h), mid + h * w * tall * melon, z);
+      const wave = 0.035 * Math.sin(z * 8 + c * 2.5) + 0.02 * Math.sin(z * 19), cape = smooth(h, 0.62 - 0.62 * bell(z, 0.02, 0.36) - 0.25 * smooth(z, 0.5, 0.8) + wave, 0.80 - 0.62 * bell(z, 0.02, 0.36) - 0.25 * smooth(z, 0.5, 0.8) + wave);
+      const belly = smooth(h, -0.18 + 0.12 * bell(z, 0.25, 0.4) - 0.45 * smooth(z, -0.35, -0.75) + wave, -0.42 + 0.12 * bell(z, 0.25, 0.4) - 0.45 * smooth(z, -0.35, -0.75) + wave), stripe = bell(h, -0.02 - 0.55 * smooth(z, 0.74, 0.46), 0.075) * smooth(z, 0.42, 0.50) * smooth(z, 0.80, 0.74);
+      out.copy(grey).lerp(dark, 0.9 * cape).lerp(pale, belly).lerp(dark, 0.75 * stripe).lerp(dark, 0.45 * smooth(z, 0.93, 1.05) * smooth(h, 0.0, 0.3)).toArray(color, color.length);
+      if (i && k) { const n = i * (sides + 1) + k, m = n - sides - 1; index.push(m - 1, m, n - 1, n - 1, m, n); }
+    }
+  }
+  const trunk = new T.BufferGeometry(); trunk.setAttribute('position', new T.Float32BufferAttribute(position, 3)); trunk.setAttribute('color', new T.Float32BufferAttribute(color, 3)); trunk.setIndex(index);
+  const blade = (at, tone = '#26353f') => { const g = wing(26, 14, at), c = g.attributes.color, q = new T.Color(tone); for (let i = 0; i < c.count; i++) c.setXYZ(i, q.r, q.g, q.b); return g; }, thin = (t, a) => [a * Math.sqrt(Math.max(0.02, 1 - t)), a * Math.sqrt(Math.max(0.02, 1 - t))];
+  const parts = [soften(trunk.toNonIndexed()), blade((t) => [0.235 * t, 0.17 - 0.315 * t ** 1.45, -0.115 + 0.060 * Math.sin(Math.PI * t) - 0.045 * t, ...thin(t, 0.018)]).rotateZ(Math.PI / 2).translate(0, 0.200, 0.02),
+    ball(0.013, '#10181e', [0, 0.1925, 0.66], [1.4, 0.22, 0.7], 12)];   // Blasloch
+  for (const s of [-1, 1]) {
+    parts.push(blade((t) => [s * 0.36 * t, 0.10 - 0.265 * t ** 1.3, -0.020 - 0.075 * Math.sin(Math.min(1, t * 2.2) * Math.PI / 2) - 0.080 * t * t, ...thin(t, 0.014)]).translate(0, 0.016, -1.05),
+      blade((t) => [s * 0.36 * t, 0.080 - 0.20 * t ** 1.4, -0.080 - 0.050 * t, ...thin(t, 0.017)]).rotateZ(-s * 0.62).rotateY(s * 0.25).translate(s * 0.150, -0.105, 0.43),
+      ball(0.0185, '#131a1f', [s * 0.134, 0.004, 0.745], [0.7, 0.85, 1.25], 16), ball(0.0125, '#050708', [s * 0.141, 0.005, 0.748], [0.7, 1, 1.1], 14), ball(0.0030, '#ffffff', [s * 0.1495, 0.0095, 0.7525], [1, 1, 1], 8),
+      snake([V(s * 0.004, -0.064, 1.124), V(s * 0.030, -0.066, 1.085), V(s * 0.0465, -0.063, 0.99), V(s * 0.064, -0.054, 0.905), V(s * 0.099, -0.036, 0.845)], () => 0.0022, () => new T.Color('#10181e'), 6, 26));   // der lange, lächelnde Mund
+  }
+  return bend(weld(T.mergeGeometries(parts)), (x, y, z) => [0, 0.17 * smooth(z, 0.35, -1.1) + 0.02 * smooth(z, 0.4, 1.1), 0, z * 1.9]);
 }
 
 // ------------------------------------------------------------------------------------------------ Wer wann einzieht

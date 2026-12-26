@@ -14,6 +14,8 @@ export class Coarse {
     this.dots = 0;               // Maschenweite in Bildpunkten, 0 = alle Formen, wie sie sind
     this.list = []; this.turn = 0;
     this.known = new WeakMap();  // Form -> { Masche: einfachere Form }
+    this.notes = new WeakMap();  // Ding -> { full, thin, step }. Nicht in userData: Das kopiert clone() mit, und die Form darin wäre in der Kopie kaputt
+    this.whole = new WeakMap();  // einfachere Form -> genaue Form, damit auch kopierte Dinge ihre Einzelheiten zurückbekommen
     this.jobs = new Map(); this.id = 0;
   }
 
@@ -32,15 +34,16 @@ export class Coarse {
 
   /** Was sich in sich selbst verändert oder nur zum Teil gezeichnet wird, bleibt */
   fits(mesh) {
-    const g = mesh.userData.full ?? mesh.geometry, a = g.attributes;
+    const g = this.full(mesh), a = g.attributes;
     return !mesh.isSkinnedMesh && (g.index?.count ?? a.position.count) >= 150 && g.drawRange.count === Infinity && g.groups.length < 2 && !g.morphAttributes.position
       && Object.values(a).every((x) => !x.isInterleavedBufferAttribute && x.usage === T.StaticDrawUsage || x.isInstancedBufferAttribute);
   }
 
+  /** Die genaue Form eines Dings, auch wenn es inzwischen eine neue bekommen hat */
+  full(mesh) { return this.whole.get(mesh.geometry) ?? mesh.geometry; }
+
   look(mesh, camera, pixel) {
-    const data = mesh.userData;
-    if (mesh.geometry !== data.thin) data.full = mesh.geometry;   // sie hat inzwischen eine neue Form bekommen
-    const full = data.full;
+    const full = this.full(mesh), data = this.notes.get(mesh) ?? this.notes.set(mesh, {}).get(mesh);
     let step = -99;
     if (this.dots) {
       if (!full.boundingSphere) full.computeBoundingSphere();
@@ -59,7 +62,7 @@ export class Coarse {
     data.step = step === -99 ? undefined : step;
     if (next !== mesh.geometry) mesh.geometry = next;
     data.thin = next;
-    if (step === -99) { delete data.thin; delete data.full; } else this.busy = true;
+    if (step === -99) this.notes.delete(mesh); else this.busy = true;
   }
 
   /** Die Form zu einer Masche, oder nichts, solange sie noch gerechnet wird */
@@ -82,6 +85,7 @@ export class Coarse {
     const g = new T.BufferGeometry();
     for (const [name, a] of Object.entries(full.attributes)) g.setAttribute(name, a.isInstancedBufferAttribute ? a : new T.BufferAttribute(attributes[name], a.itemSize, a.normalized));
     g.setIndex(new T.BufferAttribute(index, 1));
+    this.whole.set(g, full);
     g.userData = full.userData; g.boundingSphere = full.boundingSphere; g.boundingBox = full.boundingBox;
     return g;
   }

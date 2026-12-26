@@ -26,13 +26,16 @@ await shot('klein');
 // --- Die letzte Aufgabe davor schaffen: Jetzt wird umgezogen
 await api('save_script', { name: 'main.py', content: (await api('peek')).solution });
 await sleep(1200);
+// Auf langsamen Rechnern ist der Umzug vorbei, bevor man von außen nachsehen kann. Deshalb schreibt die Seite selbst mit
+await ev(`window.moved = { text: '', open: false }, (function look() { const b = document.querySelector('#blackout'); if (b) { if (Number(getComputedStyle(b.querySelector('p') ?? b).opacity) > .6) moved.text ||= b.innerText; moved.open ||= document.querySelector('#concept').open; } requestAnimationFrame(look); })(), true`);
+await shut();
 await click('#run');
 T('Licht geht aus', await until(dark, 90000, 40), (await api('peek')).key);
-await until(() => ev(`Number(getComputedStyle(document.querySelector('#blackout p') ?? document.body).opacity) > 0.6`), 3000, 40);
-T('Sagt, wohin', /Meridian/.test(await ev(`document.querySelector('#blackout')?.innerText ?? ''`)));
+await until(() => ev(`Boolean(moved.text)`), 5000, 40);
 await shot('dunkel');
-T('Kein Fenster mitten im Umzug', !(await ev(`document.querySelector('#concept').open`)));
 T('Licht geht wieder an', await until(async () => !(await dark()), 15000, 40));
+T('Sagt, wohin', /Meridian/.test(await ev(`moved.text`)), await ev(`moved`));
+T('Kein Fenster mitten im Umzug', !(await ev(`moved.open`)));
 T('Jetzt die Meridian', !(await small()) && !/small/.test(await parts()), await parts());
 T('Danach erzählt das Logbuch', await until(() => ev(`document.querySelector('#concept').open && /9/.test(document.querySelector('#concept').innerText)`), 20000));
 await shut();

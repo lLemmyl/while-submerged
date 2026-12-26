@@ -1,6 +1,6 @@
 // Formen der Umgebung: Felsen, Korallen, Pflanzen, Tiere und das gesunkene U-Boot. Die Station steht in station.js.
 import * as T from '../vendor/three.js';
-import { cylinder, part, random, weld } from './models.js';
+import { cylinder, part, random, soften, weld } from './models.js';
 
 const V = (x, y, z) => new T.Vector3(x, y, z);
 const UP = V(0, 1, 0), HALF = Math.PI / 2;
@@ -156,17 +156,20 @@ export function sponge(seed) {
   return T.mergeGeometries(parts);
 }
 
-export function anemone() {
+/** fine: so genau wie die drei, bei denen die Clownfische wohnen */
+export function anemone(fine = false) {
   const parts = [part(new T.CylinderGeometry(0.16, 0.2, 0.18, 18), '#665', { at: [0, 0.06, 0] })], rand = random(61), COUNT = 58;
   for (let i = 0; i < COUNT; i++) {
     const a = i * 2.39996 + (rand() - 0.5) * 0.35, q = Math.sqrt((i + 0.5) / COUNT), r = q * 0.16, h = (0.35 - q * 0.13) * (0.84 + rand() * 0.32), o = (0.03 + q * 0.21) * (0.8 + rand() * 0.4);
     const x = Math.cos(a), z = Math.sin(a), side = (rand() - 0.5) * 0.11, hang = q * q * 0.05;   // jeder Arm biegt sich anders, die äußeren hängen etwas
     const g = tube([V(x * r, 0.12, z * r), V(x * (r + o * 0.35) - z * side * 0.3, 0.13 + h * 0.52, z * (r + o * 0.35) + x * side * 0.3), V(x * (r + o * 0.8) - z * side, 0.13 + h * 0.93, z * (r + o * 0.8) + x * side),
-      V(x * (r + o * 1.15) - z * side * 0.6, 0.13 + h - hang, z * (r + o * 1.15) + x * side * 0.6)], 0.019, 0.0125, '#2e2e2e', '#ffffff', 5, 6, 0.55);
+      V(x * (r + o * 1.15) - z * side * 0.6, 0.13 + h - hang, z * (r + o * 1.15) + x * side * 0.6)], 0.019, 0.0125, '#2e2e2e', '#ffffff', fine ? 10 : 6, fine ? 14 : 7, fine ? 0.95 : 0.55);
+    if (fine) parts.push(knob([x * (r + o * 1.15) - z * side * 0.6, 0.13 + h - hang, z * (r + o * 1.15) + x * side * 0.6]));   // runde, etwas dickere Spitze
     parts.push(g);
   }
   return T.mergeGeometries(parts);
 }
+const knob = (at) => part(new T.SphereGeometry(0.0152, 10, 8), '#ffffff', { at });
 
 export function starfish() {
   const g = new T.SphereGeometry(1, 60, 12), p = g.attributes.position;
@@ -290,7 +293,7 @@ export function manta() {
   for (const s of [-1, 1]) {   // Kopflappen, die das Futter in das Maul lenken, und Augen
     const lobe = wing(18, 14, (t) => { const round = Math.sqrt(1 - Math.max(0, (t - 0.72) / 0.28) ** 2 * 0.985), half = (0.058 - 0.016 * t) * round; return [0.12 + t * 0.47, half, -half, 0.024 * round, 0.018 * round]; });
     const p = lobe.attributes.position; for (let i = 0; i < p.count; i++) { const along = p.getX(i), side = p.getZ(i), curl = Math.max(0, (along - 0.30) / 0.29) ** 2; p.setXYZ(i, s * (0.098 + 0.10 * (along - 0.12) - 0.055 * curl) + side, p.getY(i) - 0.055 * curl - s * side * 0.55 * curl, along); }
-    lobe.computeVertexNormals();
+    soften(lobe);
     parts.push(lobe, part(new T.SphereGeometry(0.022, 12, 8), '#07090a', { at: [s * 0.182, 0.016, 0.30] }));
   }
   parts.push(part(new T.SphereGeometry(1, 20, 8), '#0a0d0f', { at: [0, -0.012, 0.405], scale: [0.100, 0.013, 0.03] }));   // Maul
