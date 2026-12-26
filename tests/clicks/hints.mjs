@@ -32,9 +32,14 @@ const suggestions = async code => {
   await command('Input.insertText', { text: code.slice(0, -1) });
   await command('Input.dispatchKeyEvent', { type: 'keyDown', key: code.at(-1), text: code.at(-1) });
   await command('Input.dispatchKeyEvent', { type: 'keyUp', key: code.at(-1) });
-  await until(() => ev(`document.querySelector('${list}') !== null`), 4000);
-  await sleep(300);
-  return ev(`[...document.querySelectorAll('${list}')].map(n => [n.innerText.replace(/\\s+/g, ' '), n.classList.contains('locked')])`);
+  const read = () => ev(`[...document.querySelectorAll('${list}')].map(n => [n.innerText.replace(/\\s+/g, ' '), n.classList.contains('locked')])`);
+  // Auf einem langsamen Rechner steht nach „Item“ noch kurz die alte Liste da, bis der Punkt ankommt. Fertig ist sie erst, wenn sie sich nicht mehr ändert
+  let items = [], last = '';
+  await until(async () => {
+    await sleep(200); items = await read(); const now = JSON.stringify(items), old = code.endsWith('.') && items.length === 1 && items[0][0].trim() === code.slice(0, -1), done = items.length && !old && now === last;
+    last = now; return done;
+  }, 8000);
+  return items;
 };
 
 await click('#play');
