@@ -14,6 +14,7 @@ eine falsche Zahl, eine Schreibweise aus einer anderen Sprache … Die Variablen
 Mit --least=90 scheitert der Test, wenn seltener die genaue Zeile genannt wird.
 """
 import ast
+import faulthandler
 import io
 import keyword
 import pathlib
@@ -21,6 +22,7 @@ import random
 import re
 import sys
 import threading
+import time
 import tokenize
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
@@ -243,11 +245,17 @@ def run(language="de", keys=(), each=99, workers=6, seed=1, other=False, two=Fal
                     found.append((f"{kind} + {second[0]}", second[1], at | second[2], about | second[3]))
         jobs += [(mission, *a) for a in (dice.sample(found, each) if len(found) > each else found)]
 
+    begin = time.monotonic()
+
     def work(job):
         mission, kind, text, at, about = job
+        start = time.monotonic()
         finding, right = helped(mission, text, [mission.solution] if other else None)
         with lock:
             results.append((mission.key, kind, judge(finding, right, at, about), text, at, finding))
+            now, count = time.monotonic(), len(results)
+        if now - start > 60 or count % 50 == 0:   # Dauert es einmal viel zu lange, sieht man, woran es lag
+            print(f"{now - begin:5.0f} s  {count}/{len(jobs)}  {mission.key} · {kind} {now - start:.0f} s", file=sys.stderr, flush=True)
     with ThreadPoolExecutor(workers) as pool:
         list(pool.map(work, jobs))
     return sorted(results, key=lambda r: (r[0], r[1], r[3]))
@@ -275,6 +283,8 @@ if __name__ == "__main__":
     each = int(words_.pop(words_.index(next(w for w in words_ if w.isdigit())))) if "--each" in flags else 99
     least = int(next((f.split("=")[1] for f in flags if f.startswith("--least=")), 0))
     language = words_.pop(0) if words_ and words_[0] in ("de", "en") else "de"
+    if not words_ and each < 99:
+        faulthandler.dump_traceback_later(1200, exit=True)   # hängt es, zeigt es wo, statt still zu warten
     results = run(language, words_, each, other="--other" in flags, two="--two" in flags)
     if "-v" in flags:
         for key, kind, verdict, text, at, finding in results:
@@ -282,6 +292,7 @@ if __name__ == "__main__":
                 if text.count("\n") > 45:
                     text = "\n".join(f"{n:4} {line}" for n, line in enumerate(text.split("\n"), 1) if any(abs(n - a) < 6 for a in (*at, finding["line"] or -9)))
                 print(f"--- {key} · {kind} · {verdict} · Zeile {sorted(at)}\n{text}\n>>> {finding['line']} {finding['title']} | {finding['text'][:500]} [{finding['form'] and finding['form'].split(chr(10))[0]}] {finding.get('more') or ''}")
+    faulthandler.cancel_dump_traceback_later()
     print(summary(results))
     wrong = [r for r in results if r[2] not in ("richtig", "falsch")]
     exact = 100 * sum(r[2] == "genau" for r in wrong) / max(1, len(wrong))
