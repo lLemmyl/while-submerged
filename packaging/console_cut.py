@@ -1,6 +1,7 @@
 """Macht aus den Bauteilen von console.py die Bilder in web/surfaces: Kanten kachelbar, alles klein als WebP.
 
 Nur zum Entwickeln, braucht numpy und Pillow: python packaging/console_cut.py ORDNER [ZIEL]
+Fehlt ein Teil im Ordner, bleibt es weg: So hat web/surfaces/small nur, was im kleinen Boot anders aussieht.
 Mit „dial“ als zweitem Wort zeichnet es vorher das Zifferblatt: python packaging/console_cut.py ORDNER dial
 """
 import math
@@ -29,6 +30,10 @@ def dial():
     d.arc(box(.965), 150, 198, fill=(196, 52, 34), width=20)
     d.arc(box(.965), 342, 390, fill=(70, 160, 96), width=20)
     im.save(f"{SRC}/dial.png")
+
+
+def there(*names):
+    return [name for name in names if os.path.exists(f"{SRC}/{name}.png")]
 
 
 def load(name):
@@ -98,24 +103,35 @@ if SRC.rstrip("/\\").endswith("goods"):   # die Teile in der Werkstatt, siehe go
         shape[..., 3] = 255 * np.clip((a[..., 3] / 255 - .84) / .12, 0, 1)
         Image.fromarray(shape.astype("uint8"), "RGBA").resize((a.shape[1] // 2, a.shape[0] // 2), 3).save(f"{OUT}/{name}-outline.webp", quality=60, alpha_quality=70, method=6)
     sys.exit()
-tile("wall", 1024)
-frame("porthole", 150, shade=False)
-frame("screen", 60)
-frame("card", 40)
-frame("sheet", 75)
-for name in ("key", "key-down", "go", "go-down", "halt", "halt-down", "slot", "niche", "lip"):
+os.makedirs(OUT, exist_ok=True)
+for name in there("wall"):
+    tile(name, 1024)
+for name in there("porthole"):
+    frame(name, 150, shade=False)
+for name in there("screen"):
+    frame(name, 60)
+for name in there("card"):
+    frame(name, 40)
+for name in there("sheet"):
+    frame(name, 75)
+for name in there("key", "key-down", "go", "go-down", "halt", "halt-down", "slot", "niche", "lip"):
     save(name, soft(load(name), 5), 88)
-save("mosaic", load("mosaic"), 84, True)
-for name in ("module", "cover"):
+for name in there("mosaic"):
+    save(name, load("mosaic"), 84, True)
+for name in there("module", "cover"):
     save(name, soft(load(name), 11))
-for name in ("label", "label-white"):
+for name in there("label", "label-white"):
     save(name, soft(load(name), 5), 90)
-for name in ("bulb", "bulb-green", "bulb-amber", "tap", "tap-on"):
+for name in there("bulb", "bulb-green", "bulb-amber", "tap", "tap-on"):
     a = Image.fromarray(np.clip((soft(load(name), 30) if "bulb" in name else load(name)) + .5, 0, 255).astype("uint8"), "RGBA")
     save(name, np.asarray(a.resize((a.width // 2, a.height // 2), 3)).astype(float), 92)
-save("counter", soft(load("counter"), 11))
-save("flap", load("flap"), 90, True)
-for name in ("gauge", "needle", "lamp", "lamp-on", "valve", "bend", "lever-off", "lever-on", "knob"):
+for name in there("counter"):
+    save(name, soft(load("counter"), 11))
+for name in there("flap"):
+    save(name, load("flap"), 90, True)
+for name in there("gauge", "needle", "lamp", "lamp-on", "valve", "bend", "lever-off", "lever-on", "knob"):
     save(name, load(name) if name == "bend" else soft(load(name), 26 if name in ("valve", "lamp", "lamp-on", "gauge") else 8), 88)
-save("pipes", loop(load("pipes"), 200, 1000, 60)[:, 200:1000])
-save("riser", turned(loop(turned(load("riser")), 200, 1000, 60))[200:1000])
+for name in there("pipes"):
+    save(name, loop(load("pipes"), 200, 1000, 60)[:, 200:1000])
+for name in there("riser"):
+    save(name, turned(loop(turned(load("riser")), 200, 1000, 60))[200:1000])

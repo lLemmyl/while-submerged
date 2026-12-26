@@ -14,6 +14,7 @@ import { bars, FreePlay } from './freeplay.js';
 import { showProjects } from './projects.js';
 import { showTakeaway } from './takeaway.js';
 import { nameOf, Voice } from './voice.js';
+import { dress, move } from './moving.js';
 import { LAMPS, LookWindow, allowed, unlockedAt } from './look.js';
 import { Riddles } from './riddles.js';
 import { Played, sinceText } from './played.js';
@@ -891,8 +892,26 @@ function journey() {
   return state.mission == null ? 1 : sections.indexOf(game.missions[state.mission].section[0]) / sections.length;
 }
 
+/** Bis zum Umzug an Tag 9 sitzt man im kleinen Boot, danach in der Meridian. Wer zurückspringt, sitzt wieder im kleinen */
+const inSkiff = () => state.mission != null && state.mission < game.missions.findIndex((m) => m.key === 'counting');
+let moving = false;
+function drawBoat(fresh) {
+  const small = inSkiff();
+  if (small === document.documentElement.classList.contains('skiff') || moving) return;
+  if (fresh || view !== 'play' || document.hidden) return void dress(small);
+  moving = true;
+  leave().then((stay) => (stay ? dress(inSkiff()) : move(inSkiff(), { calm: $('#still').checked, sound: { off: () => sound.dark(), on: (pitch) => sound.light(pitch) } }))).finally(() => { moving = false; refit(); });
+}
+/** Erst die Belohnung zu Ende zeigen, dann das Licht aus. Wer inzwischen im Hauptmenü ist, zieht ohne Umstände um */
+async function leave() {
+  await new Promise((done) => setTimeout(done, 400));
+  for (const last = performance.now() + 12000; performance.now() < last && (!$('#toast').hidden || messages.list.length); ) await new Promise((done) => setTimeout(done, 150));
+  return view !== 'play' || document.hidden;
+}
+
 function drawMission() {
   if (state.mission !== mission) {
+    drawBoat(mission === undefined);
     // Beim ersten Bild und nach „Neues Spiel“ gibt es nichts zu feiern
     if (mission !== undefined) missionDone(mission, state.mission ?? game.missions.length);
     mission = state.mission;
@@ -1315,7 +1334,7 @@ function offerNews() {
   if (!m || state.training || explained(m) || game.experienced || view !== 'play' || tour.active) return;
   if (m.key === 'first_run' && !seen.has('tour')) return;   // gleich beginnt die Einführung
   if (typed > missionSince + 800) return;   // Wer schon weiterschreibt, wird nicht unterbrochen. Der Knopf „Erklärung“ leuchtet
-  if (reading() || now - missionSince < 2600 || now - typed < 1500 || hand.down || now - hand.at < 700 || document.querySelector('dialog[open]')) return;
+  if (moving || reading() || now - missionSince < 2600 || now - typed < 1500 || hand.down || now - hand.at < 700 || document.querySelector('dialog[open]')) return;
   if (!$('#upgrades').hidden || !$('#handbook').hidden || !$('#menu').hidden) return;
   if (program().paused !== null) return;   // wer gerade Schritt für Schritt zusieht, wird nicht unterbrochen
   openNews(mission, true);

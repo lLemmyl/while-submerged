@@ -281,6 +281,10 @@ export class Sound {
   visit() { if (this.ready('visit', 2)) this.fx('whistle', { rate: 0.8, vary: 0.12, cut: 3000, wet: 1.3, pan: Math.random() * 1.4 - 0.7 }); }
   /** Start und Stopp: der Hauptschalter fällt ein, der Strom läuft an oder aus */
   launch() { if (this.ready('launch', 0.1)) { this.fx('breaker', { wet: 0.2 }); this.fx('hum', { at: 0.06, vary: 0, wet: 0.2 }); } }
+  /** Der Strom fällt aus: ein Schütz fällt ab, das Brummen läuft herunter */
+  dark() { if (this.ready('dark', 0.5)) { this.fx('breaker', { rate: 0.7, wet: 0.5 }); this.fx('hum', { at: 0.05, rate: 1.1, bend: 0.3, vary: 0, wet: 0.4 }); } }
+  /** Ein Lampenkreis geht an */
+  light(pitch = 1) { this.fx('breaker', { rate: 1.15 * pitch, level: 0.7, wet: 0.45 }); this.fx('hum', { at: 0.03, rate: pitch, level: 0.45, vary: 0, wet: 0.3 }); }
   halt() { if (this.ready('halt', 0.1)) { this.fx('breaker', { rate: 0.84, level: 0.85, wet: 0.2 }); this.fx('hum', { at: 0.05, rate: 1.25, bend: 0.42, level: 0.8, vary: 0, wet: 0.2 }); } }
   /** Das Programm hat einen Fehler: zwei weiche, dumpfe Klopfer nach unten. Kein Alarm, nur „schau mal“ */
   error() { if (this.ready('error', 0.3)) this.fx('rubber', { vary: 0.01, wet: 0.2 }); }
