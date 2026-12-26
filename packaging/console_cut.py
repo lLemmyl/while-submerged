@@ -99,12 +99,11 @@ if SRC.rstrip("/\\").endswith("goods"):   # die Teile in der Werkstatt, siehe go
         Image.fromarray(shape.astype("uint8"), "RGBA").resize((a.shape[1] // 2, a.shape[0] // 2), 3).save(f"{OUT}/{name}-outline.webp", quality=60, alpha_quality=70, method=6)
     sys.exit()
 tile("wall", 1024)
-tile("enamel", 1024)
 frame("porthole", 150, shade=False)
 frame("screen", 60)
 frame("card", 40)
 frame("sheet", 75)
-for name in ("key", "key-down", "go", "go-down", "halt", "halt-down", "slot", "niche", "lip", "meter"):
+for name in ("key", "key-down", "go", "go-down", "halt", "halt-down", "slot", "niche", "lip"):
     save(name, soft(load(name), 5), 88)
 save("mosaic", load("mosaic"), 84, True)
 for name in ("module", "cover"):
@@ -116,7 +115,7 @@ for name in ("bulb", "bulb-green", "bulb-amber", "tap", "tap-on"):
     save(name, np.asarray(a.resize((a.width // 2, a.height // 2), 3)).astype(float), 92)
 save("counter", soft(load("counter"), 11))
 save("flap", load("flap"), 90, True)
-for name in ("gauge", "needle", "lamp", "lamp-on", "valve", "valve2", "bend", "bolts", "lever-off", "lever-on", "knob"):
-    save(name, load(name) if name in ("bend", "bolts") else soft(load(name), 26 if name in ("valve", "valve2", "lamp", "lamp-on", "gauge") else 8), 88)
+for name in ("gauge", "needle", "lamp", "lamp-on", "valve", "bend", "lever-off", "lever-on", "knob"):
+    save(name, load(name) if name == "bend" else soft(load(name), 26 if name in ("valve", "lamp", "lamp-on", "gauge") else 8), 88)
 save("pipes", loop(load("pipes"), 200, 1000, 60)[:, 200:1000])
 save("riser", turned(loop(turned(load("riser")), 200, 1000, 60))[200:1000])

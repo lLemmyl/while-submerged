@@ -3,7 +3,7 @@
 import { open, sleep, until } from './browser.mjs';
 
 const lang = process.argv[2] ?? 'de';
-const { say, bad, ev, api, click, command, shot, reloaded, close } = await open({ name: `topbar_${lang}`, lang, mission: 'every_row', speed: '1', size: '1400x850', minutes: 6 });
+const { say, bad, ev, api, click, command, shot, reloaded, close } = await open({ name: `topbar_${lang}`, lang, mission: 'every_row', speed: '1', size: '1400x850', minutes: 14 });
 const T = (name, okay, info = '') => (okay ? say('ok', name) : bad(name, '>>', JSON.stringify(info)));
 const calm = async () => { for (let quiet = 0; quiet < 6; quiet++) { await sleep(250); if (await ev(`(() => { const all = [...document.querySelectorAll('dialog[open]')]; for (const d of all) d.close(); for (const s of ['#coach', '#upgrades']) { const n = document.querySelector(s); if (!n.hidden) n.querySelector('.close').click(); } return all.length; })()`)) quiet = -1; } };
 const NAMES = ['algen', 'ernte_hilfe', 'muscheln', 'wege', 'drohnen_flotte', 'sonar', 'perlen', 'krake', 'tiefsee_plan'];

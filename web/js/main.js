@@ -383,14 +383,14 @@ function fitTop() {
       row.classList.remove('plain', 'signs', 'below');
       if (shape) row.classList.add(...shape.split(' '));
       const last = files.lastChild, all = last.offsetLeft + last.offsetWidth - files.firstChild.offsetLeft, rest = width(tools) + parseFloat(getComputedStyle(tools).marginLeft) + width(views) + parseFloat(s.columnGap);
-      if (row.classList.contains('below')) { if (views.scrollWidth <= views.clientWidth + 1) break; else continue; }
+      if (row.classList.contains('below')) { if (width(views) <= room + 1 && views.scrollWidth <= views.clientWidth + 1) break; else continue; }
       if ((shape === 'signs' ? mine[1] - mine[0] + 2 * PEEK : all) + rest <= room) break;
     }
     for (const button of views.children) button.title = row.classList.contains('signs') && !row.classList.contains('below') ? (button.ariaLabel ?? button.innerText.trim()) : '';
   }
   const [left, right] = openTab();   // das offene Skript samt seinem × ganz ins Bild, daneben schaut das nächste hervor
-  if (right - left + 2 * PEEK > files.clientWidth || left - PEEK < files.scrollLeft) files.scrollLeft = left - PEEK;
-  else if (right + PEEK > files.scrollLeft + files.clientWidth) files.scrollLeft = right + PEEK - files.clientWidth;
+  const peek = Math.max(0, Math.min(PEEK, (files.clientWidth - right + left) / 2));
+  if (left - peek < files.scrollLeft) files.scrollLeft = left - peek; else if (right + peek > files.scrollLeft + files.clientWidth) files.scrollLeft = right + peek - files.clientWidth;
   fadeFiles();
 }
 const PEEK = 22;
@@ -615,7 +615,7 @@ function turnFlap(flap, still) {
   const old = flap.sign ?? '', now = flap.goal;
   if (old === now && flap.firstChild) return;
   flap.sign = now;
-  if (!flap.firstChild) flap.append(el('span'), el('u', { className: 'was' }), el('u', { className: 'top' }), el('u', { className: 'low' }));
+  if (!flap.firstChild) flap.append(el('span'), el('u', { className: 'was' }), el('u', { className: 'upper' }), el('u', { className: 'low' }));
   const [face, was, top, low] = flap.children;
   face.textContent = now;
   if (still || scene.reduced || document.hidden || view === 'menu') return;
@@ -663,7 +663,7 @@ function placeCounters() {
   const more = compact === undefined;
   if (more) {
     const most = (...way) => { let c = n - 1; while (c > 1 && !fits(c, ...way, KEY)) c--; return c; };
-    [columns, compact, tight] = [[false, false], [true, false], [true, true]].map((way) => [most(...way), ...way]).find(([c, , last]) => c >= 3 || last);
+    [columns, compact, tight] = [[false, false], [true, false], [true, true]].map((way) => [most(...way), ...way]).find(([c, small, last]) => c >= (small ? 3 : 5) || last);   // lieber fünf schmale als drei breite
     columns = Math.max(2, columns);
   }
   box.classList.toggle('compact', compact);
@@ -1737,7 +1737,7 @@ const buy = guard(async (key) => {
   sound.bolt();
   setTimeout(() => (first ? sound.unlocked() : sound.upgrade()), 240);
   for (const box of [node, $('#part')]) { box.classList.remove('bought'); void box.offsetWidth; box.classList.add('bought'); }
-  if (!scene.reduced) sparks(node.querySelector('.picture'));
+  if (!scene.reduced) sparks(node.querySelector('.bay'));
 });
 
 /** Funken, wenn ein Teil an seinen Platz fällt */
@@ -1756,7 +1756,7 @@ function buildTree() {
     [node.style.gridColumn, node.style.gridRow] = PLACES[u.key];
     const pips = el('div', { className: 'pips' }, ...u.costs.map(() => el('i')));
     const price = el('div', { className: 'price' });
-    const picture = el('button', { type: 'button', className: 'picture', ariaLabel: tr(`${u.title}: ansehen`, `${u.title}: look at it`), onclick: () => pickPart(u.key) }, thing(u.key));
+    const picture = el('button', { type: 'button', className: 'bay', ariaLabel: tr(`${u.title}: ansehen`, `${u.title}: look at it`), onclick: () => pickPart(u.key) }, thing(u.key));
     const button = el('button', { type: 'button', className: 'buy', onclick: () => buy(u.key) });
     node.append(picture, el('h3', { textContent: u.title, className: u.title.length > 10 ? 'long' : '' }), codeName(u.code), pips, price, button);
     node.addEventListener('focusin', (e) => { if (e.target.matches(':focus-visible')) pickPart(u.key); });
@@ -1830,7 +1830,7 @@ function drawPart() {
   box.replaceChildren(el('div', { className: 'part-view' }, thing(n.key)), el('div', { className: 'part-body' }, el('h3', { textContent: n.title }), codeName(n.code), el('p', { textContent: n.text }),
     ...(missing.length ? [el('p', { className: 'needs', textContent: `${tr('Braucht vorher', 'Needs first')}: ${missing.map((k) => nodes[k].title).join(', ')}` })] : []), steps,
     ...(opens.length ? [el('p', { className: 'opens', textContent: `${tr('Danach möglich', 'Makes possible')}: ${opens.join(', ')}` })] : [])), button);
-  if (kept) (button.disabled ? n.node.querySelector('.picture') : button).focus();
+  if (kept) (button.disabled ? n.node.querySelector('.bay') : button).focus();
   if (turned) box.scrollTop = 0; else box.querySelector('li.next')?.scrollIntoView({ block: 'nearest' });
 }
 

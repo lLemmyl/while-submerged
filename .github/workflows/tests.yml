@@ -171,6 +171,14 @@ jobs:
         if: "!cancelled() && matrix.part == 'extras'"
       - run: node tests/clicks/takeaway.mjs ${{ matrix.lang }} 700x560
         if: "!cancelled() && matrix.part == 'extras'"
+      - run: node tests/clicks/topbar.mjs ${{ matrix.lang }}
+        if: "!cancelled() && matrix.part == 'extras'"
+      - run: node tests/clicks/board.mjs ${{ matrix.lang }} 1400x850
+        if: "!cancelled() && matrix.part == 'extras'"
+      - run: node tests/clicks/board.mjs ${{ matrix.lang }} 700x560
+        if: "!cancelled() && matrix.part == 'extras'"
+      - run: node tests/clicks/lens.mjs ${{ matrix.lang }} 1100x700
+        if: "!cancelled() && matrix.part == 'extras'"
       - run: node tests/clicks/voice.mjs ${{ matrix.lang }} 700x560
         if: "!cancelled() && matrix.part == 'extras'"
       - run: node tests/clicks/sound.mjs ${{ matrix.lang }} 700x560

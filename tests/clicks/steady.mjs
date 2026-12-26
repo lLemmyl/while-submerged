@@ -155,6 +155,7 @@ if (part === '3') {
     await sleep(900);
     await calm();
     const out = [];
+    await ev(`(() => { const b = document.querySelector('#all-counters'); if (!b.hidden && b.ariaExpanded !== 'true') b.click(); })()`); await sleep(400);
     const signs = await ev(`document.querySelectorAll('.resource:not([hidden])').length`);
     for (let i = 0; i < signs; i++) {
       const [x, y] = await ev(`(() => { const r = [...document.querySelectorAll('.resource:not([hidden])')][${i}].getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);

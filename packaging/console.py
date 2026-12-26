@@ -105,13 +105,6 @@ def wall():
 
 
 @job
-def enamel():
-    """Die Emailletafel hinter dem Upgrade-Baum"""
-    box(-100, -100, 960, 960, -.2, 0, paint("email", (.79, .74, .60), gloss=.16, wear=.35, brush=False, coat=.8, grime=.25), .001, 1)
-    shoot("enamel", 640, 640, floor=False)
-
-
-@job
 def porthole():
     """Ecke 150, dazwischen zwei Schrauben auf 184 Bildpunkten"""
     n, r = 484, 84
@@ -209,16 +202,6 @@ def niche():
 def lip():
     """Messingrand der Leuchttafel mit dem Auftrag"""
     rim("lip", 5.5, "brass")
-
-
-@job
-def meter():
-    """Dasselbe mit Messingrand, für die Zählwerke"""
-    n = 96
-    k = (10, 10, n - 20, n - 20)
-    plate(corners(*grow(k, 6), 12), [corners(*k, 7)], 0, .07, M["brass"], .02)
-    box(*grow(k, 2), -.06, .006, M["screen"], .004, 1)
-    shoot("meter", n, n)
 
 
 @job
@@ -362,12 +345,6 @@ def valve():
 
 
 @job
-def valve2():
-    handwheel(45, 45, .10, 28, M["green"], M["brass"], 4, 4.6, .4)
-    shoot("valve2", 90, 90)
-
-
-@job
 def pipes():
     """Zwei Rohre nebeneinander, die unendlich weiterlaufen, mit einer Schelle je 400 Bildpunkte"""
     tube([(-60, 20, .18), (660, 20, .18)], 7.5, M["copper"], .1)
@@ -397,15 +374,6 @@ def bend():
     tube([(-60, 20, .18), (40, 20, .18), (40, 260, .18)], 7.5, M["copper"], .22)
     tube([(-60, 44, .15), (16, 44, .15), (16, 260, .15)], 6, M["wall"], .13)
     shoot("bend", 56, 120)
-
-
-@job
-def bolts():
-    screw(20, 20, 0, M["steel"], M["dark"], 7, "hex")
-    screw(60, 20, 0, M["brass"], M["dark"], 6)
-    screw(100, 20, 0, M["steel"], M["dark"], 6)
-    rivet(140, 20, 0, M["wall"], 5)
-    shoot("bolts", 160, 40)
 
 
 def lever(name, on):

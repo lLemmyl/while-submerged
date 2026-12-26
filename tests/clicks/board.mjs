@@ -49,7 +49,7 @@ T('Doppelklick stellt zurück', near(now.z, start.z, 0.01) && near(now.x, start.
 // Ziehen, auch mitten auf einem Teil und sogar auf einem Knopf
 await wheel(mx, my, -120, start.W > 600 ? 3 : 1); await rest();
 const picked = () => ev(`document.querySelector('.node.picked h3').textContent`), had = await levels(), was = await picked();
-const spot = await ev(`(() => { const v = document.querySelector('.tree-scroll').getBoundingClientRect(); for (const n of document.querySelectorAll('.node:not(.picked)')) { const r = n.querySelector('.picture').getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2; if (n.contains(document.elementFromPoint(x, y))) return [x, y, n.querySelector('h3').textContent]; } })()`);
+const spot = await ev(`(() => { const v = document.querySelector('.tree-scroll').getBoundingClientRect(); for (const n of document.querySelectorAll('.node:not(.picked)')) { const r = n.querySelector('.bay').getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2; if (n.contains(document.elementFromPoint(x, y))) return [x, y, n.querySelector('h3').textContent]; } })()`);
 let old = await where();
 const dx = spot[0] > start.L + start.W / 2 ? -130 : 130, dy = spot[1] > start.T + start.H / 2 ? -70 : 70;   // zur Mitte hin, damit die Maus über der Tafel bleibt
 await drag(spot[0], spot[1], dx, dy); now = await rest();
