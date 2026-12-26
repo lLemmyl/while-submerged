@@ -110,7 +110,7 @@ if (part === '1') {
   T('Danach abgehakt', await until(async () => (await api('peek')).key === 'either', 5000));
   await sleep(500);
   const found = await notes();
-  T('Notiz neben dem if', found.length === 1 && /← (Ja|Yes)$/.test(found[0][1]), found);
+  T('Notiz neben dem if', found.length === 1 && /← (Ja: das war vor dem Einsammeln|Yes: that was before collecting)$/.test(found[0][1]), found);
   await until(() => ev(`document.querySelector('#concept').open`), 8000);
   await ev(`document.querySelector('#concept').close()`);
 

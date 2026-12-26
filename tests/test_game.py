@@ -748,7 +748,7 @@ class MissionTests(CodeCase):
                         with open(os.path.join(folder, name), "w", encoding="utf-8") as f:
                             f.write(text)
                     begin = world.time
-                    session, end, done = Session(world, folder, "practice.py", realtime=False, max_time=world.time + 900, answers=[str(n % 20 + 1) for n in range(60)]), time.time() + 60, False
+                    session, end, done = Session(world, folder, "practice.py", realtime=False, max_time=world.time + 900, answers=[str(n % 20 + 1) for n in range(60)]), time.time() + 240, False   # die Macs bei GitHub sind langsam
                     while session.running and not done and time.time() < end:
                         with session.lock:
                             done = world.time > begin + 60 and mission.done(world, code)   # Schleifen ohne Ende: eine Minute lang ohne Fehler
