@@ -32,6 +32,7 @@ for (let i = 0; i < 14 && (await ev(`document.querySelector('#tour').checkVisibi
   if (await ev(`document.querySelector('#tour button:last-child').checkVisibility() && !document.querySelector('#tour button:last-child').disabled`)) await click('#tour button:last-child');
   await sleep(500);
 }
+await ev(`import('/js/main.js').then(({ seen }) => seen.add('tip:help', 'tip:book', 'tip:step', 'tip:fast'))`);   // hier geht es nicht um die Hinweise
 T('Danach kommt das Angebot', await until(isOpen, 8000));
 await fits('Frage');
 await shot('frage');

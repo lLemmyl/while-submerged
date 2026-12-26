@@ -188,15 +188,18 @@ export class Editor {
       Wer absichtlich woandershin gescrollt hat, bleibt dort. */
   keepCursor() {
     const box = this.view.scrollDOM;
-    let height = box.clientHeight, top = box.scrollTop;
+    let height = box.clientHeight, top = box.scrollTop, kept = -1e9;
     box.addEventListener('scroll', () => { if (box.clientHeight === height) top = box.scrollTop; });
     new ResizeObserver(() => {
       const before = height;
       height = box.clientHeight;
       if (height === before || !height) return;
       const { main } = this.view.state.selection, line = this.view.lineBlockAt(main.head);
-      if (before && line.bottom > top && line.top < top + before && (line.bottom > box.scrollTop + height || line.top < box.scrollTop)) {
+      // Wird das Feld in mehreren Schritten kleiner, hat der Editor den vorigen vielleicht noch gar nicht nachgeholt
+      const shown = performance.now() - kept < 500 || (line.bottom > top && line.top < top + before);
+      if (before && shown && (line.bottom > box.scrollTop + height || line.top < box.scrollTop)) {
         this.view.dispatch({ effects: CM.EditorView.scrollIntoView(main.head, { y: 'nearest', yMargin: 6 }) });
+        kept = performance.now();
       }
       top = box.scrollTop;
     }).observe(box);

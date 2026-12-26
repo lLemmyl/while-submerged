@@ -13,6 +13,7 @@ const {
   bad,
   command: c,
   ev,
+  api,
   click,
   type,
   shot,
@@ -59,7 +60,8 @@ const rect = s => ev(`(()=>{const r=document.querySelector(${JSON.stringify(s)})
 const con = () => $t('.console:not([hidden])');
 const st = () => $t('#status');
 if (PART > 1) {
-  await ev(`localStorage.setItem('tour','1');localStorage.setItem('quality','low')`);
+  await ev(`localStorage.setItem('quality','low')`);
+  await api('desk', { seen: ['tour', 'tip:help', 'tip:book', 'tip:step'] });
   await reloaded(() => c('Page.reload'));
   await click('#play');
   await until(() => ev(`document.querySelector('#concept').open`), 15000);
@@ -243,13 +245,13 @@ if (PART === 2) {
   await c('Input.insertText', { text: 'helfer' });
   await key('Enter');
   await sleep(500);
-  T('Doppelter Name abgelehnt', /gibt es schon|already/.test(await con()), await con());
-  await click('#new-script');
-  await sleep(300);
+  T('Doppelter Name abgelehnt', /gibt es schon|already/.test(await $t('#dialog-oops')) && await vis('#dialog'), await $t('#dialog'));
+  await ev(`document.querySelector('#dialog input').select()`);
   await c('Input.insertText', { text: '../böse name' });
   await key('Enter');
   await sleep(500);
-  T('Sonderzeichen im Namen abgelehnt', /Ziffern|digits/.test(await con()) && !/böse/.test(await $t('#files')), await con());
+  T('Sonderzeichen im Namen abgelehnt', /Ziffern|digits/.test(await $t('#dialog-oops')) && !/böse/.test(await $t('#files')), await $t('#dialog'));
+  await click('#dialog [data-cancel]');
   await byText('#files button', 'main.py');
   await type('import helfer\nhelfer.hallo()\n');
   await sleep(700);
@@ -345,14 +347,16 @@ if (PART === 3) {
         ['endless loop', 'loop|stop|run'],
         ['what is a variable', 'ariable'],
         ['syntaxerror', 'rror|yntax'],
-        ['xyzzy', 'Nothing found'],
+        ['how do i wait until something is ripe', '^(How do I make the drone wait|can_collect)'],
+        ['xyzzy', 'says nothing about.*What if'],
       ]
     : [
         ['Bohrer zu heiß', 'eiß|itze|ohrer'],
         ['Endlosschleife', 'chleife|hört|stopp'],
         ['Was ist eine Variable?', 'ariable'],
-        ['Einrückung', 'ück'],
-        ['xyzzy', 'Nichts gefunden'],
+        ['Einrückung', 'ück|rücken'],
+        ['wie warte ich bis etwas reif ist', '^(Wie lasse ich die Drohne warten|can_collect)'],
+        ['xyzzy', 'steht nichts.*Was tun'],
       ]) {
     await key('f', 2);
     await c('Input.insertText', { text: q });

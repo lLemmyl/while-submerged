@@ -17,6 +17,7 @@ import { LAMPS, LookWindow, allowed, unlockedAt } from './look.js';
 import { Riddles } from './riddles.js';
 import { Progress } from './progress.js';
 import { Scene } from './scene.js';
+import { Search } from './search.js';
 import { Tour } from './tour.js';
 
 const $ = (selector) => document.querySelector(selector);
@@ -39,6 +40,20 @@ const store = {
   get: (key, fallback) => { try { return localStorage.getItem(key) ?? fallback; } catch { return fallback; } },
   set: (key, value) => { try { localStorage.setItem(key, value); } catch { /* dann eben nicht merken */ } },
 };
+
+// Was dieser Spielstand schon gezeigt hat: Einführung, Hinweise, Erklärungen, Logbuch, weggelegte Rätsel. Steht in seiner desk.json, siehe game/desk.py
+const seen = {
+  has: (name) => game.desk.seen.includes(name),
+  add: (...names) => seen.keep([...game.desk.seen, ...names.filter((name) => !seen.has(name))]),
+  drop: (...starts) => seen.keep(game.desk.seen.filter((name) => !starts.some((start) => name.startsWith(start)))),
+  keep: (list) => {
+    if (String(list) === String(game.desk.seen)) return;
+    game.desk.seen = list;
+    guard(() => api('desk', { seen: list }))();
+  },
+};
+
+export { seen };   // für die Klicktests
 
 const ICONS = {
   nodule: 'M9 4l5 1 3 4-2 5-6 1-4-4 1-5zM16 14l4 1 1 4-3 2-4-2v-3zM6 17l3 1v3l-3 1-2-2z',
@@ -119,7 +134,7 @@ function dialog({ title, text, ok = 'OK', cancel = tr('Abbrechen', 'Cancel'), in
   if (input !== null) field.focus(); else if (careful) no.focus(); else box.querySelector('.primary').focus();
   return new Promise((done) => {
     box.onclose = () => {
-      if (!box.open) done(box.returnValue === 'ok' ? (check !== null ? { checked: tick.checked } : input === null ? true : field.value) : null);   // offen: Die Meldung gehört noch zum vorigen Dialog
+      if (!box.open) done(box.returnValue === 'ok' ? (check !== null ? { checked: tick.checked } : input === null ? true : field.value.trim() || hint) : null);   // offen: Die Meldung gehört noch zum vorigen Dialog
     };
   });
 }
@@ -207,7 +222,7 @@ function showError(error, output = farmOutput) {
   for (const [file, line, name] of error.calls ?? []) log(tr(`${file}, Zeile ${line}, in ${name}`, `${file}, line ${line}, in ${name}`), 'info', output);
   log(`${error.line ? `${error.file}, ${tr('Zeile', 'line')} ${error.line}: ` : ''}${error.type}: ${error.msg}`, 'error', output);
   if (error.hint) log(`${tr('Tipp', 'Hint')}: ${error.hint}`, 'info', output);
-  if (here) failed = true;
+  if (here) failed = performance.now();
   if (!helpOpen() || !here) {
     output.append(el('button', { type: 'button', textContent: tr('Erklär mir den Fehler', 'Explain this error'), onclick: () => toggleHelp(true) }));
     const name = current;
@@ -221,7 +236,6 @@ function showError(error, output = farmOutput) {
     }
     toEnd(output, true);   // einen Fehler soll niemand übersehen
   }
-  if (here) setTimeout(() => tip('help'), 1200);
   if (!here) {   // niemanden aus der Übung reißen
     notify(output === farmOutput ? tr('Deine Farm', 'Your farm') : tr('Deine Übung', 'Your exercise'), tr('Das Programm ist stehen geblieben', 'The program has stopped'),
       tr(`Der Grund steht bei ${error.file} in der Ausgabe.`, `The reason is in the output of ${error.file}.`));
@@ -752,13 +766,13 @@ function drawMission() {
     box.querySelector('h2').textContent = m?.title ?? state.free?.title ?? tr('Jetzt die Kür', 'The final challenge');
     box.querySelector('p').textContent = m?.text ?? (state.free ? state.free.done ? tr('Für heute geschafft. Unter „Ziele“ kannst du dir selbst etwas vornehmen.', 'Done for today. Under “Goals” you can set yourself something.') : state.free.text : null) ?? tr('Schreib ein einziges Skript, das ganz allein von null bis zur Tiefseestation spielt.', 'Write a single script that plays from zero to the deep-sea station all by itself.');
     $('#mission-news').hidden = !m || Boolean(m.project);
-    $('#mission-news').classList.toggle('new', Boolean(m) && !again && !explained(m));
     $('#mission-buy').hidden = !m?.upgrade;
     $('#mission-free').hidden = !free;
     drawFold();
     for (const n of Object.values(nodes)) n.node.classList.toggle('goal', n.key === m?.upgrade);
     drawMission.goals = null;
   }
+  $('#mission-news').classList.toggle('new', index != null && !again && !explained(tasks()[index]));
   const goals = free ? [...(free.done ? [] : free.goals), ...(free.own && !free.own.done ? free.own.goals : [])] : state.goals, key = JSON.stringify(goals);
   if (drawMission.goals !== key) {
     drawMission.goals = key;
@@ -771,24 +785,28 @@ function drawMission() {
     $('#mission-brief').textContent = item ? `${number(Math.min(have, need))} / ${amountOf(item, need)}` : '';
   }
   const almost = $('#mission-almost'), right = !state.missing.length && !again?.done && state.ready, go = right && !program().running;
-  const hint = again?.done ? '' : state.missing.length ? state.long ?? ''
-    : state.almost ?? (go ? tr('Sieht richtig aus! Klick auf Start und sieh zu, was dein Programm macht.', 'Looks right! Click Start and watch what your program does.')
-      : right && program().paused === null ? tr('Läuft! Sieh in Ruhe zu. Weiter geht es, sobald du alles einmal gesehen hast.', 'Running! Take your time and watch. It goes on once you have seen everything once.') : '');
-  put(almost, 'hidden', !hint);
-  almost.classList.toggle('ready', go && !state.almost);
-  if (almost.textContent !== hint) almost.textContent = hint;
+  const close = again?.done ? null : state.missing.length ? state.long : state.almost;
+  const [kind, head, hint] = close ? state.unsure ? ['unsure', tr('Noch nicht geprüft', 'Not checked yet'), close] : ['almost', tr('Fast geschafft', 'Almost there'), close]
+    : go ? ['ready', tr('Sieht richtig aus!', 'Looks right!'), tr('Klick auf Start und sieh zu, was dein Programm macht.', 'Click Start and watch what your program does.')]
+      : right && program().paused === null ? ['watch', tr('Läuft!', 'Running!'), tr('Sieh in Ruhe zu. Weiter geht es, sobald du alles einmal gesehen hast.', 'Take your time and watch. It goes on once you have seen everything once.')] : ['', '', ''];
+  put(almost, 'hidden', !kind);
+  if (almost.className !== kind) { almost.className = kind; almost.firstChild.textContent = head; }
+  put(almost.lastChild, 'textContent', hint);
   drawAsk();
   drawPractice();
   drawRiddles();
   drawProjects();
-  const buy = goals.length > 0 && goals.every(([, have, need]) => have >= need);
+  const buy = goals.length > 0 && goals.every(([, have, need]) => have >= need), wants = Boolean(tasks()[index]?.upgrade);
   $('#mission-buy').classList.toggle('call', buy);
+  $('#mission-buy').classList.toggle('goal', wants && !buy);   // leuchten soll immer nur eins, hier reicht vorher ein Pfeil
+  $('#open-upgrades').classList.toggle('goal', wants);
   const buying = buy ? tr('Jetzt kaufen', 'Buy now') : $('#mission').classList.contains('brief') ? 'Upgrades' : tr('Upgrades öffnen', 'Open upgrades');
   if ($('#mission-buy').textContent !== buying) $('#mission-buy').textContent = buying;
   const task = tasks()[index], ready = task?.bench && !state.missing.length && !state.broken && state.practice === current;
   $('#run').classList.toggle('call', !program().running && !again?.done && (again ? ready || state.ready : mission === 0 || ready || state.ready || (goals.length > 0 && !buy)));
   drawHelpButton();
   offerNews();
+  offerTip();
 }
 
 /** Auf der Karte ist immer alles ganz zu sehen, auch in kleinen Fenstern mit großer Schrift: Erst rücken die Ziele zusammen, dann werden
@@ -925,39 +943,63 @@ function drawPractice() {
   drawFiles();
 }
 
-// Rätsel gibt es zu Missionen, die schon geschafft sind. Auf der Karte stehen nur die zur letzten, danach findet man sie im Menü
+/** Was die Karte anbietet: das neueste offene Rätsel oder Projekt, bis es gelöst oder weggelegt ist. Weggelegt gilt auch für alle davor. */
+function offerOf(kind, open, solved) {
+  const aside = Math.max(-1, ...open.filter((x) => seen.has(`aside:${kind}:${x.key}`)).map((x) => x.after));
+  return open.findLast((x) => x.after > aside && !solved(x)) ?? null;
+}
+const putAside = (kind, open) => { if (open.length) seen.add(`aside:${kind}:${open.at(-1).key}`); };
+/** Beides nebeneinander wäre zu viel: Das ältere wartet, bis das neuere erledigt ist */
+function offers() {
+  const riddle = offerOf('riddle', openRiddles(), (r) => state.riddles.includes(r.key)), project = offerOf('project', openProjects(), (p) => state.projects.includes(p.key));
+  return { riddle: riddle && !(project?.after > riddle.after) ? riddle : null, project: project && !(riddle?.after > project.after) ? project : null };
+}
+/** Steht im Menü und in den Fenstern: wann das nächste kommt. what: Rätsel oder Projekt */
+function coming(all, open) {
+  const next = all[open.length], m = next && game.missions[next.after], key = all === game.riddles;
+  return !m ? '' : key ? tr(`Das ${open.length ? 'nächste' : 'erste'} Rätsel kommt nach Mission ${next.after + 1}: „${m.title}“.`, `The ${open.length ? 'next' : 'first'} puzzle comes after mission ${next.after + 1}: “${m.title}”.`)
+    : tr(`Das ${open.length ? 'nächste' : 'erste'} Projekt kommt nach Mission ${next.after + 1}: „${m.title}“.`, `The ${open.length ? 'next' : 'first'} project comes after mission ${next.after + 1}: “${m.title}”.`);
+}
+const menuCount = (all, open, solved) => (open.length ? `${open.filter(solved).length} / ${open.length}` : tr(`ab Mission ${all[0].after + 2}`, `from mission ${all[0].after + 2}`));
+
+// Rätsel gibt es zu Missionen, die schon geschafft sind
 let riddles;
 const openRiddles = () => game.riddles.filter((r) => r.after < (state.mission ?? game.missions.length));
 function drawRiddles() {
-  const key = `${state.mission} ${state.riddles.length} ${Boolean(state.training)} ${game.experienced}`;
+  const key = [state.mission, state.riddles, state.projects, Boolean(state.training), game.desk.seen.length].join();
   if (drawRiddles.key === key) return;
   drawRiddles.key = key;
-  const all = openRiddles(), solved = (r) => state.riddles.includes(r.key), fresh = all.find((r) => r.after === state.mission - 1 && !solved(r)), button = $('#mission-riddle');
-  button.hidden = !fresh || Boolean(state.training) || game.experienced;
-  button.onclick = () => riddles.open(fresh);
-  $('#open-riddles').hidden = !all.length;
-  $('#open-riddles small').textContent = `${all.filter(solved).length} / ${all.length}`;
+  const { riddle } = offers(), button = $('#mission-riddle');
+  button.hidden = !riddle || Boolean(state.training);
+  button.classList.toggle('fresh', riddle?.after === state.mission - 1);
+  button.onclick = () => riddles.open(riddle);
+  $('#open-riddles small').textContent = menuCount(game.riddles, openRiddles(), (r) => state.riddles.includes(r.key));
+}
+function openRiddleWindow() {
+  if (openRiddles().length) { riddles.open(); return; }
+  dialog({ title: tr('Rätsel', 'Puzzles'), cancel: null, text: `${tr('In den Rätseln liest du Code, statt ihn zu schreiben. Sie sind freiwillig und bringen eine kleine Belohnung.', 'In the puzzles you read code instead of writing it. They are voluntary and bring a small reward.')}\n\n${coming(game.riddles, [])}` });
 }
 
 // Projekte: genauso, nur werden sie wie eine Übung gespielt
 const openProjects = () => game.projects.filter((p) => p.after < (state.mission ?? game.missions.length));
 function drawProjects() {
-  const key = `${state.mission} ${state.projects.length} ${Boolean(state.training)} ${game.experienced} ${Boolean(state.free)}`;
+  const key = [state.mission, state.riddles, state.projects, Boolean(state.training), game.experienced, Boolean(state.free), game.desk.seen.length].join();
   if (drawProjects.key === key) return;
   drawProjects.key = key;
-  const all = openProjects(), done = (p) => state.projects.includes(p.key);
-  $('#mission-project').hidden = Boolean(state.training) || !all.some((p) => p.after === state.mission - 1 && !done(p));
-  $('#open-projects').hidden = !all.length;
+  const all = openProjects(), { project } = offers();
+  $('#mission-project').hidden = Boolean(state.training) || !project;
+  $('#mission-project').classList.toggle('fresh', project?.after === state.mission - 1);
   $('#open-takeaway').hidden = !all.length && !game.experienced;
   $('#open-head').hidden = !stationsAhead().length;
   $('#open-free').hidden = !state.free;
-  $('#open-projects small').textContent = `${all.filter(done).length} / ${all.length}`;
+  $('#open-projects small').textContent = menuCount(game.projects, all, (p) => state.projects.includes(p.key));
 }
 function openProjectList() {
   $('#menu').hidden = true;
-  const open = openProjects(), next = game.projects[open.length], busy = tasks()[state.training?.index]?.key;
+  const open = openProjects(), busy = tasks()[state.training?.index]?.key;
   showProjects($('#projects'), { open, busy, done: (p) => state.projects.includes(p.key), begun: (p) => Boolean(scripts[`practice_${p.key}.py`]?.trim()),
-    prize: (p) => rewardText([tasks().indexOf(p)]), locked: next && game.missions[next.after].title,
+    prize: (p) => rewardText([tasks().indexOf(p)]), coming: coming(game.projects, open),
+    aside: offers().project ? () => putAside('project', openProjects()) : null,
     start: (p) => (busy === p.key ? openPractice() : openPractice(tasks().indexOf(p))) });
 }
 
@@ -980,6 +1022,7 @@ function showMissions() {
   const all = $('#missions-total'), finished = now - state.skipped.filter((i) => i < now).length;
   all.querySelector('span').textContent = tr(`${finished} von ${game.missions.length} geschafft`, `${finished} of ${game.missions.length} done`);
   all.style.setProperty('--p', `${finished / game.missions.length * 100}%`);
+  const other = (i) => i < now && !state.skipped.includes(i) && Boolean(game.missions[i].better);   // zweite Wege gibt es erst, wenn der erste geschafft ist
   const place = taskNumber() ?? game.missions.length - 1, prize = (i) => (game.missions[i].reward.length ? ` · ${tr('Belohnung', 'Reward')}: ${rewardText([i])}` : '');
   box.querySelector('.missions-list').replaceChildren(...[...sections].map(([name, list]) => {
     const done = list.filter((i) => i < now && !state.skipped.includes(i)).length, missed = list.filter((i) => i < now && state.skipped.includes(i)).length;
@@ -1004,10 +1047,10 @@ function showMissions() {
         button.ariaLabel = `${text}: ${m.title}`;
         row.append(button);
       }
-      if (kind === 'done' && m.better) {
-        const other = el('button', { type: 'button', textContent: tr('Geht auch so', 'Another way'), onclick: () => showBetter(m) });
-        other.ariaLabel = `${other.textContent}: ${m.title}`;
-        row.append(other);
+      if (other(i)) {
+        const button = el('button', { type: 'button', textContent: tr('Geht auch so', 'Another way'), onclick: () => showBetter(m) });
+        button.ariaLabel = `${button.textContent}: ${m.title}`;
+        row.append(button);
       }
       return row;
     })));
@@ -1023,7 +1066,7 @@ function showMissions() {
       let here = 0;
       for (const row of part.querySelectorAll('li')) {
         const m = game.missions[row.index];
-        row.hidden = !(wanted.every((word) => words(m).includes(word)) && (filter !== 1 || m.challenge) && (filter !== 2 || row.className === 'skipped'));
+        row.hidden = !(wanted.every((word) => words(m).includes(word)) && (filter !== 1 || m.challenge) && (filter !== 2 || other(row.index)) && (filter !== 3 || row.className === 'skipped'));
         if (!row.hidden) here++;
       }
       part.hidden = !here;
@@ -1039,7 +1082,8 @@ function showMissions() {
   find.value = '';
   find.oninput = search;
   filters.forEach((button, i) => { button.onclick = () => { filter = i; search(); }; });
-  filters[2].hidden = !state.skipped.some((i) => i < now);
+  filters[2].hidden = !game.missions.some((_, i) => other(i));
+  filters[3].hidden = !state.skipped.some((i) => i < now);
   sound.open();
   box.showModal();
   box.querySelector('.missions-list').focus();
@@ -1085,8 +1129,7 @@ function showTopics() {
 
 // Alles Neue erklärt ein eigenes Fenster, einmal je Mission und Spielstand
 let news, missionSince = 0;
-const newsKey = (m) => `${game.run_id}:${m.key}`;
-const explained = (m) => store.get('explained') === newsKey(m);
+const explained = (m) => seen.has(`news:${m.key}`);
 
 /** Die erste Mission im selben Abschnitt. Bei ihr steht der Logbuch-Eintrag. */
 const sectionStart = (index) => game.missions[index - game.missions[index].section[1] + 1];
@@ -1095,9 +1138,9 @@ const sectionStart = (index) => game.missions[index - game.missions[index].secti
 function openNews(index = taskNumber(), told = false) {
   const m = game.missions[index];
   if (!m) return;
-  const start = sectionStart(index), story = told && game.story && store.get('told') !== newsKey(start) ? { title: m.section[0], text: start.story, picture: start.picture } : null;
-  if (story) store.set('told', newsKey(start));
-  if (index === mission) store.set('explained', newsKey(m));
+  const start = sectionStart(index), story = told && game.story && !seen.has(`log:${start.key}`) ? { title: m.section[0], text: start.story, picture: start.picture } : null;
+  if (story) seen.add(`log:${start.key}`);
+  if (index === mission) seen.add(`news:${m.key}`);
   $('#mission-news').classList.remove('new');
   sound.open();
   news.open(m.concepts, m.book == null ? null : () => showBook(m.book), m.challenge, m.names, story, game.pictures[m.book]);
@@ -1114,7 +1157,7 @@ function offerNews() {
   const m = game.missions[mission], now = performance.now();
   if (state.reset === offerNews.stale) return;
   if (!m || state.training || explained(m) || game.experienced || view !== 'play' || tour.active) return;
-  if (m.key === 'first_run' && !store.get('tour')) return;   // gleich beginnt die Einführung
+  if (m.key === 'first_run' && !seen.has('tour')) return;   // gleich beginnt die Einführung
   if (typed > missionSince + 800) return;   // Wer schon weiterschreibt, wird nicht unterbrochen. Der Knopf „Erklärung“ leuchtet
   if (reading() || now - missionSince < 2600 || now - typed < 1500 || hand.down || now - hand.at < 700 || document.querySelector('dialog[open]')) return;
   if (!$('#upgrades').hidden || !$('#handbook').hidden || !$('#menu').hidden) return;
@@ -1138,14 +1181,14 @@ setInterval(() => {
 }, 800);
 
 /** Der Hilfe-Knopf leuchtet nach einem Fehler oder wenn es drei Minuten lang nicht weitergeht. */
-let failed = false;
+let failed = false;   // oder wann
 function drawHelpButton() {
   const { running } = program(), key = JSON.stringify([taskNumber(), state.levels]), now = performance.now();
   // Bei einer Köpfchen-Aufgabe reicht es nicht, dass irgendetwas hereinkommt
   const earning = state.running && !game.missions[state.mission]?.per && state.goals.some(([item, have, need]) => have < need && state.rates[item] > 0);
   if (progress.key !== key || earning || view !== 'play' || helpOpen()) progress = { key, at: now };
   if (running) failed = false;
-  $('#open-coach').classList.toggle('call', !tour.active && !game.experienced && (failed || (taskNumber() !== null && !state.training?.done && now - progress.at > 180000)));
+  $('#open-coach').classList.toggle('call', !tour.active && !game.experienced && (Boolean(failed) || (taskNumber() !== null && !state.training?.done && now - progress.at > 180000)));
   put($('#open-coach'), 'ariaExpanded', String(helpOpen()));
 }
 
@@ -1227,15 +1270,35 @@ function drawAnswers(opened = false) {
   if (mine && mine.source === editor.text) editor.answer(mine.lines);
 }
 
-// Kleine Hinweise der Einführung kommen erst, wenn man sie braucht. Hier steht, welche noch fehlen
-const TIP_AFTER = { repeat: 'step', first_move: 'book' };   // Mission, nach deren Erklärung der Hinweis kommt
-function tip(name) {
-  const left = store.get('tips', '').split(',');
-  if (!left.includes(name) || game.experienced || view !== 'play' || tour.active || document.querySelector('dialog[open]')) return;
+// Kleine Hinweise kommen erst, wenn man sie braucht, jeder einmal je Spielstand. Passt es gerade nicht, etwa weil ein Fenster offen ist, wartet der Hinweis
+const reached = (key) => { const at = game.missions.findIndex((m) => m.key === key), now = state.mission ?? game.missions.length; return now > at || now === at && explained(game.missions[at]); };
+const TIPS = {
+  help: () => failed,                          // nach dem ersten Fehler
+  fast: () => !$('#pace').hidden,              // sobald der Zeitraffer gekauft ist
+  book: () => reached('first_move'),
+  step: () => reached('repeat'),
+};
+const TIP_GAP = 40000;   // so viel Ruhe ist zwischen zwei Hinweisen mindestens
+function offerTip() {
+  const now = performance.now(), m = game.missions[mission];
+  if (!game.tips || view !== 'play' || tour.active || state.training || program().paused !== null) { if (view !== 'play') offerTip.entered = now; return; }
+  const name = Object.keys(TIPS).find((n) => !seen.has(`tip:${n}`) && TIPS[n]());
+  if (!name) return;
+  if (name !== 'help') {   // ein Fehler geht vor, alles andere hat Zeit
+    if (now - missionSince < 3500 || now - (offerTip.entered ?? 0) < 3500 || now - (offerTip.last ?? -1e9) < TIP_GAP) return;
+    if (m && !explained(m) && !game.experienced && typed <= missionSince + 800) return;   // gleich geht die Erklärung der Mission auf
+  } else if (now - (failed || now) < 1200) return;
+  if (reading() || now - typed < 1500 || hand.down || now - hand.at < 600 || $('#panel').getAnimations().length || document.querySelector('dialog[open]')) return;
   if (['#upgrades', '#handbook', '#menu', '#coach'].some((id) => !$(id).hidden)) return;
-  store.set('tips', left.filter((n) => n !== name).join(','));
+  offerTip.last = now;
+  seen.add(`tip:${name}`, ...(name === 'fast' ? [`pace:${state.fast[1]}`] : []));
   tour.tip(name);
 }
+const setTips = guard(async (on) => {
+  await api('set_tips', { on });
+  game.tips = $('#tips').checked = on;
+  if (on) seen.drop('tip:');   // wer sie wieder einschaltet, will sie auch wieder sehen
+});
 
 /** Zeitraffer: Der Knopf erscheint, sobald das Upgrade gekauft ist. Übungen laufen immer normal schnell. */
 function drawPace() {
@@ -1247,13 +1310,10 @@ function drawPace() {
     button.querySelector('span').textContent = `${pace}×`;
     button.ariaLabel = button.title = tr(`Zeitraffer, jetzt ${pace}×`, `Fast-forward, now ${pace}×`);
   }
-  // Beim ersten Mal erklären, bei einer höheren Stufe reicht eine kurze Einblendung
-  const seen = Number(store.get('pace', 1));
-  if (best <= seen || button.hidden || $('#panel').getAnimations().length || !$('#toast').hidden || view !== 'play' || tour.active || document.querySelector('dialog[open]')) return;
-  if (['#upgrades', '#handbook', '#menu', '#coach'].some((id) => !$(id).hidden)) return;
-  store.set('pace', best);
-  if (seen === 1) tour.tip('fast');
-  else notify(tr('Zeitraffer', 'Fast-forward'), tr(`Jetzt auch ${best}× so schnell`, `Now up to ${best}× as fast`), tr('Der Knopf ist unten neben „Stopp“.', 'The button is at the bottom next to “Stop”.'));
+  // Beim ersten Mal erklärt ihn ein Hinweis (TIPS), bei einer höheren Stufe reicht eine kurze Einblendung
+  if (best < 3 || button.hidden || seen.has(`pace:${best}`) || !seen.has('tip:fast') || view !== 'play' || tour.active) return;
+  seen.add(`pace:${best}`);
+  notify(tr('Zeitraffer', 'Fast-forward'), tr(`Jetzt auch ${best}× so schnell`, `Now up to ${best}× as fast`), tr('Der Knopf ist unten neben „Stopp“.', 'The button is at the bottom next to “Stop”.'));
 }
 
 const nextPace = guard(() => {
@@ -1262,12 +1322,11 @@ const nextPace = guard(() => {
 
 /** full: die ganze Einführung aus dem Menü. Beim ersten Start kommt nur das Nötigste. */
 function startTour(full = false) {
-  if (!full) store.set('tips', 'help,step,book');
-  store.set('tour', '1');
+  seen.add('tour');
   fold(false);
-  if (state.mission === 0) for (const key of ['explained', 'told']) store.set(key, newsKey(game.missions[0]));   // beides steht in der Einführung
+  if (state.mission === 0) seen.add('news:first_run', 'log:first_run');   // beides steht in der Einführung
   sheet('#coach', false);
-  tour.start(full);
+  tour.start(full, $('#pace').hidden ? [] : ['fast']);
 }
 
 /** 1 Knolle, 20 Knollen */
@@ -1358,8 +1417,11 @@ function missionDone(from, to) {
     toEnd(output);
   }
   payLater(passed);
+  const between = (list) => list.filter((x) => x.after >= from && x.after < to), fresh = between(game.riddles), known = fresh.length && game.riddles[0] !== fresh[0];
   notify(tr('Mission geschafft', 'Mission complete'), done.title,
-    next ? `${tr('Als Nächstes', 'Up next')}: ${next.title}${entry}` : tr('Das war die letzte.', 'That was the last one.'), [newStars(state.stars[done.key]), rewardText(passed)].filter(Boolean).join('   '));
+    next ? `${tr('Als Nächstes', 'Up next')}: ${next.title}${entry}${known ? tr(' · Neues Rätsel auf der Karte', ' · New puzzle on the card') : ''}` : tr('Das war die letzte.', 'That was the last one.'), [newStars(state.stars[done.key]), rewardText(passed)].filter(Boolean).join('   '));
+  if (fresh.length && !known) notify(tr('Neu', 'New'), tr('Dein erstes Rätsel', 'Your first puzzle'), tr('Code lesen statt schreiben: freiwillig, mit kleiner Belohnung. Du findest es auf der Missionskarte und immer im Spielmenü.', 'Reading code instead of writing it: voluntary, with a small reward. You will find it on the mission card and always in the game menu.'));
+  for (const project of between(game.projects)) notify(tr('Neues Projekt', 'New project'), project.title, tr('Eine freie Aufgabe ohne festen Weg. Sie steht auf der Missionskarte und immer im Spielmenü.', 'An open task without a fixed way. It is on the mission card and always in the game menu.'));
   if (next && to >= ASK_FROM) askSoon();
 }
 
@@ -1676,8 +1738,6 @@ function paint(code) {
 }
 
 let showChapter;
-// Wörter, die in einer Frage nichts über das Thema verraten
-const FILLERS = new Set('wie was wer wo ist sind der die das den dem ein eine einen einem und oder ich mir mich mein meine kann man nicht komme macht mache geht zu zum im in auf mit von für how what why where who the a an and or is are do does did not can can\u2019t my me to in on with of for it'.split(' '));
 function buildHandbook() {
   const nav = $('#handbook nav'), article = $('#handbook article'), field = $('#handbook-search'), found = $('#handbook-found'), tabs = $('#handbook .register'), buttons = [], starts = Object.keys(game.groups).map(Number), groupOf = (index) => starts.findLast((i) => i <= index);
   let open = -1;
@@ -1709,31 +1769,17 @@ function buildHandbook() {
     else article.scrollTop = place.getBoundingClientRect().top - article.getBoundingClientRect().top - 14;
     place.classList.add('hit');
   };
-  // Jeder Abschnitt und jede Frage ist ein eigener Treffer
-  const sections = game.handbook.flatMap(([title, text], chapter) => text.split(/^(?=[#?] )/m).filter((part) => !part.startsWith('~ ')).map((part, number) => {
-    const [first, ...rest] = part.split('\n'), heading = /^[#?] /.test(first) ? first.slice(2) : '';
-    return { chapter, title, heading, first: !number, question: first.startsWith('? '), head: `${title} ${heading}`.toLowerCase(), body: rest.join(' ').toLowerCase() };
-  }));
+  const finder = () => (finder.it ??= new Search(game.handbook, game.search, game.language));   // erst, wenn jemand sucht
+  const choice = (index, heading, label, small) => el('button', { type: 'button', onclick: () => show(index, heading) }, label, el('small', { textContent: small }));
   const search = () => {
-    const words = field.value.toLowerCase().split(/[^\p{L}\p{N}_]+/u).filter(Boolean);
-    const important = words.filter((w) => w.length > 2 && !FILLERS.has(w)), wanted = important.length ? important : words;
-    nav.hidden = wanted.length > 0;
-    found.hidden = !wanted.length;
-    if (!wanted.length) return;
-    const plainTitle = (title) => title.toLowerCase().replace(/^\d+\. /, '');
-    // Genau dieses Wort als Überschrift geht vor, dann eine Überschrift, die damit beginnt, dann eine, in der es allein steht
-    const exact = (s) => { const own = (s.heading && !(s.first && plainTitle(s.title) === wanted[0]) ? s.heading : s.title).toLowerCase().replace(/^\d+\. /, '').replace(/\(.*?\)|[?!:]/g, ' ').trim(), all = own.split(/[^\p{L}\p{N}_]+/u);
-      return wanted.length !== 1 ? 0 : [own, own.replace(/(en|e|n|s)$/, '')].includes(wanted[0]) || own.replace(/(en|e|n|s)$/, '') === wanted[0].replace(/(en|e|n|s)$/, '') ? 9 : all[0].startsWith(wanted[0]) ? 6 : all.some((w) => w.startsWith(wanted[0])) ? 3 : 0; };
-    // Ein seltenes Wort sagt mehr über die Frage als eins, das überall steht. Endungen zählen nicht.
-    const stems = wanted.map((w) => (w.length > 5 ? w.slice(0, -2) : w.length > 4 ? w.slice(0, -1) : w))
-      .map((w) => [w, 1 / Math.log(2 + sections.filter((s) => `${s.head} ${s.body}`.includes(w)).length)]);
-    const has = (text, w) => (w.length > 3 ? text.includes(w) : text.split(/[^\p{L}\p{N}_]+/u).includes(w));   // „if“ steckt sonst auch in „Schrift“
-    const hits = sections.map((s) => ({ ...s, points: stems.reduce((sum, [w, weight]) => sum
-      + weight * ((has(s.head, w) ? 3 : 0) + (has(s.body, w) ? 1.5 : 0)), 0) * (s.question ? 1.3 : 1), exact: exact(s) }));
-    const best = Math.max(...hits.map((s) => s.points));
-    hits.splice(0, hits.length, ...hits.filter((s) => s.points > best * 0.35 || s.exact && s.points).sort((a, b) => b.exact - a.exact || b.points - a.points).slice(0, 12));
-    found.replaceChildren(...(hits.length ? hits.map((s) => el('button', { type: 'button', onclick: () => show(s.chapter, s.heading) }, s.heading || s.title, el('small', { textContent: s.title })))
-      : [el('p', { textContent: tr('Nichts gefunden. Versuch es mit einem einzelnen Wort, zum Beispiel „Bohrer“.', 'Nothing found. Try a single word, for example “drill”.') })]));
+    const asked = /[\p{L}\p{N}_%#=<>+*]/u.test(field.value);
+    nav.hidden = asked;
+    found.hidden = !asked;
+    if (!asked) return;
+    const hits = finder().find(field.value);
+    found.replaceChildren(...(hits.length ? hits.map((s) => choice(s.chapter, s.heading, s.heading || s.title, s.heading ? s.title : tr('Ganzes Kapitel', 'Whole chapter')))
+      : [el('p', { textContent: tr('Dazu steht nichts im Handbuch. Versuch es mit einem anderen Wort, oder sieh hier nach:', 'The handbook says nothing about that. Try a different word, or have a look here:') }),
+        ...[1, 0, 2, 18].map((i) => choice(i, '', game.handbook[i][0], game.groups[groupOf(i)]))]));
     found.scrollTop = 0;
   };
   field.oninput = search;
@@ -1996,7 +2042,7 @@ function show(next) {
   // Das Bild wird erst schmaler, wenn die Konsole es ganz verdeckt
   clearTimeout(wideTimer);
   if (play) wideTimer = setTimeout(() => body.remove('wide'), scene.reduced ? 0 : 800); else body.add('wide');
-  if (play && state.mission === 0 && !store.get('tour') && !game.developer && (before === 'menu' || before === 'ending')) setTimeout(() => { if (view === 'play' && !tour.active) startTour(); }, 900);
+  if (play && state.mission === 0 && !seen.has('tour') && !game.developer && (before === 'menu' || before === 'ending')) setTimeout(() => { if (view === 'play' && !tour.active) startTour(); }, 900);
   if (play) { editor.focus(); scene.coolPrologue(); }
   else if (next === 'menu') { drawStart(); $('#play').focus(); }
   if (next === 'photo') scene.framePhoto();
@@ -2095,11 +2141,14 @@ function buildDeveloper() {
       offerNews.stale = state.reset;   // sonst ginge noch die Erklärung der Mission auf, von der man wegspringt
       try { await api('dev', { action: 'jump', key }); } catch (e) { offerNews.stale = null; throw e; }
       $('#concept').close();
-      for (const seen of ['explained', 'told']) store.set(seen, '');
+      if (tour.single) tour.end(false);   // ein Hinweis von eben läge sonst über der Erklärung
+      missionSince = offerTip.last = performance.now();   // erst die Erklärung, Hinweise später
+      seen.drop('news:', 'log:');
       emptyOutput(farmOutput);
       emptyOutput(labOutput);
       play();
     }),
+    puzzles: guard(async () => { await api('dev', { action: 'puzzles' }); seen.drop('aside:'); }),
     solve: guard(async (start) => {
       const { text, files, practice, buy } = await api('dev', { action: 'solve' });
       if (text == null) return;
@@ -2122,7 +2171,7 @@ function buildDeveloper() {
       mission: () => sound.mission(), 'mission section': () => sound.mission('section'), 'mission smart': () => sound.mission('smart') },
     scenes: {
       [tr('Anfang', 'Opening')]: () => opening(true), [tr('Auftauchen', 'Surfacing')]: () => finale('surface'), [tr('Station', 'Station')]: () => finale('station'),
-      [tr('Logbuch und Erklärung', 'Logbook and explanation')]: act(() => { store.set('told', ''); openNews(state.mission ?? 0, true); }),
+      [tr('Logbuch und Erklärung', 'Logbook and explanation')]: act(() => { seen.drop('log:'); openNews(state.mission ?? 0, true); }),
       [tr('Einführung', 'Introduction')]: act(() => startTour(true)),
       [tr('Geht auch so', 'Another way')]: act(() => showBetter(mission().better ? mission() : game.missions.find((m) => m.better))),
       [tr('Weiter vorn einsteigen', 'Skip ahead')]: act(skipAhead),
@@ -2130,7 +2179,8 @@ function buildDeveloper() {
       [tr('Frage nach Absturz', 'Question after a crash')]: () => { game.crashed ||= tr('Nur ein Beispiel aus dem Entwicklermodus.', 'Just an example from developer mode.'); askCrash(); },
       [tr('Meldung', 'Message')]: act(() => notify(tr('Mission geschafft', 'Mission complete'), mission().title, tr('So sieht eine Meldung aus.', 'This is what a message looks like.'), '+20')),
       [tr('Nach Feedback fragen', 'Ask for feedback')]: act(() => askFeedback()), [tr('… am Ende', '… at the end')]: act(() => askFeedback(true)),
-      [tr('Hinweise', 'Tips')]: act(() => { store.set('tips', 'help,step,book,fast'); tour.tip(['help', 'step', 'book', 'fast'][buildDeveloper.tip = ((buildDeveloper.tip ?? -1) + 1) % 4]); }),
+      [tr('Hinweise', 'Tips')]: act(() => tour.tip(['help', 'step', 'book', 'fast'][buildDeveloper.tip = ((buildDeveloper.tip ?? -1) + 1) % 4])),
+      [tr('Alles wie beim ersten Mal', 'Everything as if new')]: act(() => { seen.keep(['tour']); offerTip.last = null; }),
     },
   });
   setInterval(() => bar.draw(), 300);
@@ -2436,9 +2486,8 @@ async function start() {
     copy: guard(async (text) => { remember(text); await navigator.clipboard.writeText(text); return true; }) });
   scene.patient = () => tour.active;
   tour = new Tour({ area: () => scene.free, started: () => program().start, expert: () => { skipAhead.offer = true; return setExperienced(true); },
-    done: (finished, single) => {
+    done: (single) => {
       if (single) { editor.focus(); return; }
-      if (!finished) store.set('tips', '');   // wer überspringt, will auch später keine Hinweise
       editor.toEnd();
       missionSince = performance.now();
       if (skipAhead.offer && stationsAhead().length && !document.querySelector('dialog[open]')) skipAhead();
@@ -2446,20 +2495,22 @@ async function start() {
     } });
   riddles = new Riddles($('#riddles'), { paint, open: openRiddles, solved: () => state.riddles,
     check: async (key, answer) => { const result = await api('riddle', { key, answer }); if (result.right) sound.upgrade(); return result; },
-    gain: (reward) => reward.map(([item, amount]) => `+${amountOf(item, amount)}`).join(', ') });
+    gain: (reward) => reward.map(([item, amount]) => `+${amountOf(item, amount)}`).join(', '),
+    coming: () => coming(game.riddles, openRiddles()), offered: () => Boolean(offers().riddle), aside: () => putAside('riddle', openRiddles()) });
   news = new ConceptWindow($('#concept'), paint, (tried) => {
     if (view !== 'play') return;
-    const hint = !state.training && TIP_AFTER[game.missions[mission]?.key];
-    if (hint) setTimeout(() => tip(hint), 500);
     if (tried && state.practice && current !== state.practice) openPractice();
     else if (isPractice(current) && current !== state.practice) toFarm();
     else editor.focus();
   });
+  for (const id of ['#mission-news', '#mission-riddle', '#mission-project']) $(id).dataset.new = tr('Neu', 'New');
   $('#open-head').onclick = skipAhead;
   $('#experienced').checked = game.experienced;
   $('#experienced').onchange = (e) => setExperienced(e.target.checked);
   $('#explain').checked = game.explain;
   ending = new Ending($('#ending'), { save: download, name: { get: () => store.get('name', ''), set: (name) => store.set('name', name) } });
+  $('#tips').checked = game.tips;
+  $('#tips').onchange = (e) => setTips(e.target.checked);
   $('#story').checked = game.story;
   $('#story').onchange = guard(async (e) => { const on = e.target.checked; await api('set_story', { on }); game.story = on; });
   $('#explain').onchange = (e) => setExplain(e.target.checked);
@@ -2642,7 +2693,7 @@ async function start() {
   scene.limit = Number(limit.value);
   $('#open-keys').onclick = showKeys;
   $('#open-topics').onclick = () => { $('#menu').hidden = true; showTopics(); };
-  $('#open-riddles').onclick = () => { $('#menu').hidden = true; riddles.open(); };
+  $('#open-riddles').onclick = () => { $('#menu').hidden = true; openRiddleWindow(); };
   $('#open-projects').onclick = $('#mission-project').onclick = openProjectList;
   const looks = new LookWindow($('#look'), { look: droneLook, earned: () => state.earned.length, portrait: (canvas) => scene.portrait(canvas),
     choose: (look) => { game.desk.look = look; dressDrone(); guard(() => api('desk', { look }))(); } });

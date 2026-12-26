@@ -748,6 +748,9 @@ class MissionTests(CodeCase):
                         with open(os.path.join(folder, name), "w", encoding="utf-8") as f:
                             f.write(text)
                     begin = world.time
+                    if number == 2:   # auf langsamen Rechnern läuft der erste Start weiter als nötig und verkauft dabei alles
+                        fresh = practice.field(mission, seed=3)
+                        world.items.update({item: max(amount, fresh.items[item]) for item, amount in world.items.items() if item != "coin"})
                     session, end, done = Session(world, folder, "practice.py", realtime=False, max_time=world.time + 900, answers=[str(n % 20 + 1) for n in range(60)]), time.time() + 240, False   # die Macs bei GitHub sind langsam
                     while session.running and not done and time.time() < end:
                         with session.lock:
@@ -1414,6 +1417,20 @@ class HandbookTests(CodeCase):
             if german[0] != "Wörterbuch":   # dort fehlt im Englischen die Übersetzung der Befehle
                 self.assertEqual(*(len(re.findall(r"^[#?] ", t[1], re.M)) for t in (german, english)), german[0])
 
+    def test_search_hints_belong_to_headings(self):
+        """Die Stichwörter der Suche hängen an Überschriften, die es gibt. Wie gut sie findet, misst tests/search.mjs."""
+        from game import search
+        for number, book in enumerate((docs.HANDBOOK, docs_en.HANDBOOK)):
+            places = Counter()
+            for title, text in book:
+                places[title] += 1
+                for heading in re.findall(r"^[#?] (.+)$", text, re.M):
+                    places[heading] += 1
+                    places[f"{title} > {heading}"] += 1
+            for headings, words in search.HINTS:
+                self.assertEqual(places[headings[number]], 1, headings[number])
+                self.assertTrue(words[number])
+
     def test_advanced_examples(self):
         for pair in advanced.CHAPTERS:
             for title, text in pair:
@@ -1724,6 +1741,9 @@ class DeveloperTests(unittest.TestCase):
                 self.assertTrue(answer["text"].strip())
                 if mission.upgrade:
                     self.assertTrue(there.unlock(mission.upgrade), "Für das Upgrade fehlt etwas im Lager")
+        self.world.projects = {"other"}
+        self.dev.puzzles(self.world)
+        self.assertEqual((self.world.riddles, self.world.projects), (set(), set()))
         end = self.dev.jump(self.world, "end")
         self.assertEqual((end.mission, self.dev.solve(end)["text"]), (len(missions.MISSIONS), None))
         self.sound(end)
@@ -2559,7 +2579,10 @@ class TrialTests(CodeCase):
             with self.subTest(key):
                 self.assertNotEqual(code, mission.solution)
                 self.assertTrue(all(all(pair) for pair in texts))
-                if mission.trial:
+                if key == "glue":   # die Mission übt die Schleife, der zweite Weg kommt gerade ohne sie aus
+                    same = [self.run_code(text, World(seed=1))[0] for text in (code, mission.solution)]
+                    self.assertEqual(*[(s.error, [line for line in s.output]) for s in same])
+                elif mission.trial:
                     self.assertIsNone(self.examine(mission, code))
                 else:
                     session, _ = self.run_code(code, World(seed=1), bench=(mission.key, mission.bench))
@@ -2777,14 +2800,14 @@ class ServerTests(unittest.TestCase):
             self.call("create_script", name=name)
         self.call("desk", order=["zwei.py", "main.py", "zwei.py", 5, "weg.py"], away=["eins.py", "main.py"],
                   stops={"zwei.py": [3, 1, 3, 0, -2, "x", True], "weg.py": [1], "main.py": "x"})
-        wanted = {"order": ["zwei.py", "main.py"], "away": ["eins.py"], "stops": {"zwei.py": [1, 3]}, "look": {}}
+        wanted = {"order": ["zwei.py", "main.py"], "away": ["eins.py"], "stops": {"zwei.py": [1, 3]}, "look": {}, "seen": []}
         self.assertEqual(self.call("init")[1]["desk"], wanted)
         self.assertEqual(self.game._load_desk(self.game.run), wanted)   # auch nach einem Neustart
         self.call("desk", away=[])
         self.assertEqual(self.call("init")[1]["desk"], {**wanted, "away": []})
         for name in ("eins.py", "zwei.py"):
             self.call("delete_script", name=name)
-        self.assertEqual(self.call("init")[1]["desk"], {"order": ["main.py"], "away": [], "stops": {}, "look": {}})
+        self.assertEqual(self.call("init")[1]["desk"], {"order": ["main.py"], "away": [], "stops": {}, "look": {}, "seen": []})
         self.call("desk", look={"paint": "blue", "lamp": 5, "sticker": "<b>", "x": "y"})
         self.assertEqual(self.call("init")[1]["desk"]["look"], {"paint": "blue"})
 
@@ -2859,28 +2882,77 @@ class ServerTests(unittest.TestCase):
         self.call("delete_script", name="helfer.py")
         self.call("desk", stops={}, order=[])
 
+    def test_what_was_shown_belongs_to_the_game(self):
+        """Hinweise und Erklärungen kommen in jedem Spiel einmal. Wer schon weit ist, bekommt die für den Anfang nicht noch einmal."""
+        from game import desk, projects, riddles, server
+        seen = lambda: self.call("init")[1]["desk"]["seen"]  # noqa: E731
+        file = lambda run: os.path.join(server.run_folder(run), "desk.json")  # noqa: E731
+        first, before, keys = self.game.run, {r["id"] for r in self.call("runs")[1]["runs"]}, [m.key for m in missions.MISSIONS]
+        try:
+            self.call("desk", seen=["tour", "tip:help", "tip:help", "news:loop", 5, "<b>", "aside:riddle:two_loops", "x" * 99])
+            self.assertEqual(seen(), ["tour", "tip:help", "news:loop", "aside:riddle:two_loops"])
+            self.call("desk", order=["main.py"])
+            self.assertEqual(len(seen()), 4, "Skripte ordnen vergisst nichts")
+            self.call("new_game", name="Kind")
+            self.assertEqual(seen(), [], "Ein neues Spiel zeigt alles noch einmal")
+            self.call("load_game", run=first)
+            self.assertEqual(len(seen()), 4)
+            self.call("reset_game", run=first)
+            self.call("load_game", run=first)
+            self.assertEqual(seen(), [], "Zurückgesetzt beginnt alles von vorn")
+
+            # Spielstände bis 1.1.12 haben es noch nicht vermerkt
+            def old(mission, pace=1):
+                with self.game.lock:
+                    world = self.game.world
+                    world.mission, world.levels["fast_forward"] = mission, pace - 1
+                    self.game.desk["seen"] = None
+                    return self.game._seen_before()
+            self.assertEqual(old(0), [])
+            early = old(keys.index("first_move"))
+            self.assertIn("tour", early)
+            self.assertFalse([name for name in early if name.startswith("tip:")], early)
+            late = old(keys.index("sort"), 3)
+            self.assertLessEqual({"tour", "tip:help", "tip:book", "tip:step", "tip:fast", "pace:3", "news:sort"}, set(late))
+            for kind, items in (("riddle", riddles.RIDDLES), ("project", projects.PROJECTS)):
+                aside, = [name.split(":")[2] for name in late if name.startswith(f"aside:{kind}")]
+                opened = [item.key for item in items if keys.index(item.after) < keys.index("sort")]
+                self.assertEqual(aside, opened[-2], "Nur das neueste steht noch auf der Karte")
+            old(len(keys), 3)   # alles geschafft
+            for name in (*late, *(f"{kind}:{key}" for key in keys for kind in ("news", "log")), *(f"tip:{n}" for n in ("help", "book", "step", "fast")),
+                         *(f"aside:{kind}:{item.key}" for kind, items in (("riddle", riddles.RIDDLES), ("project", projects.PROJECTS)) for item in items)):
+                self.assertTrue(desk.SEEN.fullmatch(name), name)
+            self.assertLess(2 * len(keys) + 30, 800, "Alles auf einmal passt in die Liste")
+        finally:
+            with self.game.lock:
+                self.game.world.mission, self.game.world.levels["fast_forward"] = 0, 0
+            self.call("load_game", run=first)
+            for run in {r["id"] for r in self.call("runs")[1]["runs"]} - before:
+                self.call("delete_game", run=run)
+
     def test_help_belongs_to_the_game(self):
         """„Ich kann schon programmieren“ und die Erklärungen gelten nur für den Spielstand, in dem man sie einstellt."""
         from game import server
-        habits = lambda: tuple(self.call("init")[1][key] for key in ("experienced", "explain"))  # noqa: E731
+        habits = lambda: tuple(self.call("init")[1][key] for key in ("experienced", "explain", "tips"))  # noqa: E731
         first, before = self.game.run, {r["id"] for r in self.call("runs")[1]["runs"]}
         file = lambda run: os.path.join(server.run_folder(run), "save.json")  # noqa: E731
         try:
             self.call("set_experienced", on=True)
             self.call("set_explain", on=False)
-            self.assertEqual(habits(), (True, False))
+            self.call("set_tips", on=False)
+            self.assertEqual(habits(), (True, False, False))
             self.assertEqual(self.call("new_game", name="Kind")[0], 200)
-            self.assertEqual(habits(), (False, True), "Ein neues Spiel beginnt mit aller Hilfe")
+            self.assertEqual(habits(), (False, True, True), "Ein neues Spiel beginnt mit aller Hilfe")
             child = self.game.run
             self.call("load_game", run=first)
-            self.assertEqual(habits(), (True, False), "Beim Laden gilt sofort die Einstellung dieses Spiels")
+            self.assertEqual(habits(), (True, False, False), "Beim Laden gilt sofort die Einstellung dieses Spiels")
             status, packed = self.call("export_game", run=first)
             made = self.call("import_game", data=packed["data"])[1]["run"]
             self.call("load_game", run=made)
-            self.assertEqual(habits(), (True, False), "Eine Datei nimmt sie mit")
+            self.assertEqual(habits(), (True, False, False), "Eine Datei nimmt sie mit")
             self.call("reset_game", run=first)
             self.call("load_game", run=first)
-            self.assertEqual(habits(), (True, False), "Zurückgesetzt wird nur der Fortschritt")
+            self.assertEqual(habits(), (True, False, False), "Zurückgesetzt wird nur der Fortschritt")
             # Spielstände bis 1.1.12 kennen sie noch nicht. Für sie gilt, was damals für alle eingestellt war
             old = json.loads(server.read_file(file(child)))
             for key in server.HABITS:
@@ -2888,17 +2960,18 @@ class ServerTests(unittest.TestCase):
             server.write_file(file(child), json.dumps(old))
             server.store_setting(experienced=True, explain=True)
             self.call("load_game", run=child)
-            self.assertEqual(habits(), (True, True))
+            self.assertEqual(habits(), (True, True, True))
             self.assertEqual(self.call("export_game", run=child)[0], 200)
             self.call("developer", on=True)
-            self.assertEqual(habits(), (False, True))
+            self.assertEqual(habits(), (False, True, True))
             self.call("developer", on=False)
-            self.assertEqual(habits(), (True, True))
+            self.assertEqual(habits(), (True, True, True))
         finally:
             server.store_setting(experienced=False, explain=True)
             self.call("load_game", run=first)
             self.call("set_experienced", on=False)
             self.call("set_explain", on=True)
+            self.call("set_tips", on=True)
             for run in {r["id"] for r in self.call("runs")[1]["runs"]} - before:
                 self.call("delete_game", run=run)
 
@@ -3556,7 +3629,7 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(self.game.scripts(), {"main.py": docs.FIRST_SCRIPT})
         backup = os.path.join(server.DATA, "scripts_backup")
         folder = max((os.path.join(backup, n) for n in os.listdir(backup)), key=os.path.getctime)
-        self.assertEqual(sorted(os.listdir(folder)), ["extra.py", "main.py"])
+        self.assertEqual(sorted(n for n in os.listdir(folder) if n.endswith(".py")), ["extra.py", "main.py"])
         with open(os.path.join(folder, "main.py"), encoding="utf-8") as f:
             self.assertEqual(f.read(), "print('alt')")
 

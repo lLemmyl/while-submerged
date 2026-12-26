@@ -14,7 +14,6 @@ await click('#play');
 await until(() => ev(`document.querySelector('#concept').open`), 30000);   // ohne Grafikkarte steht die Seite beim ersten Bild lange
 await shut();
 await ev(`document.head.append(Object.assign(document.createElement('style'), { textContent: '#dev { display: none !important }' }))`);
-await ev(`localStorage.setItem('pace', '4')`);   // sonst kommt mitten in die Tasten der Hinweis zum Zeitraffer
 await api('dev', { action: 'levels', value: 99, key: null });
 await until(async () => { await shut(); await type('for y in range(3):\n    print(y)\n'); await sleep(700); return ev(`document.querySelector('.cm-content').textContent.includes('range')`); }, 15000);
 

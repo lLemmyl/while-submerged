@@ -4,11 +4,12 @@ import { tr } from './lang.js';
 const el = (tag, props = {}, ...children) => { const node = Object.assign(document.createElement(tag), props); node.append(...children); return node; };
 
 export class Riddles {
-  /** riddles: siehe riddles.overview(), open(): die freigeschalteten, solved(): Schlüssel der gelösten, check(key, answer), gain(reward) -> Text */
-  constructor(box, { open, solved, check, gain, paint }) {
-    Object.assign(this, { box, unlocked: open, solved, check, gain, paint });
+  /** riddles: siehe riddles.overview(), open(): die freigeschalteten, solved(): Schlüssel der gelösten, check(key, answer), gain(reward) -> Text, coming(): wann das nächste kommt, offered(): steht gerade eins auf der Missionskarte?, aside(): dort keins mehr anbieten */
+  constructor(box, { open, solved, check, gain, paint, coming, offered, aside }) {
+    Object.assign(this, { box, unlocked: open, solved, check, gain, paint, coming, offered });
     this.part = (selector) => box.querySelector(selector);
     this.part('.close').onclick = () => box.close();
+    this.part('.aside').onclick = () => { aside(); this.part('.aside').hidden = true; this.part('.next').textContent = tr('Alles klar. Hier im Spielmenü bleiben sie immer offen.', 'All right. They always stay open here in the game menu.'); };
     this.part('[data-back]').onclick = () => this.step(-1);
     this.part('[data-next]').onclick = () => this.step(1);
   }
@@ -39,6 +40,8 @@ export class Riddles {
     this.part('.shows').textContent = riddle.shows;
     this.part('[data-back]').disabled = at === 0;
     this.part('[data-next]').disabled = at === all.length - 1;
+    this.part('.next').textContent = at === all.length - 1 ? this.coming() : '';
+    this.part('.aside').hidden = !this.offered();
     this.part('.riddle-body').scrollTop = 0;
     this.say('');
     this.draw();

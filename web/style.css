@@ -79,7 +79,21 @@ svg.solid { fill: currentColor; stroke: none; }
 @keyframes toast { 0% { opacity: 0; transform: translateX(-50%) scale(.85); } 6%, 90% { opacity: 1; transform: translateX(-50%); } 100% { opacity: 0; transform: translateX(-50%); } }
 #toast small, #toast span { display: block; } #toast small { color: var(--sun); font-size: calc(14px * var(--type)); font-weight: 600; }
 #toast em { display: block; margin-bottom: 6px; color: var(--good); font-style: normal; font-weight: 600; } #toast strong { display: block; font: 600 calc(27px * var(--type))/1.25 var(--display); margin: 2px 0 6px; } #toast span { color: var(--soft); }
-#mission-almost { display: block; margin-top: 8px; color: var(--warm); } #mission-almost[hidden] { display: none; } #mission-almost.ready { color: var(--good); }
+/* Wie weit das Programm ist: Zeichen, Überschrift und Satz. Die Zeichen sind Masken, damit sie die Farbe der Schrift haben */
+#mission-almost { --tone: var(--warm); display: grid; grid-template-columns: 24px minmax(0, 1fr); column-gap: 10px; align-items: center; margin-top: 10px; padding: 7px 12px 8px 10px; border-left: 4px solid var(--tone); background: color-mix(in srgb, var(--tone) 13%, transparent); color: var(--text); font-size: calc(14.5px * var(--type)); line-height: 1.35; animation: noted .9s ease-out; }
+#mission-almost[hidden] { display: none; } #mission-almost:is(.ready, .watch) { --tone: var(--good); } #mission-almost.unsure { --tone: var(--muted); }
+#mission-almost b { grid-column: 2; color: var(--tone); font-size: calc(15.5px * var(--type)); font-weight: 700; } #mission-almost span { grid-column: 2; }
+#mission-almost::before { content: ""; grid-row: 1 / span 2; width: 24px; height: 24px; background: var(--tone); -webkit-mask: var(--sign) center/contain no-repeat; mask: var(--sign) center/contain no-repeat;
+  --sign: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='%23000' stroke-width='2.4' d='M12 3a9 9 0 1 0 9 9'/%3E%3Cpath d='M12 6.500a5.500 5.500 0 1 0 5.500 5.500H12z'/%3E%3C/svg%3E"); }
+#mission-almost.ready::before { --sign: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round' stroke-linejoin='round' d='M4 13l5.500 5.500L20 6.500'/%3E%3C/svg%3E"); }
+#mission-almost.watch::before { --sign: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='%23000' stroke-width='2.200' d='M1.800 12S5.500 5 12 5s10.200 7 10.200 7-3.700 7-10.200 7S1.800 12 1.800 12z'/%3E%3Ccircle cx='12' cy='12' r='3.500'/%3E%3C/svg%3E"); }
+@keyframes noted { 0% { background: color-mix(in srgb, var(--tone) 60%, transparent); transform: translateX(-5px); } 30% { transform: none; } }
+#mission:is(.near, .brief, .folded) #mission-almost { display: flex; gap: 8px; margin-top: 7px; padding-block: 5px; } #mission:is(.near, .brief, .folded) #mission-almost[hidden] { display: none; } #mission:is(.near, .brief, .folded) #mission-almost::before { flex: none; width: 20px; height: 20px; } #mission:is(.near, .brief, .folded) #mission-almost b { flex: none; }
+/* „Neu“ an einem Knopf, damit nicht nur die Farbe es sagt. Der Pfeil zeigt, wo es weitergeht */
+:is(#mission-news.new, #mission-riddle.fresh, #mission-project.fresh)::after { content: attr(data-new); padding: 0 7px; border-radius: 8px; background: var(--sun); color: var(--go-ink); font-size: calc(12px * var(--type)); font-weight: 700; line-height: 1.5; text-shadow: none; }
+#mission-news.new::after { background: var(--go-ink); color: var(--sun); }
+:is(#mission-buy, #open-upgrades).goal::before { content: ""; flex: none; width: 0; height: 0; border: solid transparent; border-width: 6px 0 6px 9px; border-left-color: currentColor; animation: here 1.6s ease-in-out infinite; } @keyframes here { 50% { transform: translateX(3px); } }
+.aside { align-self: flex-start; margin-top: 14px; padding: 6px 0; min-height: 34px; color: var(--muted); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; } .aside:hover { color: var(--text); } .aside[hidden] { display: none; } #projects > .aside { flex: none; margin: 10px 24px 0; } .riddle-body .next { margin: 14px 0 0; color: var(--muted); } .riddle-body .next:empty { display: none; }
 #mission-note { display: block; margin-top: 8px; color: var(--soft); } #mission-note[hidden] { display: none; }
 #mission-all.dot::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--sun); }
 /* Eingeklappt bleibt eine Zeile: Titel, Stand und nur der Knopf, der gerade dran ist */
@@ -91,7 +105,7 @@ svg.solid { fill: currentColor; stroke: none; }
 #mission.folded :is(.mission-count, p, .goals, #mission-note, .mission-actions button:not(.call)) { display: none; }
 #mission.folded h2 { flex: 1 1 0; min-width: 0; margin: 0; font-size: calc(16px * var(--type)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
 #mission.folded #mission-brief { display: block; } #mission.folded .mission-actions button { margin: 0; }
-#mission.folded #mission-almost { flex: 0 0 100%; order: 1; margin: 0 0 3px; } #mission.folded #mission-fold { top: 5px; } #mission.folded #mission-fold svg { transform: rotate(180deg); }
+#mission.folded #mission-almost { flex: 0 0 100%; box-sizing: border-box; order: 1; margin: 0 0 3px; } #mission.folded #mission-fold { top: 5px; } #mission.folded #mission-fold svg { transform: rotate(180deg); }
 #refresh { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 0 24px 12px; padding: 9px 9px 9px 16px; border: 1px solid color-mix(in srgb, var(--sun) 50%, transparent); border-radius: 10px; background: color-mix(in srgb, var(--sun) 10%, transparent); }
 #refresh span { flex: 1 1 200px; } #refresh button { min-height: 34px; padding: 5px 13px; border-radius: 8px; color: var(--muted); font-weight: 600; } #refresh [data-yes] { background: var(--raised); color: var(--text); } #refresh button:hover { color: var(--text); background: var(--hover); }
 .views button:disabled { opacity: .4; }
@@ -396,7 +410,6 @@ dialog p { color: var(--soft); white-space: pre-line; overflow-wrap: anywhere; }
 #concept .names { margin-top: 14px; } #concept .names[hidden] { display: none; }
 #concept .concept-end { flex: none; margin-top: 14px; font-size: calc(14px * var(--type)); color: var(--muted); } #concept .dialog-buttons { flex: none; margin-top: 16px; } #concept [data-book] { margin-right: auto; }
 .coach-body .recap { margin: 6px 0; } .coach-body .recap pre { margin-bottom: 8px; }
-#mission-news.new { background: color-mix(in srgb, var(--sun) 22%, transparent); color: var(--warm); }
 
 :is(#feedback, #crashed) { width: min(520px, 94vw); max-height: 94vh; } :is(#feedback, #crashed)[open], :is(#feedback, #crashed) form { display: flex; flex-direction: column; min-height: 0; overflow: hidden; } :is(#feedback, #crashed) form { margin: -8px; padding: 8px; }   /* Schatten und Fokusrahmen nicht abschneiden */
 :is(#feedback, #crashed) .scroll { flex: 0 1 auto; min-height: 0; overflow: auto; margin-inline: -6px; padding-inline: 6px; outline: none; } :is(#feedback, #crashed) :is(h2, .dialog-buttons) { flex: none; }

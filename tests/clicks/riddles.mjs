@@ -26,9 +26,9 @@ const goTo = async (key) => {
   await sleep(150);
 };
 
-// --- Knopf auf der Karte: nur, wenn die Mission davor ein Rätsel hat
+// --- Knopf auf der Karte: bleibt, bis das Rätsel gelöst oder weggelegt ist, auch wenn es schon eine Weile offen ist
 const here = missions.findIndex((m) => m.key === 'either');
-T('Auf der Karte nur zur Mission davor', (await ev(`document.querySelector('#mission-riddle').checkVisibility()`)) === riddles.some((r) => r.after === here - 1));
+T('Auf der Karte steht das offene Rätsel', !riddles.some((r) => r.after === here - 1) && (await ev(`document.querySelector('#mission-riddle').checkVisibility()`)));
 
 // --- Ausgabe vorhersagen
 await click('#open-menu');

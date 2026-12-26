@@ -12,7 +12,6 @@ const text = selector => ev(`(n => n && n.getClientRects().length ? n.innerText 
 const state = () => ev(`fetch('/api/peek', {method: 'POST', body: '{}', headers: {'X-Token': sessionStorage.getItem('token'), 'Content-Type': 'application/json'}}).then(r => r.json())`);
 // Zugriff auf die Szene, nur zum Nachmessen
 await ev(`import('/js/scene.js').then(({ Scene }) => { const { frame } = Scene.prototype; Scene.prototype.frame = function (...a) { window.sc = this; return frame.apply(this, a); }; })`);
-await ev(`localStorage.setItem('tips', ''); localStorage.setItem('pace', '9')`);
 const calm = () => ev(`(() => { for (const d of document.querySelectorAll('dialog[open]')) d.close(); document.querySelector('#tour:not([hidden]) .primary')?.click(); })()`);
 
 if (part === '1') {
@@ -104,7 +103,7 @@ if (part === '2') {
   // Meldungen: jede ist lange genug zu lesen, die Mission zuerst
   await ev(`(() => { window.toasts = []; const t = document.querySelector('#toast'); const note = () => { const now = performance.now(), last = window.toasts.at(-1); if (last && !last.end) last.end = now; if (!t.hidden) window.toasts.push({ at: now, kind: t.querySelector('small').textContent, title: t.querySelector('strong').textContent }); };
     new MutationObserver(note).observe(t, { childList: true, attributes: true, attributeFilter: ['hidden'] }); })()`);
-  await ev(`localStorage.setItem('explained', 'x')`);
+  await ev(`import('/js/main.js').then(({ seen }) => { seen.drop('news:'); })`);
   await api('poke', { code: `world.record.earned.append('starts')` });
   await sleep(150);
   await api('poke', { code: `world.record.earned.append('fixed')\nworld.mission += 1` });

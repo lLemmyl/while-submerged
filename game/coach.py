@@ -966,8 +966,8 @@ def only_lacks(mission, code):
     if code.broken or not lacking or len(mission.missing(code)) > len(lacking):
         return None
     what = tr(*missions.FORMS[lacking[0]])
-    return tr(f"Fast! In dieser Mission geht es um etwas Bestimmtes, und das fehlt noch: {what}.",
-              f"Almost! This mission is about one particular thing, and that is still missing: {what}.")
+    return tr(f"In dieser Mission geht es um etwas Bestimmtes, und das fehlt noch: {what}.",
+              f"This mission is about one particular thing, and that is still missing: {what}.")
 
 
 def praise(mission, name, times):

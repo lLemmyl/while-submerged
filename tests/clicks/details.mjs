@@ -7,7 +7,6 @@ import { open, sleep, until } from './browser.mjs';
 const [, , lang = 'de', part = '1', size = '1400x850'] = process.argv;
 const { data, say, bad, command, ev, api, click, type, shot, reloaded, close } = await open({
   name: `details_${lang}_${part}_${size}`, lang, speed: part === '3' ? '4' : '1', size, minutes: 5, mission: { 1: 'drive', 2: 'loop', 3: 'repair_1' }[part],
-  before: `try { localStorage.setItem('tour', 'x'); } catch {}`,
 });
 const T = (name, okay, info = '') => (okay ? say('ok', name) : bad(name, '>>', JSON.stringify(info)));
 const L = (de, en) => (lang === 'en' ? en : de);
@@ -69,7 +68,10 @@ if (part === '1') {
   await until(() => ev(`document.body.classList.contains('menu') || !document.querySelector('#panel').inert`), 5000);
   if (await ev(`document.body.classList.contains('menu')`)) await click('#play');
   await sleep(1200);
-  await ev(`document.querySelector('#tour').hidden = true`);
+  // Im neuen Spiel kommt die Einführung wieder
+  await until(() => ev(`!document.querySelector('#tour').hidden`), 8000);
+  await ev(`document.querySelector('#tour button').click()`);
+  await until(() => ev(`document.querySelector('#concept').open`), 12000);   // danach die Erklärung der ersten Mission
   await calm();
   const files = () => ev(`[...document.querySelectorAll('[role=tab]')].map((b) => b.textContent.trim())`);
   await click('#new-script');

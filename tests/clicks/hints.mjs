@@ -16,6 +16,8 @@ const { data, say, bad, command, ev, api, click, type, shot, close } = await ope
     const file = `${folder}/save.json`, save = JSON.parse(fs.readFileSync(file));
     Object.assign(save.items, { ore: 3000, crystal: 1500 });
     fs.writeFileSync(file, JSON.stringify(save));
+    const desk = JSON.parse(fs.readFileSync(`${folder}/desk.json`));   // hier soll der Hinweis zum Zeitraffer kommen
+    fs.writeFileSync(`${folder}/desk.json`, JSON.stringify({ ...desk, seen: desk.seen.filter((name) => !/fast|pace/.test(name)) }));
   },
 });
 const T = (name, okay, info = '') => (okay ? say('ok', name) : bad(name, '>>', JSON.stringify(info)));
@@ -198,8 +200,8 @@ if (part === '1') {
   await click('#upgrades .close');
   T('Zeitraffer wird erklärt', await shows('#tour h2', L(/Zeitraffer/, /Fast-forward/)));
   await sleep(600);
-  const off = await ev(`(([a, b]) => Math.hypot(a.x + a.width / 2 - b.x - b.width / 2, a.y + a.height / 2 - b.y - b.height / 2))(['#pace', '#tour-light'].map(s => document.querySelector(s).getBoundingClientRect()))`);
-  T('Rahmen sitzt auf dem Knopf', off < 12, off);
+  const away = () => ev(`(([a, b]) => Math.hypot(a.x + a.width / 2 - b.x - b.width / 2, a.y + a.height / 2 - b.y - b.height / 2))(['#pace', '#tour-light'].map(s => document.querySelector(s).getBoundingClientRect()))`);
+  T('Rahmen sitzt auf dem Knopf', await until(async () => (await away()) < 12, 4000), await away());
   await shot('tip');
   await click('#tour .primary');
   await sleep(300);

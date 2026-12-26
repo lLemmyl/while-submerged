@@ -32,6 +32,8 @@ def save(folder, lang, number=None):
         json.dump({"app": os.environ.get("SAVED_BY", desktop.VERSION), "name": "Test", **world.to_dict()}, f)
     with open(os.path.join(folder, "scripts", "main.py"), "w", encoding="utf-8") as f:
         f.write("# leer\n")
+    with open(os.path.join(folder, "desk.json"), "w", encoding="utf-8") as f:   # Hinweise kämen sonst mitten in andere Tests, siehe TIPS in main.js
+        json.dump({"seen": ["tour", "tip:help", "tip:book", "tip:step", "tip:fast", *(f"pace:{n}" for n in range(2, 6))]}, f)
 
 
 def run(speed):

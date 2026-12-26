@@ -22,7 +22,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import balance as B
-from . import coach, course, crash, desk, desktop, developer, docs, docs_en, feats, freeplay, headstart, lang, missions, names, news, parcel, practice, projects, riddles, sea, story, takeaway, trials
+from . import coach, course, crash, desk, desktop, developer, docs, docs_en, feats, freeplay, headstart, lang, missions, names, news, parcel, practice, projects, riddles, sea, search, story, takeaway, trials
 from .engine import Session
 from .lang import pick, tr
 from .runner import API
@@ -71,7 +71,8 @@ def read_file(path, encoding="utf-8", errors="strict", attempts=20):
 # Was zu einem Spielstand gehört und nicht zum Rechner, denn dort spielen vielleicht mehrere. So beginnt jedes neue Spiel:
 # experienced: kann schon programmieren, also keine Übungen und weniger Hilfe von selbst.
 # explain: neben if und while zeigen, wie die Frage ausging, und erklären, warum nichts passiert ist
-HABITS = {"experienced": False, "explain": True}
+# tips: kleine Hinweise auf Knöpfe, die man gerade brauchen könnte
+HABITS = {"experienced": False, "explain": True, "tips": True}
 
 
 def load_settings():
@@ -259,6 +260,8 @@ class Game:
             self._code_state = None
             self._code_checked = 0.0
             self.desk = self._load_desk(run)
+            if self.desk["seen"] is None:
+                self.desk["seen"] = self._seen_before()
             self.world.record.look(self.world)   # was schon vor diesem Start geschafft war, wird nicht gefeiert
             self.reset += 1
             self.try_save()                 # hält die Version fest, siehe _back_up
@@ -331,7 +334,7 @@ class Game:
     def _habits(data):
         """Bis 1.1.12 galt beides für alle Spielstände zusammen. Die von damals behalten, was eingestellt war."""
         settings = load_settings()
-        return {key: bool(data.get(key, settings[key])) for key in HABITS}
+        return {key: bool(data.get(key, settings.get(key, usual))) for key, usual in HABITS.items()}
 
     def _change(self, **habits):
         with self.lock:
@@ -365,6 +368,23 @@ class Game:
             return desk.clean(json.loads(read_file(os.path.join(folder, "desk.json"))), found)
         except (OSError, ValueError):
             return dict(desk.EMPTY)
+
+    def _seen_before(self):
+        """Bis 1.1.12 war nicht je Spielstand vermerkt, was schon gezeigt wurde. Wer weit gespielt hat, bekommt die Hinweise für den Anfang nicht noch einmal."""
+        world, keys = self.world, [m.key for m in missions.MISSIONS]
+        if not world.mission:
+            return []
+        here = min(world.mission, len(keys) - 1)
+        result = ["tour", f"news:{keys[here]}", f"log:{next(key for key in reversed(keys[:here + 1]) if key in missions.SECTIONS)}"]
+        if here > keys.index("first_move") + 5:
+            result += ["tip:help", "tip:book", "tip:step"]
+        if world.fastest > 1:
+            result += ["tip:fast", f"pace:{world.fastest}"]
+        # Von den Rätseln und Projekten, die schon länger offen sind, bietet die Karte nur das neueste an. Alle anderen stehen im Menü
+        for kind, items in (("riddle", riddles.RIDDLES), ("project", projects.PROJECTS)):
+            older = [item for item in items if keys.index(item.after) < world.mission][:-1]
+            result += [f"aside:{kind}:{older[-1].key}"] if older else []
+        return result
 
     def cmd_desk(self, **changes):
         """order: Reihenfolge der Skripte, away: weggeräumte, stops: Haltepunkte {Skript: [Zeile, ...]}. Was fehlt, bleibt, wie es ist."""
@@ -728,7 +748,7 @@ class Game:
             "times": {"nodule": B.NODULE_TIME, "crystal": B.CRYSTAL_TIME,
                       "beacon": B.BEACON_TIME, "mussel": B.MUSSEL_TIME, "drill": B.DRILL_HEAT_TIME},
             "lang": lang.current, "language": load_settings()["language"],
-            "developer": self.developer, "experienced": self.experienced, "explain": self.explain, "story": bool(load_settings()["story"]), "feats": feats.titles(), "endings": story.endings(), "trouble": missions.TROUBLE, "handbook": texts().HANDBOOK, "groups": {i: pick(t) for i, t in course.GROUPS.items()}, "pictures": course.PICTURES,
+            "developer": self.developer, "experienced": self.experienced, "explain": self.explain, "tips": self.habits["tips"], "story": bool(load_settings()["story"]), "feats": feats.titles(), "endings": story.endings(), "trouble": missions.TROUBLE, "handbook": texts().HANDBOOK, "search": search.hints(), "groups": {i: pick(t) for i, t in course.GROUPS.items()}, "pictures": course.PICTURES,
             "missions": missions.overview(), "riddles": riddles.overview(), "projects": projects.overview(), "stations": headstart.overview(),
             "api": api, "scripts": self.scripts(), "desk": self.desk, "notice": notice,
             "runs": len(run_ids()), "run": run_name(self.run, {"name": self.name}), "run_id": self.run,
@@ -941,6 +961,10 @@ class Game:
     def cmd_set_explain(self, on):
         """Zeigen, wie die Fragen von if und while ausgingen, und warum nichts passiert ist. Gilt nur für diesen Spielstand."""
         self._change(explain=bool(on))
+
+    def cmd_set_tips(self, on):
+        """Kleine Hinweise auf Knöpfe. Gilt nur für diesen Spielstand."""
+        self._change(tips=bool(on))
 
     def cmd_set_story(self, on):
         store_setting(story=bool(on))
@@ -1233,6 +1257,8 @@ class Game:
         elif action == "done":
             developer.everything(world, value)
             self.reset += 1        # sonst käme für jeden Erfolg eine Meldung
+        elif action == "puzzles":
+            developer.puzzles(world)
         elif action == "stock":
             developer.stock(world, value)
         elif action == "forward":
@@ -1314,6 +1340,9 @@ class Game:
                 os.makedirs(code, exist_ok=True)
                 write_file(os.path.join(code, "main.py"), texts().FIRST_SCRIPT)
             write_file(save, json.dumps(self._save_data(name, World(), dev, habits)))
+            if not scripts:   # wer von vorn beginnt, bekommt auch die Einführung und die Hinweise wieder
+                order = self._load_desk(run)
+                write_file(os.path.join(folder, "desk.json"), json.dumps({**order, "seen": []}))
             if active:
                 self._open(run)
 
@@ -1352,7 +1381,7 @@ class Game:
                 "mission": world.mission if mission else None,
                 "goals": focus.goals(self.lab_world if self.training else world) if focus else [],
                 "missing": focus.missing(code) if focus else [],
-                "broken": code.broken, "practice": name, "almost": self.examiner.verdict if focus and focus.trial else None, "long": self._long_way(),
+                "broken": code.broken, "practice": name, "almost": self.examiner.verdict if focus and focus.trial else None, "unsure": isinstance(self.examiner.verdict, trials.Unsure), "long": self._long_way(),
                 # Richtig getippt, aber noch nicht gestartet und zugesehen
                 "ready": bool(focus and focus.trial and focus.key in tried.proven and focus.key not in tried.shown),
                 "training": {"index": numbers[self.training.key], "done": self.trained, "field": self.on_field} if self.training else None,

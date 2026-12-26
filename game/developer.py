@@ -89,6 +89,11 @@ def everything(world, on):
     world.record.earned += [key for key, *_ in feats.FEATS if key not in world.record.earned]
 
 
+def puzzles(world):
+    """Rätsel und Projekte sind wieder ungelöst, alles andere bleibt."""
+    world.riddles, world.projects = set(), set()
+
+
 def refresher(world):
     """Heute steht wieder eine Auffrischung an, falls schon eine passende Mission geschafft ist."""
     world.refreshed = 0

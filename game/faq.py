@@ -55,6 +55,14 @@ Drück F10. Unter dem Code siehst du dann alle Variablen mit ihrem Wert. Oder sc
 # Fahren und sammeln
 ? Die Drohne bewegt sich nicht
 Hast du den Antrieb schon gekauft? Steht sie vielleicht am Rand? Dort antwortet move() mit False und bleibt stehen. Norden ist oben, Osten ist rechts. Jedes move() fährt nur ein Feld.
+? Wie lasse ich die Drohne warten?
+Mit wait() und der Zahl der Sekunden in der Klammer. Sie bleibt so lange stehen, und um sie herum wächst alles weiter:
+    collect()
+    wait(4)
+    collect()
+Weißt du nicht, wie lange es dauert? Dann frag lieber nach, bis es so weit ist:
+    while not can_collect():
+        wait(1)
 ? collect() bringt nichts
 Auf dem Feld ist noch nichts gewachsen. Knollen brauchen 4 Sekunden, Kristalle 5, Muscheln 6. Fahr inzwischen zu anderen Feldern, statt zu warten.
 ? Warum wächst nichts, während kein Programm läuft?
@@ -185,6 +193,14 @@ Press F10. Below the code you will then see all variables with their values. Or 
 # Moving and collecting
 ? The drone does not move
 Have you bought the drive? Is it perhaps at the edge? There move() answers False and stays put. North is up, east is right. Every move() only travels one tile.
+? How do I make the drone wait?
+With wait() and the number of seconds in the brackets. It stays where it is for that long, and everything around it keeps growing:
+    collect()
+    wait(4)
+    collect()
+You don’t know how long it takes? Then better keep asking until it is ready:
+    while not can_collect():
+        wait(1)
 ? collect() gets me nothing
 Nothing has grown on that tile yet. Nodules need 4 seconds, crystals 5, mussels 6. Visit other tiles in the meantime instead of waiting.
 ? Why does nothing grow while no program is running?

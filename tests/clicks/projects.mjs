@@ -11,7 +11,7 @@ const opened = () => until(() => ev(`document.querySelector('#projects').open`),
 const code = () => ev(`[...document.querySelectorAll('.cm-line')].map((l) => l.textContent).join('\\n')`);
 const fits = async (name) => {
   const over = await ev(`(() => { const d = document.querySelector('#projects').getBoundingClientRect(), b = document.querySelector('.projects-list');
-    return [b.scrollWidth - b.clientWidth, d.bottom - innerHeight, -d.top, Math.min(...[...document.querySelectorAll('#projects button')].map((n) => n.getBoundingClientRect().height))]; })()`);
+    return [b.scrollWidth - b.clientWidth, d.bottom - innerHeight, -d.top, Math.min(...[...document.querySelectorAll('#projects button')].filter((n) => n.checkVisibility()).map((n) => n.getBoundingClientRect().height))]; })()`);
   T(`Passt: ${name}`, over[0] <= 1 && over[1] <= 0 && over[2] <= 0 && over[3] >= 30, over);
 };
 

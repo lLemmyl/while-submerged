@@ -129,6 +129,10 @@ class Source:
                     result.append(list(value) if kind is list else value)
         return result
 
+    def names(self):
+        """Alle Namen, auch mitgebrachte wie in „from string import ascii_lowercase“ und string.ascii_lowercase"""
+        return {name for n in self.nodes for name in (getattr(n, "id", None), getattr(n, "attr", None)) if name}
+
     def numbers(self, least):
         return [v for v in self.literals(list) if len(v) >= least and all(type(n) in (int, float) for n in v)]
 
@@ -174,6 +178,10 @@ def check(*keys, **options):
 
 def _are(number):
     return "ist" if number == 1 else "sind"
+
+
+class Unsure(str):
+    """Der Satz, wenn sich das Programm gerade nicht prüfen lässt. Es ist dann weder richtig noch fast richtig."""
 
 
 class Broken(str):
@@ -321,8 +329,8 @@ class Examiner:
                 break
             except Exception:   # zum Beispiel hält ein Virenscanner den Testordner fest
                 if not attempts:
-                    verdict = tr("Das Spiel konnte dein Programm gerade nicht prüfen. Ändere etwas daran, dann versucht es das noch einmal.",
-                                 "The game could not check your program just now. Change something in it and it will try again.")
+                    verdict = Unsure(tr("Das Spiel konnte dein Programm gerade nicht prüfen. Ändere etwas daran, dann versucht es das noch einmal.",
+                                        "The game could not check your program just now. Change something in it and it will try again."))
                 time.sleep(0.5)
         with self.lock:
             if self.task is task:
@@ -598,8 +606,8 @@ def sentence(runs, source):
 def calculate(runs, _):
     prints(runs[0])
     want(not any(runs[0].shows(n - 60) for n in stocked(runs[0])),
-         "Fast! Du hast andersherum gerechnet. Was fehlt, ist der Preis minus das, was du hast: erst die 60, dann deine Knollen.",
-         "Almost! You calculated the other way round. What is missing is the price minus what you have: first the 60, then your nodules.")
+         "Du hast andersherum gerechnet. Was fehlt, ist der Preis minus das, was du hast: erst die 60, dann deine Knollen.",
+         "You calculated the other way round. What is missing is the price minus what you have: first the 60, then your nodules.")
     want(any(runs[0].shows(60 - n) for n in stocked(runs[0])),
          "In der Ausgabe steht noch nicht, wie viele Knollen bis 60 fehlen.", "The output does not show yet how many nodules are missing to reach 60.")
 
@@ -610,8 +618,8 @@ def remember(runs, _):
     want(len(run.all("count")) > 1 and run.gained("nodule"), "Zähl vor und nach dem Einsammeln.", "Count before and after collecting.")
     gain = run.gained("nodule")[0]["gain"]["nodule"]
     want(not run.shows(-gain),
-         "Fast! Du hast andersherum gerechnet. Der Unterschied ist die neue Zahl minus die gemerkte.",
-         "Almost! You calculated the other way round. The difference is the new number minus the remembered one.")
+         "Du hast andersherum gerechnet. Der Unterschied ist die neue Zahl minus die gemerkte.",
+         "You calculated the other way round. The difference is the new number minus the remembered one.")
     shown(run, gain, "In der Ausgabe steht noch nicht der Unterschied zwischen vorher und nachher.",
           "The output does not show the difference between before and after yet.")
 
@@ -1244,7 +1252,7 @@ def letters(runs, source):
 @check("alphabet")
 def alphabet(runs, source):
     prints(runs[0])
-    want(puzzles.ALPHABET in source.literals(str), "Das Alphabet ist noch nicht vollständig: a bis z, klein und ohne Lücken.", "The alphabet is not complete yet: a to z, lower case and without gaps.")
+    want(puzzles.ALPHABET in source.literals(str) or "ascii_lowercase" in source.names(), "Das Alphabet ist noch nicht vollständig: a bis z, klein und ohne Lücken.", "The alphabet is not complete yet: a to z, lower case and without gaps.")
     want(runs[0].shows(2), "Zeig an, an welcher Stelle das c steht.", "Show at which place the c stands.")
     want(runs[0].shows("f"), "Zeig an, welcher Buchstabe an Stelle 5 steht.", "Show which letter stands at place 5.")
 

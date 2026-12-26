@@ -44,7 +44,7 @@
       <div class="mission-body">
         <p></p>
         <div class="goals"></div>
-        <small id="mission-almost" role="status" hidden></small>
+        <div id="mission-almost" role="status" hidden><b></b><span></span></div>
         <small id="mission-note" hidden></small>
       </div>
       <div class="mission-actions">
@@ -85,7 +85,7 @@
 
   <section id="handbook" hidden aria-label="Handbuch" data-en-label="Handbook">
     <div class="sheet-head"><h2 data-en="Handbook">Handbuch</h2><button class="close" type="button" aria-label="Schließen" data-en-label="Close">×</button></div>
-    <div class="book"><div class="contents"><input id="handbook-search" type="search" spellcheck="false" autocomplete="off" placeholder="Suchen" data-en-label="Search" aria-label="Suchen"><nav></nav><div id="handbook-found" hidden></div></div><article tabindex="0"></article><div class="register" role="group" aria-label="Register" data-en-label="Index tabs"></div></div>
+    <div class="book"><div class="contents"><input id="handbook-search" type="search" spellcheck="false" autocomplete="off" placeholder="Suchen oder fragen" data-en-label="Search or ask" aria-label="Suchen oder fragen"><nav></nav><div id="handbook-found" hidden></div></div><article tabindex="0"></article><div class="register" role="group" aria-label="Register" data-en-label="Index tabs"></div></div>
   </section>
 
   <section id="upgrades" hidden aria-label="Upgrades">
@@ -144,6 +144,7 @@
     <label class="noted"><span><span data-en="I can already program">Ich kann schon programmieren</span><small data-en="Applies to this game only">Gilt nur für dieses Spiel</small></span><input id="experienced" type="checkbox"></label>
     <button id="open-head" type="button" data-en="Skip ahead …">Weiter vorn einsteigen …</button>
     <label class="noted"><span><span data-en="Explain why nothing happened">Erklären, warum nichts passiert ist</span><small data-en="Applies to this game only">Gilt nur für dieses Spiel</small></span><input id="explain" type="checkbox"></label>
+    <label class="noted"><span><span data-en="Show short tips">Kleine Hinweise zeigen</span><small data-en="Applies to this game only">Gilt nur für dieses Spiel</small></span><input id="tips" type="checkbox"></label>
     <label><span data-en="Tell the story">Geschichte erzählen</span><input id="story" type="checkbox"></label>
     <label id="auto-update" hidden><span data-en="Automatic updates">Automatische Updates</span><input type="checkbox"></label>
     <button id="open-scripts" type="button" data-en="Open script folder">Skript-Ordner öffnen</button>
@@ -186,13 +187,14 @@
 
   <dialog id="riddles" aria-labelledby="riddles-title">
     <div class="missions-head"><h2 id="riddles-title" data-en="Puzzles">Rätsel</h2><small></small><button class="close" type="button" aria-label="Schließen" data-en-label="Close">×</button></div>
-    <div class="riddle-body" tabindex="-1"><p class="question"></p><pre class="shows"></pre><pre class="source"></pre><div class="cards"></div><p class="verdict" role="status"></p></div>
+    <div class="riddle-body" tabindex="-1"><p class="question"></p><pre class="shows"></pre><pre class="source"></pre><div class="cards"></div><p class="verdict" role="status"></p><p class="next"></p><button type="button" class="aside" data-en="Stop suggesting these on the mission card">Auf der Missionskarte nicht mehr anbieten</button></div>
     <div class="dialog-buttons"><button type="button" data-back data-en="Back">Zurück</button><button type="button" data-next data-en="Next">Weiter</button><button type="button" class="primary"></button></div>
   </dialog>
   <dialog id="projects" aria-labelledby="projects-title">
     <div class="missions-head"><h2 id="projects-title" data-en="Projects">Projekte</h2><small></small><button class="close" type="button" aria-label="Schließen" data-en-label="Close">×</button></div>
     <p data-en="Pages for your own ideas: there is no fixed way, only the result counts. They are voluntary and your farm carries on meanwhile.">Seiten für eigene Ideen: Es gibt keinen festen Weg, nur das Ergebnis zählt. Sie sind freiwillig, und deine Farm arbeitet weiter.</p>
     <div class="projects-list" tabindex="-1"></div>
+    <button type="button" class="aside" data-en="Stop suggesting these on the mission card">Auf der Missionskarte nicht mehr anbieten</button>
   </dialog>
   <dialog id="free" aria-labelledby="free-title">
     <div class="missions-head"><h2 id="free-title" data-en="Free play">Freies Spiel</h2><small></small><button class="close" type="button" aria-label="Schließen" data-en-label="Close">×</button></div>
@@ -263,7 +265,7 @@
     <div id="missions-total" class="total"><span></span><i></i></div>
     <p data-en="Everything done on board so far is listed here. You can do it again at any time, and your farm stays as it is.">Alles, was an Bord schon erledigt ist, steht hier. Du kannst es jederzeit noch einmal machen, deine Farm bleibt dabei, wie sie ist.</p>
     <div id="missions-find"><input type="search" spellcheck="false" autocomplete="off" placeholder="Suchen, zum Beispiel range" aria-label="Missionen suchen" data-en-label="Search, for example range">
-      <div role="group"><button type="button" data-en="All">Alle</button><button type="button" data-en="Think smart">Köpfchen</button><button type="button" data-en="Skipped">Übersprungen</button></div></div>
+      <div role="group"><button type="button" data-en="All">Alle</button><button type="button" data-en="Think smart">Köpfchen</button><button type="button" data-en="Another way">Geht auch so</button><button type="button" data-en="Skipped">Übersprungen</button></div></div>
     <div id="refresh" hidden><span></span><button type="button" data-yes data-en="Practise">Üben</button><button type="button" data-no data-en="Not today">Heute nicht</button></div>
     <div class="missions-list" tabindex="-1"></div>
   </dialog>
