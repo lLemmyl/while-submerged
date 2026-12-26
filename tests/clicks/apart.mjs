@@ -10,6 +10,34 @@ const T = (name, okay, info = '') => (okay ? say('ok', name) : bad(name, '>>', J
 await ev(`import('/js/scene.js').then(({ Scene }) => { const { draw } = Scene.prototype; Scene.prototype.draw = function (...a) { window.S = this; return draw.apply(this, a); }; })`);
 T('Szene gefunden', await until(() => ev(`Boolean(window.S?.state)`), 30000));
 
+// --- Schüssel und Suchscheinwerfer drehen sich frei, und ihr Licht trifft nie den eigenen Rumpf
+const turned = await ev(`(async () => {
+  const T = await import('/vendor/three.js'), { BERTHS, CHAPTERS, BOARD } = await import('/js/meridian.js'), { sweep, dishMount, lampMounts, DISH } = await import('/js/fixtures.js');
+  const S = window.S, env = S.environment, boat = env.meridian, STEP = 0.03, first = CHAPTERS.indexOf('blueprint'), touch = {}, shaded = {}, v = [0, 1, 2].map(() => new T.Vector3());
+  const each = (g, matrix, call) => { const p = g.attributes.position, ix = g.index, n = ix ? ix.count : p.count; for (let i = 0; i < n; i += 3) { v.forEach((q, k) => { q.fromBufferAttribute(p, ix ? ix.getX(i + k) : i + k); if (matrix) q.applyMatrix4(matrix); });
+    const [a, b, c] = v, steps = Math.max(1, Math.ceil(Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a)) / (STEP * 0.8))); for (let s = 0; s <= steps; s++) for (let t = 0; t <= steps - s; t++) { const u = s / steps, w = t / steps, r = 1 - u - w; call(a.x * r + b.x * u + c.x * w, a.y * r + b.y * u + c.y * w, a.z * r + b.z * u + c.z * w); } } };
+  const key = (x, y, z) => (Math.round(x / STEP) + 512) * 1048576 + (Math.round(y / STEP) + 512) * 1024 + Math.round(z / STEP) + 512;
+  const stages = [...new Set([...BERTHS.map((b) => CHAPTERS.indexOf(b.from)).filter((c) => c >= first), first, CHAPTERS.length - 1])];
+  let turns = 0;
+  for (const c of stages) {
+    boat.chapter = null; boat.set(c); boat.show(); env.group.updateMatrixWorld(true);
+    // eigene Sockel zählen nicht
+    const own = new Set(); for (const g of [dishMount(), lampMounts()].flat()) each(g, null, (x, y, z) => { for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (let k = -1; k < 2; k++) own.add(key(x + i * STEP, y + j * STEP, z + k * STEP)); });
+    const solid = new Set(), rest = boat.boat.children.filter((m) => m.visible && m.geometry?.attributes.position && !m.isInstancedMesh && m !== boat.dish && !boat.heads.includes(m) && !m.material.transparent);
+    for (const m of rest) { m.updateMatrix(); each(m.geometry, m.matrix, (x, y, z) => { const k = key(x, y, z); if (!own.has(k)) solid.add(k); }); }
+    const test = (name, mesh, turn) => { mesh.updateMatrix(); each(mesh.geometry, mesh.matrix, (x, y, z) => { if (solid.has(key(x, y, z))) { const o = touch[name] ??= { n: 0, chapter: c, turn, at: [x, y, z].map((q) => +q.toFixed(2)) }; o.n++; } }); turns++; };
+    for (let i = 0; i < 36; i++) { boat.dish.rotation.y = i / 36 * Math.PI * 2; test('Schüssel', boat.dish, i * 10); }
+    const ray = new T.Raycaster(), from = new T.Vector3(), way = new T.Vector3(), side = new T.Vector3(), up = new T.Vector3(); rest.forEach((m) => m.updateMatrixWorld(true));
+    for (let i = 0; i < 40; i++) { sweep(boat.heads, true, i * 7.3, env.group, boat.station, BOARD, false, false); boat.heads.forEach((head, k) => { if (i % 4 === 0) test('Scheinwerfer ' + k, head, i);
+      head.updateMatrixWorld(true); const e = head.matrixWorld.elements; from.setFromMatrixPosition(head.matrixWorld); way.set(e[8], e[9], e[10]).normalize(); side.set(e[0], e[1], e[2]).normalize(); up.set(e[4], e[5], e[6]).normalize();
+      for (let r = 0; r < 17; r++) { const a = r * Math.PI / 4, w = r === 16 ? 0 : r < 8 ? 0.155 : 0.095, d = way.clone().addScaledVector(side, Math.cos(a) * w).addScaledVector(up, Math.sin(a) * w).normalize(); ray.set(from.clone().addScaledVector(d, 0.25 * env.group.scale.x), d); const hit = ray.intersectObjects(rest, false)[0]; if (hit) { const o = shaded['Scheinwerfer ' + k] ??= { n: 0, chapter: c, time: i * 7.3, at: hit.point.toArray().map((q) => +q.toFixed(2)) }; o.n++; } } }); }
+  }
+  return { turns, stages, touch, shaded };
+})()`);
+T(`Schüssel und Scheinwerfer berühren beim Drehen nichts (${turned.turns} Stellungen)`, turned.turns > 80 && !Object.keys(turned.touch).length, turned);
+T('Das Licht der Scheinwerfer trifft nie den eigenen Rumpf', !Object.keys(turned.shaded).length, turned.shaded);
+if (process.env.ONLY === 'turn') { close(); process.exit(0); }
+
 const found = await ev(`(async () => {
   const T = await import('/vendor/three.js'), { BERTHS, THINGS, CHAPTERS } = await import('/js/meridian.js'), { LANDMARKS } = await import('/js/landmarks.js'), { shifts } = await import('/js/traces.js');
   const S = window.S, env = S.environment, boat = env.meridian, STEP = 0.05, LAST = CHAPTERS.length - 1, sizes = [3, 4, 5, 6, 8, 10, 12, 14, 16, 18, 20];
@@ -38,7 +66,7 @@ const found = await ev(`(async () => {
   const add = (name, kind, set, from = 0, to = LAST, more = {}) => { if (set.size && from <= to) items.push({ name, kind, set, from, to, ...more }); };
 
   // Das Boot selbst und alles, was mit ihm und in seinem Hof steht
-  const bare = boat.boat.children.filter((m) => m.geometry && !m.isInstancedMesh && !Object.values(boat.fixed.boat).includes(m) && m !== boat.dish);
+  const bare = boat.boat.children.filter((m) => m.geometry && !m.isInstancedMesh && !Object.values(boat.fixed.boat).includes(m) && m !== boat.dish && !boat.heads.includes(m));
   const hulls = BERTHS.map((berth, i) => { const from = when(berth.from, 0), to = i + 1 < BERTHS.length ? when(BERTHS[i + 1].from) - 1 : LAST; boat.chapter = null; boat.set(to); boat.show(); boat.boat.updateMatrixWorld(true); boat.yard.updateMatrixWorld(true);
     add('Meridian ' + i, 'boat', cells(bare.map((m) => ({ geometry: m.geometry, matrix: inHub(m) }))), from, to); return { from, to, matrix: inHub(boat.boat) }; });
   THINGS.forEach((thing, i) => {

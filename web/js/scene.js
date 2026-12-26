@@ -308,6 +308,7 @@ export class Scene {
     const { level, ratio } = this.governor, q = QUALITY[level];
     if (this.level !== level) {
       this.level = level;
+      this.environment.meridian.cheap = level === 'low';
       this.environment.lush = { low: 0.42, medium: 0.7 }[level] ?? 1;
       this.renderer.shadowMap.enabled = this.sun.castShadow = q.shadow > 0;
       this.turn = 0;
