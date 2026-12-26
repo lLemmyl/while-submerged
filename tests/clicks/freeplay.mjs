@@ -20,6 +20,7 @@ const seen = (selector) => ev(`Boolean(document.querySelector(${JSON.stringify(s
 const isOpen = () => ev(`document.querySelector('#free').open`);
 const field = () => ev(`document.querySelector('#free .free-own .goals')?.innerText ?? ''`);
 const fits = async (name) => {
+  await until(() => ev(`document.querySelector('#free').getAnimations().every((a) => a.playState !== 'running')`), 8000);   // erst wenn das Fenster steht
   const over = await ev(`(() => { const d = document.querySelector('#free').getBoundingClientRect(), b = document.querySelector('.free-body');
     return [b.scrollWidth - b.clientWidth, d.bottom - innerHeight, -d.top, 36 - Math.min(...[...document.querySelectorAll('#free .free-body :is(button, input, select)')].filter((n) => n.checkVisibility()).map((n) => n.getBoundingClientRect().height))]; })()`);
   T(`Passt: ${name}`, over.every((n) => n <= 1), over);
