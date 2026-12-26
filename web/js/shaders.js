@@ -111,7 +111,7 @@ const LAYERS = ['SAND', 'RIPPLES', 'SHELLS', 'CRUST', 'REEF', 'LIME', 'ROCK', 'M
 const RICH_HEAD = /* glsl */`
 precision mediump sampler2DArray;
 ${LAYERS.map((name, i) => `#define ${name} ${i}.0`).join('\n')}
-uniform mediump sampler2DArray tSkin, tBump; uniform vec3 uMean[16]; varying vec3 vStick; varying mat3 vTurned;
+uniform mediump sampler2DArray tSkin, tBump; uniform vec3 uMean[16]; varying vec3 vStick; varying mat3 vTurned; varying vec2 vWear;
 struct Skin { vec3 color, slope; float high, rough, shade; };
 vec3 lean(vec4 b) { return vec3(b.xy * 2.0 - 1.0, 0.0); }
 /** Eine Schicht von allen drei Seiten. p: Ort auf dem Ding in Metern mal Kacheln je Meter, w: Anteile der Seiten */
@@ -138,12 +138,38 @@ void dress(float layer, float scale, float own, float deep, inout vec4 color, in
   color.rgb = mix(color.rgb * mix(vec3(1.0), vec3(dot(drawn, vec3(0.33))), 0.85), s.color, own) * close * mix(1.0, s.shade * s.shade, 0.8);
   n = normalize(n + vTurned * (s.slope + t.slope.zxy * 0.45 * near) * deep);
   rough = clamp(rough + (s.rough - 0.7) * 0.8, 0.05, 1.0); high = s.high;
+}
+/** Gerät, das seit Jahren im Salzwasser arbeitet. age: 0 = fast neu bis 1 = alt */
+void gear(float scale, float age, inout vec4 color, inout vec3 n, inout float rough, inout float metal, out float high) {
+  vec3 p = stuck * scale; Skin a = skin(PAINT, p, sides), b = skin(PEELED, p.zxy * 0.83 + 0.41, sides.zxy), c = skin(RUST, p.yzx * 1.6 + 0.23, sides.yzx);
+  vec4 g = texture2D(tRock, p.xz * 0.9 + p.y * vec2(0.61, 0.43)), h = texture2D(tRock, p.zy * 3.3 + p.x * vec2(0.71, 1.13)); high = a.high;
+  float painted = 1.0 - smoothstep(0.45, 0.62, metal), upright = 1.0 - abs(vWorldNormal.y), near = 1.0 - smoothstep(3.0, 12.0, distance(cameraPosition, vWorld));
+  vec3 mark = clamp(a.color / uMean[8], vec3(0.45), vec3(1.7)); float grey = dot(color.rgb, vec3(0.30, 0.55, 0.15));
+  color.rgb = mix(color.rgb, vec3(grey) * vec3(1.02, 1.0, 0.96), (0.10 + 0.28 * g.a) * age) * mix(vec3(1.0), vec3(dot(mark, vec3(0.333))), 0.55) * (0.80 + 0.36 * g.b);
+  rough = clamp(rough + 0.10 + 0.34 * (g.a - 0.4) + 0.25 * (a.rough - 0.6), 0.16, 0.95);
+  // Lack platzt zuerst an den Kanten ab: außen der Rand, dann Grundierung, dann Metall, das anläuft
+  float rubber = 1.0 - smoothstep(0.035, 0.070, max(color.r, max(color.g, color.b)));   // Schwarzes ist Gummi oder brüniert: Da platzt nichts ab, es wird nur grau und stumpf
+  float worn = vWear.y * (0.45 + 0.8 * h.b) + 0.30 * b.high + 0.34 * g.b + 0.16 * h.a - 0.74 + 0.16 * age - 0.5 * rubber, chip = smoothstep(0.20, 0.235, worn), bare = smoothstep(0.27, 0.33, worn), rim = chip * (1.0 - smoothstep(0.235, 0.27, worn));
+  vec3 primer = vec3(0.20, 0.075, 0.035) * (0.7 + 0.6 * h.b), under = mix(vec3(0.34, 0.35, 0.34) * (0.6 + 0.6 * h.a), c.color * 0.75, smoothstep(0.35, 0.60, g.a * 0.7 + 0.3 * h.b) * age);
+  color.rgb += rubber * (0.012 + 0.030 * g.a * age) * vec3(1.0, 1.0, 0.92); rough = mix(rough, 0.78, rubber * 0.7); metal *= 1.0 - 0.85 * rubber;
+  color.rgb = mix(color.rgb, mix(primer, under, bare), chip * painted); rough = mix(rough, mix(0.82, 0.55, bare), chip * painted); metal = mix(metal, 0.7 * bare, chip * painted);
+  n = normalize(n + vTurned * (a.slope * 0.40 + b.slope * 0.28 * age + (h.x - 0.5) * vec3(0.0, 0.10, 0.10) * near + c.slope * 0.6 * bare * painted) - n * rim * painted * 0.05);
+  // Blankes Metall läuft fleckig an und rostet in den Ecken
+  float bloom = smoothstep(0.50, 0.72, g.a * 0.55 + c.high * 0.35 + vWear.x * 0.5) * age * (1.0 - painted);
+  color.rgb = mix(color.rgb, c.color * 0.8, bloom * 0.7); metal *= 1.0 - 0.8 * bloom; rough = mix(rough, 0.88, bloom);
+  // Fahnen: Was aus Fugen und Kratzern läuft, zieht nach unten
+  float run = texture2D(tRock, vec2((stuck.x + stuck.z) * scale * 1.35 + 0.2 * h.a, stuck.y * scale * 0.11)).b * 0.6 + 0.4 * texture2D(tRock, vec2((stuck.x - stuck.z) * scale * 2.9, stuck.y * scale * 0.21 + 0.4)).a;
+  run = smoothstep(0.50, 0.74, run) * upright * age; color.rgb = mix(color.rgb, color.rgb * vec3(0.42, 0.33, 0.22), run * 0.65); rough = mix(rough, 0.86, run * 0.6);
+  // Kalkpunkte und dünner Bewuchs
+  float dot_ = smoothstep(0.80, 0.86, h.b) * smoothstep(0.55, 0.72, g.b) * age; color.rgb = mix(color.rgb, vec3(0.46, 0.43, 0.36), dot_ * 0.8); rough = mix(rough, 0.95, dot_); metal *= 1.0 - dot_;
 }`;
 const RICH_LOOK = (silt, skin) => /* glsl */`{
   vec3 own = normalize(nw * vTurned); sides = pow(abs(own), vec3(4.0)); sides /= sides.x + sides.y + sides.z; stuck = vStick; float high = 0.5;
   vec4 wide = texture2D(tRock, vStick.xz * 0.23 + vStick.y * 0.17), fine = texture2D(tRock, vStick.zy * 0.71 + vStick.x * 0.53); stain = wide.a; blot = fine.a;
   ${skin}
-  float silt = ${silt};
+  float silt = ${silt}, nook = vWear.x * vWear.x, edge = smoothstep(0.25, 0.75, vWear.y * (0.55 + 0.9 * blot) + (high - 0.5) * 0.5) * smoothstep(0.02, 0.15, vWear.y);   // siehe polish.py: Ecken und abgewetzte Kanten
+  if (edge > 0.0 && metalnessFactor > 0.05) { vec3 bare = mix(vec3(0.33, 0.34, 0.34), vec3(0.20, 0.085, 0.035), smoothstep(0.42, 0.62, stain)); diffuseColor.rgb = mix(diffuseColor.rgb, bare, edge * 0.75); roughnessFactor = mix(roughnessFactor, 0.45 + 0.4 * stain, edge * 0.7); }
+  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.30, 0.27, 0.22), clamp(nook * (0.7 + 0.9 * (stain - 0.4)), 0.0, 1.0)); roughnessFactor = mix(roughnessFactor, 0.95, nook * 0.7);   // Schmutz sammelt sich in den Ecken
   if (silt > 0.0) {
     // Krusten und Algenfilm wachsen, wo Licht hinkommt. Schlick bleibt auf allem liegen, was nach oben zeigt, und in jeder Vertiefung
     float up = nw.y, lit = smoothstep(-0.35, 0.55, vWorldNormal.y), grown = smoothstep(0.56, 0.70, wide.b * 0.6 + fine.b * 0.5 + (high - 0.5) * 0.4) * lit * silt;
@@ -161,6 +187,8 @@ const RICH_LOOK = (silt, skin) => /* glsl */`{
 }`;
 // Was kein eigenes Kleid hat, bekommt das von altem Lack: feine Dellen, Kratzer und Schmutz
 const PLAIN = 'dress(PAINT, 0.55, 0.0, 0.55, diffuseColor, nw, roughnessFactor, high);';
+/** scale: Fotokacheln je Meter, age: 0 = fast neu bis 1 = alt */
+export const GEAR = (scale, age) => `gear(${scale.toFixed(2)}, ${age.toFixed(2)}, diffuseColor, nw, roughnessFactor, metalnessFactor, high);`;
 
 const WORLD_VERTEX = /* glsl */`{
   vec4 wp = vec4(transformed, 1.0);
@@ -177,6 +205,7 @@ const WORLD_VERTEX = /* glsl */`{
       turned = turned * mat3(instanceMatrix);
     #endif
     vec3 grown = vec3(length(turned[0]), length(turned[1]), length(turned[2])) + 1e-6;
+    vWear = aWear.xy;
     vTurned = mat3(turned[0] / grown.x, turned[1] / grown.y, turned[2] / grown.z); vStick = position * grown;
     #ifdef USE_INSTANCING
       vStick += fract(instanceMatrix[3].xyz * 0.37) * 9.0;   // jedes Stück sieht anders aus
@@ -195,7 +224,7 @@ export function seaMaterial(material, extra = {}) {
       .replace('#include <common>', `#include <common>
         varying vec3 vWorld; varying vec3 vWorldNormal;
         uniform float uTime; uniform vec4 uGust;
-        ${rich.on ? '#define RICH\nvarying vec3 vStick; varying mat3 vTurned;' : ''}
+        ${rich.on ? '#define RICH\nvarying vec3 vStick; varying mat3 vTurned; attribute vec4 aWear; varying vec2 vWear;' : ''}
         ${extra.vertexHead || ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${extra.vertex || ''}\n${WORLD_VERTEX}`);
     const sun = 'getDirectionalLightInfo( directionalLight, directLight );';
@@ -226,6 +255,10 @@ export function seaMaterial(material, extra = {}) {
         ${extra.thin ? `totalEmissiveRadiance += diffuseColor.rgb * sunTint * uDim * ${extra.thin};` : ''}`)
       .replace('#include <lights_fragment_begin>', T.ShaderChunk.lights_fragment_begin
         .replace(sun, `${sun} directLight.color *= sunTint;`));
+    if (rich.on) shader.fragmentShader = shader.fragmentShader.replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
+#ifdef USE_CLEARCOAT
+  material.clearcoat *= 0.35 * (1.0 - vWear.x) * smoothstep(0.75, 0.35, roughnessFactor); material.clearcoatRoughness = max(material.clearcoatRoughness, 0.28);
+#endif`);
   };
   material.customProgramCacheKey = () => JSON.stringify({ ...extra, uniforms: 0, frugal: frugal.on, ...(rich.on && { rich: 1 }) });
   return material;

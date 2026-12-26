@@ -130,7 +130,7 @@ const UP = /* glsl */`
   }`;
 
 const FINAL = /* glsl */`
-  varying vec2 vUv; uniform sampler2D tBloom, tLens; uniform float uTime, uFlash, uBloom, uSharpen; uniform vec2 uTexel, uLightTexel; uniform vec3 uTint; uniform vec4 uHaze;   // uHaze: Ort im Bild, Größe, Stärke
+  varying vec2 vUv; uniform sampler2D tBloom, tLens; uniform float uTime, uFlash, uBloom, uSharpen; uniform vec2 uTexel, uLightTexel; uniform vec3 uTint; uniform vec4 uHaze; uniform float uFilm;   // uHaze: Ort im Bild, Größe, Stärke. uFilm: 1 = wie von einer echten Kamera aufgenommen, siehe film()
   ${DEPTH} ${COMPOSE}
   float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
   vec3 fit(vec3 v) { return (v * (v + 0.0245786) - 0.000090537) / (v * (0.983729 * v + 0.4329510) + 0.238081); }
@@ -140,6 +140,14 @@ const FINAL = /* glsl */`
     return clamp(b * fit(a * c), 0.0, 1.0);
   }
   vec3 at(vec2 uv) { return clamp(texture2D(tScene, uv).rgb, 0.0, 14.0); }
+  /** Belichtung wie auf einem Kamerasensor (AgX): Helles bleicht weich aus, statt bunt anzuschlagen */
+  vec3 film(vec3 c) {
+    c = mat3(0.842479062253094, 0.0423282422610123, 0.0423756549057051, 0.0784335999999992, 0.878468636469772, 0.0784336, 0.0792237451477643, 0.0791661274605434, 0.879142973793104) * c;
+    c = clamp((log2(max(c, vec3(1e-9))) + 12.47393) / 16.5, 0.0, 1.0); vec3 q = c * c, r = q * q;
+    c = 15.5 * r * q - 40.14 * r * c + 31.96 * r - 6.868 * q * c + 0.4298 * q + 0.1191 * c - 0.00232;
+    c = pow(max(c, vec3(0.0)), vec3(1.22)); c = max(vec3(0.0), mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, 1.28));
+    return clamp(mat3(1.19687900512017, -0.0528968517574562, -0.0529716355144438, -0.0980208811401368, 1.15190312990417, -0.0980434501171241, -0.0990297440797205, -0.0989611768448433, 1.15107367264116) * c, 0.0, 1.0);
+  }
   void main() {
     vec2 uv = vUv, d = vUv - 0.5;
     if (uHaze.w > 0.0) {   // heißes Wasser über dem Ausbruch flimmert
@@ -168,6 +176,11 @@ const FINAL = /* glsl */`
     vec4 lens = texture2D(tLens, uv);
     c = mix(c, lens.rgb, smoothstep(0.08, 0.5, max(lens.a, blurAt(depth))) * step(1e-5, uFocus.y));
     c *= mix(uTint, vec3(1.0), smoothstep(0.30, 1.3, max(c.r, max(c.g, c.b))));   // Licht der Tageszeit. Was selbst leuchtet, bleibt hell
+    if (uFilm > 0.5) {
+      c = c + texture2D(tBloom, vUv).rgb * uBloom * 0.55; c *= 1.0 - smoothstep(0.10, 0.70, r2) * 0.42; c = film(c * 2.3); float l = dot(c, vec3(0.21, 0.72, 0.07));
+      vec2 px = floor(gl_FragCoord.xy / 1.5); float t = floor(uTime * 24.0) * 7.31, n = hash(px + fract(t * 0.013) * 91.0) + hash(px * 1.37 + fract(t * 0.017) * 53.0) - 1.0;   // Rauschen des Sensors, in den dunklen Stellen stärker
+      c += n * (0.022 - 0.014 * l); c = mix(c, vec3(0.85, 1.0, 1.0), uFlash); gl_FragColor = vec4(c, 1.0); return;
+    }
     c += texture2D(tBloom, vUv).rgb * uBloom;
     c *= 1.0 - smoothstep(0.12, 0.66, r2) * 0.68;
     c = aces(c * 1.7);
@@ -195,7 +208,7 @@ export class Post {
     this.quad.frustumCulled = false;
     this.shared = { tDepth: { value: null }, uUnproject: { value: new T.Matrix4() }, uWorld: { value: new T.Matrix4() },
       uClip: { value: new T.Vector2(0.5, 220) }, tScene: { value: null }, tLight: { value: null },
-      uFocus: { value: new T.Vector4(1e3, 0, 0, 0) }, uShafts: { value: 1 }, uCrease: { value: 1 }, uBeam: { value: new T.Vector3(0.030, 0.165, 0.190) }, uTint: { value: new T.Vector3(1, 1, 1) }, uHaze: { value: new T.Vector4(0, 0, 0.1, 0) }, uTime: uniforms.uTime, uSunDir: uniforms.uSunDir,
+      uFocus: { value: new T.Vector4(1e3, 0, 0, 0) }, uShafts: { value: 1 }, uCrease: { value: 1 }, uBeam: { value: new T.Vector3(0.030, 0.165, 0.190) }, uTint: { value: new T.Vector3(1, 1, 1) }, uHaze: { value: new T.Vector4(0, 0, 0.1, 0) }, uFilm: { value: 0 }, uTime: uniforms.uTime, uSunDir: uniforms.uSunDir,
       tCaustic: uniforms.tCaustic };
     const material = (fragmentShader, values = {}, extra = {}) => new T.ShaderMaterial({ vertexShader: VERTEX, fragmentShader,
       uniforms: { ...this.shared, ...Object.fromEntries(Object.entries(values).map(([k, value]) => [k, { value }])) },
@@ -225,8 +238,8 @@ export class Post {
   }
 
   /** light: 0 aus, sonst Anzahl der Proben für Verdeckung; lens: Tiefenschärfe */
-  configure({ samples, bloom, light, lens, sharpen }) {
-    this.dispose();
+  configure({ samples, bloom, light, lens, sharpen, rich }) {
+    this.dispose(); this.shared.uFilm.value = Number(Boolean(rich));
     const hdr = { type: T.HalfFloatType }, flat = { ...hdr, depthBuffer: false };
     this.target = new T.WebGLRenderTarget(4, 4, { ...hdr, samples, depthTexture: new T.DepthTexture(4, 4, T.UnsignedIntType) });
     const make = (n) => Array.from({ length: n }, () => new T.WebGLRenderTarget(4, 4, flat));
