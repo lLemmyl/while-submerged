@@ -252,7 +252,7 @@ export class Environment {
 
   rocks(rnd) {
     this.height = height;
-    this.stone = { relief: true, fragment: /* glsl */`
+    this.stone = { relief: true, silt: '0.55', fragment: /* glsl */`
       {
         float up = nw.y;
         vec2 r = rockRelief(vWorld * 0.31, nw, 1.7), f = rockRelief(vWorld * 1.1, nw, 0.8);
@@ -332,7 +332,7 @@ export class Environment {
     const tint = new T.Color(), young = random(29);
     const add = (geometry, first, colors, near, far, scale, { extra = {}, material = {}, group = {}, sink = 0, cast = true, tall = false } = {}) => {
       const count = first + Math.ceil(first * 0.6 / 4) * 4, since = new Float32Array(count);
-      const mesh = new T.InstancedMesh(weld(geometry), seaMaterial(standard({ roughness: 0.72, ...material }), { relief: true, fragment: porous, ...extra }), count);
+      const mesh = new T.InstancedMesh(weld(geometry), seaMaterial(standard({ roughness: 0.72, ...material }), { relief: true, silt: '0.22', fragment: porous, ...extra }), count);
       const place = (rnd) => (o, i) => {
         const s = scale[0] + (scale[1] - scale[0]) * rnd() ** 1.6;
         o.scale.set(s, s * (0.85 + rnd() * 0.35), s);
@@ -405,7 +405,7 @@ export class Environment {
       }
       g.computeVertexNormals();
       const flow = FLOW.uniforms(); flow.uShare.value = s > 0.9 ? 1 : 0.8;
-      const mesh = new T.Mesh(g, seaMaterial(new T.MeshStandardMaterial({ color: '#2c2a2c', roughness: 1 }), { relief: true, uniforms: flow, vertexHead: 'varying vec3 vRock;', fragmentHead: `varying vec3 vRock; ${FLOW.head}`,
+      const mesh = new T.Mesh(g, seaMaterial(new T.MeshStandardMaterial({ color: '#2c2a2c', roughness: 1 }), { relief: true, silt: '0.4', uniforms: flow, vertexHead: 'varying vec3 vRock;', fragmentHead: `varying vec3 vRock; ${FLOW.head}`,
         vertex: 'vRock = position;', fragment: /* glsl */`
           { vec2 r = rockRelief(vWorld * 0.7, nw, 2.2); diffuseColor.rgb *= 0.4 + 1.6 * r.x;
             diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.28, 0.06), smoothstep(0.55, 0.7, r.y) * 0.7);
@@ -421,7 +421,7 @@ export class Environment {
   }
 
   wreck() {
-    this.rust = seaMaterial(standard({ roughness: 0.75, metalness: 0.35 }), { relief: true, fragment: /* glsl */`
+    this.rust = seaMaterial(standard({ roughness: 0.75, metalness: 0.35 }), { relief: true, silt: '0.9', fragment: /* glsl */`
       { float up = nw.y; vec2 r = rockRelief(vWorld * 0.55, nw, 0.65);
         float worn = smoothstep(0.35, 0.65, r.y + (r.x - 0.5) * 0.5);
         diffuseColor.rgb = mix(diffuseColor.rgb * vec3(0.55, 0.62, 0.66), vec3(0.20, 0.075, 0.028) * (0.4 + r.x * 1.3), worn * 0.75);
@@ -430,10 +430,10 @@ export class Environment {
         metalnessFactor *= 1.0 - max(worn, moss); roughnessFactor = mix(0.5, 0.95, max(worn, moss)); }` });
 
     const base = height(...STATION) + 0.05, home = this.station = (this.base = new Station((x, z) => height(STATION[0] + x, STATION[1] + z) - base)).group;
-    this.steel = seaMaterial(standard({ roughness: 0.4, metalness: 0.45 }), { relief: true,
+    this.steel = seaMaterial(standard({ roughness: 0.4, metalness: 0.45 }), { relief: true, silt: '0.6',
       fragment: '{ vec2 r = rockRelief(vWorld * 0.8, nw, 0.12); diffuseColor.rgb *= 0.55 + 0.7 * r.x; }' });
     this.light = new T.MeshBasicMaterial({ vertexColors: true, color: new T.Color(1.25, 1.15, 1.0) });
-    this.coral = seaMaterial(standard({ roughness: 0.75, side: T.DoubleSide }), { relief: true, fragment: '{ vec2 r = rockRelief(vWorld * 1.7, nw, 0.7); diffuseColor.rgb *= 0.65 + 0.7 * r.x; }' });
+    this.coral = seaMaterial(standard({ roughness: 0.75, side: T.DoubleSide }), { relief: true, silt: '0.3', fragment: '{ vec2 r = rockRelief(vWorld * 1.7, nw, 0.7); diffuseColor.rgb *= 0.65 + 0.7 * r.x; }' });
     this.meridian = new Meridian(this, STATION);
     this.group.add((this.traces = new Traces(height)).group);
     home.position.set(STATION[0], base, STATION[1]);

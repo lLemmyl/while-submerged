@@ -420,7 +420,7 @@ export class Meridian {
   constructor(env, station) {
     Object.assign(this, { env, station, chapter: null, now: hullAt(0), t: 1, news: [] });
     this.look = { uMoss: { value: 1 }, uRust: { value: 1 }, uPaint: { value: 0 }, uFray: { value: 0 }, uName: { value: 0 }, uFlood: { value: 0 }, uWet: { value: 0 }, uWash: { value: 0 }, uCreep: { value: 1 }, tName: { value: nameplate() } };
-    this.hull = seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, metalness: 0.35 }), { relief: true, uniforms: this.look, vertexHead: 'varying vec3 vPart;', vertex: 'vPart = position;',
+    this.hull = seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, metalness: 0.35 }), { relief: true, silt: '0.45', uniforms: this.look, vertexHead: 'varying vec3 vPart;', vertex: 'vPart = position;',
       fragmentHead: 'varying vec3 vPart; uniform float uMoss, uRust, uPaint, uFray, uName, uFlood, uWet, uWash, uCreep; uniform sampler2D tName;', fragment: /* glsl */`
       { float up = nw.y, a = atan(vPart.z, vPart.y), body = step(length(vPart.yz), 0.9); vec3 plain = nw; vec2 r = rockRelief(vPart * 0.72, nw, mix(0.22, 0.65, uRust));   // am Boot festgemacht, denn es bewegt sich auch
         // Neue Farbe wächst vom Bug nach hinten: unten Rostschutz, darüber ein heller Streifen, oben Creme. Der Turm wird orange
@@ -460,7 +460,7 @@ export class Meridian {
         if (uWash > 0.01) {   // im Sturm: Wasser läuft in Schleiern vom Deck
           float down = a * 1.1, run = texture2D(tSand, vec2(vPart.x * 0.55, abs(down) * 0.16 - uTime * 0.16)).a * 0.55 + texture2D(tSand, vec2(vPart.x * 1.9, abs(down) * 0.42 - uTime * 0.31)).a * 0.45, sheet = smoothstep(0.66 - 0.30 * uWash, 0.80 - 0.22 * uWash, run) * uWash * smoothstep(2.6, 1.2, abs(a));
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.55, 0.66, 0.70), sheet * 0.75); roughnessFactor = mix(roughnessFactor, 0.45, sheet); metalnessFactor *= 1.0 - sheet; } }` });
-    this.fittings = seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.45 }), { relief: true, uniforms: this.look, vertexHead: 'varying vec3 vPart;', vertex: 'vPart = position;',   // wie env.steel, nur am Boot festgemacht
+    this.fittings = seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.45 }), { relief: true, silt: '0.45', uniforms: this.look, vertexHead: 'varying vec3 vPart;', vertex: 'vPart = position;',   // wie env.steel, nur am Boot festgemacht
       fragmentHead: 'varying vec3 vPart; uniform float uWet;', fragment: '{ vec2 r = rockRelief(vPart, nw, 0.12); diffuseColor.rgb *= (0.55 + 0.7 * r.x) * (1.0 - 0.2 * uWet); roughnessFactor = mix(roughnessFactor, 0.12, uWet * 0.8); }' });
     const boat = this.boat = new T.Group(), yard = this.yard = new T.Group();
     this.solids = [{ at: [0, 0, 0], r: [4.0, 1.25, 1.35], turn: 0 }, { at: [0, 0, 0], r: [2.3, 3.7, 0.9], turn: 0 }];   // Rumpf und Turm mit Antenne: Davor weichen Kamera und Tiere aus

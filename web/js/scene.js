@@ -11,13 +11,13 @@ import { beaconBody, cornerPost, createDrone, crystalGeometry, dress, drillBit, 
   from './models.js';
 import { Particles } from './particles.js';
 import { Post } from './post.js';
-import { CRYSTAL, BASE, RAY_VERTEX, RING_FRAGMENT, SUN, TILE, WATER, seaMaterial, frugal, uniforms }
+import { rich, CRYSTAL, BASE, RAY_VERTEX, RING_FRAGMENT, SUN, TILE, WATER, seaMaterial, frugal, uniforms }
   from './shaders.js';
 import { CHAPTERS } from './meridian.js';
 import { Residents } from './residents.js';
 import { Studio } from './studio.js';
 import { Surroundings } from './surroundings.js';
-import { bakeTextures } from './textures.js';
+import { bakeRich, bakeTextures } from './textures.js';
 import { Visitors } from './visitors.js';
 import { DEEP, LOW, PEARL, pearlMaterial, shellBowl, shellLid, shellMaterial, shellTone } from './shell.js';
 import { Wonders } from './wonders.js';
@@ -25,6 +25,7 @@ import { Wonders } from './wonders.js';
 export const FREQ_COLORS = ['#ffffff', '#ff5fa2', '#4f9dff', '#4fe38a', '#ffc53d'];
 const MAX = 16, CELLS = MAX * MAX, TOP = 0.08;
 const QUALITY = {
+  beyond: { samples: 4, shadow: 8192, bloom: true, light: 28, lens: true, sharpen: 0.25, rich: true },   // nur, wenn jemand sie wählt, siehe warm
   ultra: { samples: 4, shadow: 4096, bloom: true, light: 16, lens: true, sharpen: 0.5 },
   high: { samples: 4, shadow: 2048, bloom: true, light: 9, lens: true, sharpen: 0.6 },
   medium: { samples: 4, shadow: 1024, bloom: true, light: 6, lens: false, sharpen: 0.7 },
@@ -218,7 +219,7 @@ export class Scene {
     tile.setAttribute('aState', this.tileState);
     tile.setAttribute('aColor', this.tileColor);
     const standard = (o) => new T.MeshStandardMaterial(o);
-    this.tiles = new Batch(this.scene, tile, seaMaterial(standard({ roughness: 0.5, metalness: 0.55 }), TILE), CELLS);
+    this.tiles = new Batch(this.scene, tile, seaMaterial(standard({ roughness: 0.5, metalness: 0.55 }), { ...TILE, silt: '0.35', fine: '0.7' }), CELLS);
     this.nodules = new Batch(this.scene, noduleGeometry(), seaMaterial(standard({ roughness: 0.42, metalness: 0.55 }), {
       relief: true, vertexHead: 'varying vec3 vRock;', vertex: 'vRock = position;', fragmentHead: 'varying vec3 vRock;',
       fragment: `float vein = sin(vRock.x * 9.0 + sin(vRock.y * 7.0) * 2.0) * sin(vRock.z * 8.0 + vRock.y * 5.0);
@@ -240,7 +241,7 @@ export class Scene {
     this.pearls = new Batch(this.scene, new T.SphereGeometry(0.092, 24, 16), pearlMaterial(), CELLS);
     this.gape = new Float32Array(CELLS);   // wie weit jede Muschel gerade offen ist
     const base = this.base = new T.Mesh(new T.RoundedBoxGeometry(1, 0.34, 1, 3, 0.03),
-      seaMaterial(standard({ color: '#1a2a33', roughness: 0.5, metalness: 0.65 }), BASE));
+      seaMaterial(standard({ color: '#1a2a33', roughness: 0.5, metalness: 0.65 }), { ...BASE, silt: '0.7' }));
     base.receiveShadow = base.castShadow = true;
     this.scene.add(base);
     this.posts = new Batch(this.scene, cornerPost(), metal, 4);
@@ -277,7 +278,7 @@ export class Scene {
     // Die anderen Stufen erst, wenn das Bild schon läuft: Gleichzeitig übersetzt, würden sie es aufhalten
     first.then(() => new Promise((done) => { setTimeout(done, 4000); })).then(async () => {
       this.warming = performance.now() + 15000;   // Solange sagt ein Ruckeln nichts über die Grafikkarte, siehe adapt
-      for (const level of Object.keys(QUALITY)) await this.prepare(level);
+      for (const level of Object.keys(QUALITY)) if (!QUALITY[level].rich) await this.prepare(level);
       this.warming = 0;
     });
     return first;
@@ -306,12 +307,12 @@ export class Scene {
     for (let i = 0, k = 0; i < objects.length || k < post.length;) {
       while (this.pending && calm && !wanted() && level !== this.level) await new Promise((done) => { setTimeout(done, 50); });
       const shadows = r.shadowMap.enabled, end = performance.now() + (calm && !wanted() ? 3 : 6);
-      r.shadowMap.enabled = this.sun.castShadow = q.shadow > 0; frugal.on = level === 'low';
+      r.shadowMap.enabled = this.sun.castShadow = q.shadow > 0; frugal.on = level === 'low'; this.enrich(q.rich);
       try {
         while (i < objects.length && performance.now() < end) add(r.compile(objects[i++], camera, scene));
         while (k < post.length && performance.now() < end) add(this.post.prepare(post[k++]));
       } finally {
-        r.shadowMap.enabled = this.sun.castShadow = shadows; frugal.on = this.level === 'low';
+        r.shadowMap.enabled = this.sun.castShadow = shadows; frugal.on = this.level === 'low'; this.enrich(QUALITY[this.level].rich);
       }
       await new Promise((done) => { setTimeout(done); });
       // Wartet noch niemand darauf, übersetzt der Browser immer nur wenige zugleich. Sonst belegt er alle Kerne, und das Bild steht
@@ -323,6 +324,12 @@ export class Scene {
     while (![...programs].every((p) => !p?.program || p.isReady())) await new Promise((done) => { setTimeout(done, 25); });
   }
 
+  /** Schaltet um, ob neue Shader die der höchsten Stufe sind */
+  enrich(on = false) {
+    rich.on = on;
+    if (on && !uniforms.tFine.value) { const { fine, crust } = bakeRich(this.renderer); uniforms.tFine.value = fine; uniforms.tCrust.value = crust; }
+  }
+
   applyQuality() {
     const { level, ratio, trim } = this.governor, q = QUALITY[level], less = TRIM[trim];
     // Noch nicht vorbereitet: Bis es so weit ist, läuft das Bild wie bisher weiter, statt stillzustehen
@@ -331,7 +338,7 @@ export class Scene {
     if (this.level !== level) {
       this.level = level;
       this.environment.meridian.cheap = level === 'low';
-      frugal.on = level === 'low';
+      frugal.on = level === 'low'; this.enrich(q.rich);
       this.renderer.shadowMap.enabled = this.sun.castShadow = q.shadow > 0;
       this.turn = 0;
       if (q.shadow) {

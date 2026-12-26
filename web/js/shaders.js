@@ -3,7 +3,7 @@ import * as T from '../vendor/three.js';
 
 export const SUN = new T.Vector3(-0.7, 2.4, -0.5).normalize();   // Richtung zur Sonne
 export const uniforms = { uTime: { value: 0 }, uCaustics: { value: 1 }, tCaustic: { value: null },
-  tSand: { value: null }, tRock: { value: null }, uSunDir: { value: SUN }, uGlow: { value: 1 }, uReef: { value: 1 }, uWake: { value: 1 }, uDim: { value: 1 },
+  tSand: { value: null }, tRock: { value: null }, tFine: { value: null }, tCrust: { value: null }, uSunDir: { value: SUN }, uGlow: { value: 1 }, uReef: { value: 1 }, uWake: { value: 1 }, uDim: { value: 1 },
   uEmber: { value: new T.Vector4(0, 0, 0, 0) },   // Schein der ausbrechenden Quelle: Ort und Stärke, siehe eruption.js
   uQuake: { value: new T.Vector4(0, 0, 0, 0) },   // Beben: Ort des Ausbruchs und Stärke, Ringe laufen durch den Sand
   uShade: { value: new T.Vector4(0, 0, 1, 0) }, uShadeSize: { value: new T.Vector3(1, 1, 0) },   // weicher Schatten des großen Wals: Ort, Richtung, halbe Länge und Breite, Stärke
@@ -14,6 +14,8 @@ export const uniforms = { uTime: { value: 0 }, uCaustics: { value: 1 }, tCaustic
 
 /** Auf der niedrigsten Stufe können die Shader Feines in der Ferne weglassen (uFine), siehe TRIM in governor.js. Alle anderen Stufen rechnen es ohne jede Abfrage */
 export const frugal = { on: false };
+/** Die Stufe über „Ultra“ (beyond): feine Struktur und Ablagerungen auf allem, trüberes Wasser. Alle anderen Stufen bekommen davon keine Zeile */
+export const rich = { on: false };
 
 // Farbe des offenen Wassers je Blickrichtung. Himmel, Nebel und Spiegelungen benutzen dieselbe Funktion,
 // deshalb lösen sich entfernte Dinge nahtlos im Wasser auf.
@@ -34,12 +36,23 @@ uniform vec3 fogColor; uniform float fogDensity; varying vec3 vFogView;
 ${WATER}
 #endif`;
 T.ShaderChunk.fog_fragment = /* glsl */`#ifdef USE_FOG
+#ifdef RICH
+{
+  // Echtes Meerwasser: Rot ist nach wenigen Metern weg, Schwebeteilchen streuen Licht davor und nehmen der Ferne jeden Kontrast
+  float d = length(vFogView) * fogDensity;
+  vec3 dir = normalize((vec4(vFogView, 0.0) * viewMatrix).xyz);
+  vec3 through = exp(-d * vec3(2.10, 0.62, 0.55) - d * d * vec3(1.9, 1.35, 1.25));
+  vec3 veil = waterColor(dir) * 1.15 + vec3(0.0020, 0.0170, 0.0210);
+  gl_FragColor.rgb = gl_FragColor.rgb * through + veil * fogColor * (1.0 - through);
+}
+#else
 {
   float d = length(vFogView) * fogDensity;
   vec3 dir = normalize((vec4(vFogView, 0.0) * viewMatrix).xyz);
   vec3 through = exp(-d * d * vec3(1.55, 0.95, 0.88) - d * vec3(0.30, 0.03, 0.02));
   gl_FragColor.rgb = gl_FragColor.rgb * through + waterColor(dir) * fogColor * (1.0 - through);   // fogColor: Färbung des Wassers, siehe surroundings.js
 }
+#endif
 #endif`;
 
 const SEA = /* glsl */`
@@ -93,6 +106,40 @@ vec2 rockRelief(vec3 p, inout vec3 n, float strength) {
 }
 #endif`;
 
+// Nur auf der höchsten Stufe: Poren, Kratzer und Körner, die am Ding festsitzen, darüber Schlick, Kalkkrusten und Algenfilm
+const RICH_HEAD = /* glsl */`
+#define RICH
+uniform sampler2D tFine, tCrust; varying vec3 vStick; varying mat3 vTurned;
+vec4 wrap(sampler2D t, vec3 p, vec3 w, out vec3 slope) {
+  vec4 a = texture2D(t, p.zy), b = texture2D(t, p.xz), c = texture2D(t, p.xy);
+  slope = w.x * vec3(0.0, a.y - 0.5, a.x - 0.5) + w.y * vec3(b.x - 0.5, 0.0, b.y - 0.5) + w.z * vec3(c.xy - 0.5, 0.0);
+  return a * w.x + b * w.y + c * w.z;
+}`;
+const RICH_LOOK = (silt, fine) => /* glsl */`{
+  vec3 own = normalize(nw * vTurned), w = pow(abs(own), vec3(4.0)), s1, s2, s3; w /= w.x + w.y + w.z;
+  float far = distance(cameraPosition, vWorld), k1 = 1.0 - smoothstep(9.0, 30.0, far), k2 = 1.0 - smoothstep(2.5, 11.0, far);
+  vec4 big = wrap(tCrust, vStick * 0.42, w, s1), mid = wrap(tFine, vStick * 1.30, w, s2), tiny = wrap(tFine, vStick.yzx * 4.7, w.yzx, s3);
+  float strong = ${fine};
+  float shiny = 1.0 - smoothstep(0.30, 0.75, roughnessFactor);
+  vec3 bump = s2 * 0.95 * k1 + s3.zxy * 0.75 * k2;
+  nw = normalize(nw - vTurned * bump * strong * mix(1.0, 0.35, shiny));
+  float pit = mid.b * 0.6 + tiny.b * 0.4;
+  diffuseColor.rgb *= mix(1.0, mix(0.58, 1.40, pit), strong * mix(0.45, 1.0, k1)) * mix(0.88, 1.12, big.a);
+  roughnessFactor = clamp(roughnessFactor + (0.5 - pit) * 0.34 * strong + (big.a - 0.5) * 0.16, 0.04, 1.0);
+  float silt = ${silt};
+  if (silt > 0.0) {
+    // Krusten und Algenfilm wachsen, wo Licht hinkommt. Schlick bleibt auf allem liegen, was nach oben zeigt, und in jeder Vertiefung
+    float up = nw.y, lit = smoothstep(-0.35, 0.55, up), patch_ = smoothstep(0.50, 0.66, big.b + (mid.b - 0.5) * 0.35) * lit * silt;
+    vec3 crust = mix(vec3(0.150, 0.066, 0.078), vec3(0.150, 0.125, 0.070), smoothstep(0.40, 0.60, big.a));
+    diffuseColor.rgb = mix(diffuseColor.rgb, crust * mix(0.45, 1.35, tiny.b), patch_ * 0.62);
+    float film = smoothstep(0.42, 0.70, 1.0 - big.a + (mid.b - 0.5) * 0.4) * lit * silt;
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.036, 0.050, 0.022) * mix(0.6, 1.5, mid.b), film * 0.38);
+    float dust = smoothstep(0.62, 0.98, up + (0.5 - pit) * 0.55 + (big.b - 0.5) * 0.35) * silt;
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.205, 0.180, 0.135) * mix(0.72, 1.22, tiny.b), dust * 0.72);
+    float rough = max(max(patch_ * 0.62, film * 0.38), dust * 0.8); roughnessFactor = mix(roughnessFactor, 0.96, rough); metalnessFactor *= 1.0 - rough;
+  }
+}`;
+
 const WORLD_VERTEX = /* glsl */`{
   vec4 wp = vec4(transformed, 1.0);
   vec3 wn = objectNormal;
@@ -102,6 +149,17 @@ const WORLD_VERTEX = /* glsl */`{
   #endif
   vWorld = (modelMatrix * wp).xyz;
   vWorldNormal = normalize(mat3(modelMatrix) * wn);
+  #ifdef RICH
+    mat3 turned = mat3(modelMatrix);
+    #ifdef USE_INSTANCING
+      turned = turned * mat3(instanceMatrix);
+    #endif
+    vec3 grown = vec3(length(turned[0]), length(turned[1]), length(turned[2])) + 1e-6;
+    vTurned = mat3(turned[0] / grown.x, turned[1] / grown.y, turned[2] / grown.z); vStick = position * grown;
+    #ifdef USE_INSTANCING
+      vStick += fract(instanceMatrix[3].xyz * 0.37) * 9.0;   // jedes Stück sieht anders aus
+    #endif
+  #endif
 }`;
 
 /**
@@ -115,18 +173,20 @@ export function seaMaterial(material, extra = {}) {
       .replace('#include <common>', `#include <common>
         varying vec3 vWorld; varying vec3 vWorldNormal;
         uniform float uTime; uniform vec4 uGust;
+        ${rich.on ? '#define RICH\nvarying vec3 vStick; varying mat3 vTurned;' : ''}
         ${extra.vertexHead || ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${extra.vertex || ''}\n${WORLD_VERTEX}`);
     const sun = 'getDirectionalLightInfo( directionalLight, directLight );';
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${frugal.on ? '#define FRUGAL' : ''}\n${SEA}\n${extra.fragmentHead || ''}`)
+      .replace('#include <common>', `#include <common>\n${frugal.on ? '#define FRUGAL' : ''}\n${rich.on ? RICH_HEAD : ''}\n${SEA}\n${extra.fragmentHead || ''}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         vec3 nw = normalize(vWorldNormal);
         #ifdef DOUBLE_SIDED
           nw *= gl_FrontFacing ? 1.0 : -1.0;
         #endif
         ${extra.fragment || ''}
-        ${extra.relief ? 'normal = normalize(mat3(viewMatrix) * nw);' : ''}
+        ${rich.on ? `vec3 plainNormal = nw; ${RICH_LOOK(extra.silt ?? '0.0', extra.fine ?? '1.0')}` : ''}
+        ${extra.relief ? 'normal = normalize(mat3(viewMatrix) * nw);' : rich.on ? 'normal = normalize(normal + mat3(viewMatrix) * (nw - plainNormal));' : ''}
         vec3 sunTint = mix(vec3(1.0), 0.15 + caustic(vWorld) * 7.5 * ${extra.caustics ?? '1.0'}, uCaustics);
         if (uShadeSize.z > 0.0) { vec2 to = vWorld.xz - uShade.xy; to = vec2(dot(to, uShade.zw), dot(to, vec2(-uShade.w, uShade.z))) / uShadeSize.xy; float shade = uShadeSize.z * exp(-dot(to, to)) * smoothstep(-1.0, 0.0, 3.0 - vWorld.y); sunTint *= 1.0 - 0.80 * shade; diffuseColor.rgb *= 1.0 - 0.35 * shade; }
         if (uEmber.w > 0.0) { vec3 ember = uEmber.xyz - vWorld; float far = dot(ember, ember); totalEmissiveRadiance += diffuseColor.rgb * vec3(3.6, 0.95, 0.20) * uEmber.w * max(0.0, 0.35 + 0.65 * dot(nw, ember * inversesqrt(far + 0.01))) / (1.0 + far * 0.30) * smoothstep(150.0, 12.0, far); }
@@ -145,7 +205,7 @@ export function seaMaterial(material, extra = {}) {
       .replace('#include <lights_fragment_begin>', T.ShaderChunk.lights_fragment_begin
         .replace(sun, `${sun} directLight.color *= sunTint;`));
   };
-  material.customProgramCacheKey = () => JSON.stringify({ ...extra, uniforms: 0, frugal: frugal.on });
+  material.customProgramCacheKey = () => JSON.stringify({ ...extra, uniforms: 0, frugal: frugal.on, ...(rich.on && { rich: 1 }) });
   return material;
 }
 

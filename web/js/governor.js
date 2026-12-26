@@ -19,7 +19,7 @@ const LADDER = [
 /** Nur ohne Grafikkarte, wenn der Prozessor jeden Bildpunkt selbst ausrechnet: Da hilft am Ende nichts anderes als weniger Bildpunkte */
 const SOFT = [['low', 0.35, 4], ['low', 0.5, 4]];
 /** Wer eine Stufe fest wählt, behält sie. Nur die Auflösung gibt dann noch nach, ganz unten auch Einzelheiten. */
-const FIXED = { low: [[0.7, 4], [0.7, 3], [0.8, 2], [1, 1], [1, 0]], medium: [0.8, 0.95, 1.1, 1.25], high: [1, 1.15, 1.35, 1.55, 1.75], ultra: [1.5, 1.75, 2] };
+const FIXED = { low: [[0.7, 4], [0.7, 3], [0.8, 2], [1, 1], [1, 0]], medium: [0.8, 0.95, 1.1, 1.25], high: [1, 1.15, 1.35, 1.55, 1.75], ultra: [1.5, 1.75, 2], beyond: [1, 1.25, 1.5, 2] };
 const START = 'high:1.15';
 const SLOW = 50, SMOOTH = 55;     // Bilder pro Sekunde
 const SPARE = 9.5;                // So viele Millisekunden darf die Grafikkarte höchstens brauchen, bevor es hochgeht
