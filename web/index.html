@@ -68,6 +68,7 @@
     <div id="slow" hidden><button type="button"></button><span data-en="Runs line by line, all by itself">Läuft Zeile für Zeile von selbst</span></div>
     <form id="ask" hidden><label for="ask-field"></label><input id="ask-field" type="text" autocomplete="off" spellcheck="false"><button type="submit" data-en="Answer">Antworten</button></form>
     <div id="outdated" role="status" hidden><span></span><button type="button"><span></span><kbd>F5</kbd></button><button class="close" type="button" aria-label="Hinweis schließen" data-en-label="Close note">×</button></div>
+    <div id="earlier" class="bar" role="status" hidden><span data-en="Too far ahead? You can start a bit earlier and keep everything.">Zu weit vorn? Du kannst früher einsteigen und behältst alles.</span><button type="button" data-en="Start earlier">Früher einsteigen</button><button class="close" type="button" aria-label="Hinweis schließen" data-en-label="Close note">×</button></div>
     <div class="controls">
       <button id="run" class="primary" type="button"><svg viewBox="0 0 20 20" class="solid" aria-hidden="true"><path d="M5 3l12 7-12 7z"/></svg><span>Start</span><kbd>F5</kbd></button>
       <button id="step" type="button"><svg viewBox="0 0 20 20" class="solid" aria-hidden="true"><path d="M4 4l8 6-8 6zM13 4h3v12h-3z"/></svg><span data-en="Step">Schritt</span><kbd>F10</kbd></button>
@@ -143,6 +144,8 @@
     <h3 data-en="Game">Spiel</h3>
     <label class="noted"><span><span data-en="I can already program">Ich kann schon programmieren</span><small data-en="Applies to this game only">Gilt nur für dieses Spiel</small></span><input id="experienced" type="checkbox"></label>
     <button id="open-head" type="button" data-en="Skip ahead …">Weiter vorn einsteigen …</button>
+    <button id="open-back" type="button" data-en="Start a bit earlier …" hidden>Früher einsteigen …</button>
+    <button id="open-tools" type="button" data-en="Your commands" hidden>Deine Befehle</button>
     <label class="noted"><span><span data-en="Explain why nothing happened">Erklären, warum nichts passiert ist</span><small data-en="Applies to this game only">Gilt nur für dieses Spiel</small></span><input id="explain" type="checkbox"></label>
     <label class="noted"><span><span data-en="Show short tips">Kleine Hinweise zeigen</span><small data-en="Applies to this game only">Gilt nur für dieses Spiel</small></span><input id="tips" type="checkbox"></label>
     <label><span data-en="Tell the story">Geschichte erzählen</span><input id="story" type="checkbox"></label>
@@ -314,6 +317,13 @@
     <div class="missions-head"><h2 id="head-title" data-en="Skip ahead">Weiter vorn einsteigen</h2><small></small><button class="close" type="button" aria-label="Schließen" data-en-label="Close">×</button></div>
     <div class="head-body riddle-body" tabindex="-1"></div>
     <div class="dialog-buttons"><button type="button" data-cancel></button><button type="button" class="primary"></button></div>
+  </dialog>
+  <dialog id="tools" aria-labelledby="tools-title">
+    <div class="missions-head"><h2 id="tools-title" data-en="Your commands">Deine Befehle</h2><small></small><button class="close" type="button" aria-label="Schließen" data-en-label="Close">×</button></div>
+    <p data-en="You would have used these by now. Skim through them and try whatever is new to you. You can find this page in the menu at any time.">Damit hättest du bis hierher schon gearbeitet. Überflieg es kurz und probier aus, was dir neu ist. Diese Seite findest du jederzeit im Menü wieder.</p>
+    <nav></nav>
+    <div class="tools-body" tabindex="-1"></div>
+    <div class="dialog-buttons"><button type="button" class="primary" data-en="Let’s go">Los geht’s</button></div>
   </dialog>
   <dialog id="crashed" aria-labelledby="crashed-title"><form method="dialog">
     <h2 id="crashed-title" data-en="Something went wrong last time">Beim letzten Mal ging etwas schief</h2><div class="scroll" tabindex="-1">

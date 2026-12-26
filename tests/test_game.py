@@ -2069,48 +2069,243 @@ class FreePlayTests(CodeCase):
 
 
 class HeadStartTests(unittest.TestCase):
-    """Weiter vorn einsteigen: Es kommt nur etwas dazu, nie geht etwas verloren."""
+    """Weiter vorn einsteigen: Die Fragen stimmen, der Vorschlag passt, und nie geht etwas verloren."""
+
+    def setUp(self):
+        from game import headstart, placement
+        self.headstart, self.placement = headstart, placement
+
+    def output(self, code):
+        """Führt ein kurzes Programm aus und bricht Endlosschleifen ab."""
+        lines, steps = [], [0]
+
+        def watch(frame, event, arg):
+            steps[0] += 1
+            if steps[0] > 5000:
+                raise RuntimeError("endless")
+            return watch
+        before = sys.gettrace()
+        sys.settrace(watch)
+        try:
+            exec(compile(code, "question", "exec"), {"print": lambda *a: lines.append(" ".join(map(str, a)))})
+        except (Exception, SystemExit) as e:
+            return f"{type(e).__name__} {lines}"
+        finally:
+            sys.settrace(before)
+        return "\n".join(lines)
+
+    def test_every_question_has_exactly_one_answer(self):
+        import itertools
+        questions = self.placement.QUESTIONS
+        self.assertEqual(len({q.key for q in questions}), len(questions))
+        for q in questions:
+            with self.subTest(q.key):
+                if q.kind == "print":
+                    self.assertEqual(self.output(q.before + q.code), q.shows)
+                    self.assertEqual(len({q.shows, *q.cards}), len(q.cards) + 1)
+                elif q.kind == "gap":
+                    gaps = q.code.count("‹")
+                    fits = [tiles for tiles in itertools.product(q.cards, repeat=gaps) if self.output(q.filled(tiles)) == q.shows]
+                    self.assertEqual(fits, [q.answer])
+                else:
+                    self.assertTrue(q.task)
+                    for old, new, shows in (("", "", q.shows), *q.others):
+                        before, code = (part.replace(old, new) if old else part for part in (q.before, q.code))
+                        self.assertEqual(self.output(before + code.replace(self.placement.LINE, q.answer[0]) + q.after), shows)
+                public = json.dumps(q.public())
+                if q.kind == "line":   # verrät nichts
+                    self.assertNotIn(q.answer[0], public.replace("def ping()", ""))
+                self.assertNotIn("why", public)
+
+    def test_every_topic_has_all_kinds(self):
+        for topic in range(1, len(self.placement.TOPICS) + 1):
+            kinds = [q.kind for q in self.placement.QUESTIONS if q.topic == topic]
+            self.assertEqual((len(kinds), set(kinds)), (4, {"print", "gap", "line"}))
+
+    def test_a_written_line_may_look_different(self):
+        right = self.placement.right
+        for key, good, bad in (("four_times", ("for n in range(0, 4):", " for _ in 'abcd':"), ("for i in range(5):", "for i in range(4)", 'print("Ping")', "")),
+                               ("double_it", ("coins *= 2", "coins += coins"), ("coins = 14", "coins * 2")),
+                               ("wait_until", ("while not measure() >= 50:",), ("while measure() < 60:", "if measure() < 50:", "for i in range(30):")),
+                               ("use_it", ("x = ping()",), ("ping", 'print("Ping"); print("Pong")')),
+                               ("collect_odd", ("found += [n]",), ("found = n",))):
+            for line in good:
+                self.assertTrue(right(key, [line]), line)
+            for line in bad:
+                self.assertFalse(right(key, [line]), line)
+
+    def test_junk_answers(self):
+        for junk in (None, [], {}, "x", [None], ["a", "b", "c", "d"], [["x"]]):
+            for key in ("after_loop", "make_loop", "four_times", "gibt_es_nicht", None, 3):
+                self.assertFalse(self.placement.right(key, junk))
+        world = World()
+        for junk in (None, {}, "x", [None], [[]], [["after_loop"]], [["gibt_es_nicht", ["x"]]], [["after_loop", "text"]]):
+            self.assertIn("next", self.headstart.ask(world, junk, "x"))
+
+    def play(self, known, slip=(), world=None, mix=0.4):
+        """Beantwortet den Test wie jemand, der so viele Themen kann. slip: Nummern der Fragen, bei denen es umgekehrt ausgeht."""
+        answers, world = [], world or World()
+        while True:
+            step = self.headstart.ask(world, answers, mix)
+            if "result" in step:
+                return step["result"], [self.placement.BY_KEY[key].topic for key, _ in answers]
+            q = self.placement.BY_KEY[step["next"]["key"]]
+            good = (q.topic <= known) != (len(answers) in slip)
+            answers.append([q.key, q.solution if good else None if len(answers) % 2 else ["falsch"]])
+
+    def test_the_suggestion_fits(self):
+        needed = {key: topics for key, topics, _ in self.headstart.STATIONS}
+        for known in range(10):
+            for mix in (0.1, 0.5, 0.9):
+                result, topics = self.play(known, mix=mix)
+                self.assertEqual(needed.get(result["station"], 0), known)
+                self.assertEqual([t["state"] for t in result["topics"]].count("new"), 9 - known)
+                self.assertTrue(self.placement.LEAST <= len(topics) <= self.placement.MOST, topics)
+                self.assertTrue(result["why"])
+                self.assertLessEqual(topics[0], 3)   # niemand beginnt mit etwas Schwerem
+                self.assertEqual(len(result["answers"]), len(topics))
+
+    def test_one_slip_or_lucky_guess_decides_nothing(self):
+        needed = {key: topics for key, topics, _ in self.headstart.STATIONS}
+        for known in range(1, 10):
+            for slip in range(4):
+                result, _ = self.play(known, (slip,))
+                self.assertLessEqual(abs(needed.get(result["station"], 0) - known), 1, (known, slip))
+
+    def test_questions_get_harder_and_easier(self):
+        up, down = self.play(9)[1], self.play(0)[1]
+        self.assertEqual(max(up), 9)
+        self.assertGreater(up[-1], up[0])
+        self.assertLessEqual(max(down), 2)
+
+    def test_only_what_lies_ahead_is_asked(self):
+        world = World()
+        self.assertTrue(self.headstart.begin(world, "first_crystal"))
+        result, topics = self.play(4, world=world)
+        self.assertGreater(min(topics), 4)
+        self.assertIsNone(result["station"])
+        self.assertEqual(self.play(6, world=world)[0]["station"], "ping")
 
     def test_stations(self):
-        from game import headstart, riddles
-        order = [m.key for m in missions.MISSIONS]
-        places = [s["index"] for s in headstart.overview()]
+        places = [s["index"] for s in self.headstart.overview()]
         self.assertEqual(places, sorted(places))
-        for (key, question), place in zip(headstart.STATIONS, places):
+        self.assertLess(max(b - a for a, b in zip([0, *places], places)), 22)   # keine zu großen Lücken
+        self.assertLess(places[-1], next(i for i, m in enumerate(missions.MISSIONS) if m.key == "surface"))   # aufgetaucht wird selbst
+        self.assertEqual({topics for _, topics, _ in self.headstart.STATIONS}, set(range(1, len(self.placement.TOPICS) + 1)))
+        for key, *_ in self.headstart.STATIONS:
             self.assertIn(key, missions.SECTIONS)
-            self.assertEqual(riddles.BY_KEY[question].kind, "print")
-            self.assertLess(order.index(riddles.BY_KEY[question].after), place)   # gefragt wird nur, was man dort schon können soll
-            self.assertTrue(headstart.right(question, riddles.BY_KEY[question].shows))
-            self.assertFalse(headstart.right(question, riddles.BY_KEY[question].wrong[0]))
-        for junk in (None, [], {}, "gibt_es_nicht"):
-            self.assertFalse(headstart.right("loop_end", junk))
-        self.assertFalse(headstart.right("gibt_es_nicht", "x"))
 
     def test_every_station_can_be_played(self):
-        from game import headstart
-        for key, _ in headstart.STATIONS:
+        begin = self.headstart.begin
+        for key in self.headstart.TOPICS:
             with self.subTest(key):
                 world, mission = World(), practice.by_key(key)
-                self.assertTrue(headstart.begin(world, key))
+                self.assertTrue(begin(world, key))
                 there = practice.field(mission)
                 self.assertEqual((world.levels, world.size, dict(world.items)), (there.levels, there.size, dict(there.items)))
                 self.assertIs(missions.MISSIONS[world.mission], mission)
                 self.assertEqual(world.skipped, {m.key for m in missions.MISSIONS[:world.mission] if not m.upgrade})
                 again = World.from_dict(json.loads(json.dumps(world.to_dict())))
-                self.assertEqual((again.mission, again.skipped, again.levels), (world.mission, world.skipped, world.levels))
-                self.assertFalse(headstart.begin(world, key))            # schon da
+                self.assertEqual((again.mission, again.skipped, again.levels, again.jump), (world.mission, world.skipped, world.levels, world.jump))
+                self.assertFalse(begin(world, key))            # schon da
+                skilled = World()
+                self.assertTrue(begin(skilled, key, True))     # ohne Übungen: gleich bei der ersten Aufgabe zum Mitdenken oder Kaufen
+                self.assertFalse(missions.MISSIONS[skilled.mission].practice)
+                self.assertEqual(skilled.jump["at"], missions.MISSIONS[skilled.mission].key)
 
     def test_nothing_is_lost(self):
-        from game import headstart
-        world = World()
+        begin, world = self.headstart.begin, World()
         world.mission, world.levels["speed"], world.items["nodule"] = 20, 3, 5000
         world.cells[0][0] = Cell("drill", 0)
-        self.assertTrue(headstart.begin(world, "edge"))
+        self.assertTrue(begin(world, "edge"))
         self.assertEqual((world.levels["speed"], world.items["nodule"], world.cells[0][0].kind), (3, 5000, "drill"))
         self.assertNotIn("first_run", world.skipped)                    # was geschafft war, bleibt geschafft
-        self.assertFalse(headstart.begin(world, "ask"))                 # nie zurück
-        self.assertFalse(headstart.begin(world, "station"))
-        self.assertFalse(headstart.begin(world, None))
+        for key in ("ask", "station", None):                            # nie zurück
+            self.assertFalse(begin(world, key))
+
+    def test_an_earlier_start_is_offered_when_it_goes_badly(self):
+        head, world = self.headstart, World()
+        self.assertFalse(head.too_far(world))
+        world.mission = 12
+        head.begin(world, "first_signal")
+        mission = missions.MISSIONS[world.mission]
+        for _ in range(head.RUNS - 1):
+            head.started(world, mission)
+        self.assertFalse(head.too_far(world))
+        head.started(world, mission)
+        self.assertTrue(head.too_far(world))
+        world.mission += head.NEAR      # wer schon so weit gekommen ist, ist hier richtig
+        self.assertFalse(head.too_far(world))
+        world.mission -= head.NEAR
+        world.jump["runs"] = {}
+        for key in ("first_signal", "unpack"):
+            self.assertFalse(head.too_far(world))
+            head.peeked(world, key)
+        self.assertTrue(head.too_far(world))
+        self.assertEqual([p["key"] for p in head.earlier(world)], ["counting", "first_crystal", "edge", "first_drill", "ask", "move"])
+
+    def test_going_back_keeps_everything(self):
+        head, world = self.headstart, World()
+        world.mission = 12
+        head.begin(world, "first_signal")
+        world.practised["first_signal"] = (1, 0)
+        world.mission += 1   # eine Mission dort ist geschafft
+        levels, items = dict(world.levels), dict(world.items)
+        self.assertFalse(head.back(world, "ping"))
+        self.assertFalse(head.back(world, None))
+        self.assertTrue(head.back(world, "edge"))
+        self.assertEqual(missions.MISSIONS[world.mission].key, "edge")
+        self.assertEqual((world.levels, world.items), (levels, items))
+        self.assertIn("ask", world.skipped)
+        self.assertNotIn("edge", world.skipped)
+        world = World.from_dict(json.loads(json.dumps(world.to_dict())))
+        self.assertEqual((world.ahead, world.jump["from"], missions.MISSIONS[world.mission].key), ({"first_signal"}, "move", "edge"))
+        # Vorn angekommen zählt, was schon geschafft war
+        world.mission = [m.key for m in missions.MISSIONS].index("first_signal")
+        missions.advance(world, missions.analyse({"main.py": ""}))
+        self.assertEqual((missions.MISSIONS[world.mission].key, world.ahead), ("unpack", set()))
+        self.assertTrue(head.back(world, "move"))   # ganz zurück an die alte Stelle
+        self.assertEqual((missions.MISSIONS[world.mission].key, world.jump), ("move", None))
+        self.assertTrue(head.begin(world, "edge"))   # und wieder nach vorn
+
+    def test_broken_jump_in_a_saved_game(self):
+        for junk in (None, 3, {}, {"from": "x", "to": "edge", "at": "edge"}, {"from": "move", "to": "x", "at": "edge"}, {"from": [], "to": "edge", "at": "edge"}):
+            self.assertIsNone(self.headstart.load(junk))
+        self.assertEqual(self.headstart.load({"from": "move", "to": "edge", "at": "edge", "runs": 3, "peeks": [7, "edge"]})["peeks"], ["edge"])
+
+
+class ToolboxTests(unittest.TestCase):
+    """„Deine Befehle“ nach dem Sprung: vollständig, nichts von später, und jedes Beispiel läuft."""
+
+    def test_only_what_came_before(self):
+        import ast
+        from game import docs, toolbox
+        self.assertEqual({name for *_, names_, _, _ in toolbox.GROUPS for name in names_}, {name for name in docs.API if name in toolbox.TAUGHT})
+        for mission in range(len(missions.MISSIONS) + 1):
+            for group in toolbox.groups(mission):
+                self.assertTrue(all(toolbox.TAUGHT[name] < mission for name, *_ in group["commands"]))
+                used = {n.id for n in ast.walk(ast.parse(group["code"])) if isinstance(n, ast.Name)} & set(toolbox.TAUGHT)
+                self.assertTrue(all(toolbox.TAUGHT[name] < mission for name in used), (mission, group["key"], used))
+
+    def test_every_example_runs(self):
+        from game import toolbox, trials
+        from game.engine import Session
+        keys = [m.key for m in missions.MISSIONS]
+        for key, _, _, _, examples, _ in toolbox.GROUPS:
+            for since, code in examples:
+                for text in set(code):
+                    with self.subTest(key, since=since):
+                        world, folder = practice.field(missions.MISSIONS[keys.index(since) + 1]), tempfile.mkdtemp()
+                        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+                        with open(os.path.join(folder, "x.py"), "w", encoding="utf-8") as f:
+                            f.write(text)
+                        session = Session(world, folder, "x.py", realtime=False, max_time=120, trace=[])
+                        trials.follow(session, lambda: False)
+                        session.stop()
+                        run = trials.Run(session, world, folder)
+                        self.assertEqual((run.error, run.ended), (None, True))
+                        if key not in ("shop", "move"):
+                            self.assertTrue(run.lines or key == "fleet", text)
 
 
 class TakeawayTests(unittest.TestCase):

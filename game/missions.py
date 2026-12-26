@@ -185,8 +185,8 @@ def advance(world, code, skip_practice=False):
     """Hakt alle Missionen ab, die der Reihe nach erledigt sind."""
     while world.mission < len(MISSIONS):
         mission = MISSIONS[world.mission]
-        if mission.key in LATER and mission.key in world.practised and mission.key not in world.skipped:
-            pass   # schon geschafft, als sie noch weiter vorn stand
+        if (mission.key in world.ahead or mission.key in LATER and mission.key in world.practised) and mission.key not in world.skipped:
+            world.ahead.discard(mission.key)   # schon geschafft, als sie noch weiter vorn stand
         elif mission.done(world, code):
             world.learned(mission.key)
         elif skip_practice and mission.practice:

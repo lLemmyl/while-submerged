@@ -188,18 +188,23 @@ export class Editor {
       Wer absichtlich woandershin gescrollt hat, bleibt dort. */
   keepCursor() {
     const box = this.view.scrollDOM;
-    let height = box.clientHeight, top = box.scrollTop, kept = -1e9;
-    box.addEventListener('scroll', () => { if (box.clientHeight === height) top = box.scrollTop; });
+    let height = box.clientHeight, top = box.scrollTop, kept = false;   // kept: nachgeholt, und seitdem hat niemand woandershin gescrollt
+    const cursor = () => this.view.lineBlockAt(this.view.state.selection.main.head), inside = (line, from, room) => line.bottom > from && line.top < from + room;
+    box.addEventListener('scroll', () => {
+      if (box.clientHeight !== height) return;
+      top = box.scrollTop;
+      kept &&= inside(cursor(), top, height);
+    });
     new ResizeObserver(() => {
       const before = height;
       height = box.clientHeight;
       if (height === before || !height) return;
-      const { main } = this.view.state.selection, line = this.view.lineBlockAt(main.head);
-      // Wird das Feld in mehreren Schritten kleiner, hat der Editor den vorigen vielleicht noch gar nicht nachgeholt
-      const shown = performance.now() - kept < 500 || (line.bottom > top && line.top < top + before);
+      const { main } = this.view.state.selection, line = cursor();
+      // Wird das Feld in mehreren Schritten kleiner, hat der Editor den vorigen vielleicht noch gar nicht nachgeholt, auf langsamen Rechnern dauert das
+      const shown = kept || inside(line, top, before);
       if (before && shown && (line.bottom > box.scrollTop + height || line.top < box.scrollTop)) {
         this.view.dispatch({ effects: CM.EditorView.scrollIntoView(main.head, { y: 'nearest', yMargin: 6 }) });
-        kept = performance.now();
+        kept = true;
       }
       top = box.scrollTop;
     }).observe(box);

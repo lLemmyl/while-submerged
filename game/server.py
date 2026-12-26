@@ -22,7 +22,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import balance as B
-from . import coach, course, crash, desk, desktop, developer, docs, docs_en, feats, freeplay, headstart, lang, missions, names, news, parcel, practice, projects, riddles, sea, search, story, takeaway, trials
+from . import coach, course, crash, desk, desktop, developer, docs, docs_en, feats, freeplay, headstart, lang, missions, names, news, parcel, practice, projects, riddles, sea, search, story, takeaway, toolbox, trials
 from .engine import Session
 from .lang import pick, tr
 from .runner import API
@@ -568,6 +568,7 @@ class Game:
         """Der Spieler hat sich die Lösung zeigen lassen. Den Stern „Selbst gelöst“ gibt es dafür nicht."""
         if key in {m.key for m in missions.MISSIONS}:
             self.world.record.peeked.add(key)
+            headstart.peeked(self.world, key)
 
     def _complete(self, farm, changed):
         """Das zuletzt bearbeitete Programm, in dem schon alles vorkommt, was die Mission verlangt, oder None."""
@@ -843,6 +844,8 @@ class Game:
             slot.used = [name, *sorted(missions.used_files(ran, name) - {name})]
             slot.ran, slot.started = ran, world.time
             self.world.record.counts["starts"] += 1
+            if not self.training and name not in toolbox.FILES:
+                headstart.started(self.world, self.current)
             if slot is self.farm:
                 self.world.record.most("files", len(slot.used))
             world.passed.clear()
@@ -1179,19 +1182,41 @@ class Game:
         self.save()
         self._switch(self._create(name))
 
-    def cmd_placement(self, question, answer):
-        """Eine Antwort aus dem Fenster „Weiter vorn einsteigen“."""
-        return {"right": headstart.right(question, answer)}
+    def cmd_placement(self, answers, mix=0):
+        """Die nächste Frage im Fenster „Weiter vorn einsteigen“ oder das Ergebnis. answers: alle Antworten bisher."""
+        return headstart.ask(self.world, answers, mix)
 
     def cmd_head_start(self, key):
         """Setzt das laufende Spiel nach vorn, siehe headstart.py."""
         self.cmd_stop()
         self.cmd_end_practice()
         with self.lock:
-            if not headstart.begin(self.world, key):
+            if not headstart.begin(self.world, key, self.experienced and not self.developer):
                 raise UserError(tr("So weit bist du schon.", "You are already that far."))
             self._look_again()
         self.save()
+
+    def cmd_earlier(self):
+        """Wo man nach einem Sprung früher einsteigen kann."""
+        return {"places": headstart.earlier(self.world), "practice": self.experienced}
+
+    def cmd_head_back(self, key):
+        """Nach einem Sprung doch früher einsteigen. Die Übungen gehören dann wieder dazu, sonst wäre man gleich wieder dort."""
+        self.cmd_stop()
+        self.cmd_end_practice()
+        with self.lock:
+            if not headstart.back(self.world, key):
+                raise UserError(tr("Diesen Einstieg gibt es nicht.", "There is no such starting point."))
+            self._look_again()
+        if self.experienced:
+            self._change(experienced=False)
+        self.save()
+
+    def cmd_toolbox(self):
+        """Die Übersicht „Deine Befehle“, siehe toolbox.py"""
+        numbers = self._numbers()
+        found = toolbox.groups(self.world.mission)
+        return {"groups": [{**group, "teaches": [numbers[k] for k in group["teaches"] if k in self.world.skipped]} for group in found]}
 
     def cmd_load_game(self, run):
         self._existing(run)
@@ -1385,6 +1410,7 @@ class Game:
                 # Richtig getippt, aber noch nicht gestartet und zugesehen
                 "ready": bool(focus and focus.trial and focus.key in tried.proven and focus.key not in tried.shown),
                 "training": {"index": numbers[self.training.key], "done": self.trained, "field": self.on_field} if self.training else None,
+                "jump": {"to": world.jump["to"], "far": headstart.too_far(world)} if world.jump else None,
                 "refresh": numbers[offer.key] if offer else None, "skipped": sorted(numbers[k] for k in world.skipped if k in numbers),
                 "earned": list(world.record.earned), "stars": dict(world.record.stars), "riddles": sorted(world.riddles), "projects": sorted(world.projects), "free": freeplay.view(world), "sea": sea.view(shown, clock),
                 "drones": [[d.id, d.x, d.y] for d in shown.drones.values()],

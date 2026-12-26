@@ -60,6 +60,8 @@ class World:
         self.heard = False        # seit dem Spielstart schon ein Signal abgeholt?
         self.mission = 0                  # Nummer der aktuellen Mission
         self.skipped = set()              # Schlüssel übersprungener Missionen, zum Nachholen
+        self.ahead = set()                # schon geschafft, aber nach einem früheren Einstieg liegen sie wieder vor einem, siehe headstart.back
+        self.jump = None                  # der letzte Sprung nach vorn, siehe headstart.begin
         self.record = feats.Record()      # Statistik, Erfolge, Sterne
         self.sea = None                   # Ereignisse im Meer, siehe sea.py
         self.free = freeplay.Free()       # Tagesaufgabe und eigenes Ziel nach der Station
@@ -549,7 +551,7 @@ class World:
         d = self.drones[0]
         return {"version": SAVE_VERSION, "time": self.time, "items": self.items, "total": self.total,
                 "levels": self.levels, "won_at": self.won_at, "solved": self.solved, "kinds": sorted(self.kinds),
-                "missions": missions.finished(self.mission), "skipped": sorted(self.skipped), "attempts": sorted(self.attempts),
+                "missions": missions.finished(self.mission), "skipped": sorted(self.skipped), "attempts": sorted(self.attempts), "ahead": sorted(self.ahead), "jump": self.jump,
                 "record": self.record.to_dict(), "practised": self.practised, "riddles": sorted(self.riddles), "projects": sorted(self.projects), "refreshed": self.refreshed,
                 "station_at": self.station_at, "free": self.free.to_dict(), "sea": self.sea, "glut": self.glut,
                 "relic": self.relic, "drone": [d.x, d.y],
@@ -578,6 +580,8 @@ class World:
             solved = data.get(name)
             setattr(w, name, {key for key in solved if isinstance(key, str)} if isinstance(solved, list) else set())
         w.refreshed, w.attempts = data.get("refreshed", 0), set(data.get("attempts", ()))
+        from . import headstart   # braucht seinerseits World
+        w.ahead, w.jump = {k for k in data.get("ahead", ()) if isinstance(k, str)}, headstart.load(data.get("jump"))
         w.station_at = data.get("station_at")
         w.free = freeplay.Free.from_dict(data.get("free"))
         w.kinds = set(data.get("kinds", ()))

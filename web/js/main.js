@@ -6,7 +6,7 @@ import { DeveloperBar } from './developer.js';
 import { Editor } from './editor.js';
 import { Ending } from './ending.js';
 import { locale, setLanguage, tr } from './lang.js';
-import { openHeadStart } from './headstart.js';
+import { openEarlier, openHeadStart, openToolbox } from './headstart.js';
 import { badge } from './badges.js';
 import { drawing, turnPage, Pages } from './book.js';
 import { bars, FreePlay } from './freeplay.js';
@@ -796,6 +796,7 @@ function drawMission() {
   drawPractice();
   drawRiddles();
   drawProjects();
+  drawJump();
   const buy = goals.length > 0 && goals.every(([, have, need]) => have >= need), wants = Boolean(tasks()[index]?.upgrade);
   $('#mission-buy').classList.toggle('call', buy);
   $('#mission-buy').classList.toggle('goal', wants && !buy);   // leuchten soll immer nur eins, hier reicht vorher ein Pfeil
@@ -1215,10 +1216,43 @@ const setExperienced = guard(async (on) => {
 const stationsAhead = () => game.stations.filter((s) => s.index > (state.mission ?? game.missions.length));
 function skipAhead() {
   $('#menu').hidden = true;
-  const ahead = stationsAhead(), past = !ahead.length;   // am Ende angekommen: nur im Entwicklermodus zu öffnen, dann mit allen
-  openHeadStart($('#head'), { stations: past ? game.stations : ahead, paint, check: async (question, answer) => (await api('placement', { question, answer })).right,
+  const ahead = stationsAhead(), past = !ahead.length, mix = Math.random();   // am Ende angekommen: nur im Entwicklermodus zu öffnen, dann mit allen
+  guard(() => openHeadStart($('#head'), { stations: past ? game.stations : ahead, begun: state.mission !== 0, paint, guard, ask: (answers) => api('placement', { answers, mix }),
     stock: (items) => items.map(([item, amount]) => amountOf(item, amount)),
-    begin: guard(async (key) => { await save(); await (past ? api('dev', { action: 'jump', key }) : api('head_start', { key })); reload(); }) });
+    begin: guard(async (key) => { await save(); seen.drop('tools:', 'stay:'); await (past ? api('dev', { action: 'jump', key }) : api('head_start', { key })); reload(); }) }))();
+}
+
+/** „Deine Befehle“: was man bis hierher benutzt hätte. Nach einem Sprung geht es einmal von selbst auf. */
+const openTools = guard(async () => {
+  $('#menu').hidden = true;
+  const { groups } = await api('toolbox');
+  if (!groups.length) return;
+  openToolbox($('#tools'), { groups, paint, title: (index) => game.missions[index].title,
+    attempt: guard(async (name, code) => {
+      if (!(name in scripts)) { await api('save_script', { name, content: code }); scripts[name] = disk[name] = code; }   // was schon da ist, bleibt, wie es ist
+      $('#tools').close();
+      openScript(name);
+      drawFiles();
+      editor.focus();
+    }),
+    catchUp: (index) => { $('#tools').close(); openPractice(index); } });
+});
+
+/** Nach einem Sprung doch ein Stück zurück, siehe headstart.back auf dem Server. */
+const goEarlier = guard(async () => {
+  $('#menu').hidden = true;
+  const { places, practice } = await api('earlier');
+  if (places.length) openEarlier($('#head'), { places, practice, back: guard(async (key) => { await save(); seen.drop('tools:', 'stay:'); await api('head_back', { key }); reload(); }) });
+});
+
+function drawJump() {
+  const { jump } = state, bar = $('#earlier');
+  put($('#open-back'), 'hidden', !jump);
+  put($('#open-tools'), 'hidden', !jump && !state.skipped.length);
+  put(bar, 'hidden', !jump?.far || seen.has(`stay:${jump.to}`) || Boolean(state.training) || tour.active || !$('#outdated').hidden);
+  if (!jump || seen.has(`tools:${jump.to}`) || view !== 'play' || tour.active || document.querySelector('dialog[open]')) return;
+  seen.add(`tools:${jump.to}`);
+  openTools();
 }
 
 const setExplain = guard(async (on) => {
@@ -2505,6 +2539,9 @@ async function start() {
   });
   for (const id of ['#mission-news', '#mission-riddle', '#mission-project']) $(id).dataset.new = tr('Neu', 'New');
   $('#open-head').onclick = skipAhead;
+  $('#open-back').onclick = $('#earlier button').onclick = goEarlier;
+  $('#earlier .close').onclick = () => { seen.add(`stay:${state.jump.to}`); $('#earlier').hidden = true; };
+  $('#open-tools').onclick = openTools;
   $('#experienced').checked = game.experienced;
   $('#experienced').onchange = (e) => setExperienced(e.target.checked);
   $('#explain').checked = game.explain;
