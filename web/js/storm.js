@@ -14,6 +14,10 @@ export const SHOTS = { wide: 0, bow: 9, inside: 15, wave: 21.4, after: 28.1 };
 
 /** Blitze: Sekunde, Stärke, Richtung (0 = mitten im Bild), sichtbare Zacke. Mehr als drei Sekunden Abstand und nur ein weiches Nachzucken, nie ein Flackern */
 export const BOLTS = [[3.4, 0.75, -0.30, 1], [7.6, 0.45, 0.5, 0], [11.8, 0.6, 0.3, 0], [16.4, 0.45, -0.3, 0], [19.8, 1, 0.12, 1], [23.9, 0.85, -0.20, 1], [29.2, 0.9, 0.24, 1], [33.4, 0.7, -0.26, 1], [38.6, 0.8, 0, 0], [42.4, 0.55, 0, 0]];
+
+let known;
+/** Die beiden Fahrten: erst gegen die Wellen an, dann quer vor der großen. Bild und Ton nehmen dieselben */
+export const voyages = () => known ??= [voyage({ from: 0, to: SHOTS.inside, at: [2, 7], heading: 2.25, pace: 2.2 }), voyage({ from: SHOTS.inside, to: STORM, heading: 0.05, doomed: true })];
 /** Helligkeit des Blitzes: schnell da, ein Nachzucken, dann langsam weg */
 export function bolt(t, calm = false) {
   let light = 0, last = BOLTS[0];
@@ -172,9 +176,9 @@ function spray(rides) {
     add([x, Math.max(-0.4, chop(x, z, t)[0] - 0.35 + next() * 0.4), z], wayOn(PACE * (0.75 + next() * 0.5), 0.5 + next() * 1.5, either() * 0.6), t, 0.9 + next() * 0.9, mist ? 0.35 + next() * 0.65 : drop() * 1.3, mist ? 1.5 : 0);
   }
   for (const ride of rides) for (const { t, at, force, yaw, v } of ride.slams) {   // der Bug schlägt ein: ein Fächer nach beiden Seiten
-    const c = Math.cos(yaw), s = -Math.sin(yaw), many = Math.round(Math.min(1500, 520 * force));
+    const c = Math.cos(yaw), s = -Math.sin(yaw), many = Math.round(Math.min(1700, 420 + 520 * force));
     for (let i = 0; i < many; i++) { const mist = i % 12 === 0, w = next() < 0.5 ? -1 : 1, out = 0.5 + next() * 2.2, up = next() ** 1.5 * (1.0 + 1.5 * force), back = next() * 1.9;
-      add([at[0] - c * back - s * w * 0.35, at[1] - 0.05, at[2] - s * back + c * w * 0.35], [v[0] - s * w * out + rx * 0.6 + c * 0.4, 0.5 + up, v[2] + c * w * out + rz * 0.6 + s * 0.4], t - 0.08 + next() ** 2 * 0.55, mist ? 1.5 + next() : 1.1 + next() * 0.9, mist ? 0.22 + next() * 0.45 : drop(), Number(mist)); }
+      add([at[0] - c * back - s * w * 0.35, at[1] - 0.05, at[2] - s * back + c * w * 0.35], [v[0] - s * w * out + rx * 0.6 + c * 0.4, 0.5 + up, v[1] + c * w * out + rz * 0.6 + s * 0.4], t - 0.08 + next() ** 2 * 0.55, mist ? 1.5 + next() : 1.1 + next() * 0.9, mist ? 0.22 + next() * 0.45 : drop(), Number(mist)); }
   }
   for (const ride of rides) for (let i = 0; i < 1500; i++) {   // Wasser läuft vom Deck ab
     const t = ride.from + next() * (ride.to - ride.from), [x, y, z, yaw, , roll, wet, deep] = ride.at(t); if (wet < 0.12 || deep > 0.93 || next() > wet * 1.3) continue;
@@ -228,7 +232,7 @@ export class Storm {
     this.camera = new T.PerspectiveCamera(36, 1, 0.3, 1200);
     this.calm = false;   // „Weniger Bewegung“: Blitze als ruhiges Licht
     // Zwei Fahrten: Erst kämpft sie sich gegen die See an, dann liegt sie quer
-    this.rides = [voyage({ from: 0, to: SHOTS.inside, at: [2, 7], heading: 2.25, pace: 1.5 }), voyage({ from: SHOTS.inside, to: STORM, heading: 0.05, doomed: true })];
+    this.rides = voyages();
     const shared = this.shared = { tSand: uniforms.tSand, uSwell: { value: 0 }, uAge: { value: 0 }, uScale: this.scale = { value: 800 }, uAspect: { value: 1.6 }, uBolt: { value: V() }, uCenter: { value: new T.Vector2() }, uGlowAt: { value: new T.Vector2(0, 1) }, uClear: { value: 0 },
       uRogue: { value: new T.Vector4() }, uLip: { value: new T.Vector4() }, uBoat: { value: new T.Vector4(0, 0, 1, 0) }, uSink: { value: new T.Vector4() }, uLamps: { value: new T.Vector4(0.5, 1, 0, 1) } };
     const dome = new T.ShaderMaterial({ side: T.BackSide, depthWrite: false, uniforms: shared, fragmentShader: DOME_FRAGMENT,
@@ -304,7 +308,10 @@ export class Storm {
       c.position.set(px, float(px, pz, 0.9, 0.55, 2.3), pz); glance.set(bx, 0.55 + by * 0.4, bz); fov = 27;
     } else if (age < SHOTS.inside) {   // dicht am Bug
       const u = (age - SHOTS.bow) / (SHOTS.inside - SHOTS.bow), [px, pz] = from(5.3 - 0.5 * u, (3.3 - 0.5 * u) * far);
-      c.position.set(px, float(px, pz, 0.45, 0.85, 1.15), pz); glance.set(bx + along[0] * 1.0, by * 0.75 + y * 0.25 + 0.55, bz + along[1] * 1.0); fov = 42; nod *= 1.6;
+      glance.set(bx + along[0] * 1.0, by * 0.75 + y * 0.25 + 0.55, bz + along[1] * 1.0);
+      // Keine Welle darf ihr länger die Sicht nehmen: So hoch muss die Kamera, damit sie über alles dazwischen hinwegsieht
+      const see = this.steady(age, 1.0, (t) => [Math.max(...[0.25, 0.45, 0.65].map((k) => (swell(lerp(px, bx, k), lerp(pz, bz, k), t) + 0.05 - (by + 0.45) * k) / (1 - k))), 0, 0])[0];
+      c.position.set(px, Math.min(4.2, Math.max(float(px, pz, 0.45, 0.85, 1.15), see)), pz); fov = 42; nod *= 1.6;
     } else if (inside) {   // innen, der Blick geht nach Backbord hinaus
       const p = glance.set(0.45, 0.42, -0.95).applyEuler(boat.rotation).add(boat.position); c.position.copy(p); fov = 45;
     } else if (age < SHOTS.after) {   // tief im Wellental davor: Die Wand wächst hinter ihr und bricht

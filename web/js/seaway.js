@@ -51,7 +51,7 @@ const FLOAT = sunk(0.16);   // so tief liegt sie in ruhigem Wasser
  *  take: from, to, at (Platz), heading (0 = Bug nach x), pace (Fahrt voraus) */
 export function voyage({ from, to, at = [0, 0], heading, pace = 0, doomed = false }) {
   const STEP = 1 / 60, WARM = 7, frames = [], slams = [];
-  let [x, z] = at, y = swell(x, z, from - WARM), vx = 0, vy = 0, vz = 0, yaw = heading, wyaw = 0, pitch = 0, wpitch = 0, roll = 0, wroll = 0, wet = 0, calm = 0;
+  let [x, z] = at, y = swell(x, z, from - WARM), vx = 0, vy = 0, vz = 0, yaw = heading, wyaw = 0, pitch = 0, wpitch = 0, roll = 0, wroll = 0, wet = 0, calm = 0, gap = 0;
   for (let t = from - WARM; t <= to + 0.1; t += STEP) {
     const c = Math.cos(yaw), s = -Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch), flood = doomed ? Math.max(0, t - HIT - 0.4) : 0;
     let fy = -G, turn = 0, fx = 0, fz = 0, spin = 0, hit = 0, deep = 0;
@@ -74,9 +74,9 @@ export function voyage({ from, to, at = [0, 0], heading, pace = 0, doomed = fals
     pitch = clamp(pitch, -1.1, 1.1);
     if (t < from - 1e-6) continue;
     // Der Bug schlägt ein: Wie heftig, merkt sich die Gischt
-    const bow = [x + c * 2.9 * cp, y + 2.9 * sp, z + s * 2.9 * cp], h = swell(bow[0], bow[2], t), into = (swell(bow[0], bow[2], t + 0.03) - swell(bow[0], bow[2], t - 0.03)) / 0.06 - (vy + wpitch * 2.9);
+    const bow = [x + c * 2.9 * cp, y + 2.9 * sp, z + s * 2.9 * cp], h = swell(bow[0], bow[2], t), into = (h - bow[1] - gap) / STEP; gap = h - bow[1];
     calm -= STEP;
-    if (h > bow[1] - 0.1 && into > 1.15 && calm < 0) { slams.push({ t, at: [bow[0], h, bow[2]], force: into, yaw, v: [vx, vz] }); calm = 1.1; }
+    if (h > bow[1] - 0.1 && into > 0.6 && calm < 0 && t > from + 1) { slams.push({ t, at: [bow[0], h, bow[2]], force: into, yaw, v: [vx, vz] }); calm = 1.1; }
     const over = swell(x, z, t) - y; wet = Math.max(wet - STEP * 0.42, smooth(over, 0.35, 0.95), smooth(h - bow[1], 0.2, 0.9) * 0.9);   // so nass ist das Deck: Es läuft langsam wieder ab
     frames.push([x, y, z, yaw, pitch, roll, wet, deep]);
   }

@@ -2195,7 +2195,7 @@ const untouched = () => state.mission === 0 && !state.running && !state.training
 const opening = guard(async (again = false) => {
   if (view === 'ending' || !scene.ready) return;
   const before = view, box = $('#prologue'), line = box.querySelector('p'), veil = box.querySelector('.veil'), years = box.querySelector('.years'), count = years.querySelector('span');
-  let skipped = false, cue = 0, calm = scene.reduced;   // calm wird es auch, wenn der Rechner für den Film zu langsam ist
+  let skipped = false, calm = scene.reduced;   // calm wird es auch, wenn der Rechner für den Film zu langsam ist
   $('#skip').onclick = () => { skipped = true; };
   store.set('opening', game.run_id);
   for (const id of ['#upgrades', '#coach', '#handbook']) sheet(id, false);
@@ -2207,15 +2207,17 @@ const opening = guard(async (again = false) => {
   box.hidden = false;
   show('ending');
   $('#skip').focus();
-  sound.quiet(true);
+  const tape = sound.film().catch(() => null);   // die Tonspur rechnet ihre Klänge aus, während der Film vorbereitet wird
   try {
     await Promise.race([scene.preparePrologue(), (async () => { while (!skipped) await pause(60); })()]);
     if (!skipped) {
-      const { prologue } = scene, { CUT, HEARD, SAID, SHOWN } = await import('./prologue.js'), words = filmTexts(), texts = Object.entries(SAID).map(([key, [from, to]]) => [from, to, words[key]]), near = (s, at, half) => Math.max(0, 1 - Math.abs(s - at) / half);
+      const { prologue } = scene, { CUT, SAID, SHOWN } = await import('./prologue.js'), words = filmTexts(), texts = Object.entries(SAID).map(([key, [from, to]]) => [from, to, words[key]]), near = (s, at, half) => Math.max(0, 1 - Math.abs(s - at) / half);
+      const reel = await tape;
       prologue.begin(scene.reduced);
       await animate(1e9, () => {
         const { s } = prologue, part = prologue.shown % SHOWN;
-        if (prologue.calm && !calm) { calm = true; box.classList.add('stills'); sound.film('stop'); }
+        if (prologue.calm && !calm) { calm = true; box.classList.add('stills'); }
+        reel?.follow(s, prologue.calm);
         // Schwarzblenden an den Schnitten. Bei „Weniger Bewegung“ zwischen allen Bildern
         veil.style.opacity = (calm ? Math.max(0, 1 - part / 0.7, 1 - (SHOWN - part) / 0.7) : Math.max(1 - s / 1.6, near(s, CUT.wave, 0.22) * 1.2, near(s, CUT.after, 0.55) * 1.35, near(s, CUT.sink, 0.7) * 1.4, near(s, CUT.ground, 0.35) * 1.25, near(s, CUT.boat - 0.1, 0.55) * 1.3)).toFixed(3);
         const text = calm ? texts.findLast(([at]) => at <= s + 1.4) : texts.find(([at, to]) => s >= at && s < to);
@@ -2224,12 +2226,11 @@ const opening = guard(async (again = false) => {
         const rolling = s > CUT.years + 0.7 && s < CUT.boat - 0.45;
         years.classList.toggle('on', rolling);
         if (rolling) flaps(count, String(calm ? 0 : prologue.years).padStart(2, '0'), 2);
-        while (cue < HEARD.length && HEARD[cue][0] <= s) { const [at, name, level] = HEARD[cue++]; if (!calm && s - at < 1) sound.film(name, level); if (name === 'years') sound.quiet(false); }
       }, () => skipped || prologue.over || prologue !== scene.prologue);
     }
   } finally {
     // Übersprungen wird mit einer kurzen Blende, sonst springt das Bild. Am Ende steht die Kamera ohnehin schon richtig
-    sound.film('stop'); sound.quiet(false);
+    await tape; sound.filmed(skipped);
     if (skipped) { veil.style.opacity = 1; await pause(60); }
     scene.endPrologue();
     line.classList.remove('on'); years.classList.remove('on');

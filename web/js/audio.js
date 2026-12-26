@@ -106,7 +106,8 @@ export class Sound {
   }
 
   sea() {
-    const c = this.ctx, deep = this.loop('lowpass', 210, 0.5, this.music), hiss = this.loop('bandpass', 620, 0.10, this.music);
+    const c = this.ctx, ambient = this.ambient = c.createGain(); ambient.connect(this.music);
+    const deep = this.loop('lowpass', 210, 0.5, ambient), hiss = this.loop('bandpass', 620, 0.10, ambient);
     for (const [target, rate, depth] of [[deep.filter.frequency, 0.05, 90], [deep.gain.gain, 0.083, 0.16], [hiss.gain.gain, 0.031, 0.06]]) {
       const lfo = c.createOscillator(), amount = c.createGain();
       lfo.frequency.value = rate;
@@ -187,7 +188,7 @@ export class Sound {
 
   compose() {
     const c = this.ctx, t = c.currentTime;
-    if (c.state !== 'running' || !this.volume.music) return;
+    if (c.state !== 'running' || !this.volume.music || this.reel) return;
     const mood = MOODS[this.mood];
     if (t >= this.nextChord - 0.5) {
       const notes = this.nextNotes(), wait = mood.wait + Math.random() * 3;
@@ -409,56 +410,22 @@ export class Sound {
     for (let i = 0; i < 20; i++) this.play({ at: 2.7 + i * 0.35, f: hertz(note(i)), length: 1.7, level: 0.028 + i * 0.0016, type: 'triangle', wet: 1 });
   }
 
-  /**
-   * Ton zum Film am Anfang, siehe opening() in main.js. Alles läuft über einen eigenen Regler, damit beim Überspringen sofort Ruhe ist.
-   * cue: storm, thunder, wave, under, ground, years, boat, crash, dark, wake, home, stop
-   */
-  film(cue, level = 1) {
+  /** Die Tonspur zum Film am Anfang, siehe reel.js. Solange sie läuft, schweigen Meer und Musik des Spiels. rides: die Fahrten des Boots, siehe storm.js */
+  async film(rides) {
+    if (!this.ctx) return null;
+    const { Reel } = await import('./reel.js');
+    this.ambient.gain.setTargetAtTime(0, this.ctx.currentTime, 0.4);
+    return this.reel = new Reel(this, rides);
+  }
+
+  /** Der Film ist zu Ende: Das Meer kommt zurück, und die Musik macht mit dem Akkord weiter, der auf den letzten des Films folgt */
+  filmed(skipped) {
     if (!this.ctx) return;
-    const c = this.ctx, t = c.currentTime;
-    if (cue === 'stop') {
-      if (!this.reel) return;
-      const { reel } = this;
-      this.reel = null;
-      reel.gain.gain.setTargetAtTime(0, t, 0.25);
-      setTimeout(() => { for (const { source } of reel.loops) source.stop(); reel.gain.disconnect(); }, 1500);
-      return;
-    }
-    if (!this.reel) { this.reel = { gain: c.createGain(), loops: [], named: {} }; this.reel.gain.connect(this.effects); }
-    const { gain, loops, named } = this.reel;
-    /** Rauschen, das zu einer Lautstärke und Klangfarbe hin wandert. name: läuft weiter, bis es wieder angesprochen wird */
-    const wash = (name, type, frequency, volume, slow = 0.6) => {
-      const n = named[name] ??= this.loop(type, frequency, 0, gain);
-      if (!loops.includes(n)) loops.push(n);
-      n.filter.frequency.setTargetAtTime(frequency, t, slow); n.gain.gain.setTargetAtTime(volume * level, t, slow);
-    };
-    const gust = (type, from, to, length, volume, at = 0, rise = 0.2) => {
-      const n = this.loop(type, from, 0, gain), begin = t + at;
-      loops.push(n);
-      n.filter.frequency.setValueAtTime(from, begin); n.filter.frequency.exponentialRampToValueAtTime(to, begin + length);
-      n.gain.gain.setValueAtTime(0, begin); n.gain.gain.linearRampToValueAtTime(volume * level, begin + length * rise); n.gain.gain.linearRampToValueAtTime(0, begin + length);
-    };
-    const tone = (options) => this.tone(gain, this.effectHall, { ...options, level: options.level * level });
-    if (cue === 'storm') {
-      wash('wind', 'bandpass', 420, 0.75); wash('rain', 'highpass', 3400, 0.055); wash('deep', 'lowpass', 150, 0.85);
-      for (const [at, f] of [[0.6, 640], [3.0, 520], [6.6, 760], [9.0, 560]]) gust('bandpass', f, f * 1.9, 3.2, 0.36, at, 0.5);
-    }
-    if (cue === 'thunder') { gust('lowpass', 420, 70, 3.4, 1.5, 0.35, 0.06); gust('lowpass', 160, 48, 4.6, 1.2, 0.7, 0.2); }
-    if (cue === 'wave') { gust('lowpass', 300, 1700, 1.1, 0.9, 0, 0.8); gust('bandpass', 1900, 300, 2.6, 1.3, 0.8, 0.06); tone({ at: 0.85, f: 52, to: 38, length: 1.5, level: 0.34 }); for (const [at, f] of [[1.5, 74], [2.6, 61], [3.7, 55]]) tone({ at, f, to: f * 0.72, length: 1.5, attack: 0.25, level: 0.10, type: 'sawtooth', cut: 420, wet: 0.9 }); }
-    if (cue === 'under') {   // unter Wasser ist der Sturm nur noch ein dumpfes Grollen, dafür ächzt das Blech
-      wash('wind', 'lowpass', 120, 0.30, 0.25); wash('rain', 'highpass', 3400, 0, 0.1); wash('deep', 'lowpass', 95, 1.0, 0.3); wash('air', 'bandpass', 760, 0.20, 0.5);
-      for (const [at, f] of [[0.4, 92], [2.1, 70], [3.6, 83], [4.9, 58]]) tone({ at, f, to: f * 0.66, length: 2.0, attack: 0.4, level: 0.10, type: 'sawtooth', cut: 360, wet: 1.2 });
-    }
-    if (cue === 'ground' || cue === 'crash') { const k = cue === 'ground' ? 1 : 0.6; tone({ f: 48, to: 30, length: 1.6, level: 0.42 * k }); gust('lowpass', 520, 90, 2.4, 1.2 * k, 0, 0.04); tone({ at: 0.35, f: 128, to: 82, length: 1.7, attack: 0.1, level: 0.09 * k, type: 'sawtooth', cut: 520, wet: 1.2 }); wash('air', 'bandpass', 700, 0.04, 0.9); }
-    if (cue === 'years') { wash('wind', 'lowpass', 90, 0, 0.8); wash('air', 'bandpass', 500, 0, 0.6); wash('deep', 'lowpass', 180, 0.45, 1.2); for (let i = 0; i < 15; i++) tone({ at: 0.9 + i * 0.52, f: hertz(note([0, 4, 7, 9, 11, 14, 16][i % 7])) * (i > 7 ? 2 : 1), attack: 0.05, length: 2.4, level: 0.030, type: 'triangle', wet: 1.4 }); }
-    if (cue === 'boat') {   // ruhiges Summen, der Sonar tastet sich heran. Der zweite und dritte Ton bekommen ein Echo: Da ist etwas
-      wash('air', 'bandpass', 640, 0.07, 0.5); wash('hum', 'lowpass', 130, 0.55, 0.5);
-      [0.5, 1.8, 3.1].forEach((at, i) => { tone({ at, f: 1180, length: 0.9, level: 0.040, wet: 1.5 }); if (i) tone({ at: at + 0.42, f: 1180, length: 0.7, level: 0.016, wet: 1.5 }); });
-    }
-    if (cue === 'fail') { wash('hum', 'lowpass', 40, 0, 0.25); wash('air', 'bandpass', 980, 0.18, 0.3); tone({ f: 128, to: 40, length: 1.5, level: 0.12, type: 'sawtooth', cut: 600, wet: 0.5 }); for (let i = 0; i < 3; i++) tone({ at: 0.35 + i * 0.62, f: 880, length: 0.16, level: 0.040, type: 'square', cut: 1900, wet: 0.7 }); }   // der Strom fällt aus, ein Warnton
-    if (cue === 'dark') { tone({ f: 190, to: 34, length: 1.7, level: 0.14, type: 'sawtooth', cut: 640, wet: 0.5 }); wash('air', 'bandpass', 500, 0, 0.3); wash('deep', 'lowpass', 90, 0.22, 0.8); }
-    if (cue === 'wake') [[0, 0], [0.42, 4], [0.60, 7], [0.78, 12]].forEach(([at, k]) => tone({ at, f: hertz(note(k)) * 2, length: 0.34, level: 0.060, type: 'triangle', wet: 0.9 }));
-    if (cue === 'home') { wash('deep', 'lowpass', 160, 0.30, 1.5); [0, 4, 7, 11, 12].forEach((k, i) => tone({ at: i * 0.55, f: hertz(note(k)), attack: 0.2, length: 3.0, level: 0.042, type: 'triangle', wet: 1.2 })); }
+    const t = this.ctx.currentTime;
+    this.reel?.stop(skipped); this.reel = null;
+    this.ambient.gain.setTargetAtTime(1, t, skipped ? 0.6 : 2.5);
+    [this.phrase] = MOODS[this.mood].phrases; this.queue = this.phrase.slice(skipped ? 0 : 1); this.notes = this.phrase[0]; this.resting = false;
+    this.nextChord = t + (skipped ? 0.6 : 1.2); this.nextBell = t + (skipped ? 1.5 : 6); this.nextPulse = t;
   }
 
   /** Die Meridian bricht durch die Wellen und schlägt auf, siehe horizon.js */
