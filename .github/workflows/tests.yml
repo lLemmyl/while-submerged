@@ -59,6 +59,7 @@ jobs:
       - run: node tests/governor.mjs
       - run: node tests/played.mjs
       - run: node tests/shrink.mjs
+      - run: node tests/score.mjs
       - run: node tests/search.mjs
       # Hier wird wirklich gezeichnet, vom Prozessor: wie ein sehr alter PC. Die Grafik muss schnell ganz heruntergehen.
       - run: node tests/clicks/slowpc.mjs

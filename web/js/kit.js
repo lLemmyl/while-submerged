@@ -1,5 +1,5 @@
 // Spielt die Klänge aus foley.js. Ausgerechnet werden sie nebenher in einem Worker, das dauert ein paar Sekunden. Solange einer fehlt, bleibt es an seiner Stelle still.
-const made = {}, wanted = new Set(), waiting = [];
+const made = {}, wanted = new Set(), waiting = [], always = new Set();
 let worker, busy = false;
 
 async function next() {
@@ -18,8 +18,9 @@ async function next() {
   busy = false; next();
   if (!busy) { worker?.terminate(); worker = null; }   // alles fertig, der Speicher wird frei
 }
-/** Diese Klänge werden bald gebraucht. first: vor allen anderen */
-export function prepare(names, first = false) {
+/** Diese Klänge werden bald gebraucht. first: vor allen anderen, stay: Sie bleiben, solange das Spiel läuft */
+export function prepare(names, first = false, stay = false) {
+  if (stay) for (const name of names) always.add(name);
   const fresh = names.filter((name) => !wanted.has(name) || first && waiting.includes(name));
   for (const name of fresh) { wanted.add(name); const i = waiting.indexOf(name); if (i >= 0) waiting.splice(i, 1); }
   if (first) waiting.unshift(...fresh); else waiting.push(...fresh);
@@ -27,7 +28,7 @@ export function prepare(names, first = false) {
 }
 export const ready = (names) => names.every((name) => made[name]);
 /** Was nur der Film brauchte, muss danach keinen Speicher mehr belegen */
-export function forget(names) { for (const name of names) { delete made[name]; wanted.delete(name); } }
+export function forget(names) { for (const name of names) if (!always.has(name)) { delete made[name]; wanted.delete(name); } }
 
 export class Kit {
   constructor(context) { this.ctx = context; this.buffers = {}; }

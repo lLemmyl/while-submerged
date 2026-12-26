@@ -1266,7 +1266,7 @@ function showTopics() {
       ? el('button', { type: 'button', className: done ? 'done' : '', textContent: `${done ? '✓ ' : ''}${title}`, onclick: () => { box.close(); $('#missions').close(); openNews(i); } })
       : el('span', { textContent: title })))))));
   box.querySelector('.close').onclick = () => box.close();
-  sound.open();
+  sound.open(true);
   box.showModal();
   box.querySelector('.topics-list').focus();
   [...box.querySelectorAll('.topics-list .done')].at(-1)?.scrollIntoView({ block: 'center' });
@@ -1287,7 +1287,7 @@ function openNews(index = taskNumber(), told = false) {
   if (story) seen.add(`log:${start.key}`);
   if (index === mission) seen.add(`news:${m.key}`);
   $('#mission-news').classList.remove('new');
-  sound.open();
+  sound.open(true);
   news.open(m.concepts, m.book == null ? null : () => showBook(m.book), m.challenge, m.names, story, game.pictures[m.book]);
 }
 
@@ -1552,7 +1552,7 @@ function nextMessage() {
   toast.replaceChildren(...(signs.length > 1 ? [el('div', { className: 'signs' }, ...signs.slice(0, 6).map((name) => badge(name, true)))] : signs.map((name) => badge(name, true))), el('small', { textContent: kind }), el('strong', { textContent: title }), ...(prizes.length ? [el('div', { className: 'prizes' }, ...prizes)] : []), ...(reward ? [el('em', { textContent: reward })] : []), el('span', { textContent: text }));
   toast.hidden = false;
   if (pay) flyLoot(pay, prizes);
-  if (rank) sound.upgrade();
+  if (rank) sound.medal();
   messages.since = now;
   messages.hold = Math.max(big ? 4600 : pay ? 3300 : 2800, Math.min(4600, 1500 + 32 * `${kind}${title}${text}${reward}`.length));
   clearTimeout(toastTimer);
@@ -1565,7 +1565,7 @@ const STARS = () => ({ o: tr('Selbst gelöst', 'Solved on your own'), s: tr('Kur
 const newStars = (now = '', before = '') => Object.entries(STARS()).filter(([k]) => now.includes(k) && !before.includes(k)).map(([, name]) => `★ ${name}`).join('   ');
 
 const showProgress = guard(async () => {
-  sound.open();
+  sound.open(true);
   await stopwatch.flush().catch(() => {});
   board.open(await api('progress'));
 });
@@ -1898,7 +1898,7 @@ function drawLinks() {
 }
 
 function sheet(id, open = $(id).hidden) {
-  if (open) sound.open();
+  if (open) sound.open(id === '#handbook');
   const book = $('#handbook'), shut = book.hidden;
   for (const other of ['#upgrades', '#handbook', '#coach']) $(other).hidden = other !== id || !open;
   if (shut !== book.hidden) { swingCover(book, shut); if (!shut && !open) sound.shut(document.documentElement.classList.contains('still')); }
@@ -2318,7 +2318,7 @@ function receive(next) {
     if (e[0] === 'ping') sound.ping();
     else if (e[0] === 'flash') sound.build();
     else if (e[3].startsWith('+')) sound.gain(Object.keys(resources).find((k) => resources[k].color === e[4]));
-    else sound.error();
+    else sound.warn();
   });
   for (const [output, list] of [[farmOutput, next.log], [labOutput, next.lab.log]]) {
     for (const [kind, text] of list) {
@@ -2521,8 +2521,8 @@ function buildDeveloper() {
     daytime: (value) => { scene.wonders.fixed = value || null; },
     wonder: (name) => { play(); scene.wonders.play(name); },
     leave: guard(async () => { await changeRun('developer', { on: false }); store.set('script', 'main.py'); location.reload(); }),
-    sounds: { ...Object.fromEntries(['click', 'open', 'launch', 'halt', 'build', 'error', 'ping', 'upgrade', 'unlocked', 'bolt', 'page', 'visit', 'whale', 'rise'].map((name) => [name, () => sound[name]()])),
-      ...Object.fromEntries(['nodule', 'ore', 'crystal', 'data', 'relic', 'pearl'].map((item) => [`gain ${item}`, () => sound.gain(item)])),
+    sounds: { ...Object.fromEntries(['click', 'open', 'page', 'shut', 'launch', 'halt', 'build', 'error', 'warn', 'ping', 'bolt', 'upgrade', 'unlocked', 'medal', 'right', 'visit', 'whale'].map((name) => [name, () => sound[name]()])),
+      ...Object.fromEntries(['nodule', 'ore', 'crystal', 'data', 'relic', 'pearl', 'coin', 'alloy', 'glass', 'circuit', 'engine', 'module'].map((item) => [`gain ${item}`, () => sound.gain(item)])),
       arrive: () => { for (let i = 0; i < 6; i++) setTimeout(() => sound.arrive(i / 6, i === 5), i * 75); }, mission: () => sound.mission(), 'mission section': () => sound.mission('section'), 'mission smart': () => sound.mission('smart') },
     scenes: {
       [tr('Anfang', 'Opening')]: () => opening(true), [tr('Auftauchen', 'Surfacing')]: () => finale('surface'), [tr('Station', 'Station')]: () => finale('station'),
@@ -2854,7 +2854,7 @@ async function start() {
       skipAhead.offer = false;
     } });
   riddles = new Riddles($('#riddles'), { paint, open: openRiddles, solved: () => state.riddles,
-    check: async (key, answer) => { const result = await api('riddle', { key, answer }); if (result.right) sound.upgrade(); return result; },
+    check: async (key, answer) => { const result = await api('riddle', { key, answer }); if (result.right) sound.right(); return result; },
     gain: (reward) => reward.map(([item, amount]) => `+${amountOf(item, amount)}`).join(', '),
     coming: () => coming(game.riddles, openRiddles()), offered: () => Boolean(offers().riddle), aside: () => putAside('riddle', openRiddles()) });
   news = new ConceptWindow($('#concept'), paint, (tried) => {

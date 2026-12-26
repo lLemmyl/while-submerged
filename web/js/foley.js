@@ -200,10 +200,79 @@ const BELL = { seconds: 7, knock: 0.05, beat: 0.10, parts: [[0.5, 0.55, 7], [1, 
 /** Klavier, weich angeschlagen: Die Obertöne liegen eine Spur zu hoch, wie bei echten Saiten */
 const PIANO = (note) => ({ seconds: 4.6, knock: 0.10, parts: [...Array(14)].flatMap((_, i) => { const h = i + 1, r = h * sqrt(1 + 0.0004 * h * h * (note / 55)); return [[r, exp(-i * 0.46) * (h === 7 ? 0.2 : 1), 4.4 / (1 + i * 0.30)], [r * 1.0007, exp(-i * 0.46) * 0.55, 4.8 / (1 + i * 0.25)]]; }) });
 
+// ------------------------------------------------------------------------------------------------ Handgriffe und Fundstücke
+/** Etwas wird angestoßen: Eigentöne [Hertz, Stärke, Sekunden] und das kurze Geräusch der Berührung zwischen lo und hi */
+function touch(d, rate, rand, at, gain, tones, { tick = 0.004, lo = 900, hi = 6000, noise = 0.5, shift = 1, soft = 0.0006 } = {}) {
+  const from = floor(at * rate);
+  for (const [hz, power, long] of tones) {
+    const f = hz * shift * (1 + (rand() - 0.5) * 0.012), w = TAU * f / rate, g = gain * power * (0.75 + rand() * 0.5); if (f > rate * 0.46) continue;
+    for (let i = 0, n = min(d.length - from, floor(long * rate * 1.4)); i < n; i++) d[from + i] += sin(w * i) * g * exp(-6.9 * i / rate / long) * (1 - exp(-i / rate / soft));
+  }
+  if (noise) { const n = min(d.length - from, floor(tick * rate * 8)), s = high(low(white(rand, max(8, n)), rate, hi, 2), rate, lo, 1); for (let i = 0; i < n; i++) d[from + i] += s[i] * gain * noise * 2.4 * exp(-i / rate / tick); }
+}
+/** Mehrere Berührungen: hits = [[Sekunde, Stärke, Tonhöhe]] */
+const knocks = (seconds, hits, tones, more) => (rate, rand) => { const d = make(rate, seconds); for (const [at, gain, shift = 1] of hits) touch(d, rate, rand, at, gain, tones, { ...more, shift }); return level(0.85, fadeout(d, rate)); };
+const fadeout = (d, rate, long = 0.04) => { const n = floor(long * rate); for (let i = 0; i < n; i++) d[d.length - 1 - i] *= i / n; return d; };
+/** Rauschen zwischen lo und hi mit der Hüllkurve shape(Anteil) */
+function puff(d, rate, rand, at, seconds, gain, lo, hi, shape) { const n = min(floor(seconds * rate), d.length - floor(at * rate)), s = high(low(white(rand, n), rate, typeof hi === 'function' ? (t) => hi(t / seconds) : hi, 2), rate, lo, 2); let peak = 1e-9; for (const v of s) peak = max(peak, abs(v)); for (let i = 0; i < n; i++) d[floor(at * rate) + i] += s[i] / peak * gain * shape(i / n); }
+/** Papier: tausend winzige Knicke, dazu das Streichen des Blatts */
+function paper(d, rate, rand, at, seconds, gain, { rough = 1, lo = 1400, hi = 7500 } = {}) {
+  const n = floor(seconds * rate), s = make(rate, seconds); let burst = 0;
+  for (let i = 0; i < n; i++) { const u = i / n, busy = sin(Math.PI * u ** 0.7) ** 1.5; if (rand() < 520 * rough * busy / rate) burst = (0.25 + rand() ** 3 * 1.6) * (rand() < 0.5 ? -1 : 1); s[i] = burst * (rand() * 0.7 + 0.3); burst *= 0.80; s[i] += (rand() * 2 - 1) * 0.055 * busy; }
+  const out = high(low(s, rate, hi, 1), rate, lo, 2); let peak = 1e-9; for (const v of out) peak = max(peak, abs(v)); for (let i = 0; i < n && floor(at * rate) + i < d.length; i++) d[floor(at * rate) + i] += out[i] / peak * gain;
+}
+/** Kurzer elektrischer Ton, leicht rau */
+function blip(d, rate, at, seconds, f, to, gain, edge = 0.35) { let p = 0; for (let i = 0, n = floor(seconds * rate); i < n; i++) { const u = i / n; p += TAU * (f + (to - f) * u) / rate; d[floor(at * rate) + i] += (sin(p) + edge * sin(3 * p) / 3 + edge * sin(5 * p) / 6) * gain * min(1, u * 12, (1 - u) * 5); } }
+
+const STONE = [[182, 0.7, 0.07], [430, 0.7, 0.07], [745, 1, 0.055], [1190, 0.7, 0.040], [1830, 0.4, 0.025], [2700, 0.2, 0.015]];
+const IRON = [[318, 0.5, 0.20], [742, 0.9, 0.30], [1460, 0.8, 0.26], [2290, 0.5, 0.18], [3390, 0.35, 0.13], [4720, 0.2, 0.08]];
+const LATCH = [[212, 0.9, 0.07], [540, 0.7, 0.07], [1010, 0.5, 0.06], [1870, 0.35, 0.045], [2950, 0.25, 0.03]];
+const BUTTON = [[640, 0.35, 0.018], [1480, 0.8, 0.014], [2620, 0.5, 0.010], [4100, 0.25, 0.007]];
+const BAR = [[1, 1, 1.5], [2.756, 0.45, 0.8], [5.404, 0.22, 0.35], [8.933, 0.10, 0.15]];
+const DESKBELL = [[2093, 1, 1.6], [2098, 0.6, 1.5], [4310, 0.4, 0.9], [6480, 0.18, 0.5], [8790, 0.08, 0.3]];
+const PLATE = [[74, 1, 0.16], [131, 0.7, 0.14], [288, 0.45, 0.20], [517, 0.35, 0.22], [933, 0.22, 0.16], [1610, 0.14, 0.10]];
+const PROPS = {
+  // Was man sammelt: jedes nach seinem Stoff
+  nodule: knocks(0.42, [[0, 1], [0.074, 0.55, 1.09], [0.121, 0.26, 0.95]], STONE, { lo: 500, hi: 4200, noise: 0.45, tick: 0.005 }),
+  ore: knocks(0.62, [[0, 1], [0.088, 0.42, 1.12]], IRON, { lo: 1200, hi: 7000, noise: 0.4, tick: 0.004 }),
+  crystal: knocks(1.7, [[0, 0.75, 1], [0.052, 0.8, 1.335], [0.112, 0.65, 1.682], [0.190, 0.42, 2.0]], [[1318.5, 1, 1.4], [1321, 0.4, 1.3], [2651, 0.22, 0.8], [3639, 0.16, 0.45], [7120, 0.05, 0.2]], { noise: 0.06, hi: 9000, soft: 0.0012 }),
+  data: (rate, rand) => { const d = make(rate, 0.34); [[1180, 1180], [1770, 1770], [1475, 1475], [2360, 2360]].forEach(([a, b], i) => blip(d, rate, i * 0.048, 0.036, a * (1 + (rand() - 0.5) * 0.02), b, 0.6)); puff(d, rate, rand, 0, 0.24, 0.05, 2500, 7000, (u) => 1 - u); return level(0.8, low(d, rate, 5200, 1)); },
+  relic: (rate, rand) => { const d = make(rate, 1.8); puff(d, rate, rand, 0, 0.20, 0.30, 700, 3200, (u) => sin(Math.PI * u) ** 2); touch(d, rate, rand, 0.11, 0.9, [[196, 1, 1.7], [198.6, 0.5, 1.6], [392, 0.5, 1.1], [471, 0.35, 0.9], [590, 0.25, 0.7], [823, 0.16, 0.45]], { soft: 0.004, noise: 0.12, lo: 300, hi: 2200 }); return level(0.85, fadeout(d, rate)); },
+  pearl: knocks(0.62, [[0, 1], [0.128, 0.62, 1.01], [0.222, 0.40, 1.02], [0.290, 0.26, 1.03], [0.338, 0.17, 1.04], [0.372, 0.11, 1.05]], [[1245, 0.8, 0.10], [2480, 0.7, 0.06], [3920, 0.35, 0.035]], { noise: 0.18, lo: 1500, hi: 6500, tick: 0.002 }),
+  coin: knocks(0.95, [[0, 1], [0.047, 0.7, 1.043], [0.118, 0.45, 0.972], [0.165, 0.25, 1.02]], [[2210, 0.25, 0.4], [3170, 0.8, 0.65], [4660, 0.9, 0.55], [6240, 0.5, 0.4], [8350, 0.25, 0.25]], { noise: 0.25, lo: 3000, hi: 11000, tick: 0.002 }),
+  alloy: knocks(1.6, [[0, 1]], BAR.map(([r, g, t]) => [523.25 * r, g, t]), { noise: 0.22, lo: 800, hi: 5000, soft: 0.0015 }),
+  glassware: knocks(1.1, [[0, 1], [0.036, 0.55, 1.068]], [[1760, 0.9, 0.9], [1764, 0.4, 0.85], [3980, 0.45, 0.5], [7050, 0.2, 0.25]], { noise: 0.14, lo: 3000, hi: 11000, tick: 0.002 }),
+  circuit: (rate, rand) => { const d = make(rate, 0.42); touch(d, rate, rand, 0, 0.9, BUTTON, { lo: 2200, hi: 9000, tick: 0.002, noise: 0.7 }); touch(d, rate, rand, 0.062, 0.55, BUTTON, { lo: 2200, hi: 9000, tick: 0.002, noise: 0.7, shift: 1.25 }); blip(d, rate, 0.105, 0.075, 987.8, 987.8, 0.20, 0.2); blip(d, rate, 0.195, 0.13, 1479.98, 1479.98, 0.22, 0.2); return level(0.8, d); },
+  engine: (rate, rand) => { const d = make(rate, 0.85); let p = 0, q = 0; for (let i = 0; i < d.length; i++) { const u = i / d.length, f = 34 + 92 * (1 - exp(-u * 4)); p = (p + f / rate) % 1; q = (q + f * 4.02 / rate) % 1; d[i] = ((p < 0.5 ? 1 : -1) * 0.5 + (q * 2 - 1) * 0.32) * min(1, u * 14) * (1 - smooth(u, 0.45, 1)); } low(d, rate, 1500, 2); level(0.7, d); touch(d, rate, rand, 0, 0.6, LATCH, { noise: 0.5 }); return level(0.85, d); },
+  module: (rate, rand) => { const d = make(rate, 0.95); puff(d, rate, rand, 0, 0.36, 0.42, 1800, (u) => 7500 - 4500 * u, (u) => min(1, u * 16) * (1 - u) ** 1.4); touch(d, rate, rand, 0.30, 0.9, PLATE, { lo: 300, hi: 3000, noise: 0.3, tick: 0.008 }); touch(d, rate, rand, 0.37, 0.4, LATCH, { noise: 0.5 }); return level(0.85, d); },
+  // Schalter und Hebel: Bakelit und Stahl
+  button: knocks(0.12, [[0, 1], [0.052, 0.38, 1.22]], BUTTON, { lo: 1400, hi: 7000, tick: 0.0018, noise: 0.55 }),
+  latch: (rate, rand) => { const d = make(rate, 0.55); puff(d, rate, rand, 0, 0.15, 0.13, 900, 4200, (u) => u * (1 - u) * 4); touch(d, rate, rand, 0.115, 0.95, LATCH, { noise: 0.4, tick: 0.004 }); touch(d, rate, rand, 0.170, 0.35, LATCH, { noise: 0.4, shift: 1.3 }); return level(0.85, d); },
+  breaker: (rate, rand) => { const d = make(rate, 0.9); touch(d, rate, rand, 0, 0.35, LATCH, { noise: 0.6, shift: 1.4 }); touch(d, rate, rand, 0.075, 1, [...PLATE, ...LATCH.slice(1)], { noise: 0.35, tick: 0.006, lo: 300, hi: 4500 }); return level(0.9, d); },
+  hum: (rate) => { const d = make(rate, 0.9); let p = 0; for (let i = 0; i < d.length; i++) { const u = i / d.length; p += TAU * (58 + 58 * smooth(u, 0, 0.6)) / rate; d[i] = (sin(p) + 0.5 * sin(2 * p) + 0.3 * sin(3 * p) + 0.16 * sin(6 * p)) * smooth(u, 0, 0.35) * (1 - smooth(u, 0.4, 1)); } return level(0.8, d); },
+  ratchet: (rate, rand) => { const d = make(rate, 0.62); for (let i = 0; i < 6; i++) touch(d, rate, rand, i * 0.043, 0.34 + i * 0.03, [[1650, 0.6, 0.02], [2840, 0.6, 0.014], [4400, 0.3, 0.008]], { lo: 2000, hi: 9000, tick: 0.0016, noise: 0.6 }); touch(d, rate, rand, 0.285, 1, [...PLATE, [1010, 0.35, 0.12], [2230, 0.2, 0.08]], { lo: 400, hi: 5000, tick: 0.004, noise: 0.35 }); return level(0.9, d); },
+  plate: (rate, rand) => { const d = make(rate, 0.62); puff(d, rate, rand, 0, 0.12, 0.10, 1300, 5200, (u) => u ** 1.5); touch(d, rate, rand, 0.095, 1, PLATE, { lo: 250, hi: 3200, noise: 0.35, tick: 0.007 }); puff(d, rate, rand, 0.105, 0.42, 0.16, 350, (u) => 2400 - 1500 * u, (u) => min(1, u * 9) * (1 - u) ** 2); return level(0.9, d); },
+  tick: knocks(0.05, [[0, 1]], [[1320, 0.6, 0.016], [2350, 0.6, 0.012], [3900, 0.3, 0.008]], { lo: 1600, hi: 8000, tick: 0.0014, noise: 0.6 }),
+  deskbell: knocks(1.8, [[0, 1]], DESKBELL, { noise: 0.12, lo: 3000, hi: 10000, tick: 0.0015 }),
+  steam: (rate, rand) => { const d = make(rate, 0.8); puff(d, rate, rand, 0, 0.78, 0.8, 1600, (u) => 8000 - 5200 * u, (u) => min(1, u * 9) * (1 - u) ** 2.2); return level(0.7, d); },
+  // Papier und Leder
+  sheet: (rate, rand) => { const d = make(rate, 0.86); paper(d, rate, rand, 0, 0.30, 0.55, { lo: 2000, hi: 8500 }); puff(d, rate, rand, 0.16, 0.40, 0.17, 700, 3400, (u) => sin(Math.PI * u) ** 2); paper(d, rate, rand, 0.44, 0.34, 0.85, { rough: 1.3 }); touch(d, rate, rand, 0.50, 0.12, [[165, 1, 0.05], [310, 0.5, 0.04]], { noise: 0 }); return level(0.8, d); },
+  rustle: (rate, rand) => { const d = make(rate, 0.32); paper(d, rate, rand, 0, 0.30, 0.8); return level(0.7, d); },
+  shut: (rate, rand) => { const d = make(rate, 0.72); paper(d, rate, rand, 0, 0.30, 0.35, { lo: 1500, hi: 6000 }); touch(d, rate, rand, 0.27, 1, [[78, 1, 0.13], [142, 0.7, 0.10], [255, 0.4, 0.07], [470, 0.2, 0.04]], { lo: 200, hi: 1900, noise: 0.5, tick: 0.013, soft: 0.002 }); paper(d, rate, rand, 0.275, 0.20, 0.20, { rough: 1.6 }); return level(0.9, d); },
+  // Hinweise: Es hakt, aber niemand schimpft
+  rubber: knocks(0.62, [[0, 0.8, 1], [0.155, 1, 0.794]], [[233, 1, 0.24], [466, 0.22, 0.13], [932, 0.08, 0.06], [118, 0.35, 0.10]], { lo: 200, hi: 1500, noise: 0.22, tick: 0.005, soft: 0.003 }),
+  gauge: knocks(0.7, [[0, 0.9], [0.105, 0.9]], [[1108, 1, 0.24], [1112, 0.5, 0.22], [2850, 0.35, 0.14], [5200, 0.12, 0.06]], { lo: 1500, hi: 6000, noise: 0.15, tick: 0.002 }),
+  // Tiere: ein Pfiff mit Schnalzen, weit weg
+  whistle: (rate, rand) => { const d = make(rate, 1.7); let p = 0; for (const [at, long, a, b, c] of [[0.02, 0.42, 1500, 2350, 1900], [0.62, 0.55, 1750, 2900, 2100]]) for (let i = 0, n = floor(long * rate); i < n; i++) { const u = i / n, f = (1 - u) ** 2 * a + 2 * u * (1 - u) * b + u * u * c; p += TAU * f * (1 + 0.006 * sin(TAU * 11 * i / rate)) / rate; d[floor(at * rate) + i] += (sin(p) + 0.12 * sin(2 * p)) * sin(Math.PI * u) ** 0.8 * 0.6; } for (let i = 0; i < 11; i++) touch(d, rate, rand, 1.22 + i * (0.040 - i * 0.0014), 0.20, [[2900, 0.6, 0.006], [4800, 0.6, 0.005]], { lo: 2500, hi: 9000, tick: 0.0012, noise: 0.8 }); return level(0.7, d); },
+};
+/** Alles, was im Spiel jederzeit klingen kann. Die Liste gehört hierher, damit niemand einen vergisst */
+export const HANDY = Object.keys(PROPS);
+
 // ------------------------------------------------------------------------------------------------ Alle Klänge
 const loop = true, at = (note) => ({ note });
 /** Name: [Abtastrate, Rezept, { loop, note }] */
 export const RECIPES = {
+  ...Object.fromEntries(Object.entries(PROPS).flatMap(([name, recipe]) => [[name, [32000, recipe, name === 'alloy' ? at(72) : {}]]])),
   pink: [32000, (r, q) => level(0.9, ...[0, 1].map(() => seam(high(pink(q, r * 6), r, 38, 2), r))), { loop }],
   rain: [32000, rain, { loop }],
   tin: [22050, (r, q) => level(0.85, ...tin(r, q)), { loop }],
@@ -240,9 +309,9 @@ export const RECIPES = {
   piano: [32000, (r, q) => chime(r, q, 57, PIANO(57)), at(57)],
   pianohigh: [32000, (r, q) => chime(r, q, 72, PIANO(72)), at(72)],
 };
-/** Rechnet einen Klang aus: { rate, channels, loop, note } */
+/** Rechnet einen Klang aus: { rate, channels, loop, note }. „ore~2“ ist eine zweite Aufnahme von „ore“ */
 export function render(name) {
-  const [rate, recipe, facts] = RECIPES[name], made = recipe(rate, dice([...name].reduce((h, c) => Math.imul(h, 31) + c.charCodeAt(0) | 0, 7)));
+  const [rate, recipe, facts] = RECIPES[name.split('~')[0]], made = recipe(rate, dice([...name].reduce((h, c) => Math.imul(h, 31) + c.charCodeAt(0) | 0, 7)));
   return { rate, channels: Array.isArray(made) ? made : [made], ...facts };
 }
 // Als Worker: ein Name herein, ein Klang hinaus
