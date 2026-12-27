@@ -6,7 +6,7 @@ import { strut } from './models.js';
 import { refined } from './polish.js';
 import { DEEP, LOW, PEARL, pearlMaterial, shellBowl, shellLid, shellMaterial, shellTone } from './shell.js';
 
-const smooth = T.MathUtils.smoothstep, CANVAS = '#8f5215', V = (x, y, z) => new T.Vector3(x, y, z);
+const smooth = T.MathUtils.smoothstep, CANVAS = '#8f5215', TONE = new T.Color(CANVAS), V = (x, y, z) => new T.Vector3(x, y, z);
 
 /** Platz einer Sache im Hof als Matrix, genau wie shapes() in meridian.js sie hinstellt */
 function placed(thing) {
@@ -14,6 +14,29 @@ function placed(thing) {
   return new T.Matrix4().compose(V(...thing.root), new T.Quaternion().setFromAxisAngle(V(0, 1, 0), thing.turn ?? 0), V(size, size, size));
 }
 
+/** Was von einer Sache verschwindet, weil es hier eine eigene Form hat: in ihren eigenen Maßen, Mitte eines Dreiecks und Farbe */
+const GONE = {
+  mussels: (x, y) => y > 0.375,
+  bench: (x, y, z, r, g, b) => Math.abs(r - TONE.r) + Math.abs(g - TONE.g) + Math.abs(b - TONE.b) < 0.03 || Math.hypot(x, z - 0.05) < 0.03 && y > 1.44 && y < 1.8,
+};
+/** Eine Sache ohne das, was hier eine eigene Form hat */
+export const bare = (thing, name, g) => (name === 'steel' && GONE[thing.sight] ? without(g, GONE[thing.sight]) : g);
+/** Alle Dinge zusammen in einem Netz, jedes mit seiner feinen Form (richpack/polish.py). So stimmt der Hof in jedem Abschnitt, egal was gerade darin steht. things: [Sache, Form in ihren eigenen Maßen] */
+export function gathered(things) {
+  const parts = things.map(([thing, raw]) => { let g = refined(raw) ?? raw.clone(); if (!g.index) g.setIndex(Array.from({ length: g.attributes.position.count }, (_, i) => i)); return [g, placed(thing)]; });
+  const count = parts.reduce((n, [g]) => n + g.attributes.position.count, 0), many = parts.reduce((n, [g]) => n + g.index.count, 0), out = new T.BufferGeometry();
+  const position = new Float32Array(count * 3), normal = new Int8Array(count * 4), color = new Float32Array(count * 3).fill(1), wear = new Uint8Array(count * 4), index = new Uint32Array(many), v = V(0, 0, 0), turn = new T.Matrix3(); let at = 0, to = 0;
+  for (const [g, m] of parts) {
+    const { position: p, normal: n, color: c, aWear: w } = g.attributes; turn.getNormalMatrix(m);
+    for (let i = 0; i < p.count; i++) {
+      const k = at + i; v.fromBufferAttribute(p, i).applyMatrix4(m).toArray(position, k * 3); v.fromBufferAttribute(n, i).applyMatrix3(turn).normalize(); normal[k * 4] = v.x * 127; normal[k * 4 + 1] = v.y * 127; normal[k * 4 + 2] = v.z * 127;
+      if (c) { color[k * 3] = c.getX(i); color[k * 3 + 1] = c.getY(i); color[k * 3 + 2] = c.getZ(i); } if (w) for (let j = 0; j < 4; j++) wear[k * 4 + j] = w.array[i * 4 + j];
+    }
+    const f = g.index.array; for (let i = 0; i < f.length; i++) index[to + i] = f[i] + at; at += p.count; to += f.length;
+  }
+  out.setAttribute('position', new T.BufferAttribute(position, 3)).setAttribute('normal', new T.BufferAttribute(normal, 4, true)).setAttribute('color', new T.BufferAttribute(color, 3)).setAttribute('aWear', new T.BufferAttribute(wear, 4, true)).setIndex(new T.BufferAttribute(index, 1));
+  out.computeBoundingSphere(); return out;
+}
 /** Dieselbe Form ohne die Dreiecke, für die es hier etwas Besseres gibt */
 function without(g, gone) {
   const p = g.attributes.position, c = g.attributes.color, old = g.index.array, kept = [];
@@ -21,7 +44,7 @@ function without(g, gone) {
     const [a, b, d] = [old[i], old[i + 1], old[i + 2]], mid = [0, 1, 2].map((k) => (p.getComponent(a, k) + p.getComponent(b, k) + p.getComponent(d, k)) / 3);
     if (!gone(...mid, c.getX(a), c.getY(a), c.getZ(a))) kept.push(a, b, d);
   }
-  g.setIndex(kept); return g;
+  g.setIndex(kept); return g.toNonIndexed();
 }
 
 /** Die Plane: an vier Stangen festgebunden, dazwischen hängt sie durch, wirft Falten zu den Ecken hin, und der Saum fällt locker herunter. Maße wie in workbench() */
@@ -59,16 +82,12 @@ function awning() {
 export class Finery {
   constructor(yard, steel) { this.group = new T.Group(); this.steel = steel; yard.add(this.group); }
 
-  /** things: was gerade im Hof steht. mesh: das Netz, in dem die einfachen Formen stecken */
-  set(things, mesh) {
+  /** things: was gerade im Hof steht */
+  set(things) {
     for (const m of [...this.group.children]) { m.removeFromParent(); m.dispose?.(); }
-    const beds = things.filter((t) => t.make.name === 'mussels'), bench = things.find((t) => t.sight === 'bench'), size = new T.Vector3(), cuts = [];
-    for (const thing of beds) { this.shells(placed(thing)); const back = placed(thing).invert(), p = size.clone(); cuts.push((x, y, z) => { p.set(x, y, z).applyMatrix4(back); return p.y > 0.375 && p.y < 1.2 && Math.abs(p.x) < 1.3 && p.z > -0.4 && p.z < 1.15; }); }
-    if (bench) {
-      this.cloth ??= awning(); const roof = new T.Mesh(this.cloth, this.steel); roof.applyMatrix4(placed(bench)); roof.castShadow = roof.receiveShadow = true; this.group.add(roof);
-      const tone = new T.Color(CANVAS), back = placed(bench).invert(), p = size; cuts.push((x, y, z, r, g, b) => Math.abs(r - tone.r) + Math.abs(g - tone.g) + Math.abs(b - tone.b) < 0.03, (x, y, z) => { p.set(x, y, z).applyMatrix4(back); return Math.hypot(p.x, p.z - 0.05) < 0.03 && p.y > 1.44 && p.y < 1.8; });
-    }
-    if (cuts.length) mesh.geometry.userData.better = () => { const g = refined(mesh.geometry) ?? mesh.geometry.clone(); return without(g, (...at) => cuts.some((cut) => cut(...at))); };
+    const bench = things.find((t) => t.sight === 'bench');
+    for (const thing of things) if (thing.sight === 'mussels') this.shells(placed(thing));
+    if (bench) { this.cloth ??= awning(); const roof = new T.Mesh(this.cloth, this.steel); roof.applyMatrix4(placed(bench)); roof.castShadow = roof.receiveShadow = true; this.group.add(roof); }
   }
 
   shells(root) {

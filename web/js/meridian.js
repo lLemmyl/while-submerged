@@ -5,7 +5,7 @@ import { cylinder, part, random, strut, toyDrone, weld } from './models.js';
 import { cabins, panes } from './cabins.js';
 import { cleft, crevice, gemstone } from './crevice.js';
 import { DISH, dishHead, dishMount, lampBeam, lampGlass, lampHead, lampMounts, LAMPS, patch, sweep } from './fixtures.js';
-import { Finery } from './finery.js';
+import { bare, Finery, gathered } from './finery.js';
 import { ball, box, brass, can, cream, dark, flat, orange, red, ring, rope, side, steel, V, wood } from './forms.js';
 import { shellModel } from './shell.js';
 import { anemone, barnacles, branching, grass, rock, sponge, submarine, tube } from './nature.js';
@@ -543,22 +543,28 @@ export class Meridian {
     return out;
   }
 
+  /** Dieselben Formen in ihren eigenen Maßen, für richpack/polish.py und finery.js */
+  raw(thing) {
+    return thing.raw ??= Object.fromEntries(Object.entries(thing.make(this.env)).filter(([, parts]) => parts.length).map(([name, parts]) => [name, weld(bare(thing, name, weld(T.mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)).map((g) => { g.deleteAttribute('uv'); return g; })))))]));
+  }
+
   paint(name, where) { return where === 'boat' && name === 'steel' ? this.fittings : this.materials[name]; }
 
   build(things) {
     for (const where of ['boat', 'yard']) for (const [name, mesh] of Object.entries(this.fixed[where])) {
-      const parts = things.map((thing) => [this.shapes(thing)[name], thing.where]).filter(([g, at]) => g && at === where).map(([g]) => g);
+      const here = things.filter((thing) => this.shapes(thing)[name] && thing.where === where), parts = here.map((thing) => this.shapes(thing)[name]);
       mesh.geometry.dispose();
       mesh.visible = parts.length > 0;
       mesh.geometry = parts.length ? T.mergeGeometries(parts) : new T.BufferGeometry();
+      if (parts.length) mesh.geometry.userData.better = () => gathered(here.map((thing) => [thing, this.raw(thing)[name]]));
     }
     this.things = things;
-    if (this.finery) this.finery.set(things, this.fixed.yard.steel);
+    if (this.finery) this.finery.set(things);
   }
 
   /** Ultra Ultra: Muscheln und Segeltuch in echt, siehe finery.js */
   refine(on) {
-    if (on && !this.finery) { this.finery = new Finery(this.yard, this.env.steel); if (this.things) this.finery.set(this.things, this.fixed.yard.steel); }
+    if (on && !this.finery) { this.finery = new Finery(this.yard, this.env.steel); if (this.things) this.finery.set(this.things); }
     if (this.finery) this.finery.group.visible = on;
   }
 
@@ -580,6 +586,7 @@ export class Meridian {
     this.after = after;
     this.news = first ? [] : after.filter((thing) => !old.includes(thing)).flatMap((thing) => Object.entries(this.shapes(thing)).map(([name, g]) => {
       const mesh = new T.Mesh(g.clone().translate(...thing.root.map((v) => -v)), this.paint(name, thing.where));
+      mesh.geometry.userData.better = () => gathered([[thing, this.raw(thing)[name]]]).translate(...thing.root.map((v) => -v));
       mesh.position.set(...thing.root);
       mesh.scale.setScalar(0.001);
       this[thing.where].add(mesh);
