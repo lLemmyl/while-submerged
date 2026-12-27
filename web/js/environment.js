@@ -12,7 +12,7 @@ import { lush } from './lush.js';
 import { Station, TOP } from './station.js';
 import { Traces } from './traces.js';
 import { named } from './polish.js';
-import { bulbs, FLESH, SCALY, SKY_FRAGMENT, SNOW_FRAGMENT, SNOW_VERTEX, seaMaterial, uniforms } from './shaders.js';
+import { bulbs, FLESH, GEAR, SCALY, SKY_FRAGMENT, SNOW_FRAGMENT, SNOW_VERTEX, seaMaterial, uniforms } from './shaders.js';
 
 // Der Meeresboden auf der höchsten Stufe: Sand, Rippeln, Muschelbruch, Korallenschutt und an steilen Stellen Fels
 const GROUND = /* glsl */`
@@ -522,7 +522,7 @@ export class Environment {
           nw = normalize(nw + vTurned * vec3((texture2D(tRock, (q + vec2(0.05, 0.0)) * vec2(0.42, 0.13)).a - wave_) * 1.6 + (texture2D(tRock, (q + vec2(0.02, 0.0)) * vec2(0.9, 0.31) + 0.4).a - crease) * 1.1, 0.0, (texture2D(tRock, (q + vec2(0.0, 0.05)) * vec2(0.42, 0.13)).a - wave_) * 0.8));
           vec2 yarn = sin(q * 1150.0); nw = normalize(nw + vTurned * vec3(yarn.x, 0.0, yarn.y) * 0.10 * near_ * smoothstep(1.4, 0.4, fwidth(q.x * 1150.0)));
           diffuseColor.rgb = mix(vec3(0.30, 0.235, 0.145), vec3(0.17, 0.125, 0.070), smoothstep(0.35, 0.65, wave_)) * (0.80 + 0.40 * crease); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.055, 0.070, 0.030), smoothstep(0.55, 0.70, texture2D(tRock, q * 0.6 + 0.2).a) * 0.65); roughnessFactor = 0.95; metalnessFactor = 0.0;
-        } else { ${dress('RUSTY', '0.4', '0.25', '0.6')} }`,
+        } else { ${GEAR(0.9, 0.75)} }`,
       fragment: '{ vec2 r = rockRelief(vWorld * 0.8, nw, 0.12); diffuseColor.rgb *= 0.55 + 0.7 * r.x; }' });
     this.light = bulbs(new T.MeshBasicMaterial({ vertexColors: true, color: new T.Color(1.25, 1.15, 1.0) }));
     // vWear.z sagt bei der Riesenmuschel, woraus sie besteht (siehe make_clam in finds.py): Perle, Mantel oder Schale. Alles andere ist Koralle

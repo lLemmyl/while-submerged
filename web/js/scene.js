@@ -11,7 +11,7 @@ import { beaconBody, cornerPost, createDrone, crystalGeometry, dress, drillBit, 
   from './models.js';
 import { Particles } from './particles.js';
 import { Post } from './post.js';
-import { bulbs, GEAR, rich, CRYSTAL, BASE, RAY_VERTEX, RING_FRAGMENT, SUN, TILE, WATER, seaMaterial, frugal, uniforms }
+import { bulbs, GEAR, rich, CRYSTAL, QUARTZ, BASE, RAY_VERTEX, RING_FRAGMENT, SUN, TILE, WATER, seaMaterial, frugal, uniforms }
   from './shaders.js';
 import { CHAPTERS } from './meridian.js';
 import { Residents } from './residents.js';
@@ -242,13 +242,7 @@ export class Scene {
     this.bulbs = new Batch(this.scene, bulb(0.05), bulbs(new T.MeshBasicMaterial({ vertexColors: true })), CELLS, false);
     this.crystals = new Batch(this.scene, crystalGeometry(), seaMaterial(standard({ vertexColors: true, roughness: 0.12,
       metalness: 0.05, flatShading: true, envMapIntensity: 2.2 }), { caustics: '0.3',
-      fragment: CRYSTAL, skin: `vec4 fog_ = texture2D(tRock, vStick.xy * 1.9 + vStick.z * vec2(1.1, 0.7)); float line = texture2D(tRock, vec2(vStick.x + vStick.z, vStick.y * 7.0) * 1.6).a;   // Wachstumsstreifen quer, Nebel und Risse im Inneren, unten trüb
-        nw = normalize(nw + vTurned * vec3(0.0, (line - 0.5) * 0.35, 0.0)); float cloudy = smoothstep(0.22, 0.0, vStick.y) * 0.7 + 0.5 * smoothstep(0.55, 0.75, fog_.a); vec3 into = refract(-normalize(cameraPosition - vWorld), nw, 0.65), bent = refract(into, -normalize(nw + 0.6 * vTurned * vec3(fog_.a - 0.5, 0.2, line - 0.5)), 1.3); if (dot(bent, bent) < 0.01) bent = reflect(into, -nw);
-        float plane_ = smoothstep(0.52, 0.56, texture2D(tRock, vStick.xy * 0.9 + into.xy * 0.35 + vStick.z * 0.6).a) * smoothstep(0.60, 0.565, texture2D(tRock, vStick.xy * 0.9 + into.xy * 0.35 + vStick.z * 0.6).a);   // Risse im Inneren wandern mit dem Blick
-        vec3 way_ = into * vTurned, at_ = vStick; float mist = 0.0;   // Schleier und Bläschen in vier Tiefen: Beim Vorbeischwimmen verschieben sie sich gegeneinander
-        for (int k = 0; k < 4; k++) { at_ += way_ * 0.030; mist += smoothstep(0.27, 0.40, texture2D(tRock, at_.xy * 2.1 + at_.z * 1.7).a * texture2D(tRock, at_.zy * 4.7 + at_.x * 2.3).a) * (1.0 - 0.17 * float(k)); }
-        vec3 tint_ = pow(clamp(diffuseColor.rgb, 0.0, 1.0), vec3(0.8)), through_ = waterColor(normalize(bent)) * 2.6 + vec3(0.02, 0.05, 0.05) * smoothstep(-0.2, 0.9, bent.y); float thick = 0.45 + 0.9 * vStick.y;
-        totalEmissiveRadiance = tint_ * through_ * (1.0 - 0.75 * cloudy) * thick + (tint_ * 0.8 + 0.2) * (plane_ * 0.16 + mist * 0.075) * (0.5 + 0.5 * nw.y + 0.2) + tint_ * rim * 0.16; diffuseColor.rgb = mix(tint_ * 0.05, tint_ * 0.42 + 0.06, cloudy); roughnessFactor = mix(0.05, 0.55, cloudy) + 0.08 * line;` }), CELLS);
+      fragment: CRYSTAL, skin: QUARTZ }), CELLS);
     const clam = shellMaterial();
     this.shells = new Batch(this.scene, shellBowl(), clam, CELLS);
     this.lids = new Batch(this.scene, shellLid(), clam, CELLS);   // eigene Deckel, weil sie sich öffnen und schließen

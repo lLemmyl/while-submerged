@@ -23,18 +23,22 @@ export function bulbs(material) {
   material.onBeforeCompile = (shader, renderer) => {
     before?.call(material, shader, renderer);
     if (!rich.on) return;
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLampN, vLampV;').replace('#include <project_vertex>', `#include <project_vertex>
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLampN, vLampV, vLampP;').replace('#include <project_vertex>', `#include <project_vertex>
       { vec3 n = normal;
       #ifdef USE_INSTANCING
         n = mat3(instanceMatrix) * n;
       #endif
-      vLampN = normalMatrix * n; vLampV = -mvPosition.xyz; }`);
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLampN, vLampV;').replace('#include <opaque_fragment>', `{
+      vLampN = normalMatrix * n; vLampV = -mvPosition.xyz; vLampP = position; }`);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vLampN, vLampV, vLampP;
+      float chalk(vec3 p) { vec3 i = floor(p), f = fract(p); f *= f * (3.0 - 2.0 * f); vec2 e = vec2(0.0, 1.0);
+        #define CH(o) fract(sin(dot(i + o, vec3(127.1, 311.7, 74.7))) * 43758.5453)
+        return mix(mix(mix(CH(e.xxx), CH(e.yxx), f.x), mix(CH(e.xyx), CH(e.yyx), f.x), f.y), mix(mix(CH(e.xxy), CH(e.yxy), f.x), mix(CH(e.xyy), CH(e.yyy), f.x), f.y), f.z); }`).replace('#include <opaque_fragment>', `{
       vec3 v = normalize(vLampV), n = normalize(vLampN); float f = abs(dot(v, n)), power = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b)); vec3 tone = outgoingLight / max(power, 1e-4);
       vec3 hot = mix(tone * tone * vec3(1.0, 0.86, 0.80), mix(tone, vec3(1.0), 0.45), smoothstep(0.55, 1.0, f));
       vec3 lamp = hot * power * (0.16 + 0.55 * f + 1.9 * pow(f, 9.0));
       vec3 up = normalize((vec4(reflect(-v, n), 0.0) * viewMatrix).xyz); lamp += vec3(0.05, 0.16, 0.18) * pow(1.0 - f, 3.0) + vec3(0.5, 0.8, 0.8) * smoothstep(0.93, 0.98, dot(up, normalize(vec3(-0.7, 2.4, -0.5))));
-      lamp = mix(tone * power * 0.13, lamp, smoothstep(0.05, 0.10, distance(tone, vec3(0.651, 0.892, 1.0))));   // die hellblauen Striche auf der Bautafel sind Kreide, kein Licht
+      float line = smoothstep(0.10, 0.05, distance(tone, vec3(0.651, 0.892, 1.0))); if (line > 0.5 && chalk(vLampP * 230.0) * 0.6 + chalk(vLampP * 95.0) * 0.5 + chalk(vLampP * 14.0) * 0.35 < 0.62) discard;   // Kreide haftet nur auf den Körnern der Tafel
+      lamp = mix(lamp, mix(tone, vec3(1.0), 0.5) * power * (0.09 + 0.08 * chalk(vLampP * 60.0)), line);   // die hellblauen Striche auf der Bautafel sind Kreide, kein Licht
       outgoingLight = lamp; }
       #include <opaque_fragment>`);
   };
@@ -196,6 +200,19 @@ void gear(float scale, float age, inout vec4 color, inout vec3 n, inout float ro
   // Kalkpunkte und dünner Bewuchs
   float dot_ = smoothstep(0.655, 0.685, h.b) * smoothstep(0.50, 0.60, g.b) * age; color.rgb = mix(color.rgb, vec3(0.46, 0.43, 0.36), dot_ * 0.8); rough = mix(rough, 0.95, dot_); metal *= 1.0 - dot_;
 }`;
+/** Sauberes auf altem Gerät: Glas und Schiefer liegen über Rost und Schlick */
+const CLEAN = /* glsl */`
+  #ifdef USE_COLOR
+  { float dome = smoothstep(0.016, 0.008, distance(vColor.rgb, vec3(0.0060, 0.0423, 0.0685)));   // die Glaskuppeln der Drohnen: dunkles, sauberes Glas statt Blech
+    if (dome > 0.0) { vec3 v = normalize(cameraPosition - vWorld), n = normalize(mix(vWorldNormal, nw, 0.05)); float f = 0.04 + 0.96 * pow(1.0 - max(0.0, dot(v, n)), 5.0); vec3 into = refract(-v, n, 0.75), up = reflect(-v, n); float smear = texture2D(tRock, vStick.xy * 3.0 + vStick.z).a, rim_ = smoothstep(0.55, 0.0, max(0.0, dot(v, n)));
+      vec3 c = waterColor(normalize(into * vec3(1.0, 0.6, 1.0))) * vec3(0.22, 0.30, 0.32) * (0.35 + 0.65 * rim_) + waterColor(up) * 1.8 * f + vec3(0.35, 0.60, 0.60) * smoothstep(0.990, 0.998, dot(up, normalize(vec3(-0.7, 2.4, -0.5)))) + vec3(0.012, 0.016, 0.014) * smoothstep(0.50, 0.75, smear);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.004), dome); totalEmissiveRadiance = mix(totalEmissiveRadiance, c * uDim, dome); roughnessFactor = mix(roughnessFactor, 0.08 + 0.35 * smoothstep(0.55, 0.8, smear), dome); metalnessFactor *= 1.0 - dome; nw = normalize(mix(nw, n, dome)); } }
+  { float slate = smoothstep(0.030, 0.015, distance(vColor.rgb, vec3(0.0080, 0.0595, 0.1946)));   // die Zeichentafel: glatter Schiefer, tausendmal abgewischt
+    if (slate > 0.0) { vec2 q = vStick.xy; float wipe = texture2D(tRock, q * vec2(0.35, 1.6) + 0.13 * sin(q.x * 3.0)).a, dust_ = texture2D(tRock, q * vec2(1.1, 2.7) + 0.4).a, pore = texture2D(tRock, q * 9.0).a, border = smoothstep(0.55, 0.78, max(abs(q.x) * 1.0, abs(q.y - 0.95) * 1.45) + 0.18 * (dust_ - 0.5));
+      vec3 c = vec3(0.016, 0.044, 0.075) * (0.75 + 0.5 * pore) + vec3(0.075, 0.085, 0.090) * smoothstep(0.42, 0.72, wipe * 0.6 + dust_ * 0.4); c = mix(c, vec3(0.055, 0.060, 0.028) * (0.6 + 0.8 * pore), border * 0.55);
+      diffuseColor.rgb = mix(diffuseColor.rgb, c, slate); nw = normalize(mix(nw, vWorldNormal + (pore - 0.5) * 0.10, slate)); roughnessFactor = mix(roughnessFactor, 0.88, slate); metalnessFactor *= 1.0 - slate; } }
+  #endif
+`;
 const RICH_LOOK = (silt, skin) => /* glsl */`{
   vec3 own = normalize(nw * vTurned); sides = pow(abs(own), vec3(4.0)); sides /= sides.x + sides.y + sides.z; stuck = vStick; float high = 0.5;
   vec4 wide = texture2D(tRock, vStick.xz * 0.23 + vStick.y * 0.17), fine = texture2D(tRock, vStick.zy * 0.71 + vStick.x * 0.53); stain = wide.a; blot = fine.a;
@@ -217,6 +234,7 @@ const RICH_LOOK = (silt, skin) => /* glsl */`{
     diffuseColor.rgb = mix(diffuseColor.rgb, d.color * 0.85, dust * 0.85); nw = normalize(mix(nw, vWorldNormal + vTurned * d.slope, dust * 0.6));
     float rough = max(max(k * 0.8, film * 0.4), dust * 0.85); roughnessFactor = mix(roughnessFactor, 0.96, rough); metalnessFactor *= 1.0 - rough;
   }
+  ${skin.includes('gear(') ? CLEAN : ''}
 }`;
 // Was kein eigenes Kleid hat, bekommt das von altem Lack: feine Dellen, Kratzer und Schmutz
 /** Tierhaut: feine Poren und Falten, weiches Licht, das unter der Haut weiterläuft. scale: Kacheln je Meter */
@@ -231,7 +249,7 @@ export const NEOPRENE = `{ float dark_ = 1.0 - smoothstep(0.02, 0.06, dot(diffus
   diffuseColor.rgb += dark_ * 0.012; roughnessFactor = 0.78 - 0.18 * dark_; float graze = pow(1.0 - abs(dot(nw, normalize(cameraPosition - vWorld))), 3.0); diffuseColor.rgb += (diffuseColor.rgb + 0.02) * graze * 0.5; high = ringed; }`;
 const PLAIN = 'dress(PAINT, 0.55, 0.0, 0.55, diffuseColor, nw, roughnessFactor, high);';
 /** scale: Fotokacheln je Meter, age: 0 = fast neu bis 1 = alt */
-export const GEAR = (scale, age) => `gear(${scale.toFixed(2)}, ${age.toFixed(2)}, diffuseColor, nw, roughnessFactor, metalnessFactor, high);`;
+export const GEAR = (scale, age) => `gear(${scale.toFixed(2)}, ${age.toFixed(2)}, diffuseColor, nw, roughnessFactor, metalnessFactor, high);\n`;
 
 const WORLD_VERTEX = /* glsl */`{
   vec4 wp = vec4(transformed, 1.0);
@@ -315,6 +333,15 @@ export const CRYSTAL = /* glsl */`vec3 eye = normalize(vViewPosition); float rim
         vec3 deep = refract(-eye, normalize(normal), 0.65);   // Schlieren im Inneren wandern mit dem Blickwinkel
         float vein = texture2D(tRock, vWorld.xy * 0.45 + deep.xy * 0.22).b * texture2D(tRock, vWorld.zy * 0.3 - deep.yx * 0.3).b;
         totalEmissiveRadiance += vColor.rgb * (0.06 + rim * 0.42 + vein * vein * 0.8);`;
+
+/** Echter Quarz für die Stufe „Ultra Ultra“, braucht CRYSTAL davor */
+export const QUARTZ = /* glsl */`vec4 fog_ = texture2D(tRock, vStick.xy * 1.9 + vStick.z * vec2(1.1, 0.7)); float line = texture2D(tRock, vec2(vStick.x + vStick.z, vStick.y * 7.0) * 1.6).a;   // Wachstumsstreifen quer, Nebel und Risse im Inneren, unten trüb
+        nw = normalize(nw + vTurned * vec3(0.0, (line - 0.5) * 0.35, 0.0)); float cloudy = smoothstep(0.22, 0.0, vStick.y) * 0.7 + 0.5 * smoothstep(0.55, 0.75, fog_.a); vec3 into = refract(-normalize(cameraPosition - vWorld), nw, 0.65), bent = refract(into, -normalize(nw + 0.6 * vTurned * vec3(fog_.a - 0.5, 0.2, line - 0.5)), 1.3); if (dot(bent, bent) < 0.01) bent = reflect(into, -nw);
+        float plane_ = smoothstep(0.52, 0.56, texture2D(tRock, vStick.xy * 0.9 + into.xy * 0.35 + vStick.z * 0.6).a) * smoothstep(0.60, 0.565, texture2D(tRock, vStick.xy * 0.9 + into.xy * 0.35 + vStick.z * 0.6).a);   // Risse im Inneren wandern mit dem Blick
+        vec3 way_ = into * vTurned, at_ = vStick; float mist = 0.0;   // Schleier und Bläschen in vier Tiefen: Beim Vorbeischwimmen verschieben sie sich gegeneinander
+        for (int k = 0; k < 4; k++) { at_ += way_ * 0.030; mist += smoothstep(0.27, 0.40, texture2D(tRock, at_.xy * 2.1 + at_.z * 1.7).a * texture2D(tRock, at_.zy * 4.7 + at_.x * 2.3).a) * (1.0 - 0.17 * float(k)); }
+        vec3 tint_ = pow(clamp(diffuseColor.rgb, 0.0, 1.0), vec3(0.8)), through_ = waterColor(normalize(bent)) * 2.6 + vec3(0.02, 0.05, 0.05) * smoothstep(-0.2, 0.9, bent.y); float thick = 0.45 + 0.9 * vStick.y;
+        totalEmissiveRadiance = tint_ * through_ * (1.0 - 0.75 * cloudy) * thick + (tint_ * 0.8 + 0.2) * (plane_ * 0.16 + mist * 0.075) * (0.5 + 0.5 * nw.y + 0.2) + tint_ * rim * 0.16; diffuseColor.rgb = mix(tint_ * 0.05, tint_ * 0.42 + 0.06, cloudy); roughnessFactor = mix(0.05, 0.55, cloudy) + 0.08 * line;`;
 
 // Die Arbeitslampe vorn in der Drohne: sieben LEDs, jede in einem verspiegelten Trichter, siehe cluster() in models.js. aLed: welche LED, 0 = Chip bis 1 = Rand des Trichters
 export const LED_VERTEX = /* glsl */`attribute vec2 aLed; varying vec2 vLed; varying vec3 vN, vV, vAxis, vPart;
