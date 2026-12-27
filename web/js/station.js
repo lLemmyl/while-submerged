@@ -3,7 +3,8 @@
 import * as T from '../vendor/three.js';
 import { cylinder, part, random, strut, toyDrone, weld } from './models.js';
 import { tube } from './nature.js';
-import { bulbs, GEAR, seaMaterial, uniforms } from './shaders.js';
+import { furnished, PANE, PANE_HEAD, QUARTERS, quarters } from './quarters.js';
+import { bulbs, GEAR, rich, seaMaterial, uniforms } from './shaders.js';
 
 const V = (x, y, z) => new T.Vector3(x, y, z), TAU = Math.PI * 2, flat = [Math.PI / 2, 0, 0], smooth = T.MathUtils.smoothstep, clamp = T.MathUtils.clamp;
 const cream = '#ddd2b4', roof = '#5c7470', shade = '#9fa79f', dark = '#27343c', steel = '#8f9ea4', brass = '#cf9038', orange = '#e07a24', soil = '#3a2a1c', wood = '#8a6238';
@@ -330,28 +331,47 @@ export class Station {
 
   /** Alle runden Scheiben als ein Netz. aRoom: Platz auf der Scheibe, wann das Licht angeht, welches Zimmer */
   windows(rooms) {
-    const position = [], normal = [], side = [], room = [], step = [], index = [], n = 26;
-    for (const { at: [x, y, z], a, r, order, seed, turn, module } of rooms) {
+    const position = [], normal = [], side = [], room = [], step = [], kind = [], index = [], n = 26;
+    // Welches der echten Zimmer (quarters.js): im Labor das Labor, sonst Wohnzimmer, Bücherei, Küche, Kojen. + 0.5: gespiegelt
+    const homes = [[7, 5, 2, 1, 7.5, 5.5], [6, 3.5, 6.5, 6, 3], [0, 7.5, 5, 0.5]];
+    for (const [nth, { at: [x, y, z], a, r, order, seed, turn, module }] of rooms.entries()) {
       const from = position.length / 3, s = Math.sin(a), c = Math.cos(a);
       for (let i = 0; i <= n; i++) {
         const u = i ? Math.cos(i / n * TAU) : 0, v = i ? Math.sin(i / n * TAU) : 0;
-        position.push(x + u * r * c, y + v * r, z - u * r * s); normal.push(s, 0, c); side.push(c, 0, -s); room.push(u, v, seed); step.push(turn, order, module);
+        position.push(x + u * r * c, y + v * r, z - u * r * s); normal.push(s, 0, c); side.push(c, 0, -s); room.push(u, v, seed); step.push(turn, order, module); kind.push(homes[module][nth % homes[module].length]);
         if (i) index.push(from, from + i, from + (i % n) + 1);
       }
     }
     const g = new T.BufferGeometry();
-    for (const [name, data] of Object.entries({ position, normal, aSide: side, aRoom: room, aStep: step })) g.setAttribute(name, new T.Float32BufferAttribute(data, 3));
+    for (const [name, data] of Object.entries({ position, normal, aSide: side, aRoom: room, aStep: step, aKind: kind })) g.setAttribute(name, new T.Float32BufferAttribute(data, name === 'aKind' ? 1 : 3));
     return g.setIndex(index);
   }
 
   /** Hinter jeder Scheibe rechnet der Shader ein kleines Zimmer aus: Rückwand mit Regal oder Bett, Decke, Boden, Lampe. Kostet kein einziges Dreieck. */
   rooms() {
-    const material = new T.MeshBasicMaterial();
+    const material = new T.MeshBasicMaterial(), fine = () => rich.on && furnished(); material.userData.glows = true;
     material.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, uniforms, this.look);
+      Object.assign(shader.uniforms, uniforms, this.look, quarters);
       shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${LAND.vertexHead}\nattribute vec3 aSide, aRoom; varying vec3 vRoom, vEye;`)
         .replace('#include <begin_vertex>', `#include <begin_vertex>\n${LAND.vertex}
           { vec3 eye = (inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz - transformed; vRoom = aRoom; vEye = vec3(dot(eye, aSide), eye.y, dot(eye, normal)); }`);
+      if (fine()) {   // echte Zimmer, siehe quarters.js
+        shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${PANE_HEAD}\nattribute float aKind; varying float vKind;`).replace('#include <project_vertex>', `#include <project_vertex>\n${PANE} vKind = aKind;`);
+        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${LAND.fragmentHead}\nuniform float uTime; varying float vKind; varying vec3 vRoom, vEye;\n${QUARTERS}
+          float dice(float n) { return fract(sin(n * 78.233) * 43758.5453); }`).replace('#include <color_fragment>', /* glsl */`#include <color_fragment>
+          { vec2 q = vRoom.xy; float seed = vRoom.z, start = vOrder * 0.8, on = smoothstep(start, start + 0.03, uLit), depth;
+            on *= 1.0 - 0.75 * step(0.5, fract((uLit - start) * 60.0)) * step(uLit, start + 0.055) * step(uLit, 0.999);
+            vec3 way = bend(-vEye), c = lodge(q, way, int(vKind + 0.01), step(0.25, fract(vKind + 0.01)), depth) * mix(vec3(0.030, 0.085, 0.100), vec3(1.35), on);
+            if (uCrew > 0.01 && dice(seed + 5.5) < 0.42 && depth > 0.9) {   // hier wohnt jemand und schaut hinaus, manche winken
+              float tell = sin(uTime * 0.31 + seed * 3.0); vec2 m = q + way.xy / -way.z * 0.9 - vec2(0.22 * tell, 0.05 + 0.010 * sin(uTime * 1.5 + seed) - (1.0 - uCrew) * 1.6);
+              float wave = step(0.60, dice(seed + 7.7)) > 0.5 ? 0.15 + 0.35 * sin(uTime * 4.2 + seed) * smoothstep(-0.2, 0.5, sin(uTime * 0.55 + seed)) : -9.0; c = guest(c, m / 1.25, dice(seed + 6.3), wave, fwidth(q.y)); }
+            if (vRoomDry < 0.999) {   // die Zimmer werden leergepumpt
+              float level = mix(1.35, -1.35, vRoomDry) + 0.022 * sin(q.x * 5.0 + uTime * 4.0) + 0.012 * sin(q.x * 13.0 - uTime * 6.3), under = smoothstep(0.012, -0.012, q.y - level);
+              c = mix(c, c * exp(-vec3(0.95, 0.20, 0.17) * (depth + 0.6)) + waterColor(vec3(way.x, 0.25, way.z)) * 0.8, under);
+              c += (vec3(0.10, 0.20, 0.20) + c * 0.8) * exp(-pow((q.y - level) / 0.020, 2.0)) * step(0.02, vRoomDry); }
+            diffuseColor.rgb = pane(c, q, on, 1.0, seed); }`);
+        return;
+      }
       shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${LAND.fragmentHead}\nuniform float uTime; varying vec3 vRoom, vEye;
         float dice(float n) { return fract(sin(n * 78.233) * 43758.5453); }
         float block(vec2 p, vec2 at, vec2 half_) { vec2 d = abs(p - at) - half_; return smoothstep(0.05, 0.0, max(d.x, d.y)); }
@@ -405,7 +425,7 @@ export class Station {
           c = mix(c, vec3(0.05, 0.22, 0.27), 0.10 + 0.55 * rim) + vec3(0.25, 0.42, 0.44) * smoothstep(0.10, 0.0, abs(q.y - q.x * 0.6 - 0.62) - 0.07) * 0.30 * smoothstep(1.0, 0.7, r);
           diffuseColor.rgb = c * (1.0 - 0.55 * smoothstep(0.80, 1.0, r)); }`);
     };
-    material.customProgramCacheKey = () => 'station rooms';
+    material.customProgramCacheKey = () => `station rooms${fine() ? ' rich' : ''}`;
     return material;
   }
 
