@@ -29,15 +29,15 @@ export class Sights {
   constructor(scene, { card, pin, texts, allowed, top, onShow }) {
     Object.assign(this, { scene, card, pin, texts, allowed, top, onShow, key: null, over: null, since: 0, last: 0, moved: 0, away: 0 });
     this.title = card.querySelector('h2'); this.text = card.querySelector('p');
-    const canvas = scene.canvas; let down = null;
+    const canvas = scene.canvas; let down = null;   // t: wann getippt wurde, nicht wann das Spiel dazu kommt. Sonst geht ein Tipp verloren, wenn das Bild gerade stockt
     canvas.addEventListener('pointermove', (e) => {
       this.mouse = { x: e.clientX, y: e.clientY, kind: e.pointerType, held: e.buttons > 0 }; this.moved = performance.now();
       if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 9) { down = null; if (this.how !== 'keys') this.hide(); }   // die Kamera wird gedreht
     });
     canvas.addEventListener('pointerleave', () => { this.mouse = null; });
-    canvas.addEventListener('pointerdown', (e) => { down = e.isPrimary && !e.button ? { x: e.clientX, y: e.clientY, t: performance.now() } : null; });
+    canvas.addEventListener('pointerdown', (e) => { down = e.isPrimary && !e.button ? { x: e.clientX, y: e.clientY, t: e.timeStamp } : null; });
     canvas.addEventListener('pointercancel', () => { down = null; });
-    canvas.addEventListener('pointerup', (e) => { if (down && performance.now() - down.t < 500 && this.ready()) this.tap(e.clientX, e.clientY, e.pointerType); down = null; });
+    canvas.addEventListener('pointerup', (e) => { if (down && e.timeStamp - down.t < 500 && this.ready()) this.tap(e.clientX, e.clientY, e.pointerType); down = null; });
     canvas.addEventListener('keydown', (e) => {
       const by = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1, Home: 'first', End: 'last' }[e.key];
       if (e.ctrlKey || e.altKey || e.metaKey || !this.ready()) return;
@@ -60,8 +60,9 @@ export class Sights {
   at(x, y, kind = 'mouse', stay = 0) {
     const { scene } = this; if (scene.cellAt(x, y)) return null;
     const list = this.all(), meshes = list.flatMap(([, m]) => m), pad = Math.max(NEAR[kind] ?? 10, stay);
-    for (let i = -1; i < 8; i++) {
-      const a = i * Math.PI / 4, r = i < 0 ? 0 : pad;
+    const rings = kind === 'touch' ? [pad / 3, pad * 2 / 3, pad] : [pad];   // von innen nach außen, sonst liegt eine dünne Kette unter dem Finger zwischen Mitte und Rand
+    for (let i = -1; i < 8 * rings.length; i++) {
+      const a = i * Math.PI / 4, r = i < 0 ? 0 : rings[i >> 3];
       spot.set((x + Math.cos(a) * r) / scene.width * 2 - 1, 1 - (y + Math.sin(a) * r) / scene.height * 2); ray.setFromCamera(spot, scene.camera);
       const hit = ray.intersectObjects(meshes, false)[0];
       if (hit) return list.find(([, m]) => m.includes(hit.object))[0];

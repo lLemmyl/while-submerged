@@ -74,8 +74,12 @@ T('Beim Drehen der Ansicht stört er nicht', !(await card()));
 await mouse('mouseReleased', spot[0] + 30, spot[1], { button: 'left', clickCount: 1 }); await mouse('mouseMoved', ...(await tileAt())); await still();
 
 // --- Mit dem Finger
-const touch = async (at) => { await command('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: at[0], y: at[1] }] }); await sleep(60); await command('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await sleep(250); };
+const near = await ev(`(() => { let all = 0, lost = 0, once = 0; for (let y = window.W.top() + 6; y < Math.min(S.height, window.W.top() + 260); y += 9) for (let x = 20; x < S.width; x += 9) if (window.W.at(x, y) === 'anchor' && !S.cellAt(x + 4, y + 4)) { all++; lost += !window.W.at(x + 4, y + 4, 'touch'); once += !window.W.at(x + 4, y + 4, 'mouse', 20); } return [all, lost, once]; })()`);
+T(`Knapp daneben getippt trifft auch dünne Ketten (${near.join(', ')})`, near[0] > 20 && !near[1], near);
+// Der Finger wartet nicht darauf, dass das Spiel den Anfang schon bemerkt hat
+const touch = async (at) => { const begun = command('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: at[0], y: at[1] }] }); await sleep(60); await command('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await begun; await sleep(250); };
 await until(() => ev(`window.W.ready()`), 60000); await touch(await anchor() ?? spot);   // nach dem Drehen liegt er woanders im Bild
+await until(async () => (await card())?.key === 'anchor', process.env.NO_GPU ? 4000 : 300);
 T('Antippen zeigt ihn sofort, mit einem Ring am Ding', (await card())?.key === 'anchor' && await ev(`!document.querySelector('#sight-pin').hidden`), await card());
 await sleep(1500); T('Er bleibt, bis man woanders hintippt', (await card())?.key === 'anchor');
 await touch(await tileAt()); T('Ein Tipp daneben schließt ihn', !(await card()), await card());
