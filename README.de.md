@@ -131,3 +131,4 @@ Inspiriert von „The Farmer Was Replaced“, aber ein eigenständiges Projekt m
 
 © 2026 lLemmyl. Alle Rechte vorbehalten. Es gibt keine Open-Source-Lizenz: Du darfst den Code ansehen und das Spiel spielen, aber nichts davon weiterverwenden oder weitergeben, siehe [LICENSE](LICENSE).
 Die mitgelieferten Bibliotheken und Schriften behalten ihre eigenen Lizenzen, siehe `web/vendor/LICENSES.txt`.
+Die Grafikstufe „Tiefsee“ nutzt Fotos und Scans von [Poly Haven](https://polyhaven.com/license) und die menschliche Grundform von [MakeHuman](https://static.makehumancommunity.org/about/license.html), alles gemeinfrei (CC0).

@@ -126,3 +126,4 @@ Inspired by “The Farmer Was Replaced”, but an independent project with its o
 
 © 2026 lLemmyl. All rights reserved. There is no open-source license: you may read the code and play the game, but not reuse or redistribute it, see [LICENSE](LICENSE).
 The bundled libraries and fonts keep their own licenses, see `web/vendor/LICENSES.txt`.
+The “Deep Sea” graphics level uses photos and scans from [Poly Haven](https://polyhaven.com/license) and the human base mesh of [MakeHuman](https://static.makehumancommunity.org/about/license.html), all public domain (CC0).

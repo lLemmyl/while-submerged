@@ -20,7 +20,7 @@ const credits = () => [
   [tr('Spiel und Geschichte', 'Game and story'), 'lLemmyl'],
   [tr('Gebaut mit', 'Built with'), 'Python, Three.js, CodeMirror, pywebview'],
   [tr('Schriften', 'Fonts'), 'Barlow, Saira Stencil, Bitter, Patrick Hand, JetBrains Mono'],
-  [tr('Fotos und Scans für „Tiefsee“', 'Photos and scans for “Deep Sea”'), 'Poly Haven (CC0)'],
+  [tr('Fotos, Scans und Gesichter für „Tiefsee“', 'Photos, scans and faces for “Deep Sea”'), 'Poly Haven, MakeHuman (CC0)'],
   [tr('Mit an Bord', 'On board'), tr('Ada, die Leitstelle und eine sehr geduldige Drohne', 'Ada, control and one very patient drone')],
   [tr('Und vor allem', 'And above all'), tr('du. Danke fürs Spielen!', 'you. Thank you for playing!')],
   ['© 2026 lLemmyl', tr('Alle Rechte vorbehalten', 'All rights reserved')],

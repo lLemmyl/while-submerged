@@ -2186,6 +2186,7 @@ const finale = guard(async (key, again = false) => {
   show('ending');
   try {
     if (key === 'surface') {
+      scene.rewind();
       const ready = scene.prepareAbove(), { reduced } = scene, [{ SECONDS }, { OVER }, reel] = await Promise.all([import('./ascent.js'), import('./horizon.js'), sound.film('dawn').catch(() => null)]);
       if (!reduced) {   // Bild und Ton folgen derselben Filmzeit. Stockt der Rechner, warten beide
         let s = 0.001; const stride = strides();
@@ -2226,6 +2227,7 @@ const finale = guard(async (key, again = false) => {
     scene.surface = 0;
     scene.endAssembly();
     scene.environment.parade = null;
+    scene.resume();
     scene.showAbove(false);
     show(before);
   }

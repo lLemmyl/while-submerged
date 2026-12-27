@@ -829,7 +829,7 @@ export class Scene {
   /** Stimmung des Meers, part: wie weit man im Spiel ist, 0 bis 1 */
   setSea(part) {
     this.sea = part;
-    if (this.prologue?.active) return;   // der Film spielt vor dem ersten Abschnitt, danach gilt wieder der eigene
+    if (this.prologue?.active || this.staged !== undefined) return;   // der Film spielt in seinem eigenen Abschnitt, danach gilt wieder der eigene
     this.surroundings.set(part);
     this.chapter = Math.min(CHAPTERS.length - 1, Math.round(part * CHAPTERS.length));
     if (this.environment.meridian.chapter === null) this.environment.meridian.set(this.chapter);
@@ -839,7 +839,7 @@ export class Scene {
   /** Ein neuer Abschnitt verändert die Meridian. Damit das niemand verpasst, wartet es, bis kein Fenster mehr davor liegt, dann schaut die
       Kamera kurz hin. Jede Taste und jeder Klick holt sie sofort zurück. */
   showChapter(dt) {
-    const { meridian } = this.environment, clear = !this.cover && !this.surface && this.mode !== 'station';
+    const { meridian } = this.environment, clear = !this.cover && !this.surface && this.staged === undefined && this.mode !== 'station';
     this.calm = clear ? (this.calm ?? 0) + dt : 0;
     if (this.chapter !== undefined && this.chapter !== meridian.chapter && this.calm > (this.mode === 'play' ? 1.2 : 0)) {
       const news = meridian.set(this.chapter);
@@ -895,6 +895,21 @@ export class Scene {
     this.assembly = film;
   }
   endAssembly() { this.assembly?.end(); this.assembly = null; }
+
+  /** Das Auftauchen spielt am Ende der ersten Reise. Sieht man es später noch einmal, liegt der Meeresgrund wieder da wie damals: kein Hof, keine
+      Station, nichts vor der Kamera. rewind() stellt ihn so hin, resume() holt danach zurück, was vorher zu sehen war. */
+  rewind(key = 'places') {
+    const then = CHAPTERS.indexOf(key), { environment } = this;
+    this.staged = environment.meridian.chapter ?? this.chapter ?? then; environment.parade = 'wait';
+    if (this.staged !== then) this.restage(then / CHAPTERS.length);
+  }
+
+  resume() {
+    if (this.staged === undefined) return;
+    const now = this.staged; this.staged = undefined; this.environment.parade = null;
+    if (this.environment.meridian.chapter !== now) this.restage(now / CHAPTERS.length);
+    this.setSea(this.sea ?? 0);
+  }
 
   /** Setzt das Meer ohne Übergang auf den Stand part */
   restage(part) {
