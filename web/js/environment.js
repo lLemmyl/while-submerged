@@ -14,7 +14,7 @@ import { Flock } from './flock.js';
 import { Station, TOP } from './station.js';
 import { Traces } from './traces.js';
 import { named } from './polish.js';
-import { bulbs, FLESH, GEAR, MARINE, SCALY, SKY_FRAGMENT, SNOW_FRAGMENT, SNOW_VERTEX, seaMaterial, TIMBER, uniforms } from './shaders.js';
+import { bulbs, FLESH, GEAR, MARINE, SCALY, SKY_FRAGMENT, SNOW_FRAGMENT, SNOW_VERTEX, seaMaterial, TIMBER, uniforms, GROUND_SPAN } from './shaders.js';
 
 // Der Meeresboden auf der höchsten Stufe: Sand, Rippeln, Muschelbruch, Korallenschutt und an steilen Stellen Fels
 /** Stufe „Tiefsee“: Sand weht an den alten Rumpf an, unter den Füßen der Beine wölbt er sich auf. Dafür rückt der Boden wirklich, mit passender Neigung */
@@ -42,6 +42,30 @@ const GROUND = /* glsl */`
         float was = dot(diffuseColor.rgb, vec3(0.33)) / 0.16;
         diffuseColor.rgb = s.color * mix(1.0, clamp(was, 0.35, 1.5), 0.55) * mix(1.0, s.shade, 0.8);
         nw = normalize(nw + s.slope * mix(0.95, 0.5, k)); roughnessFactor = 0.97; high = s.high; }`;
+const ROCKY = /* glsl */`{
+      // Riffgestein: Wie groß die Zeichnung ist, richtet sich nach dem Brocken. Darauf wachsen Algenrasen, Krusten und Schwämme, jedes mit zerfranstem Rand
+      float size_ = clamp(length(vStick) , 0.12, 2.6), tile = mix(2.2, 0.62, smoothstep(0.25, 1.6, size_)); vec3 p = stuck;
+      vec4 far_ = speck(p * 0.13 + 0.2, sides), mid_ = speck(p.yzx * 0.47 + 0.1, sides.yzx), low_ = speck(p.zxy * 1.9, sides.zxy), tiny_ = speck(p * 7.3, sides);
+      float patch_ = far_.a * 0.42 + mid_.a * 0.33 + low_.a * 0.17 + tiny_.a * 0.08, other_ = far_.b * 0.40 + mid_.b * 0.34 + low_.b * 0.17 + tiny_.b * 0.09, up_ = vWorldNormal.y, lit_ = smoothstep(-0.45, 0.45, up_), dent_ = vWear.x;
+      Skin a = skin(LIME, p * tile, sides), b = skin(ROCK, p.zyx * tile * 0.9 + 0.3, sides.zyx), c = skin(REEF, p * tile * 1.7 + 0.6, sides); b.slope = b.slope.zyx; Skin s = blend(blend(a, b, smoothstep(0.40, 0.60, mid_.b)), c, 0.75 * smoothstep(0.44, 0.60, other_));
+      float grey_ = dot(s.color, vec3(0.30, 0.55, 0.15)); vec3 tone_ = mix(vec3(0.95, 0.92, 0.80), vec3(0.72, 0.80, 0.78), far_.b); vec3 col = mix(s.color, vec3(grey_), 0.45) * tone_; col = 0.012 + col * col * 1.9;
+      col *= mix(0.80, 1.18, tiny_.a) * mix(1.0, s.shade, 0.7); high = s.high; vec3 slope_ = s.slope * 1.15 + (tiny_.xyz - 0.5) * 0.35;
+      // Algenrasen: kurze Büschel, oben dicht, in Rinnen dünn
+      Skin m = skin(MOSS, p * 2.7, sides); float turf = smoothstep(0.50, 0.55, patch_ + 0.16 * (lit_ - 0.6) + 0.14 * (m.high - 0.5)) * lit_;
+      vec3 fuzz = mix(vec3(0.070, 0.062, 0.026), vec3(0.150, 0.098, 0.042), smoothstep(0.35, 0.65, low_.b)) * (0.25 + 1.40 * m.high) * (0.8 + 0.4 * tiny_.b); col = mix(col, fuzz, turf * 0.86); slope_ = mix(slope_, m.slope * 1.5, turf * 0.75);
+      // Kalkalgen: dünne, harte Krusten mit hellem Wachstumsrand, eher im Halbschatten
+      float lime_ = other_ + 0.07 * (0.5 - lit_) + 0.10 * (s.high - 0.5), crust = smoothstep(0.545, 0.560, lime_) * (1.0 - turf * 0.8), margin = crust * (1.0 - smoothstep(0.560, 0.580, lime_));
+      vec3 shell_ = mix(vec3(0.205, 0.090, 0.105), vec3(0.260, 0.150, 0.130), low_.a) * (0.65 + 0.7 * s.high) * (0.85 + 0.3 * tiny_.b); shell_ = mix(shell_, vec3(0.34, 0.27, 0.25), margin * 0.7); col = mix(col, shell_, crust * 0.88);
+      // Krustenschwämme: kleine, satte Flecken mit Poren, vor allem unter Überhängen
+      float sponge = smoothstep(0.600, 0.612, mid_.a * 0.45 + low_.b * 0.40 + far_.b * 0.15 + 0.05 * smoothstep(0.3, -0.3, up_)) * (1.0 - turf);
+      vec3 rich_ = far_.a > 0.5 ? vec3(0.330, 0.115, 0.030) : vec3(0.260, 0.205, 0.060); float pore_ = smoothstep(0.62, 0.70, speck(p * 15.0, sides).a); col = mix(col, rich_ * (0.75 + 0.5 * tiny_.a) * (1.0 - 0.7 * pore_), sponge * 0.85); slope_ *= 1.0 - 0.5 * sponge;
+      // Kalkröhren und Seepocken: helle Punkte in kleinen Gruppen
+      { vec3 w_ = abs(own); vec2 q = (w_.x > max(w_.y, w_.z) ? p.zy : w_.y > w_.z ? p.xz : p.xy) * 31.0, id = floor(q), dice = fract(sin(vec2(dot(id, vec2(127.1, 311.7)), dot(id, vec2(269.5, 183.3)))) * 43758.5453); float seen_ = smoothstep(0.7, 0.25, fwidth(q.x) + fwidth(q.y)), d_ = distance(fract(q), 0.3 + 0.4 * dice) / (0.16 + 0.16 * dice.x), some_ = step(0.80, dice.y) * smoothstep(0.55, 0.60, low_.a * 0.5 + mid_.b * 0.5) * seen_;
+        float cone_ = smoothstep(1.0, 0.75, d_) * some_, hole_ = smoothstep(0.42, 0.28, d_) * some_; col = mix(col, vec3(0.42, 0.40, 0.34), cone_ * 0.55) * (1.0 - 0.8 * hole_); }
+      // Feiner Schlick bleibt nur in Mulden und auf wirklich Flachem liegen, das Körnige schaut heraus
+      Skin d = skin(SAND, p * 1.3, sides); float lies = smoothstep(0.96, 1.10, up_ * 0.80 + nw.y * 0.10 + 0.55 * (0.5 - high) * (1.0 - turf) + 0.45 * (low_.b - 0.5) + 0.35 * (mid_.a - 0.5) + 0.35 * dent_); col = mix(col, d.color * 0.70, lies * 0.80); slope_ = mix(slope_, d.slope, lies * 0.6);
+      col *= 1.0 - 0.62 * dent_ * (1.0 - 0.5 * lies);
+      diffuseColor.rgb = col * mix(vec3(1.0), clamp(diffuseColor.rgb / 0.10, 0.6, 1.5), 0.35); nw = normalize(nw + vTurned * slope_ * 1.45); roughnessFactor = mix(0.93, 0.70, crust * (1.0 - lies)); metalnessFactor = 0.0; }`;
 const dress = (layer, scale, own, deep) => `dress(${layer}, ${scale}, ${own}, ${deep}, diffuseColor, nw, roughnessFactor, high);`;
 
 /** Lebende Korallen: Kelch neben Kelch, jeder mit Wulst und dunkler Mitte, darin die eingezogenen Arme. Das Gewebe ist braun von seinen Algen, erst die jungen Spitzen sind hell und farbig */
@@ -80,6 +104,13 @@ export function height(x, z) {
   const small = Math.sin(x * 0.9 + Math.sin(z * 0.7)) * Math.sin(z * 0.8) * 0.09 + Math.sin(x * 1.9 - z * 1.3) * 0.025;
   const ridge = smooth(r, 22, 42) * (2.5 + 5 * Math.max(0, Math.sin(Math.atan2(z, x) * 3 + 0.6) * Math.sin(r * 0.16)));
   return -0.55 + hills * out + small * smooth(r, 2, 8) + Math.max(0, r - 16) * 0.06 + ridge;
+}
+
+/** Höhenkarte des Meeresgrunds für die Shader (above() in shaders.js): Daran erkennt jedes Ding, wo es im Sand steckt */
+export function groundMap(n = 640) {
+  const data = new Uint16Array(n * n);
+  for (let j = 0, k = 0; j < n; j++) for (let i = 0; i < n; i++) data[k++] = T.DataUtils.toHalfFloat(height(((i + 0.5) / n - 0.5) * GROUND_SPAN, ((j + 0.5) / n - 0.5) * GROUND_SPAN));
+  return Object.assign(new T.DataTexture(data, n, n, T.RedFormat, T.HalfFloatType), { minFilter: T.LinearFilter, magFilter: T.LinearFilter, needsUpdate: true });
 }
 
 const TAKEN = [], widest = (g) => { const p = g.attributes.position; let far = 0; for (let i = 0; i < p.count; i++) if (p.getY(i) > -0.02) far = Math.max(far, Math.hypot(p.getX(i), p.getZ(i))); return far; };
@@ -383,7 +414,8 @@ export class Environment {
 
   rocks(rnd) {
     this.height = height;
-    this.stone = { relief: true, silt: '0.9', skin: `if (stain > 0.5) { ${dress('LIME', '0.42', '0.8', '1.1')} } else { ${dress('ROCK', '0.42', '0.65', '1.1')} }`, fragment: /* glsl */`
+    this.stone = { relief: true, silt: '0.001', skin: ROCKY, fragment: /* glsl */`
+      #ifndef RICH
       {
         float up = nw.y;
         vec2 r = rockRelief(vWorld * 0.31, nw, 1.7), f = rockRelief(vWorld * 1.1, nw, 0.8);
@@ -399,7 +431,8 @@ export class Environment {
         c = mix(c, vec3(0.19, 0.165, 0.12), dust * 0.75);
         diffuseColor.rgb = c;
         roughnessFactor = 0.95 - 0.35 * crust;
-      }` };
+      }
+      #endif` };
     const material = seaMaterial(new T.MeshStandardMaterial({ roughness: 0.85 }), this.stone);
     const tones = ['#5c5a56', '#6b6252', '#4b5254'].map((c) => new T.Color(c));
     for (let kind = 0; kind < 5; kind++) {
@@ -773,7 +806,7 @@ export class Environment {
       this.flakes.setDrawRange(0, now.crowd === 1 ? Infinity : Math.round(this.flakes.attributes.position.count * now.crowd));
       for (const c of this.crowds) c.grow(this.past ?? Math.min(this.garden, now.lush), now.reach === 60 ? 1e3 : now.reach);
     }
-    this.group.scale.setScalar(scale);
+    this.group.scale.setScalar(scale); uniforms.uGround.value = scale;
     this.group.updateMatrixWorld();
     this.look(camera);
     this.back = this.visit ?? 0;   // schaut man die Station an, ziehen die Schwärme dahinter vorbei statt vor der Kamera

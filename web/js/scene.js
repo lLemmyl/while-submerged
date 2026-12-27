@@ -5,7 +5,7 @@ import { Governor, guess, software, TRIM } from './governor.js';
 import { tr } from './lang.js';
 import * as T from '../vendor/three.js';
 import { Ascent } from './ascent.js';
-import { Environment } from './environment.js';
+import { Environment, groundMap } from './environment.js';
 import { Horizon, OVER } from './horizon.js';
 import { beaconBody, cornerPost, createDrone, crystalGeometry, dress, drillBit, drillBody, drillCore, droneDetails, hullColor, noduleGeometry, random, weld }
   from './models.js';
@@ -241,7 +241,12 @@ export class Scene {
         diffuseColor.rgb = mix(vec3(0.030, 0.025, 0.022), vec3(0.075, 0.050, 0.032), blot) * (0.55 + 0.75 * stain); metalnessFactor = 0.22; roughnessFactor = 0.62; dress(STONE, 5.5, 0.0, 1.2, diffuseColor, nw, roughnessFactor, high); dress(CRUST, 9.0, 0.0, 0.4, diffuseColor, nw, roughnessFactor, high); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))) * vec3(1.12, 0.98, 0.82), 0.7);
         { // Reif: Die Kuppen sind blank gerieben und schimmern wie angelaufene Bronze, je nach Blick goldbraun bis stahlblau. In den Fugen sitzt heller Schlamm
           float gleam_ = smoothstep(0.10, 0.95, vWear.z * (0.80 + 0.40 * stain)) * mix(0.18, 1.0, ripe), tilt_ = 1.0 - clamp(dot(nw, normalize(cameraPosition - vWorld)), 0.0, 1.0); vec3 sheen_ = mix(vec3(0.50, 0.31, 0.15), vec3(0.24, 0.28, 0.36), smoothstep(0.25, 0.85, tilt_ + 0.35 * (blot - 0.5)));
-          diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 + 0.35 * ripe), sheen_, gleam_ * 0.78); metalnessFactor = mix(metalnessFactor, 0.88, gleam_); roughnessFactor = mix(roughnessFactor, 0.34, gleam_); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.20, 0.165, 0.115), 0.55 * smoothstep(0.35, 0.80, vWear.x) * step(0.0, nw.y + 0.35)); totalEmissiveRadiance += sheen_ * gleam_ * ripe * 0.055; }`, silt: '0.25',
+          diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 + 0.35 * ripe), sheen_, gleam_ * 0.78); metalnessFactor = mix(metalnessFactor, 0.88, gleam_); roughnessFactor = mix(roughnessFactor, 0.34, gleam_); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.20, 0.165, 0.115), 0.55 * smoothstep(0.35, 0.80, vWear.x) * step(0.0, nw.y + 0.35)); totalEmissiveRadiance += sheen_ * gleam_ * ripe * 0.055;
+          // Knospen auf Knospen: ganz nah besteht die Haut aus tausenden winzigen Kugeln
+          vec3 w_ = abs(own); vec2 q_ = (w_.x > max(w_.y, w_.z) ? stuck.zy : w_.y > w_.z ? stuck.xz : stuck.xy); for (int k = 0; k < 2; k++) { vec2 g_ = q_ * (k == 0 ? 62.0 : 141.0) + 3.7 * float(k), id = floor(g_), best_ = vec2(0.0); float near_ = 9.0, seen_ = smoothstep(1.1, 0.35, fwidth(g_.x) + fwidth(g_.y)); if (seen_ > 0.0) {
+            for (int y = -1; y < 2; y++) for (int x = -1; x < 2; x++) { vec2 c_ = id + vec2(x, y), h_ = fract(sin(vec2(dot(c_, vec2(127.1, 311.7)), dot(c_, vec2(269.5, 183.3)))) * 43758.5453), d_ = g_ - c_ - 0.2 - 0.6 * h_; float l_ = dot(d_, d_); if (l_ < near_) { near_ = l_; best_ = d_; } }
+            float bud_ = smoothstep(0.62, 0.10, sqrt(near_)); diffuseColor.rgb *= mix(1.0, 0.42 + 0.80 * bud_, seen_ * 0.8); vec3 lean_ = w_.x > max(w_.y, w_.z) ? vec3(0.0, best_.y, best_.x) : w_.y > w_.z ? vec3(best_.x, 0.0, best_.y) : vec3(best_, 0.0); nw = normalize(nw + vTurned * lean_ * 0.75 * seen_); } }
+          float lies_ = smoothstep(0.55, 0.95, nw.y + 0.5 * (blot - 0.5) + 0.4 * (0.5 - high)) * (1.0 - 0.7 * ripe); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.17, 0.145, 0.105) * (0.7 + 0.5 * high), lies_ * 0.45); metalnessFactor *= 1.0 - 0.6 * lies_; }`, silt: '0.0',
     }), CELLS * 6);
     const metal = seaMaterial(standard({ vertexColors: true, roughness: 0.38, metalness: 0.6 }), { caustics: '0.6', silt: '0.22', skin: GEAR(2.0, 0.85) });
     this.drillBodies = new Batch(this.scene, drillBody(), metal, CELLS);
@@ -357,7 +362,7 @@ export class Scene {
   }
 
   /** Schaltet um, ob neue Shader die der höchsten Stufe sind */
-  enrich(on = false) { rich.on = on; uniforms.uRich.value = Number(on); }
+  enrich(on = false) { rich.on = on; if (on) uniforms.tGround.value ??= groundMap(); uniforms.uRich.value = Number(on); }
 
   /** Setzt überall die verfeinerten Formen ein oder nimmt sie wieder heraus */
   polish(on) { for (const root of new Set([this.scene, this.horizon?.scene, ...Object.values(this).filter((x) => x?.isScene)])) if (root) polish(root, on, (o) => this.coarse?.full(o) ?? o.geometry); shade(this.scene, on); }

@@ -3,7 +3,7 @@ import * as T from '../vendor/three.js';
 
 export const SUN = new T.Vector3(-0.7, 2.4, -0.5).normalize();   // Richtung zur Sonne
 export const uniforms = { uTime: { value: 0 }, uCaustics: { value: 1 }, tCaustic: { value: null },
-  tSand: { value: null }, tRock: { value: null }, tSkin: { value: null }, tBump: { value: null }, uMean: { value: Array.from({ length: 16 }, () => new T.Vector3(1, 1, 1)) }, uSunDir: { value: SUN }, uGlow: { value: 1 }, uReef: { value: 1 }, uWake: { value: 1 }, uDim: { value: 1 },
+  tSand: { value: null }, tRock: { value: null }, tSkin: { value: null }, tBump: { value: null }, tGround: { value: null }, uGround: { value: 1 }, uMean: { value: Array.from({ length: 16 }, () => new T.Vector3(1, 1, 1)) }, uSunDir: { value: SUN }, uGlow: { value: 1 }, uReef: { value: 1 }, uWake: { value: 1 }, uDim: { value: 1 },
   uEmber: { value: new T.Vector4(0, 0, 0, 0) },   // Schein der ausbrechenden Quelle: Ort und Stärke, siehe eruption.js
   uQuake: { value: new T.Vector4(0, 0, 0, 0) },   // Beben: Ort des Ausbruchs und Stärke, Ringe laufen durch den Sand
   uShade: { value: new T.Vector4(0, 0, 1, 0) }, uShadeSize: { value: new T.Vector3(1, 1, 0) },   // weicher Schatten des großen Wals: Ort, Richtung, halbe Länge und Breite, Stärke
@@ -154,11 +154,12 @@ vec2 rockRelief(vec3 p, inout vec3 n, float strength) {
 #endif`;
 
 // Nur auf der höchsten Stufe: fotografierte Oberflächen (siehe skins.js), die am Ding festsitzen, darüber Schlick, Kalkkrusten und Algenfilm
+export const GROUND_SPAN = 88;   // so breit ist die Höhenkarte des Meeresgrunds in Metern
 const LAYERS = ['SAND', 'RIPPLES', 'SHELLS', 'CRUST', 'REEF', 'LIME', 'ROCK', 'MOSS', 'PAINT', 'RUSTY', 'PEELED', 'RUST', 'HIDE', 'STONE'];
 const RICH_HEAD = /* glsl */`
 precision mediump sampler2DArray;
 ${LAYERS.map((name, i) => `#define ${name} ${i}.0`).join('\n')}
-uniform mediump sampler2DArray tSkin, tBump; uniform vec3 uMean[16]; varying vec3 vStick, vRaw; varying mat3 vTurned; varying vec3 vWear;
+uniform mediump sampler2DArray tSkin, tBump; uniform sampler2D tGround; uniform float uGround; uniform vec3 uMean[16]; varying vec3 vStick, vRaw; varying mat3 vTurned; varying vec3 vWear;
 struct Skin { vec3 color, slope; float high, rough, shade; };
 vec3 lean(vec4 b) { return vec3(b.xy * 2.0 - 1.0, 0.0); }
 /** Eine Schicht von allen drei Seiten. p: Ort auf dem Ding in Metern mal Kacheln je Meter, w: Anteile der Seiten */
@@ -177,6 +178,10 @@ Skin blend(Skin a, Skin b, float t) {   // das Höhere liegt oben: Sand füllt d
   s.color = mix(a.color, b.color, k); s.slope = mix(a.slope, b.slope, k); s.high = mix(a.high, b.high, k); s.rough = mix(a.rough, b.rough, k); s.shade = mix(a.shade, b.shade, k); return s;
 }
 vec3 stuck, sides; float stain, blot;
+/** Flecken im Raum statt auf einer Fläche: Nichts zieht sich an Hängen in die Länge. xy Gefälle, z fein, w grob */
+vec4 speck(vec3 p, vec3 w) { return texture2D(tRock, p.zy) * w.x + texture2D(tRock, p.xz + 0.37) * w.y + texture2D(tRock, p.xy + 0.71) * w.z; }
+/** Wie hoch etwas über dem Meeresgrund liegt. Weit draußen gibt es keine Karte, dort: hoch */
+float above() { vec2 q = vWorld.xz / (uGround * ${GROUND_SPAN.toFixed(1)}) + 0.5; return any(greaterThan(abs(q - 0.5), vec2(0.495))) ? 9.0 : vWorld.y - texture2D(tGround, q).r * uGround; }
 /** Zieht dem Ding eine Schicht über. own: 1 = Farbe des Fotos, 0 = eigene Farbe mit der Zeichnung des Fotos */
 void dress(float layer, float scale, float own, float deep, inout vec4 color, inout vec3 n, inout float rough, out float high) {
   Skin s = skin(layer, stuck * scale, sides), t = skin(layer, stuck.yzx * scale * 3.7 + 0.3, sides.yzx); int i = int(layer);
@@ -251,6 +256,14 @@ const RICH_LOOK = (silt, skin) => /* glsl */`{
     float dust = smoothstep(0.55, 0.95, vWorldNormal.y * 0.75 + nw.y * 0.25 + (0.5 - high) * 0.8 + (blot - 0.5) * 0.35) * silt;
     diffuseColor.rgb = mix(diffuseColor.rgb, d.color * 0.85, dust * 0.85); nw = normalize(mix(nw, vWorldNormal + vTurned * d.slope, dust * 0.6));
     float rough = max(max(k * 0.8, film * 0.4), dust * 0.85); roughnessFactor = mix(roughnessFactor, 0.96, rough); metalnessFactor *= 1.0 - rough;
+  }
+  if (${silt === '0.0' ? 'false' : 'true'}) {
+    // Was im Grund steckt, hat die Strömung angeweht: unten liegt Sand in Zungen an, darüber bleibt es feucht dunkel
+    float over = above();
+    if (over < 0.30) { vec3 way_ = pow(abs(vWorldNormal), vec3(4.0)); way_ /= way_.x + way_.y + way_.z; float ragged = speck(vWorld * 1.7, way_).a * 0.6 + speck(vWorld * 6.3, way_).a * 0.4, pile = smoothstep(0.006, -0.008, over - ${Number(silt) < 0.1 ? '0.034' : '0.080'} * (ragged - 0.36));
+      // derselbe Sand wie im Boden und an derselben Stelle: Man sieht keinen Übergang
+      vec2 on_ = vWorld.xz; float y_ = vWorld.y - over; Skin g = skin(SAND, vWorld * 0.50, way_), h = skin(SHELLS, vWorld * 0.62, way_); g.color *= vec3(1.10, 1.16, 1.32); h.color *= vec3(0.95, 0.98, 1.06);
+      g = blend(g, h, smoothstep(0.46, 0.64, texture2D(tRock, vec2(vWorld.z, y_) * 0.71 + vWorld.x * 0.53).a * 0.55 + texture2D(tRock, on_ * 0.23 + y_ * 0.17).b * 0.5)); g.color *= mix(1.0, g.shade, 0.8) * mix(0.72, 1.0, smoothstep(-0.02, 0.03, 0.06 * (ragged - 0.36) - over)); diffuseColor.rgb *= mix(0.62, 1.0, smoothstep(0.0, 0.26, over)); diffuseColor.rgb = mix(diffuseColor.rgb, g.color, pile); nw = normalize(mix(nw, vec3(0.0, 1.0, 0.0) + g.slope * 0.95 + vec3(vWorldNormal.x, 0.0, vWorldNormal.z) * 0.35, pile * 0.95)); roughnessFactor = mix(roughnessFactor, 0.97, pile); metalnessFactor *= 1.0 - pile; }
   }
   ${skin.includes('gear(') ? CLEAN : ''}
 }`;
@@ -571,12 +584,12 @@ export const CONE_VERTEX = /* glsl */`
 export const CONE_FRAGMENT = /* glsl */`
   varying vec2 vUv; varying vec3 vN, vV, vW; uniform sampler2D tSand; uniform float uTime, uRich; uniform vec3 uTint;
   void main() {
-    float soft = pow(abs(dot(normalize(vN), normalize(vV))), mix(1.6, 3.6, uRich));   // an den Rändern weich auslaufen
+    float soft = pow(abs(dot(normalize(vN), normalize(vV))), mix(1.6, 4.2, uRich));   // an den Rändern weich auslaufen
     float dust = 0.55 + 0.9 * texture2D(tSand, vW.xz * 0.16 + vW.y * 0.1 + uTime * 0.012).a;
     float fade = pow(max(vUv.y, 0.0), 2.4);
     if (uRich > 0.5) {   // Schwebeteilchen treiben durch den Kegel, die Helligkeit nimmt mit dem Quadrat der Entfernung ab
       float far = 1.0 - vUv.y, murk = texture2D(tSand, vW.xy * 0.23 + vec2(uTime * 0.010, -uTime * 0.017)).a * texture2D(tSand, vW.zy * 0.57 - uTime * 0.013).a * 3.2;
-      gl_FragColor = vec4(uTint * mix(vec3(1.0), vec3(0.55, 0.95, 0.92), far), soft * murk * 0.62 / (1.0 + far * far * 26.0) * smoothstep(1.0, 0.72, far)); return; }
+      gl_FragColor = vec4(uTint * mix(vec3(1.0), vec3(0.55, 0.95, 0.92), far), soft * murk * 0.34 / (1.0 + far * far * 30.0) * smoothstep(0.98, 0.35, far)); return; }
     gl_FragColor = vec4(uTint, fade * soft * dust * 0.34);
   }`;
 
