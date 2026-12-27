@@ -345,14 +345,26 @@ export const CRYSTAL = /* glsl */`vec3 eye = normalize(vViewPosition); float rim
         float vein = texture2D(tRock, vWorld.xy * 0.45 + deep.xy * 0.22).b * texture2D(tRock, vWorld.zy * 0.3 - deep.yx * 0.3).b;
         totalEmissiveRadiance += vColor.rgb * (0.06 + rim * 0.42 + vein * vein * 0.8);`;
 
-/** Echter Quarz für die Stufe „Ultra Ultra“, braucht CRYSTAL davor */
+/** Echter Quarz für die Stufe „Ultra Ultra“, braucht CRYSTAL davor. Der Sehstrahl geht wirklich hinein: Er bricht, spiegelt sich innen bis zu viermal an den sechs Seiten, wird unterwegs gefärbt und zeigt, was dahinter liegt */
 export const QUARTZ = /* glsl */`vec4 fog_ = texture2D(tRock, vStick.xy * 1.9 + vStick.z * vec2(1.1, 0.7)); float line = texture2D(tRock, vec2(vStick.x + vStick.z, vStick.y * 7.0) * 1.6).a;   // Wachstumsstreifen quer, Nebel und Risse im Inneren, unten trüb
-        nw = normalize(nw + vTurned * vec3(0.0, (line - 0.5) * 0.35, 0.0)); float cloudy = smoothstep(0.22, 0.0, vStick.y) * 0.7 + 0.5 * smoothstep(0.55, 0.75, fog_.a); vec3 into = refract(-normalize(cameraPosition - vWorld), nw, 0.65), bent = refract(into, -normalize(nw + 0.6 * vTurned * vec3(fog_.a - 0.5, 0.2, line - 0.5)), 1.3); if (dot(bent, bent) < 0.01) bent = reflect(into, -nw);
-        float plane_ = smoothstep(0.52, 0.56, texture2D(tRock, vStick.xy * 0.9 + into.xy * 0.35 + vStick.z * 0.6).a) * smoothstep(0.60, 0.565, texture2D(tRock, vStick.xy * 0.9 + into.xy * 0.35 + vStick.z * 0.6).a);   // Risse im Inneren wandern mit dem Blick
-        vec3 way_ = into * vTurned, at_ = vStick; float mist = 0.0;   // Schleier und Bläschen in vier Tiefen: Beim Vorbeischwimmen verschieben sie sich gegeneinander
-        for (int k = 0; k < 4; k++) { at_ += way_ * 0.030; mist += smoothstep(0.27, 0.40, texture2D(tRock, at_.xy * 2.1 + at_.z * 1.7).a * texture2D(tRock, at_.zy * 4.7 + at_.x * 2.3).a) * (1.0 - 0.17 * float(k)); }
-        vec3 tint_ = pow(clamp(diffuseColor.rgb, 0.0, 1.0), vec3(0.8)), through_ = waterColor(normalize(bent)) * 2.6 + vec3(0.02, 0.05, 0.05) * smoothstep(-0.2, 0.9, bent.y); float thick = 0.45 + 0.9 * vStick.y;
-        totalEmissiveRadiance = tint_ * through_ * (1.0 - 0.75 * cloudy) * thick + (tint_ * 0.8 + 0.2) * (plane_ * 0.16 + mist * 0.075) * (0.5 + 0.5 * nw.y + 0.2) + tint_ * rim * 0.16; diffuseColor.rgb = mix(tint_ * 0.05, tint_ * 0.42 + 0.06, cloudy); roughnessFactor = mix(0.05, 0.55, cloudy) + 0.08 * line;`;
+        vec3 face_ = own; nw = normalize(nw + vTurned * vec3(0.0, (line - 0.5) * 0.16, 0.0)); vec3 look_ = normalize(vWorld - cameraPosition), go = normalize(refract(look_, nw, 0.65) * vTurned), at_ = vStick; float mist = 0.0;
+        for (int k = 0; k < 4; k++) { at_ += go * 0.022; mist += smoothstep(0.27, 0.40, texture2D(tRock, at_.xy * 2.1 + at_.z * 1.7).a * texture2D(tRock, at_.zy * 4.7 + at_.x * 2.3).a) * (1.0 - 0.17 * float(k)); }   // Schleier in vier Tiefen verschieben sich beim Vorbeischwimmen
+        float sheet = texture2D(tRock, vStick.xy * 0.9 + go.xy * 0.35 + vStick.z * 0.6).a, plane_ = smoothstep(0.52, 0.56, sheet) * smoothstep(0.60, 0.565, sheet);
+        vec3 tint_ = clamp(diffuseColor.rgb, 0.004, 1.0); tint_ = mix(vec3(dot(tint_, vec3(0.35, 0.5, 0.15))), tint_, 0.72); tint_ = pow(tint_ / max(tint_.r, max(tint_.g, tint_.b)), vec3(0.62));
+        vec2 flat_ = normalize(face_.xz + 1e-4); vec3 spot = vec3(flat_ * 0.94 + vec2(-flat_.y, flat_.x) * 0.52 * sin(dot(vStick.xz, vec2(-flat_.y, flat_.x)) * 46.0), 0.0).xzy; spot.y = 0.0;
+        float turn_ = atan(flat_.y, flat_.x), deep_ = max(0.0, vStick.y) * 19.0, way_ = 0.0, left_ = 1.0; vec3 seen = vec3(0.0);
+        for (int k = 0; k < 4; k++) {
+          float near_ = 99.0; vec3 wall = vec3(0.0, 1.0, 0.0);
+          for (int j = 0; j < 6; j++) { float a_ = turn_ + float(j) * 1.0472 + 0.13 * sin(float(j) * 2.7); vec3 w_ = vec3(cos(a_), 0.10, sin(a_)); float d_ = dot(go, w_); if (d_ > 0.001) { float s_ = max(0.0, 1.0 - dot(spot, w_)) / d_; if (s_ < near_) { near_ = s_; wall = w_; } } }
+          float roof = go.y > 0.001 ? max(0.0, 2.4 - spot.y) / go.y : go.y < -0.001 ? max(0.0, deep_ + spot.y) / -go.y : 99.0; if (roof < near_) { near_ = roof; wall = go.y > 0.0 ? normalize(vec3(flat_.x, 1.1, flat_.y)) : vec3(0.0, -1.0, 0.0); }
+          spot += go * near_; way_ += near_; vec3 out_ = refract(go, -normalize(wall), 1.54); vec3 veil = pow(tint_, vec3(0.46 * way_)) * exp(-0.05 * way_);
+          if (wall.y < -0.5) { seen += left_ * veil * tint_ * 0.10; left_ = 0.0; break; }   // unten steht er im Fels
+          float pass_ = dot(out_, out_) < 0.01 ? 0.0 : 1.0 - pow(1.0 - abs(dot(out_, normalize(wall))), 5.0);
+          if (pass_ > 0.0) { vec3 o_ = normalize(vTurned * out_); vec3 far_ = mix(vec3(0.15, 0.18, 0.16) * (0.5 + 1.0 * fog_.b), waterColor(o_) * mix(0.55, 2.4, smoothstep(0.0, 0.75, o_.y)), smoothstep(-0.14, 0.10, o_.y)) + vec3(9.0, 9.2, 8.6) * pow(max(0.0, dot(o_, vec3(${SUN.x.toFixed(3)}, ${SUN.y.toFixed(3)}, ${SUN.z.toFixed(3)}))), 90.0); seen += left_ * pass_ * veil * far_; left_ *= 1.0 - pass_; }
+          go = reflect(go, normalize(wall));
+        }
+        seen += left_ * waterColor(vec3(0.0, 0.4, 0.9)) * pow(tint_, vec3(0.30 * way_)); float cloudy = clamp(smoothstep(0.09, 0.0, vStick.y) * 0.60 + 0.34 * smoothstep(0.58, 0.78, fog_.a), 0.0, 0.92);
+        totalEmissiveRadiance = seen * (1.0 - cloudy) * 0.95 + (tint_ * 0.6 + 0.4) * (plane_ * 0.12 + mist * 0.045) * (0.6 + 0.4 * nw.y); diffuseColor.rgb = mix(vec3(0.015), tint_ * 0.45 + 0.16, cloudy); roughnessFactor = mix(0.045, 0.50, cloudy) + 0.07 * line; metalnessFactor = 0.0;`;
 
 // Die Arbeitslampe vorn in der Drohne: sieben LEDs, jede in einem verspiegelten Trichter, siehe cluster() in models.js. aLed: welche LED, 0 = Chip bis 1 = Rand des Trichters
 export const LED_VERTEX = /* glsl */`attribute vec2 aLed; varying vec2 vLed; varying vec3 vN, vV, vAxis, vPart;
