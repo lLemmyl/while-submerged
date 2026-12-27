@@ -400,9 +400,13 @@ export class Environment {
     const pale = 'diffuseColor.rgb = mix(dot(diffuseColor.rgb, vec3(0.34, 0.50, 0.16)) * vec3(1.18, 1.08, 0.92), diffuseColor.rgb, uReef);';
     const porous = `{ vec2 r = rockRelief(vWorld * 1.7, nw, 0.7); diffuseColor.rgb *= 0.65 + 0.7 * r.x; ${pale} }`;
     const tint = new T.Color(), young = random(29);
+    // Ultra Ultra: Alles ist im Grund verwachsen. Unten liegt Sand in unregelmäßigen Zungen an, darüber setzt sich Schmutz ab
+    const rooted = ` { float grit_ = texture2D(tRock, vWorld.xz * 1.3 + vRaw.y).a * 0.6 + texture2D(tRock, vWorld.xz * 5.1 + vRaw.y * 3.0).a * 0.4, root_ = smoothstep(-0.012, 0.020, 0.085 * (grit_ - 0.18) - vRaw.y); vec3 out_ = pow(abs(vWorldNormal), vec3(4.0)); Skin sand_ = skin(SAND, vWorld * 1.1, out_ / (out_.x + out_.y + out_.z));
+      diffuseColor.rgb *= mix(0.50, 1.0, smoothstep(0.0, 0.17, vRaw.y)); diffuseColor.rgb = mix(diffuseColor.rgb, sand_.color * 0.80, root_ * 0.95); nw = normalize(mix(nw, vec3(0.0, 1.0, 0.0) + sand_.slope, root_ * 0.65)); roughnessFactor = mix(roughnessFactor, 0.96, root_); }`;
     const add = (geometry, first, colors, near, far, scale, { extra = {}, material = {}, group = {}, sink = 0, cast = true, tall = false, form = null } = {}) => {
       const count = first + Math.ceil(first * 0.6 / 4) * 4, since = new Float32Array(count);
-      const mesh = new T.InstancedMesh(weld(geometry), seaMaterial(standard({ roughness: 0.72, ...material }), { relief: true, silt: '0.12', skin: dress('CRUST', '1.6', '0.0', '0.8'), fragment: porous, ...extra }), count);
+      const look = { relief: true, silt: '0.12', skin: dress('CRUST', '1.6', '0.0', '0.8'), fragment: porous, ...extra }; look.skin += rooted;
+      const mesh = new T.InstancedMesh(weld(geometry), seaMaterial(standard({ roughness: 0.72, ...material }), look), count);
       const place = (rnd) => (o, i) => {
         const s = scale[0] + (scale[1] - scale[0]) * rnd() ** 1.6;
         o.scale.set(s, s * (0.85 + rnd() * 0.35), s);

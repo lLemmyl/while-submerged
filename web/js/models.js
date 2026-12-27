@@ -271,6 +271,8 @@ export function dress(look, levels) {
 export const droneDetails = () => droneParts().details;
 
 /** Eine Drohne als ein einziges Netz, für die Reihe neben der Meridian */
+/** Gewölbte Streuscheibe eines Scheinwerfers, schaut nach +z */
+export const lens = (r, color, at, turn = [0, 0, 0]) => part(new T.SphereGeometry(r, 30, 9, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI / 2).scale(1, 1, 0.22), color, { at, turn });
 export function toyDrone(color) {
   const p = droneParts(), hull = p.hull.toNonIndexed(), tint = new T.Color(color), c = hull.attributes.color;
   for (let i = 0; i < c.count; i++) c.setXYZ(i, tint.r, tint.g, tint.b);

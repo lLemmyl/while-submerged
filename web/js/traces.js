@@ -2,7 +2,7 @@
 // hinten Geräte und das Stromkabel zur Meridian, links die Ladeplätze der Flotte, dazu Scheinwerfer für jede Vergrößerung.
 // Alles steckt in vier Netzen. Welches Stück schon da ist, entscheidet der Shader (uHave): Etwas Neues kostet deshalb keine Rechenzeit.
 import * as T from '../vendor/three.js';
-import { crystalGeometry, cylinder, lump, part, random, strut, weld } from './models.js';
+import { crystalGeometry, cylinder, lens, lump, part, random, strut, weld } from './models.js';
 import { tube } from './nature.js';
 import { bulbs, GEAR as OLD, seaMaterial, uniforms } from './shaders.js';
 
@@ -173,7 +173,7 @@ const flood = (yaw) => () => {   // Scheinwerfer auf Dreibein, leuchtet aufs Fel
   const pose = (g) => g.rotateX(0.62).rotateY(yaw).translate(0, y, 0);
   const cone = new T.CylinderGeometry(0.10, 0.62, 2.1, 24, 1, true).rotateX(-Math.PI / 2).translate(0, 0, 1.12);
   p.push(...head.map(pose), tube([V(0.02, 0.05, 0.02), V(-0.10, 0.02, -0.18), V(-0.05, 0.01, -0.42)], 0.012, 0.012, rubber, rubber, 5, 8));
-  return { p, light: [pose(can(0.103, 0.103, 0.012, '#fff0cc', [0, 0, 0.062], flat, 24))], beam: [pose(part(cone, '#ffe2a8'))] };
+  return { p, light: [pose(lens(0.103, '#fff0cc', [0, 0, 0.058]))], beam: [pose(part(cone, '#ffe2a8'))] };
 };
 const PARTS = {
   drive: [[0, -2.75, -4.42, () => {   // Verteilerkasten: Hier kommt der Strom vom Boot an
