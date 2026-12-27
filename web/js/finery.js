@@ -26,9 +26,9 @@ const MADE = { bench: [['bench']], shelf: [['shelf']], board: [['board']], cargo
 const near = (r, g, b, color) => { const c = new T.Color(color); return Math.abs(r - c.r) + Math.abs(g - c.g) + Math.abs(b - c.b) < 0.03; };
 Object.assign(GONE, { flags: (x, y, z, ...c) => !near(...c, rope), legs: () => true, saddles: () => true, shelf: () => true, board: () => true, cargo: (x, y, z, ...c) => near(...c, '#c4573a') || near(...c, '#3f7f96') });
 const LADEN = [['container', [0, 0.245, 0], 0.10, '#a8462e'], ['container', [0.12, 0.735, 0.02], -0.12, '#b88a2c'], ['container', [1.12, 0.245, 0.16], 0.42, '#2f6a80'], ['goods']];
-Object.assign(MADE, { nook: [['nook'], ['nook_cloth']], plans: [['plans'], ['plans_paper']], wreckage: [['debris']], freight: LADEN, lampions: [['mast0'], ['mast1']], bench: [['bench'], ['poles']], welder: [['bench'], ['poles'], ['arm']], hoist: [['hoist']], lantern: [['lantern']], floodlight: [['floodlight']], buoy: [['buoy']], yard: [['buoybody'], ['scaffold']] });
+Object.assign(MADE, { nook: [['nook'], ['nook_cloth']], plans: [['plans'], ['plans_paper']], wreckage: [['debris'], ['hulk']], tankframe: [['tankframe']], tankhalf: [['tankhalf']], freight: LADEN, lampions: [['mast0'], ['mast1']], bench: [['bench'], ['poles']], welder: [['bench'], ['poles'], ['arm']], hoist: [['hoist']], lantern: [['lantern']], floodlight: [['floodlight']], buoy: [['buoy']], yard: [['buoybody'], ['scaffold']] });
 const shade = (x, y, z) => Math.hypot(x, z - 0.05) < 0.12 && y > 1.36 && y < 1.44, bench = (x, y, z) => !shade(x, y, z);
-Object.assign(GONE, { nook: () => true, plans: () => true, wreckage: (x, y, z, ...c) => near(...c, '#7a3b26') || (near(...c, dark) || near(...c, '#a8552a') || near(...c, steel)) && x < 0.5, freight: () => true, bench, welder: bench, lampions: (x, y, z, ...c) => near(...c, '#1d2429') || (Math.hypot(x + 0.42, z + 8.5) < 0.2 || Math.hypot(x - 3.42, z + 7.02) < 0.2) && (near(...c, wood) || near(...c, brass) || y < -0.2), hoist: () => true, lantern: () => true, floodlight: () => true, buoy: () => true, yard: () => true });
+Object.assign(GONE, { nook: () => true, plans: () => true, wreckage: () => true, tankframe: () => true, tankhalf: () => true, freight: () => true, bench, welder: bench, lampions: (x, y, z, ...c) => near(...c, '#1d2429') || (Math.hypot(x + 0.42, z + 8.5) < 0.2 || Math.hypot(x - 3.42, z + 7.02) < 0.2) && (near(...c, wood) || near(...c, brass) || y < -0.2), hoist: () => true, lantern: () => true, floodlight: () => true, buoy: () => true, yard: () => true });
 const dyed = new Map();
 function made(name, color) {
   if (!color) return named(`yard-${name}`); if (dyed.has(color)) return dyed.get(color);
@@ -38,7 +38,8 @@ function made(name, color) {
 /** Dieselbe Sache als ein einziges Netz an ihrem Platz, für den Film vom Bau */
 export const whole = (thing) => made(MADE[thing.fine][0][0]).clone().applyMatrix4(placed(thing));
 /** Eine Sache ohne das, was hier eine eigene Form hat */
-export const bare = (thing, name, g) => (name === 'steel' && GONE[thing.fine ?? thing.sight] ? without(g, GONE[thing.fine ?? thing.sight]) : g);
+const dot = (g) => { for (const [k, { itemSize, array }] of Object.entries(g.attributes)) g.setAttribute(k, new T.BufferAttribute(k === 'position' ? new Float32Array(9) : array.slice(0, 3 * itemSize), itemSize)); return g.setIndex(null); };
+export const bare = (thing, name, g) => (name === 'hide' && thing.sight === 'wreckage' ? dot(g.toNonIndexed?.() ?? g) : name === 'steel' && GONE[thing.fine ?? thing.sight] ? without(g, GONE[thing.fine ?? thing.sight]) : g);
 /** Tang und Krusten der Meridian sind hier Tausende kleine Tiere, siehe settlers() */
 const GROWN = new Set(['weeds', 'crust', 'coaming']), NOTHING = new T.BufferGeometry(); for (const [k, wide] of [['position', 3], ['normal', 3], ['color', 3], ['aWear', 4]]) NOTHING.setAttribute(k, new T.BufferAttribute(new Float32Array(3 * wide), wide)); NOTHING.setIndex([0, 1, 2]);
 /** Alle Dinge zusammen in einem Netz, jedes mit seiner feinen Form (richpack/polish.py). So stimmt der Hof in jedem Abschnitt, egal was gerade darin steht. things: [Sache, Form in ihren eigenen Maßen] */
@@ -65,7 +66,7 @@ function without(g, gone) {
     const [a, b, d] = [old[i], old[i + 1], old[i + 2]], mid = [0, 1, 2].map((k) => (p.getComponent(a, k) + p.getComponent(b, k) + p.getComponent(d, k)) / 3);
     if (!gone(...mid, c.getX(a), c.getY(a), c.getZ(a))) kept.push(a, b, d);
   }
-  g.setIndex(kept); return g.toNonIndexed();
+  if (!kept.length) return dot(g.toNonIndexed()); g.setIndex(kept); return g.toNonIndexed();
 }
 
 /** Die Plane: an vier Stangen festgebunden, dazwischen hängt sie durch, wirft Falten zu den Ecken hin, und der Saum fällt locker herunter. Maße wie in workbench() */

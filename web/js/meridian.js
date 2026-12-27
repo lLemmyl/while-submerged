@@ -367,8 +367,8 @@ export const THINGS = [
   { from: 'part_nodules', to: 'first_signal', make: wreckage, sight: 'wreckage', at: [1.45, -7.15], turn: 0.18 },
   { from: 'first_signal', to: 'mussel_bed', make: radioBuoy, sight: 'buoy', at: [0.35, -9.75], keep: [3.9, 0.65, 0.65] }, { from: 'mussel_bed', make: radioBuoy, sight: 'buoy', at: [1.75, -13.2], keep: [3.9, 0.65, 0.65] }, { from: 'first_signal', make: deck.antenna },
   { from: 'ping', make: deck.dish, sight: 'sonar' },
-  { from: 'directions', to: 'radio_3', make: () => tank(0), sight: 'tank', at: [1.5, -7.35], turn: -0.40, size: 0.9, keep: [2.1, 2.1, 1.0] },
-  { from: 'radio_3', to: 'places', make: () => tank(0.55), sight: 'tank', at: [1.5, -7.35], turn: -0.40, size: 0.9, keep: [2.1, 2.1, 1.0] },
+  { from: 'directions', to: 'radio_3', make: () => tank(0), sight: 'tank', fine: 'tankframe', at: [1.5, -7.35], turn: -0.40, size: 0.9, keep: [2.1, 2.1, 1.0] },
+  { from: 'radio_3', to: 'places', make: () => tank(0.55), sight: 'tank', fine: 'tankhalf', at: [1.5, -7.35], turn: -0.40, size: 0.9, keep: [2.1, 2.1, 1.0] },
   { from: 'places', make: saddles, sight: 'tanks', fine: 'saddles' }, { from: 'mussel_bed', make: legs, fine: 'legs' },
   { from: 'second_drone', to: 'mussel_bed', make: drones, sight: 'fleet', at: [-5.50, -8.26], turn: -0.27, size: 0.85 }, { from: 'mussel_bed', make: drones, sight: 'fleet', at: [-2.25, -8.22], turn: -0.10, size: 0.80 },
   { from: 'radio_2', make: deck.patches },
@@ -590,7 +590,7 @@ export class Meridian {
       mesh.geometry = parts.length ? T.mergeGeometries(parts) : new T.BufferGeometry();
       if (parts.length) mesh.geometry.userData.better = () => gathered(here.map((thing) => [thing, this.raw(thing)[name]]));
     }
-    this.things = things;
+    this.things = things; this.fresh = true;   // scene.js holt die feinen Formen noch im selben Bild
     if (this.finery) this.finery.set(things);
     if (this.bunting) { this.bunting.visible = this.rails.visible && this.fitted('flags'); for (const [name, mesh] of Object.entries(this.stand)) mesh.visible = this.rails.visible && this.fitted(name); }
   }
@@ -631,7 +631,7 @@ export class Meridian {
       this[thing.where].add(mesh);
       return mesh;
     }));
-    this.sparks = after.find((thing) => thing.sparks);
+    this.fresh = true; this.sparks = after.find((thing) => thing.sparks);
     for (const block of this.blocks) block.on = after.includes(block.thing);
     this.env.replan();
     if (first) this.guard(1);

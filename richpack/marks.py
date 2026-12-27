@@ -425,7 +425,7 @@ def make_plans():
 def make_debris():
     """Was von den Innereien des kleinen Boots übrig ist: aufgerissener Sitz mit Federn, verbogene Welle, geknickte Rohre, abgerissene Kabel, ein zerbrochenes Messgerät"""
     b = Old(); g = np.random.default_rng(8); iron, rust, pale, brass = aged(DARK * 1.4, 0.4, 0.9, 3.0), aged(paint("#8a4a28"), 0.4, 0.9, 3.0), aged(PALE * 0.8, 0.4, 0.8, 3.0), aged(BRASS, 0.5, 0.5, 3.0)
-    a, c, e = 0.25, 0.4, 1.15; X = V([[1, 0, 0], [0, math.cos(a), -math.sin(a)], [0, math.sin(a), math.cos(a)]]); Y = V([[math.cos(c), 0, math.sin(c)], [0, 1, 0], [-math.sin(c), 0, math.cos(c)]]); Z = V([[math.cos(e), -math.sin(e), 0], [math.sin(e), math.cos(e), 0], [0, 0, 1]]); R = X @ Y @ Z; b.move = lambda p: np.asarray(p) @ R.T + [0.12, 0.36, 0.05]
+    a, c, e = 0.10, 0.35, 1.28; X = V([[1, 0, 0], [0, math.cos(a), -math.sin(a)], [0, math.sin(a), math.cos(a)]]); Y = V([[math.cos(c), 0, math.sin(c)], [0, 1, 0], [-math.sin(c), 0, math.cos(c)]]); Z = V([[math.cos(e), -math.sin(e), 0], [math.sin(e), math.cos(e), 0], [0, 0, 1]]); R = X @ Y @ Z; b.move = lambda p: np.asarray(p) @ R.T + [0.075, 0.150, 0.045]
     # Polster: x ist die Dicke, gesteppt in vier Wülsten, oben quer aufgerissen
     n, m = 150, 120; U, W = np.meshgrid(np.linspace(-1, 1, n), np.linspace(-1, 1, m), indexing="ij"); tear = np.exp(-((U - 0.35 - 0.12 * np.sin(W * 7)) / 0.10) ** 2) * smooth(np.abs(W - 0.1), 0.62, 0.35)
     for s in (-1, 1):
@@ -435,11 +435,119 @@ def make_debris():
     b.move = None
     bent = lambda pts, r, tone, n=60: b.add(hose(pts, r, n, 0, 18), tone, None, 0.03, 0.0012, 12.0)
     bent([(-0.52, 0.300, -0.16), (-0.25, 0.395, -0.085), (0.0, 0.462, 0.0), (0.20, 0.545, 0.10), (0.46, 0.620, 0.22)], 0.0250, iron); [b.turn(V([-0.52, 0.30, -0.16]) + V([0.98, 0.32, 0.38]) * t, V([-0.52, 0.30, -0.16]) + V([0.98, 0.32, 0.38]) * (t + 0.03), [(0, 0), (0.040, 0), (0.043, 0.1), (0.043, 0.9), (0.040, 1), (0, 1)], rust, 34) for t in (0.0, 0.12, 0.94)]
-    bent([(-0.34, 0.620, 0.20), (-0.20, 0.535, 0.150), (-0.05, 0.395, 0.090), (0.02, 0.300, 0.010), (0.16, 0.270, -0.060), (0.30, 0.160, -0.08)], 0.0125, rust); bent([(-0.40, 0.50, -0.06), (-0.18, 0.44, 0.02), (0.04, 0.33, 0.02), (0.22, 0.30, 0.10), (0.40, 0.24, 0.12)], 0.0115, pale)
-    for k, col in enumerate(("#15181b", "#7a2a1e", "#15181b", "#23506e", "#8a7a3a")): z = -0.10 + k * 0.045; bent([(0.30 + 0.02 * k, 0.56, 0.12 + z * 0.3), (0.36, 0.43 - 0.02 * k, 0.10 + z), (0.31 - 0.03 * k, 0.24, 0.16 + z), (0.22 + 0.05 * k, 0.085, 0.24 + z), (0.10 + 0.07 * k, 0.030, 0.30 + z * 1.4), (-0.02 + 0.09 * k, 0.022, 0.36 + z)], 0.0048, paint(col) * 0.8, 90)
+    bent([(0.27, 0.085, -0.300), (0.10, 0.078, -0.262), (-0.14, 0.135, -0.215), (-0.34, 0.255, -0.200), (-0.52, 0.352, -0.215)], 0.0125, rust); bent([(-0.86, 0.013, 0.34), (-0.70, 0.012, 0.50), (-0.42, 0.013, 0.60), (-0.12, 0.012, 0.61), (0.10, 0.013, 0.66)], 0.0115, pale)
+    for k, col in enumerate(("#15181b", "#7a2a1e", "#15181b", "#23506e", "#8a7a3a")): z = 0.10 + k * 0.032; bent([(0.452, 0.475 - 0.02 * k, z), (0.418, 0.330, z + 0.01), (0.372, 0.200, z + 0.02 * math.sin(k * 2)), (0.300 - 0.01 * k, 0.082, z + 0.03), (0.235 - 0.02 * k, 0.034, z + 0.07), (0.14 - 0.05 * (k % 3), 0.012, z + 0.11 + 0.02 * k), (0.02 - 0.05 * (k % 2), 0.009, z + 0.14)], 0.0048, paint(col) * 0.8, 90)
     o = V([-0.17, 0.050, 0.33]); b.turn(o, o + V([-0.018, 0.045, 0.018]), [(0, 0), (0.046, 0), (0.052, 0.08), (0.052, 0.70), (0.058, 0.76), (0.058, 0.95), (0.052, 1.0), (0.047, 0.92), (0.046, 0.76), (0, 0.76)], brass, 52); nn = V([-0.018, 0.045, 0.018]); nn = nn / np.linalg.norm(nn); q = o + nn * 0.041; b.turn(q, q + nn * 0.0015, [(0, 0), (0.0455, 0), (0.0455, 1), (0, 1)], paint("#c4b88f") * 0.8, 40)
     for _ in range(34): t, r = g.uniform(0, TAU), g.uniform(0.15, 0.62); p = V([r * math.cos(t), 0.012, r * math.sin(t) * 0.8 + 0.05]); k = g.integers(0, 3); (b.turn(p, p + [0.004, 0.010, 0.002], [(0, 0), (0.0085, 0), (0.0085, 0.6), (0.006, 1), (0, 1)], pale, 6) if k == 0 else b.rod(p, p + [g.uniform(-0.04, 0.04), 0.004, g.uniform(-0.04, 0.04)], 0.0035, rust, 8) if k == 1 else b.add(block(tuple(p), (g.uniform(0.01, 0.03), 0.002, g.uniform(0.01, 0.025)), 0.0008, (g.uniform(-0.3, 0.3), t, g.uniform(-0.3, 0.3))), rust, None, 9))
     b.store("debris", 90000, 0.12)
+
+
+def sweep(path, out, wide, high):
+    """Flacheisen entlang eines Wegs. out: Richtung nach außen an jedem Punkt"""
+    q, o = np.asarray(path, float), np.asarray(out, float); w = np.gradient(q, axis=0); w /= np.linalg.norm(w, axis=1, keepdims=True); o = o - (o * w).sum(1)[:, None] * w; o /= np.linalg.norm(o, axis=1, keepdims=True); t = np.cross(w, o); n = len(q)
+    p = np.stack([q + t * x * wide / 2 + o * y * high / 2 for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1))], 1).reshape(-1, 3); f = [(i * 4 + j, i * 4 + (j + 1) % 4, i * 4 + 4 + (j + 1) % 4, i * 4 + 4 + j) for i in range(n - 1) for j in range(4)] + [(3, 2, 1, 0), tuple((n - 1) * 4 + j for j in range(4))]; m = tri(Mesh(p, f)); g = np.asarray(m.f); c = p.reshape(n, 4, 3).mean(1); mid = p[g].mean(1)
+    near = c[np.minimum(g[:, 0] // 4, n - 1)]; turn = (np.cross(p[g[:, 1]] - p[g[:, 0]], p[g[:, 2]] - p[g[:, 0]]) * (mid - near)).sum(1); return Mesh(p, g[:, ::-1] if turn.sum() < 0 else g)
+
+
+def sheeting(at, n, m, thick):
+    """Ein Blech mit zwei Seiten und Kanten. at(u, v, tiefe) -> Orte, u und v von 0 bis 1"""
+    U, W = np.meshgrid(np.linspace(0, 1, n), np.linspace(0, 1, m), indexing="ij"); u, w_ = U.ravel(), W.ravel(); top, low = at(u, w_, 0.0), at(u, w_, thick); k = n * m; f = np.array([(i * m + j, i * m + j + 1, (i + 1) * m + j + 1, (i + 1) * m + j) for i in range(n - 1) for j in range(m - 1)])
+    rim = [j for j in range(m)] + [i * m + m - 1 for i in range(1, n)] + [(n - 1) * m + j for j in range(m - 2, -1, -1)] + [i * m for i in range(n - 2, 0, -1)]; edge = np.array([(a, b, b + k, a + k) for a, b in zip(rim, rim[1:] + rim[:1])]); split_ = lambda q: np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]])
+    if (np.cross(top[f[:, 1]] - top[f[:, 0]], top[f[:, 2]] - top[f[:, 0]]) * (top - low)[f[:, 0]]).sum() < 0: f, edge = f[:, ::-1], edge[:, ::-1]   # die Oberseite zeigt immer vom Blech weg
+    p = np.concatenate([top, low]); return Mesh(p, np.concatenate([split_(f), split_(f[:, ::-1]) + k, split_(edge[:, ::-1])])), np.concatenate([u, u]), np.concatenate([w_, w_])
+
+
+def make_hulk():
+    """Der aufgerissene halbe Rumpf und eine abgerissene Düse. Das Rohr aus make_debris liegt auf seinen Rändern"""
+    b = Old(); g = np.random.default_rng(12); R, UP = 0.477, 0.42; rip = lambda x, k, s: 1 - 5.0 * np.abs(fbm(np.stack([x * s, 0 * x + k * 3.7, 0 * x + 1.3], 1), 2, 7)); wave = lambda x, k: 0.95 * rip(x, k, 5.0) + 0.40 * rip(x, k + 5, 17.0) + 0.14 * rip(x, k + 9, 60.0) - 0.5   # gerissenes Blech: spitze Zacken, dazwischen runde Buchten
+    def hull(u, v, deep):   # u: um den Bauch herum, v: der Länge nach
+        z0 = (v * 2 - 1) * 0.43; left, right = -1.30 + 0.05 * wave(z0, 1), 1.93 + 0.10 * wave(z0, 4) - 0.35 * smooth(z0, 0.12, 0.40); a = left + (right - left) * u; z = z0 * (1 + 0.075 * wave(a * 0.5, 2.0 + 3 * (z0 > 0)) * np.abs(v * 2 - 1) ** 3)
+        torn = np.maximum(smooth(u, 0.10, 0.0), smooth(u, 0.90, 1.0)); ends = smooth(np.abs(v * 2 - 1), 0.80, 1.0); q = np.stack([a * 5, z * 9, 0 * a], 1); curl = 0.020 * torn * fbm(q * 0.8 + 3, 2, 4) * 2 + 0.050 * ends * fbm(q * 0.6 + 9, 2, 8) * 2; dent = -0.030 * np.exp(-(((a - 0.95) / 0.22) ** 2 + ((z + 0.06) / 0.10) ** 2)) + 0.0045 * fbm(q * 0.9, 3, 2); r = R + curl + dent - deep
+        return np.stack([r * np.sin(a), UP - r * np.cos(a), z], 1)
+    m, u, v = sheeting(hull, 330, 170, 0.0065); half = len(m.p) // 2; inside = np.arange(len(m.p)) >= half; z0 = (v * 2 - 1) * 0.43; near = np.minimum(np.minimum(u, 1 - u) * 1.55, np.minimum(v, 1 - v) * 0.86)
+    q = m.p; coat = fbm(q * 6, 4, 3); fine = fbm(q * 34, 3, 9); chip = smooth(coat + 0.35 * fine + 0.22 * np.exp(-near / 0.03), 0.15, 0.19)[:, None]; outside = np.where((np.abs(z0) < 0.10)[:, None], paint("#1f6472") * 0.9, paint("#c3c2b0") * 0.80); inner = paint("#56624f") * 0.75; c = np.where(inside[:, None], inner, outside) * (0.80 + 0.45 * coat[:, None] + 0.18 * fine[:, None])
+    drip = smooth(fbm(np.stack([u * 60, u * 3, z0 * 14], 1), 3, 6), 0.05, 0.30)[:, None] * 0.45; c = c * (1 - drip) + RUST * 0.8 * drip; seam = np.exp(-(np.abs(np.abs(z0) - 0.215) / 0.0016) ** 2)[:, None] * 0.6; c = c * (1 - seam) + V([0.02, 0.02, 0.018]) * seam; bare = RUST * (0.65 + 1.3 * np.clip(fine[:, None] + 0.35, 0, 1)); c = c * (1 - chip) + bare * chip; low = smooth(q[:, 1], 0.14, 0.0)[:, None] * 0.55; c = c * (1 - low) + MOSS * 0.8 * low; b.done.append((m.p, np.clip(c, 0, 1), np.asarray(m.f, int), np.zeros(len(m.p))))
+    spots = [(uu, vv) for vv in (0.045, 0.232, 0.268, 0.500 - 0.128, 0.500 + 0.128, 0.732, 0.768, 0.955) for uu in np.arange(0.03, 0.98, 0.0165)] + [(uu, vv) for uu in (0.33, 0.70) for vv in np.arange(0.06, 0.95, 0.030)]; spots = V([t for t in spots if g.random() > 0.04]); e = 1e-3
+    P = hull(spots[:, 0], spots[:, 1], 0.0); N = np.cross(hull(spots[:, 0], spots[:, 1] + e, 0) - P, hull(spots[:, 0] + e, spots[:, 1], 0) - P); N /= np.linalg.norm(N, axis=1, keepdims=True); mid = P - [0, UP, 0]; mid[:, 2] = 0; N *= np.sign((N * mid).sum(1))[:, None]
+    iron, rust, primer, brass = aged(DARK * 1.4, 0.4, 0.9, 3.0), aged(paint("#8a4a28"), 0.4, 0.9, 3.0), aged(paint("#6b7462"), 0.4, 0.95, 3.0), aged(BRASS, 0.5, 0.5, 3.0)
+    head = tri(lathe([(0.0046, 0.0), (0.0046, 0.0008), (0.0036, 0.0021), (0.0016, 0.0028), (0, 0.0029)], 9)); A = np.cross(N, [0.1, 0.2, 1.0]); A /= np.linalg.norm(A, axis=1, keepdims=True); B = np.cross(N, A); hp = np.asarray(head.p); hf = np.asarray(head.f); k = len(hp)
+    for s in (1, -1): base = P - (0 if s > 0 else 0.0068) * N; q = (base[:, None] + hp[None, :, :1] * A[:, None] * s + hp[None, :, 1:2] * N[:, None] * s + hp[None, :, 2:] * B[:, None]).reshape(-1, 3); f = (hf[None] + np.arange(len(P))[:, None, None] * k).reshape(-1, 3); t = q[f[:len(hf)]]; f = f if (np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]) * (t.mean(1) - P[0])).sum() > 0 else f[:, ::-1]; tone = np.where(g.random(len(P)) < 0.4, 1, 0)[:, None]; col = np.repeat(tone * RUST * 0.9 + (1 - tone) * (paint("#a8a794") * 0.55 if s > 0 else primer(P, N) * 0.8), k, 0); b.done.append((q, col, f, np.zeros(len(q))))
+    # Spanten: Winkelprofile mit Erleichterungslöchern, einer ist abgerissen und verbogen
+    for z, u0, u1, bend in ((-0.300, 0.030, 0.955, 0.0), (0.0, 0.035, 0.620, 0.10), (0.300, 0.050, 0.900, 0.0)):
+        t = np.linspace(u0, u1, 150); vv = np.full(150, (z / 0.43 + 1) / 2); on = hull(t, vv, 0.0065); up_ = hull(t, vv, 0.05) - on; up_ /= np.linalg.norm(up_, axis=1, keepdims=True); off = bend * smooth(t, u1 - 0.20, u1)[:, None] ** 1.6; lift = up_ * off + V([0, 0, 0.5]) * off
+        b.add(sweep(on + up_ * 0.0025 + lift, up_, 0.034, 0.005), primer, None, 9); b.add(sweep(on + up_ * 0.0220 + V([0, 0, 0.0155]) + lift, up_, 0.0045, 0.040), primer, None, 9)
+        for i in range(6, 146, 7): c0 = on[i] + up_[i] * 0.024 + V([0, 0, 0.0155]) + lift[i]; [b.turn(c0 + V([0, 0, s * 0.0023]), c0 + V([0, 0, s * 0.0029]), [(0, 0), (0.0095, 0), (0.0095, 1), (0, 1)], V([0.010, 0.011, 0.010]), 16) for s in (-1, 1)]
+    for uu, v0, v1 in ((0.20, 0.06, 0.94), (0.50, 0.05, 0.70), (0.72, 0.10, 0.95)): t = np.linspace(v0, v1, 60); on = hull(np.full(60, uu), t, 0.0065); up_ = hull(np.full(60, uu), t, 0.05) - on; up_ /= np.linalg.norm(up_, axis=1, keepdims=True); b.add(sweep(on + up_ * 0.0085, up_, 0.0045, 0.017), primer, None, 9)
+    # Die Düse: abgerissen, liegt daneben im Sand
+    a, c_, e_ = 0.15, -1.05, 0.30; X = V([[1, 0, 0], [0, math.cos(a), -math.sin(a)], [0, math.sin(a), math.cos(a)]]); Y = V([[math.cos(c_), 0, math.sin(c_)], [0, 1, 0], [-math.sin(c_), 0, math.cos(c_)]]); Z = V([[math.cos(e_), -math.sin(e_), 0], [math.sin(e_), math.cos(e_), 0], [0, 0, 1]]); T_ = X @ Y @ Z; b.move = lambda p: np.asarray(p) @ T_.T + [0.90, 0.170, 0.40]
+    duct = aged(paint("#c07a24") * 0.85, 0.45, 0.85, 3.2); rim = lambda an, h: 1 + 0.030 * np.exp(-(((an - 2.2 + math.pi) % TAU - math.pi) / 0.35) ** 2) * -1.6 + 0.004 * np.sin(an * 3 + 1); b.add(lathe([(0.176, -0.088), (0.181, -0.092), (0.187, -0.086), (0.198, -0.060), (0.211, -0.010), (0.217, 0.040), (0.214, 0.066), (0.206, 0.079), (0.199, 0.081), (0.194, 0.070), (0.186, 0.030), (0.179, -0.020), (0.175, -0.070), (0.176, -0.088)], 220, (0, 0, 0), "x", rim), duct, None, 0.02, 0.0016, 9.0)
+    b.turn((0.046, 0, 0), (0.165, 0, 0), [(0, 0), (0.040, 0), (0.047, 0.08), (0.046, 0.50), (0.036, 0.80), (0.018, 0.97), (0, 1)], iron, 60); [b.turn((x, 0, 0), (x + 0.006, 0, 0), [(0.044, 0), (0.0495, 0.2), (0.0495, 0.8), (0.044, 1)], pale_, 48) for x, pale_ in ((0.060, brass), (0.112, rust))]
+    for k_ in range(3):   # Leitbleche
+        t = k_ * TAU / 3 + 0.5; r_ = np.linspace(0.040, 0.190, 12); d_ = V([0, math.cos(t), math.sin(t)]); b.add(sweep(np.stack([np.full(12, 0.064), r_ * d_[1], r_ * d_[2]], 1), np.tile([1.0, 0, 0], (12, 1)), 0.0060, 0.075), iron, None, 9)
+    b.turn((-0.052, 0, 0), (0.046, 0, 0), [(0, 0), (0.012, 0.0), (0.026, 0.16), (0.034, 0.40), (0.036, 0.62), (0.036, 0.96), (0.030, 1), (0, 1)], brass, 52)
+    for k_, (long, curl) in enumerate(((0.130, 0.0), (0.128, 0.045), (0.050, 0.0), (0.131, 0.012))):   # vier Flügel: einer abgebrochen, einer verbogen
+        t0 = k_ * TAU / 4 + 0.3; c0, s0 = math.cos(t0), math.sin(t0)
+        def wing_(uu, vv, deep, long=long, curl=curl, c0=c0, s0=s0):
+            r_ = 0.030 + long * uu; k1 = r_ / 0.166; chord = (0.050 + 0.062 * np.sin(np.pi * np.minimum(1, k1 * 0.86 + 0.08))) * (1 - 0.55 * uu ** 7 * (long > 0.1)); pitch = np.arctan2(0.075, r_ * 1.1); w_ = (vv - 0.5) * chord; x = w_ * np.sin(pitch) - deep - curl * uu ** 2.5; y = w_ * np.cos(pitch) - 0.030 * uu ** 2; return np.stack([x - 0.004, r_ * c0 - y * s0, r_ * s0 + y * c0], 1)
+        m, _, _ = sheeting(wing_, 40, 26, 0.0050); f = np.asarray(m.f); b.add(Mesh(m.p, f), brass, None, 9)
+    b.move = None; b.store("hulk", 210000, 0.14)
+
+
+# ------------------------------------------------------------------------------------------------ Der neue Tauchtank: erst das Gerippe, dann halb verkleidet
+def tankwork(done):
+    b = Old(); UP, R, HALF = 0.86, 0.494, 1.15; g = np.random.default_rng(31); prime, iron, bare, timber, brass = aged(paint("#8f3f2a") * 0.85, 0.25, 0.35, 3.0), aged(DARK * 1.45, 0.35, 0.6, 3.0), aged(PALE * 0.75, 0.25, 0.45, 3.0), aged(paint("#7b5a36") * 0.75, 0.5, 0.0, 3.0), aged(BRASS, 0.5, 0.3, 3.0)
+    def at(x, a, r=R): e = np.maximum(0, np.abs(x) - HALF) / 0.36; q = r * np.sqrt(np.maximum(0.0, 1 - e * e)); return np.stack([x + 0 * q, UP - np.cos(a) * q, np.sin(a) * q], -1)   # a = 0 ist unten
+    def ring_(x, r0, r1, wide, tone, sides=180, **k): b.add(lathe([(r0, -wide / 2), (r1, -wide / 2), (r1, wide / 2), (r0, wide / 2), (r0, -wide / 2)], sides, (x, UP, 0), "x"), tone, None, 0.05, **k)
+    # Böcke aus Kanthölzern mit Keilen, Bolzen und Querhölzern
+    for x in (-0.72, 0.72):
+        for s in (-1, 1):
+            p, q = V([x, -0.10, s * 0.585]), V([x, 0.300, s * 0.340]); b.add(sweep(np.linspace(p, q, 12), np.tile([1.0, 0, 0], (12, 1)), 0.075, 0.085), timber, None, 0.03, 0.0015, 14.0, 0.5); b.add(block((x, 0.010, s * 0.535), (0.115, 0.014, 0.105), 0.004), timber, None, 0.03, 0.0015, 14.0, 0.25)
+            b.add(sweep(V([[x, 0.3165, s * 0.150], [x, 0.344, s * 0.210], [x, 0.382, s * 0.275], [x, 0.430, s * 0.340]]) + V([0, -0.012, 0]), np.tile([0, 1.0, -s * 0.6], (4, 1)), 0.080, 0.050), timber, None, 0.03, 0.0012, 14.0, 0.75); [b.turn((x - 0.052, y, z), (x + 0.052, y, z), [(0, 0), (0.0115, 0), (0.0115, 0.06), (0.018, 0.07), (0.018, 0.10), (0.006, 0.10), (0.006, 0.90), (0.018, 0.90), (0.018, 0.93), (0.0115, 0.94), (0.0115, 1), (0, 1)], iron, 6) for y, z in ((0.262, s * 0.363), (0.272, s * 0.300))]
+        b.add(block((x + 0.001, 0.268, 0), (0.0390, 0.0420, 0.420), 0.004), timber, None, 0.03, 0.0014, 14.0, 0.75); b.add(block((x + 0.076, 0.110, 0), (0.0140, 0.036, 0.480), 0.003), timber, None, 0.03, 0.0014, 14.0, 0.75)
+    b.add(block((0, 0.110, 0.0), (0.66, 0.034, 0.014), 0.003), timber, None, 0.03, 0.0014, 14.0, 0.25)
+    # Spantringe: Steg und Gurt, dazu Längsstringer, an jeder Kreuzung verschweißt
+    xs = (-1.15, -0.767, -0.383, 0.0, 0.383, 0.767, 1.15)
+    for x in xs: ring_(x, 0.448, R, 0.0055, prime); ring_(x, 0.444, 0.4495, 0.030, prime)
+    for i in range(12):
+        a = (i + 0.5) * TAU / 12; x = np.concatenate([np.linspace(-1.496, -1.15, 26), np.linspace(-1.10, 1.10, 45), np.linspace(1.15, 1.496, 26)]); on = at(x, np.full(len(x), a), 0.485); up_ = np.stack([np.sign(x) * smooth(np.abs(x), 1.15, 1.5) * 0.8, -np.cos(a) + 0 * x, np.sin(a) + 0 * x], 1); b.add(sweep(on, up_, 0.0050, 0.0180), prime, None, 9); b.add(sweep(on - up_ / np.linalg.norm(up_, axis=1, keepdims=True) * 0.0090 + V([0, math.sin(a), math.cos(a)]) * 0.0085, up_, 0.0180, 0.0042), prime, None, 9)
+        for xr in xs: q = at(V([xr]), V([a]), 0.482)[0]; [b.add(hose([tuple(q + V([s * 0.0045, 0, 0]) + V([0, math.sin(a), math.cos(a)]) * t) for t in (-0.012, 0, 0.012)], 0.0030, 9, 3, 8), V([0.10, 0.095, 0.088]), None, 9) for s in (-1, 1)]
+    for s in (-1, 1):   # Endplatten mit Flansch und Schrauben
+        b.turn((s * 1.470, UP, 0), (s * 1.545, UP, 0), [(0, 0), (0.118, 0), (0.122, 0.05), (0.122, 0.20), (0.150, 0.24), (0.150, 0.52), (0.096, 0.56), (0.092, 0.80), (0.060, 0.84), (0.060, 1), (0, 1)], iron, 80); [b.turn(V([s * 1.508, UP + 0.136 * math.cos(t), 0.136 * math.sin(t)]), V([s * 1.523, UP + 0.136 * math.cos(t), 0.136 * math.sin(t)]), [(0, 0), (0.0105, 0), (0.0105, 0.75), (0.008, 1), (0, 1)], bare, 6) for t in np.arange(10) * TAU / 10]
+    if done: plates(b, at, g)
+    for x in (-0.575, 0.575):   # Spannbänder, sie halten alles auf den Böcken
+        ring_(x, 0.5045, 0.5085, 0.052, iron); [b.add(block((x, UP + 0.530, s * 0.020), (0.026, 0.026, 0.0045), 0.0015), iron, None, 9) for s in (-1, 1)]; b.turn((x, UP + 0.533, -0.048), (x, UP + 0.533, 0.048), [(0, 0), (0.012, 0), (0.012, 0.16), (0.0062, 0.17), (0.0062, 0.83), (0.012, 0.84), (0.012, 1), (0, 1)], bare, 6)
+    # Gasflasche mit Schlauch, zwei Leuchten, Werkzeug auf dem Boden
+    blue = aged(paint("#2f6a8a") * 0.8, 0.35, 0.7, 4.0); b.add(lathe([(0, -0.02), (0.082, -0.02), (0.088, -0.012), (0.088, 0.400), (0.082, 0.432), (0.064, 0.462), (0.040, 0.480), (0.030, 0.486), (0.030, 0.506), (0.022, 0.508), (0, 0.508)], 96, (-1.72, 0, 0.55), "y"), blue, None, 0.03, 0.0010, 9.0); ring2 = lambda y: b.add(lathe([(0.0885, y - 0.012), (0.0900, y - 0.012), (0.0900, y + 0.012), (0.0885, y + 0.012)], 90, (-1.72, 0, 0.55), "y"), paint("#c7b06a") * 0.6, None, 0.03); ring2(0.350)
+    b.turn((-1.72, 0.500, 0.55), (-1.72, 0.560, 0.55), [(0, 0), (0.014, 0), (0.014, 0.55), (0.009, 0.6), (0.009, 1), (0, 1)], brass, 24); b.turn((-1.72, 0.556, 0.55), (-1.72, 0.574, 0.55), [(0, 0), (0.030, 0.1), (0.034, 0.5), (0.030, 0.9), (0, 1)], aged(RED * 0.8, 0.3, 0.5, 4.0), 30); b.turn((-1.72, 0.525, 0.55), (-1.772, 0.530, 0.535), [(0, 0), (0.008, 0), (0.008, 0.6), (0.011, 0.65), (0.011, 1), (0, 1)], brass, 16)
+    b.add(hose([(-1.772, 0.530, 0.535), (-1.86, 0.47, 0.50), (-1.95, 0.22, 0.42), (-1.98, 0.035, 0.26), (-1.90, 0.018, 0.06), (-1.80, 0.10, -0.02), (-1.70, 0.52, -0.02), (-1.62, 0.80, 0.0), (-1.545, UP, 0)], 0.0125, 160, 0, 14), V([0.016, 0.017, 0.019]), None, 0.03)
+    b.turn((1.75, -0.03, -0.35), (1.75, 0.030, -0.35), [(0, 0), (0.165, 0), (0.170, 0.5), (0.150, 0.8), (0.030, 1), (0, 1)], iron, 60); b.add(hose([(1.75, 0.0, -0.35), (1.75, 0.70, -0.352), (1.748, 1.40, -0.35), (1.735, 1.66, -0.345), (1.62, 1.745, -0.290), (1.42, 1.735, -0.185), (1.27, 1.700, -0.105), (1.22, 1.665, -0.080)], 0.0155, 160, 0, 18), iron, None, 0.03, 0.0008, 9.0); b.turn((1.75, 0.72, -0.352), (1.75, 0.78, -0.352), [(0.012, 0), (0.026, 0.1), (0.026, 0.9), (0.012, 1)], brass, 28)
+    b.add(lathe([(0, 0.128), (0.020, 0.128), (0.024, 0.100), (0.036, 0.088), (0.060, 0.066), (0.108, 0.010), (0.112, 0.004), (0.109, 0.001), (0.103, 0.008), (0.054, 0.060), (0.020, 0.074), (0, 0.074)], 72, (1.22, 1.545, -0.08), "y"), aged(paint("#4a5a4e"), 0.4, 0.6, 4.0), None, 0.03); [b.add(hose([(1.22 + 0.104 * math.cos(t), 1.548, -0.08 + 0.104 * math.sin(t)), (1.22 + 0.060 * math.cos(t), 1.522, -0.08 + 0.060 * math.sin(t)), (1.22, 1.512, -0.08)], 0.0024, 14, 0, 7), bare, None, 9) for t in np.arange(6) * TAU / 6]
+    b.store("tankhalf" if done else "tankframe", 330000 if done else 240000, 0.16)
+
+
+def plates(b, at, g):
+    """Gewalzte Bleche, Stoß an Stoß auf den Spanten, dazwischen Schweißraupen mit Anlauffarben. Zwei lehnen noch daneben"""
+    step, xs = TAU / 8, (-1.15, -0.3833, 0.3833, 1.15); laid = [(row, k) for row in range(8) for k in range(3) if (row + k * 0.34) / 8 <= 0.55]; place = lambda row: ((row + 1) // 2) * (1 if row % 2 else -1) * step; have = {(round(place(r) / step), k) for r, k in laid}
+    for row, k in laid:
+        a0, x0, x1 = place(row) - step / 2, xs[k], xs[k + 1]; seed = row * 7 + k * 3; kind = (row * 3 + k * 5) % 7 < 2; base = paint("#7f8b88") * 0.62 if kind else paint("#b9b7a2") * 0.72; edge = lambda i, j: (i, j) in have; i_ = round(place(row) / step)
+        def shell(u, v, deep, a0=a0, x0=x0, x1=x1, seed=seed): a = a0 + 0.0022 + (step - 0.0044) * u; x = x0 + 0.0014 + (x1 - x0 - 0.0028) * v; q = np.stack([a * 4 + seed, x * 5, 0 * a], 1); lay = np.minimum(np.minimum(u, 1 - u), np.minimum(v, 1 - v)); r = 0.5015 - deep + 0.0022 * fbm(q, 2, seed) * smooth(lay, 0, 0.12); return at(x, a, 1.0) * [0, 0, 0] + np.stack([x, 0.86 - np.cos(a) * r, np.sin(a) * r], 1)
+        m, u, v = sheeting(shell, 74, 120, 0.0065); inner = np.arange(len(m.p)) >= len(m.p) // 2; f = np.asarray(m.f); t = m.p[f[:40]]; out = (np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]) * (t.mean(1) - [0, 0.86, 0]) * [0, 1, 1]).sum(); f = f if out > 0 else f[:, ::-1]
+        n1, n2, n3 = fbm(m.p * 4 + seed, 4, 2), fbm(m.p * 21, 3, 5), fbm(m.p * [2, 30, 30] + seed, 3, 7); near = np.minimum(np.minimum(u, 1 - u) * 0.394, np.minimum(v, 1 - v) * 0.767); mill = paint("#59605f") * 0.60; c = np.where(inner[:, None], mill, base) * (0.84 + 0.35 * n1[:, None] + 0.14 * n2[:, None] + 0.10 * n3[:, None])
+        heat = np.exp(-((near - 0.016) / 0.006) ** 2)[:, None] * 0.55; c = c * (1 - heat) + paint("#7a5230") * 0.6 * heat; blue = np.exp(-((near - 0.008) / 0.005) ** 2)[:, None] * 0.6; c = c * (1 - blue) + paint("#3c4a66") * 0.5 * blue; bare = smooth(n1 + 0.4 * n2, 0.20, 0.24)[:, None] * 0.85; c = c * (1 - bare) + RUST * (0.7 + 1.0 * np.clip(n2 + 0.3, 0, 1))[:, None] * bare; run = smooth(fbm(np.stack([m.p[:, 0] * 22, m.p[:, 1] * 2, 0 * u + seed], 1), 3, 3), 0.10, 0.34)[:, None] * 0.35; c = c * (1 - run) + RUST * 0.7 * run
+        b.done.append((m.p, np.clip(c, 0, 1), f, np.zeros(len(m.p))))
+        bead = lambda pts: b.add(hose([tuple(q) for q in pts], 0.0046, len(pts) * 5, len(pts) * 2, 8), lambda p, n_: V([0.105, 0.100, 0.094]) * (0.7 + 0.8 * np.clip(fbm(p * 90, 2, 3) + 0.4, 0, 1))[:, None], None, 9)
+        rim_ = lambda a, x: np.stack([x, 0.86 - np.cos(a) * 0.5015, np.sin(a) * 0.5015], -1)
+        if edge(i_ + 1, k) or i_ + 1 > 3 and edge(-4, k): bead(rim_(np.full(26, a0 + step), np.linspace(x0, x1, 26)))
+        if k < 2 and edge(i_, k + 1): bead(rim_(np.linspace(a0, a0 + step, 16), np.full(16, x1)))
+        if not edge(i_ - 1, k): [bead(rim_(np.full(4, a0), np.linspace(q, q + 0.035, 4))) for q in np.linspace(x0 + 0.06, x1 - 0.10, 5)]   # nur geheftet
+    for x, tone, slip, twist in ((0.02, paint("#b9b7a2") * 0.70, 0.0, 0.0), (0.13, paint("#7f8b88") * 0.60, 0.018, 0.05)):
+        low, high = V([0.010, 0.76 + slip * 1.5]), V([0.655, 0.480 + slip]); way = (high - low) / np.linalg.norm(high - low); nn = V([way[1] * -1, way[0]]) * 1.0
+        def lean(u, v, deep, x=x, low=low, way=way, twist=twist): h = u * 0.74; w_ = (v - 0.5) * 0.62; bow = 0.030 * (1 - (2 * u - 1) ** 2); q = np.stack([h * 5 + x * 30, w_ * 5, 0 * h], 1); off = bow - deep + 0.003 * fbm(q, 2, 4); return np.stack([x + w_ + twist * h, low[0] + way[0] * h - way[1] * off * 1.0 * -1, low[1] + way[1] * h + way[0] * off], 1)
+        m, u, v = sheeting(lean, 70, 70, 0.0065); f = np.asarray(m.f); t = m.p[f[:40]]; f = f if np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0])[:, 2].sum() > 0 else f[:, ::-1]; n1, n2 = fbm(m.p * 4 + 3, 4, 2), fbm(m.p * 21, 3, 5); c = tone * (0.84 + 0.35 * n1[:, None] + 0.16 * n2[:, None]); bare = smooth(n1 + 0.4 * n2, 0.17, 0.21)[:, None] * 0.85; c = c * (1 - bare) + RUST * (0.7 + 1.0 * np.clip(n2 + 0.3, 0, 1))[:, None] * bare; b.done.append((m.p, np.clip(c, 0, 1), f, np.zeros(len(m.p))))
+
+
+def make_tankframe(): tankwork(False)
+def make_tankhalf(): tankwork(True)
 
 
 def make_goods():

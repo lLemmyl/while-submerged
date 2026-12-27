@@ -786,7 +786,7 @@ export class Scene {
   /** Zeichnet, was gerade zu sehen ist: den Meeresgrund oder die Szene über Wasser. */
   draw() {
     const top = this.above;
-    if (QUALITY[this.level]?.rich && (this.sweep = (this.sweep ?? 0) + 1) % 10 === 1) this.polish(true);   // was inzwischen dazukam
+    const yard = this.environment.meridian; if (QUALITY[this.level]?.rich && ((this.sweep = (this.sweep ?? 0) + 1) % 10 === 1 || yard?.fresh)) { if (yard) yard.fresh = false; this.polish(true); }   // was inzwischen dazukam
     if (!top) this.coarse?.update(this.camera, this.height * this.ratio);
     if (top) {
       top.update(this.reduced ? 3 : uniforms.uTime.value, top.clock ?? (this.reduced ? OVER.end : this.age), this.width / this.height);
