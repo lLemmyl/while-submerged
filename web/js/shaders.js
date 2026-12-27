@@ -318,7 +318,7 @@ export function seaMaterial(material, extra = {}) {
           float grain = smoothstep(0.17, 0.02, distance(fract(grid), 0.25 + 0.5 * dice)) * smoothstep(0.45, 0.10, fwidth(grid.x) + fwidth(grid.y)) * step(0.45, dice.x) * smoothstep(0.30, 0.62, drift + 0.25 * dice.y) * (0.45 + 0.9 * dice.y) * (0.55 + 0.45 * sin(uTime * (0.6 + dice.y) + dice.x * 40.0));
           grain *= smoothstep(0.45, 0.85, nw.y); totalEmissiveRadiance += uBloom * vec3(0.05, 0.55, 1.0) * (0.45 + 0.55 * nw.y) * (min(diffuseColor.rgb, vec3(0.30)) * (0.03 + 0.10 * drift + 1.1 * front + 0.16 * tail) + 0.028 * front + grain * (0.10 + 1.9 * tail));
         }
-        ${extra.thin ? `totalEmissiveRadiance += diffuseColor.rgb * sunTint * uDim * ${extra.thin};` : ''}`)
+        ${extra.thin ? `totalEmissiveRadiance += diffuseColor.rgb * sunTint * uDim * ${rich.on && extra.fine || extra.thin};` : ''}`)
       .replace('#include <lights_fragment_begin>', T.ShaderChunk.lights_fragment_begin
         .replace(sun, `${sun} directLight.color *= sunTint;`));
     if (rich.on) shader.fragmentShader = shader.fragmentShader.replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>

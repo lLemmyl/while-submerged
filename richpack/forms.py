@@ -321,20 +321,35 @@ def blade(root, turn, high, wide, lean, twist, rows=16, cols=3, curl=0.18, ruffl
 
 
 def make_grass(kind):
+    """Neptungras: schmale Bänder, die tief im Grund stecken, außen alt und bewachsen, innen frisch"""
     rnd = random.Random(kind + 3); parts, colors = [], []
-    for i in range(34):
-        a, d = rnd.uniform(0, TAU), math.sqrt(rnd.random()) * 0.25; h = rnd.uniform(0.28, 0.82) * (1 if i % 5 else 0.5); m = blade((math.cos(a) * d, -0.02, math.sin(a) * d), rnd.uniform(0, TAU), h, rnd.uniform(0.0085, 0.0155), rnd.uniform(0.05, 0.75), rnd.uniform(-1.6, 1.6)); t = m.tip; old = rnd.random()
-        spot = np.clip(fbm(m.p * 38 + i, 2, i) * 2.2, 0, 1) * smooth(t, 0.35, 0.9) * (0.35 + 0.65 * old); l = (0.20 + 0.80 * t ** 0.8) * rnd.uniform(0.7, 1.15); c = np.stack([l, l, l * 0.85], 1); brown = np.array([1.15, 0.72, 0.42]) * l[:, None]; k = np.clip(spot + smooth(t, 0.86, 1.0) * old * 0.9, 0, 1)[:, None]; colors.append(c * (1 - k) + brown * 0.8 * k); parts.append(m)
+    for i in range(62):
+        a, q = rnd.uniform(0, TAU), math.sqrt(rnd.random()); d = q * 0.27; h = rnd.uniform(0.26, 0.80) * (1.08 - 0.35 * q) * (1 if i % 5 else 0.5); deep = 0.17; turn = a + rnd.uniform(-0.9, 0.9) - math.pi / 2 if rnd.random() < 0.6 else rnd.uniform(0, TAU)
+        m = blade((math.cos(a) * d, -deep, math.sin(a) * d), turn, h + deep, rnd.uniform(0.0050, 0.0088), rnd.uniform(0.04, 0.80), rnd.uniform(-1.5, 1.5), rows=18, cols=2, curl=0.30); t = np.clip((m.p[:, 1]) / h, 0, 1); old = rnd.random() * (0.5 + 0.5 * q)
+        l = (0.16 + 0.84 * t ** 0.7) * rnd.uniform(0.60, 1.05); c = np.stack([l * 0.95, l, l * 0.62], 1); brown = np.array([1.02, 0.66, 0.36]) * l[:, None]; chalk = np.array([1.05, 1.0, 0.86]) * (0.35 + 0.65 * l[:, None])
+        k = np.clip(np.clip(fbm(m.p * 38 + i, 2, i) * 2.4, 0, 1) * smooth(t, 0.30, 0.85) * (0.3 + 0.9 * old) + smooth(t, 0.80, 1.0) * old * 1.1, 0, 1)[:, None]; w = (np.clip(fbm(m.p * 95 + i * 3, 2, i + 5) * 3.0 - 0.35, 0, 1) * smooth(t, 0.25, 0.7) * old)[:, None]
+        c = c * (1 - k) + brown * k; colors.append(c * (1 - w * 0.75) + chalk * 0.7 * w * 0.75); parts.append(m)
     m = join(parts); m.f = np.array(m.f); save(f"grass{kind + 1}", m, np.concatenate(colors))
 
 
 def make_kelp(kind):
-    rnd = random.Random(kind + 1); high = 4.2; at = lambda y: np.array([math.sin(y * 1.1) * 0.08, y, math.cos(y * 0.9) * 0.08 - 0.08]); stem = tube([at(y) for y in np.linspace(-0.05, high, 60)], np.linspace(0.021, 0.008, 60), 10, np.linspace(0.3, 0.6, 60)); stem.f = np.array([t for q in stem.f for t in ([(q[0], q[k], q[k + 1]) for k in range(1, len(q) - 1)])]); parts, colors = [stem], [stem.tip[:, None] * [0.75, 0.75, 0.45]]
-    for i in range(12): a = i * TAU / 12; r = tube([(0, 0.05, 0), (math.cos(a) * 0.06, 0.0, math.sin(a) * 0.06), (math.cos(a) * 0.13, -0.06, math.sin(a) * 0.13)], [0.012, 0.009, 0.005], 6); r.f = np.array([t for q in r.f for t in ([(q[0], q[k], q[k + 1]) for k in range(1, len(q) - 1)])]); parts.append(r); colors.append(np.full((len(r.p), 3), 0.28) * [1, 0.95, 0.6])
-    for i in range(38):
-        y = 0.30 + i * (high - 0.25) / 38; long = 0.78 * (1 - 0.45 * y / high) * rnd.uniform(0.7, 1.2); a = i * 2.4 + rnd.random(); o = at(y); d = np.array([math.sin(a), 0.25, math.cos(a)]); d /= np.linalg.norm(d)
-        gas = ball(2); gas.p = gas.p * [0.017, 0.036, 0.017]; e = np.cross([0, 1, 0], d); e /= np.linalg.norm(e); up = np.cross(d, e); gas.p = gas.p[:, :1] * e + gas.p[:, 1:2] * d + gas.p[:, 2:] * up + o + d * 0.055; parts.append(gas); colors.append(np.full((len(gas.p), 3), 0.85) * [1, 0.95, 0.55])
-        b = blade((0, 0, 0), 0, long, 0.062, 0.0, rnd.uniform(-0.6, 0.6), rows=26, cols=6, curl=0.10, ruffle=0.34, seed=rnd.uniform(0, 9), shape=lambda k: max(0.06, math.sin(min(1, k * 1.05 + 0.10) * math.pi) ** 0.75)); q = b.p; t = b.tip; w = q[:, 1:2]; drop = -0.55 * t ** 1.8 * long; q = q[:, :1] * e + w * d + q[:, 2:] * up; q[:, 1] += drop + 0.05 * np.sin(t * 7 + i) * long; b.p = q + o + d * 0.085; l = (0.5 + 0.5 * t) * rnd.uniform(0.75, 1.1) * (0.82 + 0.5 * fbm(b.p * 24, 2, i)); torn = np.clip(fbm(b.p * 15 + i, 2, i + 9) * 2.2 + t - 0.75, 0, 1)[:, None]; parts.append(b); colors.append(np.stack([l, l, l * 0.7], 1) * (1 - torn) + np.stack([l, l * 0.68, l * 0.35], 1) * torn)
+    """Riesentang: drei Stängel aus einem Wurzelballen, daran lange, fein gerunzelte Blätter, die alle mit der Strömung hängen"""
+    rnd = random.Random(kind + 1); parts, colors = [], []; tri = lambda m: np.array([t for q in m.f for t in ([(q[0], q[k], q[k + 1]) for k in range(1, len(q) - 1)])]); drift = np.array([math.cos(0.7 + kind), 0.0, math.sin(0.7 + kind)])
+    for i in range(34):   # Haftwurzeln: viele kleine Finger, die sich verzweigen
+        a = i * 2.4; long = rnd.uniform(0.07, 0.17); r = tube([(0.02 * math.cos(a), rnd.uniform(0.02, 0.09), 0.02 * math.sin(a)), (math.cos(a) * long * 0.6, rnd.uniform(0.0, 0.03), math.sin(a) * long * 0.6), (math.cos(a + 0.4) * long, -0.09, math.sin(a + 0.4) * long)], [0.011, 0.008, 0.0045], 6); r.f = tri(r); parts.append(r); colors.append(np.full((len(r.p), 3), rnd.uniform(0.16, 0.30)) * [1, 0.80, 0.48])
+    for s, high in enumerate([4.2, 3.5, 2.7]):
+        a0 = s * 2.1 + kind; at = lambda y, a0=a0: np.array([math.sin(y * 1.1 + a0) * 0.07 + math.cos(a0) * (0.03 + 0.055 * y), y, math.cos(y * 0.9 + a0) * 0.07 + math.sin(a0) * (0.03 + 0.055 * y)])
+        stem = tube([at(y) for y in np.linspace(0.0, high, 52)], np.linspace(0.0125, 0.0055, 52), 8, np.linspace(0.3, 0.6, 52)); stem.f = tri(stem); parts.append(stem); colors.append(stem.tip[:, None] * [0.80, 0.68, 0.36])
+        count = int(high * 13)
+        for i in range(count):
+            y = 0.35 + i * (high - 0.30) / count; young = smooth(np.array([y / high]), 0.72, 1.0)[0]; long = (0.62 - 0.40 * young) * rnd.uniform(0.75, 1.2); a = i * 2.4 + rnd.uniform(-0.5, 0.5); o = at(y); d = np.array([math.sin(a), 0.35, math.cos(a)]) * 0.75 + drift * 0.65; d /= np.linalg.norm(d); e = np.cross([0, 1, 0], d); e /= np.linalg.norm(e); up = np.cross(d, e)
+            gas = ball(2); gas.p = gas.p * [0.0105, 0.030, 0.0105] * (1 - 0.4 * young); gas.p[:, [0, 2]] *= (1 - 0.35 * smooth(gas.p[:, 1:2], 0.0, 0.03)); gas.p = gas.p[:, :1] * e + gas.p[:, 1:2] * d + gas.p[:, 2:] * up + o + d * 0.042; parts.append(gas); colors.append(np.full((len(gas.p), 3), 0.66) * [1, 0.84, 0.42])
+            rows, cols = 30, 6; wide = rnd.uniform(0.036, 0.050) * (1 - 0.45 * young); seed = rnd.uniform(0, 90); t = np.repeat(np.arange(rows + 1) / rows, cols + 1); v = np.tile(np.arange(cols + 1) / cols * 2 - 1, rows + 1); w = wide * np.maximum(0.05, np.sin(np.clip(t * 0.98 + 0.05, 0, 1) ** 0.62 * math.pi) ** 0.80)
+            curve = rnd.uniform(-0.35, 0.35); turnd = rnd.uniform(-1.1, 1.1) * t + rnd.uniform(-0.5, 0.5); side = v * w; wave = (np.abs(v) ** 2.2) * np.sin(t * long * 74 + seed + np.where(v > 0, 1.9, 0)) * 0.24 + np.sin(t * long * 31 + seed * 2 + v * 1.3) * 0.10 + (1 - v * v) * -0.16; lift = wave * w
+            x = side * np.cos(turnd) - lift * np.sin(turnd) + curve * t * t * long * 0.5; z = side * np.sin(turnd) + lift * np.cos(turnd); q = x[:, None] * e + (t * long)[:, None] * d + z[:, None] * up
+            q[:, 1] += -(0.62 + rnd.uniform(-0.2, 0.25)) * t ** 1.7 * long + 0.035 * np.sin(t * 5 + i) * long; q += drift * (0.22 * long * t * t)[:, None]; n = cols + 1; f = np.array([g for r in range(rows) for c in range(cols) for g in ((r * n + c, r * n + c + 1, r * n + c + n + 1), (r * n + c, r * n + c + n + 1, r * n + c + n))]); b = Mesh(q + o + d * 0.068, f, t)
+            pleat = 0.80 + 0.34 * fbm(np.stack([v * 1.6 + seed, t * long * 26, t * 0], 1), 3, i) - 0.10 * np.exp(-(v / 0.14) ** 2) * (t < 0.8); l = (0.52 + 0.30 * t) * rnd.uniform(0.62, 1.08) * pleat; torn = np.clip(fbm(b.p * 15 + i, 2, i + 9) * 2.0 + t * 1.1 - 0.95 + 0.25 * np.abs(v) - 0.6 * young, 0, 1)[:, None]; spots = (np.clip(fbm(b.p * 60 + i, 2, i + 3) * 3 - 0.75, 0, 1) * (1 - young))[:, None]
+            c = np.stack([l, l * (0.80 + 0.10 * young), l * 0.36], 1) * (1 - torn) + np.stack([l * 0.72, l * 0.44, l * 0.20], 1) * torn; c = c * (1 - 0.7 * spots) + np.array([0.62, 0.60, 0.50]) * 0.7 * spots; parts.append(b); colors.append(c)
     m = join(parts); m.f = np.array(m.f); save(f"kelp{kind + 1}", m, np.concatenate(colors))
 
 

@@ -9,6 +9,7 @@ import { random, weld } from './models.js';
 import { anemone, brain, branching, fish, grass, kelp, manta, rock, sponge, starfish, table }
   from './nature.js';
 import { lush } from './lush.js';
+import { Flock } from './flock.js';
 import { Station, TOP } from './station.js';
 import { Traces } from './traces.js';
 import { named } from './polish.js';
@@ -20,12 +21,26 @@ const GROUND = /* glsl */`
         float bareRock = smoothstep(0.84, 0.70, vWorldNormal.y), k = smoothstep(4.0, 26.0, distance(cameraPosition, vWorld));
         a.color *= vec3(1.10, 1.16, 1.32); b.color *= vec3(1.50, 1.58, 1.80); c.color *= vec3(0.95, 0.98, 1.06);   // heller Meeressand statt Strandboden
         Skin s = blend(blend(a, b, smoothstep(0.44, 0.62, stain)), c, smoothstep(0.46, 0.64, blot * 0.55 + wide.b * 0.5));
-        s = blend(s, d, smoothstep(0.54, 0.70, fine.a * 0.35 + wide.a * 0.35 + wide.g * 0.35)); s = blend(s, e, bareRock);
+        { vec4 once = texture2D(tRock, mat2(0.36, 0.93, -0.93, 0.36) * stuck.xz * 0.041), twice = texture2D(tRock, mat2(0.81, -0.59, 0.59, 0.81) * stuck.xz * 0.137 + 0.6); d.color *= vec3(0.86, 0.88, 0.92);   // drei Größen, gegeneinander gedreht: Kein Fleck sieht aus wie der nächste
+          s = blend(s, d, 0.80 * smoothstep(0.53, 0.66, fine.a * 0.24 + twice.a * 0.36 + once.a * 0.40) * (1.0 - 0.65 * k)); } s = blend(s, e, bareRock);
         s.color = mix(s.color, s.color * (0.55 + 0.9 * f.high), 0.7 * (1.0 - k)); s.slope += f.slope * 0.35 * (1.0 - k);
         float was = dot(diffuseColor.rgb, vec3(0.33)) / 0.16;
         diffuseColor.rgb = s.color * mix(1.0, clamp(was, 0.35, 1.5), 0.55) * mix(1.0, s.shade, 0.8);
         nw = normalize(nw + s.slope * mix(0.95, 0.5, k)); roughnessFactor = 0.97; high = s.high; }`;
 const dress = (layer, scale, own, deep) => `dress(${layer}, ${scale}, ${own}, ${deep}, diffuseColor, nw, roughnessFactor, high);`;
+
+/** Lebende Korallen: Kelch neben Kelch, jeder mit Wulst und dunkler Mitte, darin die eingezogenen Arme. Das Gewebe ist braun von seinen Algen, erst die jungen Spitzen sind hell und farbig */
+const POLYPS = (size, tips) => `{ vec2 q = sides.x > max(sides.y, sides.z) ? stuck.zy : sides.y > sides.z ? stuck.xz : stuck.xy; q /= ${size.toFixed(4)}; float wide_ = max(length(dFdx(stuck)), length(dFdy(stuck))) / ${size.toFixed(4)}, seen_ = smoothstep(0.75, 0.20, wide_);
+    vec3 base_ = diffuseColor.rgb; float light_ = dot(base_, vec3(0.30, 0.55, 0.15)); float tip_ = ${tips ? 'smoothstep(0.62, 0.97, vTip)' : '0.0'}, kind_ = texture2D(tRock, stuck.xz * 0.13 + 0.3).a;
+    vec3 brown_ = light_ * mix(vec3(1.36, 0.94, 0.50), vec3(1.10, 1.02, 0.62), smoothstep(0.42, 0.58, kind_)); diffuseColor.rgb = mix(brown_, base_, 0.50 + 0.25 * tip_); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.58, 0.56) * (0.45 + light_) + base_ * 0.35, tip_ * 0.62);
+    if (seen_ > 0.0) { vec2 at = floor(q), best = vec2(9.0), mine = vec2(0.0); float near_ = 9.0, dice = 0.0;
+      for (int y = -1; y < 2; y++) for (int x = -1; x < 2; x++) { vec2 c = at + vec2(x, y), h = fract(sin(vec2(dot(c, vec2(127.1, 311.7)), dot(c, vec2(269.5, 183.3)))) * 43758.5453); vec2 d = c + 0.24 + 0.52 * h - q; float l = dot(d, d); if (l < near_) { near_ = l; mine = d; dice = h.x; } }
+      near_ = sqrt(near_); float rim_ = smoothstep(0.50, 0.30, near_) * smoothstep(0.12, 0.27, near_), cup_ = smoothstep(0.22, 0.10, near_), arms_ = 0.5 + 0.5 * cos(atan(mine.y, mine.x) * 6.0 + dice * 6.0), slope_ = (smoothstep(0.50, 0.40, near_) - 1.9 * smoothstep(0.28, 0.17, near_)) * step(near_, 0.5);
+      vec2 up_ = mine / max(near_, 1e-3) * slope_ * -0.55 * seen_; vec3 lean_ = sides.x > max(sides.y, sides.z) ? vec3(0.0, up_.y, up_.x) : sides.y > sides.z ? vec3(up_.x, 0.0, up_.y) : vec3(up_, 0.0); nw = normalize(nw + vTurned * lean_);
+      diffuseColor.rgb *= mix(1.0, (0.72 + 0.45 * rim_) * (1.0 - 0.62 * cup_ * (0.65 + 0.35 * arms_)) * (0.90 + 0.22 * dice), seen_); diffuseColor.rgb += seen_ * rim_ * arms_ * 0.05 * (base_ + 0.10); }
+    roughnessFactor = 0.62 + 0.2 * kind_; }`;
+/** Blätter unter Wasser: glatt und ledrig, mit Runzeln, das Licht scheint hindurch */
+const LEAF = `{ float a_ = texture2D(tRock, stuck.xy * vec2(3.1, 0.7) + stuck.z * 1.7).a, b_ = texture2D(tRock, stuck.zy * 11.0 + stuck.x * 7.0).a; diffuseColor.rgb *= (0.62 + 0.32 * a_ + 0.22 * b_) * vec3(1.02, 0.90, 0.86); nw = normalize(nw + (vec3(a_, b_, a_ * b_ * 2.0) - 0.5) * 0.25); roughnessFactor = 0.40 + 0.35 * b_; high = a_; }`;
 
 const CLEAR = 5.6;   // Radius, der für das Spielfeld frei bleibt (bei Skalierung 1)
 const WRECK = BERTHS[0].at, STATION = [4.05, -9.75];
@@ -229,6 +244,7 @@ export class Environment {
     frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(this.group.matrixWorld));
     const eye = this.eye ??= new T.Vector3(); this.group.worldToLocal(eye.copy(camera.position));
     for (const c of this.crowds) c.update(frustum, eye);
+    this.flock?.step(uniforms.uTime.value, Math.min(0.1, Math.max(0, uniforms.uTime.value - (this.seen ?? 0))), eye, frustum); this.seen = uniforms.uTime.value;
   }
 
   /** Stufe „Ultra Ultra“ an oder aus. forms: siehe sculpt.js */
@@ -244,6 +260,8 @@ export class Environment {
     for (const c of this.crowds) c.refine(forms, on);
     this.meridian.refine(on);
     this.species(on);
+    if (on) this.flock ??= new Flock(this.group, this.crowds, this.kinds[0].material, (x, z) => ![...USED.map(([a, b, c, d]) => [(a + c) / 2, (b + d) / 2, Math.max(c - a, d - b) / 2]), [STATION[0], STATION[1], 3.2]].some(([a, b, r]) => Math.hypot(x - a, z - b) < r));
+    this.flock?.show(on);
     for (const { mesh, old, form } of this.crisp ?? []) mesh.geometry = on ? forms[form] : old;
   }
 
@@ -372,7 +390,7 @@ export class Environment {
     const tint = new T.Color();
     for (let kind = 0; kind < 2; kind++) {
       const meadow = new T.InstancedMesh(weld(grass(kind + 3)), seaMaterial(standard({ side: T.DoubleSide, roughness: 0.6 }),
-        { vertex: sway('0.22'), thin: '0.28' }), 420);
+        { vertex: sway('0.22'), thin: '0.28', fine: '0.15', skin: LEAF }), 420);
       scatter(meadow, 420, CLEAR + 0.2, 25, rnd, (o, i) => {
         const s = 0.55 + rnd() * 0.75;
         o.scale.set(s, s * (0.8 + rnd() * 0.6), s);
@@ -382,7 +400,7 @@ export class Environment {
       meadow.userData.alive = true; Object.assign(meadow.userData, { form: [`grass${kind + 1}`], reach: [16] });
       this.group.add(meadow);
       const forest = new T.InstancedMesh(weld(kelp(kind + 1)), seaMaterial(standard({ side: T.DoubleSide, roughness: 0.5 }),
-        { vertex: sway('0.022'), thin: '0.35' }), 34);
+        { vertex: sway('0.022'), thin: '0.35', fine: '0.13', skin: LEAF }), 34);
       scatter(forest, 34, CLEAR + 4.2, 25, rnd, (o, i) => {
         const s = 0.7 + rnd() * 0.65;
         o.scale.set(s, s * (0.8 + rnd() * 0.6), s);
@@ -404,9 +422,9 @@ export class Environment {
     // Ultra Ultra: Alles ist im Grund verwachsen. Unten liegt Sand in unregelmäßigen Zungen an, darüber setzt sich Schmutz ab
     const rooted = ` { float grit_ = texture2D(tRock, vWorld.xz * 1.3 + vRaw.y).a * 0.6 + texture2D(tRock, vWorld.xz * 5.1 + vRaw.y * 3.0).a * 0.4, root_ = smoothstep(-0.012, 0.020, 0.085 * (grit_ - 0.18) - vRaw.y); vec3 out_ = pow(abs(vWorldNormal), vec3(4.0)); Skin sand_ = skin(SAND, vWorld * 1.1, out_ / (out_.x + out_.y + out_.z));
       diffuseColor.rgb *= mix(0.50, 1.0, smoothstep(0.0, 0.17, vRaw.y)); diffuseColor.rgb = mix(diffuseColor.rgb, sand_.color * 0.80, root_ * 0.95); nw = normalize(mix(nw, vec3(0.0, 1.0, 0.0) + sand_.slope, root_ * 0.65)); roughnessFactor = mix(roughnessFactor, 0.96, root_); }`;
-    const add = (geometry, first, colors, near, far, scale, { extra = {}, material = {}, group = {}, sink = 0, cast = true, tall = false, form = null } = {}) => {
+    const add = (geometry, first, colors, near, far, scale, { extra = {}, material = {}, group = {}, sink = 0, cast = true, tall = false, form = null, polyps = 0 } = {}) => {
       const count = first + Math.ceil(first * 0.6 / 4) * 4, since = new Float32Array(count);
-      const look = { relief: true, silt: '0.12', skin: dress('CRUST', '1.6', '0.0', '0.8'), fragment: porous, ...extra }; look.skin += rooted;
+      const look = { relief: true, silt: '0.12', skin: dress('CRUST', '1.6', '0.0', '0.8'), fragment: porous, ...extra }; if (polyps) look.skin += POLYPS(polyps, extra.vertex === 'vTip = color.r;'); look.skin += rooted;
       const mesh = new T.InstancedMesh(weld(geometry), seaMaterial(standard({ roughness: 0.72, ...material }), look), count);
       const place = (rnd) => (o, i) => {
         const s = scale[0] + (scale[1] - scale[0]) * rnd() ** 1.6;
@@ -429,11 +447,11 @@ export class Environment {
     const soft = 'float tip = clamp(vTip, 0.0, 1.0), rim = clamp(1.0 - abs(dot(nw, normalize(cameraPosition - vWorld))), 0.0, 1.0), thin = min(uGlow, 1.0 + 0.45 * log(max(uGlow, 1.0))) * (0.10 + 0.55 * rim * rim);';
     const glow = (k) => ({ ...TIP, vertex: 'vTip = color.r;', relief: true,
       fragment: `${porous} ${soft} totalEmissiveRadiance += diffuseColor.rgb * pow(tip, 6.0) * thin * (${k} + 0.3 * sin(uTime * 1.1 + vWorld.x * 1.7 + vWorld.z));` });
-    add(branching(3), 26, ['#d8643c', '#c98a4a', '#b5486a'], near, 18, [0.7, 1.5], { extra: glow('0.9'), tall: true, form: ['branch1'] });
-    add(branching(8, { depth: 5, ways: 2, spread: 0.6, thick: 0.035, length: 0.26 }), 24, ['#7a5bd0', '#3fa7a0', '#d05a8c'], near, 18, [0.7, 1.4], { extra: glow('1.6'), tall: true, form: ['branch2'] });
-    add(branching(5, { depth: 5, flat: 0.1, ways: 3, spread: 0.62, thick: 0.035, length: 0.27 }), 30, ['#b8304e', '#d9772f', '#8a3fa8'], near, 20, [0.9, 1.9], { tall: true, form: ['fan'] });
-    add(brain(), 30, ['#8f8a4c', '#a0643c', '#5f8a6a'], near, 18, [0.45, 1.5], { sink: 0.06, form: ['brain', 'star'] });
-    add(table(2), 22, ['#56688a', '#8a6a3c', '#7c4a80', '#3f7a70'], near + 0.6, 20, [0.6, 1.25], { tall: true, form: ['table'], extra: { ...TIP, vertex: 'vTip = length(position.xz);', relief: true,
+    add(branching(3), 26, ['#d8643c', '#c98a4a', '#b5486a'], near, 18, [0.7, 1.5], { extra: glow('0.9'), tall: true, form: ['branch1'], polyps: 0.0125 });
+    add(branching(8, { depth: 5, ways: 2, spread: 0.6, thick: 0.035, length: 0.26 }), 24, ['#7a5bd0', '#3fa7a0', '#d05a8c'], near, 18, [0.7, 1.4], { extra: glow('1.6'), tall: true, form: ['branch2'], polyps: 0.0095 });
+    add(branching(5, { depth: 5, flat: 0.1, ways: 3, spread: 0.62, thick: 0.035, length: 0.27 }), 30, ['#b8304e', '#d9772f', '#8a3fa8'], near, 20, [0.9, 1.9], { tall: true, form: ['fan'], polyps: 0.0042 });
+    add(brain(), 30, ['#8f8a4c', '#a0643c', '#5f8a6a'], near, 18, [0.45, 1.5], { sink: 0.06, form: ['brain', 'star'], polyps: 0.0065 });
+    add(table(2), 22, ['#56688a', '#8a6a3c', '#7c4a80', '#3f7a70'], near + 0.6, 20, [0.6, 1.25], { tall: true, form: ['table'], polyps: 0.0100, extra: { ...TIP, vertex: 'vTip = length(position.xz);', relief: true,
       fragment: /* glsl */`{ ${pale} vec2 r = rockRelief(vWorld * 1.5, nw, 1.1);   // Wuchsringe und Poren
         float rings = 0.5 + 0.5 * sin(vTip * 95.0 + r.y * 9.0); diffuseColor.rgb *= (0.30 + 0.75 * r.x) * (0.6 + 0.5 * rings);
         nw = normalize(nw + vec3(0.0, 0.0, cos(vTip * 95.0 + r.y * 9.0) * 0.12)); }`, thin: '0.05' } });
@@ -579,7 +597,7 @@ export class Environment {
   species(on) {
     if (on && !this.kinds) {
       const { array } = this.fishMesh.instanceMatrix; let from = 0;
-      const material = seaMaterial(standard({ metalness: 0.2, roughness: 0.32, envMapIntensity: 1.2, side: T.DoubleSide }), { relief: true, skin: SCALY(0.0068), vertex: 'transformed.x += sin(uTime * 9.0 + float(gl_InstanceID) * 1.7 - position.z * 9.0) * 0.035 * smoothstep(0.12, -0.2, position.z);' });
+      const material = seaMaterial(standard({ metalness: 0.2, roughness: 0.32, envMapIntensity: 1.2, side: T.DoubleSide }), { relief: true, skin: `{ float grey_ = dot(diffuseColor.rgb, vec3(0.32, 0.52, 0.16)); diffuseColor.rgb = mix(vec3(grey_) * vec3(1.0, 1.02, 1.0), diffuseColor.rgb, 0.66) * mix(vec3(0.62, 0.70, 0.74), vec3(1.0), smoothstep(-0.055, 0.045, -vRaw.y)) ; }   // Farbe wie im Wasser gesehen, der Rücken dunkler als der Bauch\n${SCALY(0.0068)}`, vertex: 'transformed.x += sin(uTime * 9.0 + float(gl_InstanceID) * 1.7 - position.z * 9.0) * 0.035 * smoothstep(0.12, -0.2, position.z);' });
       this.kinds = this.schools.map(([count], k) => { const mesh = new T.InstancedMesh(named(['chromis', 'fusilier', 'anthias', 'tang', 'jewel'][k]), material, count), tone = new T.Color(); mesh.instanceMatrix = new T.InstancedBufferAttribute(array.subarray(from * 16, (from + count) * 16), 16); mesh.instanceMatrix.setUsage(T.DynamicDrawUsage); from += count;
         for (let i = 0; i < count; i++) mesh.setColorAt(i, tone.setScalar(0.78 + 0.44 * ((i * 0.618) % 1))); mesh.frustumCulled = false; mesh.castShadow = this.fishMesh.castShadow; this.group.add(mesh); return mesh; });
     }
