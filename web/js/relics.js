@@ -16,7 +16,7 @@ const make = (steel) => stuff ??= {
   bone: seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0 }), { relief: true, caustics: '0.9', silt: '0.16', skin: `{ float near_ = smoothstep(7.0, 0.8, distance(cameraPosition, vWorld)); vec4 a_ = texture2D(tRock, stuck.xz * 0.9 + stuck.y * vec2(0.7, 0.4)), b_ = texture2D(tRock, stuck.zy * 4.7 + stuck.x * 2.1);
     diffuseColor.rgb *= 0.70 + 0.36 * a_.a + 0.46 * (b_.b - 0.35) * near_; roughnessFactor = 0.72 + 0.25 * b_.a; high = b_.b; }`, fragment: '{ vec2 r = rockRelief(vWorld * 1.9, nw, 0.30); diffuseColor.rgb *= 0.80 + 0.36 * r.x; }' }),
   mantle: seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.34, metalness: 0 }), { relief: true, caustics: '0.7', silt: '0.0', thin: '0.25', skin: `{ vec3 own_ = diffuseColor.rgb; ${FLESH(3.2, 0.45)} diffuseColor.rgb = mix(diffuseColor.rgb, own_, 0.55); roughnessFactor = 0.36; }`,
-    fragment: '{ float rim_ = pow(clamp(1.0 - abs(dot(nw, normalize(cameraPosition - vWorld))), 0.0, 1.0), 2.5); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.05, 0.34, 0.42), rim_ * 0.45); totalEmissiveRadiance += diffuseColor.rgb * vec3(0.10, 0.16, 0.20) * uDim; }' }),
+    fragment: '{ float rim_ = pow(clamp(1.0 - abs(dot(nw, normalize(cameraPosition - vWorld))), 0.0, 1.0), 2.5); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.05, 0.34, 0.42), rim_ * 0.15); totalEmissiveRadiance += diffuseColor.rgb * vec3(0.10, 0.16, 0.20) * uDim; }' }),
   pearl: pearlMaterial(),
 };
 

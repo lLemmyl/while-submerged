@@ -64,7 +64,7 @@ function without(g, gone) {
 
 /** Die Plane: an vier Stangen festgebunden, dazwischen hängt sie durch, wirft Falten zu den Ecken hin, und der Saum fällt locker herunter. Maße wie in workbench() */
 function awning() {
-  const N = 150, M = 90, HALF = [1.09, 0.68], position = [], index = [], hash = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
+  const N = 280, M = 180, HALF = [1.09, 0.68], position = [], index = [], hash = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
   const noise = (x, y) => { const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j, a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v); return T.MathUtils.lerp(T.MathUtils.lerp(hash(i, j), hash(i + 1, j), a), T.MathUtils.lerp(hash(i, j + 1), hash(i + 1, j + 1), a), b); };
   const ties = [[-0.95, -0.53], [0.95, -0.53], [-0.95, 0.54], [0.95, 0.54]];
   const at = (u, v) => {
@@ -74,7 +74,8 @@ function awning() {
       const dx = x - tx, dz = z - tz, d = Math.hypot(dx, dz), a = Math.atan2(dz, dx);
       y += 0.017 * Math.sin(a * 15 + k * 1.7 + 1.5 * noise(d * 4 + k * 9, a * 2)) * smooth(d, 0.03, 0.22) * Math.exp(-d * 2.1);
     }
-    y += 0.022 * (noise(x * 2.3 + 5, z * 3.1) - 0.5) + 0.010 * (noise(x * 7 + 1, z * 8 + 4) - 0.5) + 0.004 * (noise(x * 21, z * 19) - 0.5);
+    y += 0.022 * (noise(x * 2.3 + 5, z * 3.1) - 0.5) + 0.010 * (noise(x * 7 + 1, z * 8 + 4) - 0.5) + 0.005 * (noise(x * 21, z * 19) - 0.5) + 0.0022 * (noise(x * 47, z * 43) - 0.5);
+    for (const s of [-0.345, 0.345]) { const d = Math.abs(x - s - 0.012 * Math.sin(z * 6)); y += 0.0035 * Math.exp(-((d / 0.007) ** 2)) + 0.0030 * Math.sin(z * 95 + 3 * noise(z * 14, s)) * Math.exp(-((d / 0.035) ** 2)); }   // zwei Nähte ziehen das Tuch kraus
     y -= edge * (0.055 + 0.022 * Math.sin(round * 17 + 2 * noise(round * 3, 7)) + 0.020 * noise(round * 5, 3));   // der Saum hängt über
     return [x * (1 - 0.012 * edge), y, z * (1 - 0.018 * edge) + 0.08];
   };
@@ -85,14 +86,33 @@ function awning() {
   for (let j = 0; j < M; j++) { const a = j * row, b = a + N; quad(a, a + row, back + a, back + a + row); quad(b, back + b, b + row, back + b + row); }
   const cloth = new T.BufferGeometry(), tone = new T.Color(CANVAS), color = new Float32Array(position.length); for (let i = 0; i < color.length; i += 3) tone.toArray(color, i);
   cloth.setAttribute('position', new T.Float32BufferAttribute(position, 3)).setAttribute('color', new T.BufferAttribute(color, 3)).setIndex(index); cloth.computeVertexNormals();
-  const parts = [cloth.toNonIndexed()];
+  const hang = new Float32Array(position.length / 3); for (let i = 0; i < hang.length; i++) { const u = Math.abs(position[i * 3]) / HALF[0], v = Math.abs(position[i * 3 + 2] - 0.08) / HALF[1]; hang[i] = Math.max(smooth(u, 0.90, 1), smooth(v, 0.88, 1)); }
+  cloth.setAttribute('aHang', new T.BufferAttribute(hang, 1)).setAttribute('aWear', new T.BufferAttribute(new Uint8Array(hang.length * 4), 4, true));
+  const parts = [];
   for (const [tx, tz] of ties) {   // Öse, Knoten und ein Ende Seil
     const [x, y, z] = at(tx / HALF[0], tz / HALF[1]), pole = V(Math.sign(tx) * 0.95, tz < 0 ? 1.755 : 1.505, tz < 0 ? -0.45 : 0.62);
     parts.push(ring(0.020, 0.006, brass, [x, y + 0.005, z], [Math.PI / 2 - 0.2, 0, 0]), strut([x, y + 0.004, z], pole.toArray(), 0.007, rope, 7), ring(0.034, 0.008, rope, [pole.x, pole.y - 0.03, pole.z], [Math.PI / 2, 0, 0]), ring(0.034, 0.008, rope, [pole.x, pole.y - 0.045, pole.z], [Math.PI / 2 + 0.15, 0, 0]), strut([pole.x + 0.03, pole.y - 0.04, pole.z + 0.01], [pole.x + 0.05, pole.y - 0.19, pole.z + 0.03], 0.006, rope, 6, 0.004));
   }
   const low = at(0, -0.045)[1]; parts.push(strut([0, 1.44, 0.05], [0, low, 0.05], 0.005, rope, 6));   // daran hängt die Lampe
-  return T.mergeGeometries(parts.map((g) => { const q = g.index ? g.toNonIndexed() : g; q.deleteAttribute('uv'); return q; }));
+  return [cloth, T.mergeGeometries(parts.map((g) => { const q = g.index ? g.toNonIndexed() : g; q.deleteAttribute('uv'); return q; }))];
 }
+/** Altes Segeltuch: Leinwandbindung, doppelt genähte Säume, ein Flicken, ausgeblichen, mit Wasserrändern und Algen in den Falten */
+const canvas = () => seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, metalness: 0 }), { relief: true, thin: '0.30', vertexHead: 'attribute float aHang;',
+  vertex: '{ transformed.y += aHang * 0.006 * sin(uTime * 1.3 + position.x * 5.0 + position.z * 3.0) + (1.0 - aHang) * 0.0025 * sin(uTime * 0.7 + position.x * 2.0); transformed.z += aHang * 0.005 * sin(uTime * 1.1 + position.x * 4.0); }',
+  skin: `{ vec2 q = vRaw.xz - vec2(0.0, 0.08), at_ = abs(q) / vec2(1.09, 0.68); float close_ = smoothstep(2.6, 0.5, distance(cameraPosition, vWorld));
+    float px = fwidth(q.x * 900.0) + fwidth(q.y * 900.0), seen = smoothstep(2.2, 0.5, px); vec2 yarn = q * 900.0; float over = step(0.0, sin(yarn.x * 0.5) * sin(yarn.y * 0.5));
+    vec2 round_ = vec2(cos(yarn.x), cos(yarn.y)); float slub = texture2D(tRock, vec2(q.x * 22.0, q.y * 0.9)).a * 0.5 + texture2D(tRock, vec2(q.x * 0.9, q.y * 22.0) + 0.37).a * 0.5;
+    vec3 bump_ = vec3(round_.x * mix(1.0, 0.35, over), 0.0, round_.y * mix(0.35, 1.0, over)); nw = normalize(nw + vTurned * bump_ * 0.34 * seen * close_ + vTurned * vec3(slub - 0.5, 0.0, 0.5 - slub) * 0.18);
+    float edge = min((1.0 - at_.x) * 1.09, (1.0 - at_.y) * 0.68), bend = 0.012 * sin(q.y * 6.0), panel = min(abs(q.x - 0.345 - bend), abs(q.x + 0.345 - bend));
+    float hem = smoothstep(0.034, 0.031, edge), join = smoothstep(0.013, 0.011, panel), along = at_.x > 0.955 ? q.y : q.x;
+    float stitch = max((smoothstep(0.0016, 0.0008, abs(edge - 0.028)) + smoothstep(0.0016, 0.0008, abs(edge - 0.008))) * smoothstep(-0.2, 0.2, sin(along * 620.0)), smoothstep(0.0016, 0.0008, abs(panel - 0.009)) * smoothstep(-0.2, 0.2, sin(q.y * 620.0)));
+    vec2 p = mat2(0.985, 0.174, -0.174, 0.985) * (q - vec2(0.60, 0.14)), sq = abs(p) - vec2(0.105, 0.080); float sheet = max(sq.x, sq.y), patch_ = smoothstep(0.0015, -0.0015, sheet), sewn = smoothstep(0.0018, 0.0009, abs(sheet + 0.008)) * smoothstep(-0.2, 0.2, sin((sq.x > sq.y ? p.y : p.x) * 480.0));
+    float grime = texture2D(tRock, q * 0.55 + 0.2).a, spots = texture2D(tRock, q * 3.1 + 0.6).a, ring_ = texture2D(tRock, q * 0.9 + 0.71).a;
+    vec3 tone = mix(vec3(0.082, 0.064, 0.036), vec3(0.170, 0.146, 0.098), smoothstep(0.30, 0.72, grime * 0.7 + spots * 0.3)); tone = mix(tone, vec3(0.060, 0.078, 0.082), patch_ * 0.8);
+    tone *= 0.80 + 0.40 * slub; tone *= 1.0 - 0.20 * seen * (0.5 - 0.5 * round_.x * round_.y); tone *= 1.0 - 0.22 * hem - 0.20 * join; tone *= 1.0 - 0.45 * smoothstep(0.004, 0.0, abs(sheet)) - 0.35 * smoothstep(0.003, 0.0, abs(edge - 0.033));
+    tone = mix(tone, tone * vec3(0.66, 0.56, 0.42), smoothstep(0.50, 0.535, ring_) * smoothstep(0.72, 0.535, ring_) * (0.25 + 0.6 * spots)); tone = mix(tone, vec3(0.030, 0.046, 0.018), smoothstep(0.42, 0.72, spots * 0.6 + grime * 0.35 + 0.22 * smoothstep(0.10, 0.0, edge)) * 0.75);
+    tone = mix(tone, vec3(0.075, 0.030, 0.012), 0.75 * smoothstep(0.085, 0.015, distance(abs(q), vec2(0.95, 0.53))) * smoothstep(0.25, 0.65, spots));
+    tone = mix(tone, vec3(0.27, 0.24, 0.18), clamp(stitch + sewn, 0.0, 1.0) * 0.8 * smoothstep(0.004, 0.001, fwidth(q.x))); diffuseColor.rgb = tone; roughnessFactor = 0.97; metalnessFactor = 0.0; high = 0.5; }` });
 
 /** Nieten, Steigeisen, Geländer, Deckel und Ösen am Turm */
 export const towerFittings = (material) => fitting('tower', material);
@@ -151,7 +171,7 @@ export class Finery {
     for (const thing of things) for (const [name, at = [0, 0, 0], turn = 0, color] of MADE[thing.fine ?? thing.sight] ?? []) {
       const mesh = new T.Mesh(made(name, color), this.steel); mesh.applyMatrix4(placed(thing).multiply(new T.Matrix4().makeRotationY(turn).setPosition(...at))); mesh.castShadow = mesh.receiveShadow = true; this.group.add(mesh);
     }
-    if (bench) { this.cloth ??= awning(); const roof = new T.Mesh(this.cloth, this.steel); roof.applyMatrix4(placed(bench)); roof.castShadow = roof.receiveShadow = true; this.group.add(roof); }
+    if (bench) { this.roof ??= awning().map((g, i) => [g, i ? this.steel : canvas()]); for (const [g, m] of this.roof) { const roof = new T.Mesh(g, m); roof.applyMatrix4(placed(bench)); roof.castShadow = roof.receiveShadow = true; this.group.add(roof); } }
   }
 
   shells(root) {
