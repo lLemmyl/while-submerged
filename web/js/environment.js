@@ -82,9 +82,21 @@ export function height(x, z) {
   return -0.55 + hills * out + small * smooth(r, 2, 8) + Math.max(0, r - 16) * 0.06 + ridge;
 }
 
+const TAKEN = [], widest = (g) => { const p = g.attributes.position; let far = 0; for (let i = 0; i < p.count; i++) if (p.getY(i) > -0.02) far = Math.max(far, Math.hypot(p.getX(i), p.getZ(i))); return far; };
+/** Nichts Festes wächst durch etwas anderes hindurch: rückt dummy in einer Spirale zur Seite, bis genug Platz ist. r: sein halber Durchmesser */
+function settle(r, near, free) {
+  const { x, z } = dummy.position, fits = (px, pz) => TAKEN.every(([ox, oz, or]) => Math.hypot(px - ox, pz - oz) > (r + or) * 0.92);
+  for (let k = 0; k < 220; k++) {
+    const a = k * 2.39996, d = 0.055 * Math.sqrt(k) * (1 + r), px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d;
+    if (k && (Math.hypot(px, pz) < near || KEEP.some(([kx, kz, q]) => Math.hypot(px - kx, pz - kz) < q * free)) || !fits(px, pz)) continue;
+    dummy.position.set(px, dummy.position.y + height(px, pz) - height(x, z), pz); break;
+  }
+  TAKEN.push([dummy.position.x, dummy.position.z, r]);
+}
+
 /** Verteilt Instanzen im Ring um das Spielfeld. `clump` bildet Grüppchen. */
-function scatter(mesh, count, near, far, rnd, place, { clump = 0, spread = 1, free = 1, start = 0, arc = [0, Math.PI * 2] } = {}) {
-  let cx = 0, cz = 0;
+function scatter(mesh, count, near, far, rnd, place, { clump = 0, spread = 1, free = 1, start = 0, arc = [0, Math.PI * 2], solid = 0, fixed = false } = {}) {
+  let cx = 0, cz = 0; const wide = solid && widest(mesh.geometry) * solid;
   for (let i = start; i < count; i++) {
     let x, z, tries = 0;
     do {
@@ -100,6 +112,8 @@ function scatter(mesh, count, near, far, rnd, place, { clump = 0, spread = 1, fr
     dummy.rotation.set(0, rnd() * 6.28, 0);
     dummy.scale.setScalar(1);
     place(dummy, i, Math.hypot(x, z));
+    if (wide && fixed) TAKEN.push([dummy.position.x, dummy.position.z, wide * Math.max(dummy.scale.x, dummy.scale.z)]);
+    else if (wide) settle(wide * Math.max(dummy.scale.x, dummy.scale.z), near, free);
     dummy.updateMatrix();
     mesh.setMatrixAt(i, dummy.matrix);
   }
@@ -398,7 +412,7 @@ export class Environment {
         o.position.y -= s * 0.12;
         mesh.setColorAt(i, tones[Math.floor(rnd() * 3)]);
         if (large && s > 0.7) this.solids.push({ at: o.position.toArray(), r: o.scale.toArray().map((v) => v * 1.02), turn: o.rotation.y });
-      }, large ? {} : { clump: 6, spread: 1.6 });
+      }, large ? { solid: 0.75, fixed: true } : { clump: 6, spread: 1.6, solid: 0.75, fixed: true });
       mesh.castShadow = !large; Object.assign(mesh.userData, { form: [`rock${kind + 1}`], large, sturdy: true, reach: large ? [9, 30] : [6, 16] });
       mesh.receiveShadow = true;
       this.group.add(mesh);
@@ -460,8 +474,8 @@ export class Environment {
         o.position.y -= sink * s;
         mesh.setColorAt(i, tint.set(colors[Math.floor(rnd() * colors.length)]).multiplyScalar(0.75 + rnd() * 0.5));
       };
-      scatter(mesh, first, near, far, rnd, place(rnd), { clump: 4, spread: 1.5, ...group });
-      scatter(mesh, count, near, 11.5, young, place(young), { clump: 4, spread: 1.5, ...group, start: first, arc: [Math.PI * 0.93, Math.PI * 2.07] });   // hinten und an den Seiten, wo man es sieht
+      scatter(mesh, first, near, far, rnd, place(rnd), { clump: 4, spread: 1.5, solid: 0.8, ...group });
+      scatter(mesh, count, near, 11.5, young, place(young), { clump: 4, spread: 1.5, solid: 0.8, ...group, start: first, arc: [Math.PI * 0.93, Math.PI * 2.07] });   // hinten und an den Seiten, wo man es sieht
       for (let i = 0; i < count; i++) since[i] = i < first ? (i % 4 && (i >> 2) % 5 < 2 ? 0 : 0.06 + 0.5 * young()) : 0.2 + 0.78 * young();
       Object.assign(mesh.userData, { since, tall, alive: true, form });
       mesh.castShadow = cast;

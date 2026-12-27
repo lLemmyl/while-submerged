@@ -23,7 +23,8 @@ export const loadQuarters = (renderer) => loading ??= (async () => {
   Object.assign(t, { magFilter: T.LinearFilter, minFilter: T.LinearMipmapLinearFilter, generateMipmaps: true, anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()), needsUpdate: true });
   t.onUpdate = () => { t.image.data = null; };
   // Die Bewohner: neun Bilder auf einem Bogen, siehe richpack/crew.py
-  const people = new T.Texture(await createImageBitmap(await (await fetch('/rich/crew.webp')).blob(), { premultiplyAlpha: 'none' })); Object.assign(people, { flipY: false, colorSpace: T.SRGBColorSpace, minFilter: T.LinearMipmapLinearFilter, anisotropy: 4, needsUpdate: true }); quarters.tCrew.value = people;
+  let sheet = null; try { sheet = await createImageBitmap(await (await fetch('/rich/crew.webp')).blob(), { premultiplyAlpha: 'none' }); } catch { sheet = new ImageData(1, 1); }   // fehlt der Bogen, sind die Räume leer, aber das Spiel startet
+  const people = new T.Texture(sheet); Object.assign(people, { flipY: false, colorSpace: T.SRGBColorSpace, minFilter: T.LinearMipmapLinearFilter, anisotropy: 4, needsUpdate: true }); quarters.tCrew.value = people;
   quarters.tRoom.value = t;
 })();
 
