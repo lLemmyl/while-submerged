@@ -331,7 +331,8 @@ export class Residents {
     const homes = env.anemones, CLOWNS = [[0, 1.0], [1, 0.95], [2, 1.05], [0, 0.70], [1, 0.62], [2, 0.74], [2, 0.48]], spot = V(0, 0, 0), next = V(0, 0, 0);
     const hover = (i, t, out) => {
       const [x, y, z, s] = homes[CLOWNS[i][0]], shy = this.fear(x, z, 3.0), nap = smooth(Math.sin(t * 0.23 + i * 2.3) + 0.35 * Math.sin(t * 0.61 + i), 0.72, 1.05), deep = Math.max(shy, nap);
-      const a = i * 2.4 + Math.sin(t * 0.21 + i) * 1.6 + Math.sin(t * 0.093 + i * 3) * 2.2, r = (0.24 + 0.07 * Math.sin(t * 0.47 + i * 1.7)) * s * (1 - 0.72 * deep);
+      // Wer dieselbe Anemone bewohnt, zieht gemeinsam herum und bleibt sich gegenüber: So schwimmt keiner durch den anderen
+      const h = CLOWNS[i][0], mates = CLOWNS.flatMap(([q], k) => (q === h ? [k] : [])), slot = mates.indexOf(i) / mates.length * TAU, a = h * 2.4 + slot + Math.sin(t * 0.21 + h) * 1.6 + Math.sin(t * 0.093 + h * 3) * 2.2 + 0.30 * Math.sin(t * 0.37 + i * 2.1), r = (0.25 + 0.05 * Math.sin(t * 0.47 + i * 1.7)) * s * (1 - 0.50 * deep);
       return out.set(x + Math.cos(a) * r, y + s * (0.50 + 0.07 * Math.sin(t * 0.55 + i * 1.7) + 0.05 * (i % 3) - 0.20 * deep), z + Math.sin(a) * r * 0.85);
     };
     const facing = CLOWNS.map(() => null);

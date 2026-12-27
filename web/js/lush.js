@@ -15,7 +15,7 @@ function spots(geometry, count, rnd, least = 0.15) {
  * height: Höhe des Grunds, free(x, z): darf hier etwas liegen?, rocks: die großen Felsen, materials: { stone, coral }
  * Gibt fertige InstancedMesh zurück. userData.forms und .reach sagen Crowd, was aus welcher Entfernung zu sehen ist.
  */
-export function lush(forms, { height, free, used, rocks, stone, coral, clear }) {
+export function lush(forms, { height, free, used, rocks, stone, coral, rubble = coral, clear }) {
   const rnd = random(77), list = [];
   const make = (names, count, material, reach, put, more = {}) => {
     const mesh = new T.InstancedMesh(forms[names[0]], material, count); let n = 0;
@@ -34,23 +34,23 @@ export function lush(forms, { height, free, used, rocks, stone, coral, clear }) 
     return false;
   };
   // Lässt ein Teil mit seiner jetzigen Drehung in den Sand sinken, bis ein Fünftel davon bedeckt ist. So liegt alles auf und nichts schwebt an einem Ende
-  const spot = new T.Vector3(), rest = (name) => {
+  const spot = new T.Vector3(), rest = (name, deep = 0.2) => {
     const p = forms[name].attributes.position, step = Math.max(1, Math.floor(p.count / 160)), over = []; place.updateMatrix();
     for (let i = 0; i < p.count; i += step) { spot.fromBufferAttribute(p, i).applyMatrix4(place.matrix); over.push(spot.y - height(spot.x, spot.z)); }
-    over.sort((a, b) => a - b); place.position.y -= over[Math.floor(over.length * 0.2)];
+    over.sort((a, b) => a - b); place.position.y -= over[Math.floor(over.length * deep)];
   };
   make(['pebble'], 5200, stone, [13], (i) => {
     if (!lie(i, 40, 1.7, clear - 1.0, 17)) return false;
     const { x: px, z: pz } = place.position, s = (0.006 + 0.030 * rnd() ** 3.2) * (used(px, pz) ? 0.35 : 1);   // zwischen den Geräten liegt nur feiner Kies, sonst steckt er in den Sockeln
     place.scale.set(s * (1 + rnd() * 0.6), s * (0.55 + rnd() * 0.4), s); place.rotation.set(rnd() * 6, rnd() * 6, rnd() * 6); place.position.y += s * 0.15; tint.setHSL(0.07 + rnd() * 0.07, 0.10 + rnd() * 0.2, 0.22 + rnd() * 0.42);
   });
-  for (let kind = 1; kind <= 3; kind++) make([`twig${kind}`], 300, coral, [12], (i) => {
+  for (let kind = 1; kind <= 3; kind++) make([`twig${kind}`], 300, rubble, [12], (i) => {
     if (!lie(i, 24, 1.3, clear - 0.8, 15)) return false;
     const s = 0.05 + 0.13 * rnd() ** 2; place.scale.setScalar(s); place.rotation.set((rnd() - 0.5) * 0.35, rnd() * 6.283, (rnd() - 0.5) * 0.25); rest(`twig${kind}`); tint.setHSL(0.08 + rnd() * 0.05, 0.14 + rnd() * 0.22, 0.20 + rnd() ** 2 * 0.42);
   }, { cast: true });
   make(['shell-s'], 44, coral, [15], (i) => {
     if (!lie(i, 2, 1.8, clear - 0.4, 13)) return false;
-    const s = 0.05 + 0.05 * rnd(); place.scale.setScalar(s); place.rotation.set((rnd() - 0.5) * 0.9, rnd() * 6.283, (rnd() - 0.5) * 0.9); rest('shell-s'); tint.setScalar(0.95);
+    const s = 0.05 + 0.05 * rnd(); place.scale.setScalar(s); place.rotation.set((rnd() - 0.5) * 0.9, rnd() * 6.283, (rnd() - 0.5) * 0.9); rest('shell-s', 0.36); tint.setScalar(0.95);
   }, { cast: true });
   // Auf jedem Felsen wächst etwas: Ein echtes Riff hat keine kahlen Steine
   const kinds = [['branch1', 0.22, ['#c98a5a', '#b8704a', '#8f9a58']], ['branch2', 0.20, ['#9a6fb8', '#b8607a', '#c9a05a']], ['fan', 0.26, ['#a8304e', '#c9702f', '#7a3f98']], ['star', 0.26, ['#8f8a4c', '#7f9a5a', '#a07848']], ['brain', 0.24, ['#8a8048', '#98744c', '#5f8a6a']], ['table', 0.26, ['#7a7a58', '#96744c', '#5a7a80']], ['sponge', 0.24, ['#c98f2e', '#a8486c', '#5f6fa8']]];

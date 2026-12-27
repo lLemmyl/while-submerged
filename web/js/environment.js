@@ -14,7 +14,7 @@ import { Flock } from './flock.js';
 import { Station, TOP } from './station.js';
 import { Traces } from './traces.js';
 import { named } from './polish.js';
-import { bulbs, FLESH, GEAR, MARINE, SCALY, SKY_FRAGMENT, SNOW_FRAGMENT, SNOW_VERTEX, seaMaterial, TIMBER, uniforms, GROUND_SPAN } from './shaders.js';
+import { bulbs, FLESH, GEAR, GRAINS, MARINE, SCALY, SKY_FRAGMENT, SNOW_FRAGMENT, SNOW_VERTEX, seaMaterial, TIMBER, uniforms, GROUND_SPAN } from './shaders.js';
 
 // Der Meeresboden auf der höchsten Stufe: Sand, Rippeln, Muschelbruch, Korallenschutt und an steilen Stellen Fels
 /** Stufe „Tiefsee“: Sand weht an den alten Rumpf an, unter den Füßen der Beine wölbt er sich auf. Dafür rückt der Boden wirklich, mit passender Neigung */
@@ -47,10 +47,11 @@ const GROUND = /* glsl */`
           if (close_ > 0.0) { vec3 tone_ = vec3(0.0); vec2 tilt_ = vec2(0.0); float left_ = 1.0, cast_ = 1.0;
             for (int i = 0; i < 3; i++) { float size_ = i == 0 ? 0.0105 : i == 1 ? 0.0050 : 0.0024; vec2 q = (i == 1 ? mat2(0.80, 0.60, -0.60, 0.80) : i == 2 ? mat2(0.28, 0.96, -0.96, 0.28) : mat2(1.0)) * stuck.xz / size_, at = floor(q); q += 0.10 * sin(q.yx * 5.3 + float(i)); float one_ = 9.0, two_ = 9.0; vec2 mine = vec2(0.0), dice = vec2(0.0);
               for (int y = -1; y < 2; y++) for (int x = -1; x < 2; x++) { vec2 c = at + vec2(x, y), h = fract(sin(vec2(dot(c, vec2(127.1, 311.7)), dot(c, vec2(269.5, 183.3))) + float(i) * 7.0) * 43758.5453); vec2 d = c + 0.15 + 0.70 * h - q; float a_ = h.x * 6.28, l = length(mat2(cos(a_), sin(a_), -sin(a_), cos(a_)) * d * vec2(0.82, 1.20)); if (l < one_) { two_ = one_; one_ = l; mine = d; dice = h; } else two_ = min(two_, l); }
-              float some_ = i == 0 ? step(0.72, dice.x) : i == 1 ? step(0.35, dice.y) : 1.0, body_ = smoothstep(0.0, 0.16, two_ - one_) * (i == 2 ? 1.0 : smoothstep(0.62, 0.50, one_)) * some_, take_ = left_ * body_;
+              float some_ = i == 0 ? step(0.72, dice.x) : i == 1 ? step(0.35, dice.y) : 1.0, body_ = smoothstep(0.0, i == 2 ? 0.05 : 0.09, two_ - one_) * (i == 2 ? 1.0 : smoothstep(0.62, 0.52, one_)) * some_, take_ = left_ * body_;
               vec3 kind_ = mix(vec3(0.95, 0.90, 0.80), vec3(1.40, 1.38, 1.32), smoothstep(0.35, 0.8, fract(dice.x * 9.7))); kind_ = mix(kind_, vec3(1.20, 0.86, 0.60), step(0.84, fract(dice.y * 7.3))); kind_ = mix(kind_, vec3(0.42, 0.40, 0.40), step(0.90, fract(dice.x * 5.1 + dice.y * 3.7))); kind_ = mix(kind_, vec3(1.30, 0.92, 0.88), step(0.94, fract(dice.x * 3.3 + dice.y * 11.9)));
-              tone_ += take_ * kind_ * (0.78 + 0.34 * fract(dice.y * 23.0)) * (1.06 - 0.55 * one_ * one_) * cast_; tilt_ += take_ * (i == 1 ? mat2(0.80, -0.60, 0.60, 0.80) : i == 2 ? mat2(0.28, -0.96, 0.96, 0.28) : mat2(1.0)) * mine * -1.15; left_ *= 1.0 - body_; cast_ *= i == 2 ? 1.0 : 1.0 - 0.45 * smoothstep(0.85, 0.55, one_) * some_; }
-            tone_ += left_ * vec3(0.30, 0.28, 0.26); vec3 even_ = mix(s.color, vec3(dot(s.color, vec3(0.33))), 0.25) * mix(1.0, clamp(was, 0.35, 1.5), 0.55);
+              tone_ += take_ * kind_ * (0.78 + 0.34 * fract(dice.y * 23.0)) * (1.06 - 0.55 * one_ * one_) * cast_; tilt_ += take_ * (i == 1 ? mat2(0.80, -0.60, 0.60, 0.80) : i == 2 ? mat2(0.28, -0.96, 0.96, 0.28) : mat2(1.0)) * mine * -1.15; left_ *= 1.0 - body_; cast_ *= i == 2 ? 1.0 : 1.0 - 0.38 * smoothstep(0.90, 0.55, one_) * some_; }
+            tone_ *= 0.74 + 0.52 * texture2D(tRock, stuck.xz * 23.0).a;
+            tone_ += left_ * vec3(0.66, 0.62, 0.56); vec3 even_ = mix(s.color, vec3(dot(s.color, vec3(0.33))), 0.25) * mix(1.0, clamp(was, 0.35, 1.5), 0.55);
             diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb, even_, 0.45) * tone_, close_ * 0.92); s.slope = mix(s.slope, s.slope * 0.35 + vec3(tilt_.x, 0.0, tilt_.y), close_); } }
         nw = normalize(nw + s.slope * mix(0.95, 0.5, k)); roughnessFactor = 0.97; high = s.high; }`;
 const ROCKY = /* glsl */`{
@@ -74,11 +75,11 @@ const ROCKY = /* glsl */`{
       { vec3 w_ = abs(own); vec2 q = (w_.x > max(w_.y, w_.z) ? p.zy : w_.y > w_.z ? p.xz : p.xy) * 31.0, id = floor(q), dice = fract(sin(vec2(dot(id, vec2(127.1, 311.7)), dot(id, vec2(269.5, 183.3)))) * 43758.5453); float seen_ = smoothstep(0.7, 0.25, fwidth(q.x) + fwidth(q.y)), wide_ = 0.16 + 0.16 * dice.x, some_ = step(0.80, dice.y) * smoothstep(0.55, 0.60, low_.a * 0.5 + mid_.b * 0.5) * seen_ * smoothstep(0.22, 0.60, size_); vec2 o_ = (fract(q) - 0.3 - 0.4 * dice) / wide_; float turn_ = dice.y * 47.0, plate_ = cos(atan(o_.y, o_.x) * 6.0 + turn_), d_ = length(o_) * (1.0 + 0.10 * plate_); vec2 slit_ = vec2(cos(turn_) * o_.x + sin(turn_) * o_.y, 1.9 * (cos(turn_) * o_.y - sin(turn_) * o_.x));
         float cone_ = smoothstep(1.0, 0.75, d_) * some_, hole_ = smoothstep(0.44, 0.26, length(slit_)) * some_; col = mix(col, mix(col * 1.3, vec3(0.30, 0.27, 0.22), 0.65) * (0.72 + 0.28 * plate_) * (0.7 + 0.6 * tiny_.a), cone_ * 0.75) * (1.0 - 0.75 * hole_); slope_ += (w_.x > max(w_.y, w_.z) ? vec3(0.0, o_.y, o_.x) : w_.y > w_.z ? vec3(o_.x, 0.0, o_.y) : vec3(o_, 0.0)) * cone_ * (1.0 - hole_) * 0.55; }
       // Feiner Schlick bleibt nur in Mulden und auf wirklich Flachem liegen, das Körnige schaut heraus
-      Skin d = skin(SAND, p * 1.3, sides); float lies = smoothstep(0.96, 1.10, up_ * 0.80 + nw.y * 0.10 + 0.55 * (0.5 - high) * (1.0 - turf) + 0.45 * (low_.b - 0.5) + 0.35 * (mid_.a - 0.5) + 0.35 * dent_); col = mix(col, d.color * 0.70, lies * 0.80); slope_ = mix(slope_, d.slope, lies * 0.6);
+      Skin d = skin(SAND, p * 1.3, sides); float lies = smoothstep(0.92, 1.08, up_ * 0.80 + nw.y * 0.10 + 0.55 * (0.5 - high) * (1.0 - turf) + 0.45 * (low_.b - 0.5) + 0.35 * (mid_.a - 0.5) + 0.35 * dent_); col = mix(col, d.color * 0.70, lies * 0.80); slope_ = mix(slope_, d.slope, lies * 0.6);
       col *= 1.0 - 0.62 * dent_ * (1.0 - 0.5 * lies);
       // Ganz nah: poröser Kalk mit Krümeln, Nadelstichen und hellen Splittern. Von weitem kostet das nichts
       { float step_ = max(length(dFdx(p)), length(dFdy(p))), close_ = smoothstep(0.0026, 0.0010, step_); if (close_ > 0.0) {
-        vec4 crumb = speck(p * 21.0 + 0.3, sides), dust_ = speck(p.zxy * 57.0, sides.zxy), pin_ = speck(p.yzx * 38.0 + 0.7, sides.yzx); float hole_ = smoothstep(0.60, 0.70, pin_.a) * (1.0 - 0.6 * lies), chip_ = smoothstep(0.66, 0.74, dust_.b);
+        vec4 crumb = speck(p * 21.0 + 0.3, sides), dust_ = speck(p.zxy * 57.0, sides.zxy), pin_ = speck(p.yzx * 17.0 + (tiny_.xyz + low_.xyz * 2.0 + crumb.xyz) * 0.35, sides.yzx); float hole_ = smoothstep(0.60, 0.70, pin_.a) * smoothstep(0.44, 0.58, tiny_.b * 0.5 + low_.b * 0.5) * (1.0 - 0.6 * lies), chip_ = smoothstep(0.66, 0.74, dust_.b);
         col *= mix(1.0, (0.52 + 0.62 * crumb.a + 0.36 * dust_.a) * (1.0 - 0.60 * hole_), close_); col = mix(col, vec3(0.34, 0.31, 0.26), chip_ * 0.42 * close_); slope_ += ((crumb.xyz - 0.5) * 1.25 + (dust_.xyz - 0.5) * 0.80) * close_; } }
       diffuseColor.rgb = col * mix(vec3(1.0), clamp(diffuseColor.rgb / 0.10, 0.6, 1.5), 0.35); nw = normalize(nw + vTurned * slope_ * 1.45); roughnessFactor = mix(0.93, 0.70, crust * (1.0 - lies)); metalnessFactor = 0.0; }`;
 const dress = (layer, scale, own, deep) => `dress(${layer}, ${scale}, ${own}, ${deep}, diffuseColor, nw, roughnessFactor, high);`;
@@ -97,6 +98,17 @@ const POLYPS = (size, tips) => `{ vec2 q = sides.x > max(sides.y, sides.z) ? stu
 const LEAF = `{ float a_ = texture2D(tRock, stuck.xy * vec2(3.1, 0.7) + stuck.z * 1.7).a, b_ = texture2D(tRock, stuck.zy * 11.0 + stuck.x * 7.0).a; diffuseColor.rgb *= (0.62 + 0.32 * a_ + 0.22 * b_) * vec3(1.02, 0.90, 0.86); nw = normalize(nw + (vec3(a_, b_, a_ * b_ * 2.0) - 0.5) * 0.25); roughnessFactor = 0.40 + 0.35 * b_; high = a_; }`;
 
 /** Seegras von nahem: feine Längsadern, eine Mittelrippe, zum Rand hin dünner, dazu braune Stellen und Kalkpünktchen. vWear.z = quer über das Blatt, vWear.y = am Blatt hinauf */
+/** Abgestorbener Korallenast: ausgebleichter Kalk mit den leeren Kelchen, in denen die Polypen saßen, abgerieben, fleckig von Algen */
+const RUBBLE = `{ vec3 cup_, dust_; float seen_ = smoothstep(0.050, 0.016, length(fwidth(vRaw))), near_ = smoothstep(0.012, 0.004, length(fwidth(vRaw))), one_ = grains(vRaw * 12.5 + 3.0, cup_), two_ = grains(vRaw * 58.0, dust_), film_ = texture2D(tRock, vRaw.xz * 0.9 + vRaw.y * 0.7 + vStick.xz).a, spot_ = texture2D(tRock, vRaw.zy * 4.1 + vRaw.x * 3.0).a;
+  vec3 col_ = diffuseColor.rgb * (0.62 + 0.55 * spot_); col_ = mix(col_, dot(col_, vec3(0.3, 0.55, 0.15)) * vec3(0.72, 0.70, 0.40), smoothstep(0.44, 0.66, film_) * 0.65); col_ = mix(col_, col_ * vec3(0.98, 0.70, 0.74), smoothstep(0.60, 0.72, spot_) * 0.5);
+  float pit_ = smoothstep(0.31, 0.17, one_) * seen_, wall_ = smoothstep(0.20, 0.31, one_) * smoothstep(0.47, 0.35, one_) * seen_, star_ = 0.5 + 0.5 * cos(atan(cup_.y + cup_.x * 0.3, cup_.z + cup_.x * 0.4) * 12.0);
+  col_ *= (1.0 - pit_ * (0.74 - 0.26 * star_)) * (1.0 + 0.22 * wall_) * mix(1.0, 0.70 + 0.62 * smoothstep(0.55, 0.15, two_), near_); diffuseColor.rgb = col_;
+  nw = normalize(nw + vTurned * (cup_ * (wall_ * 1.5 - pit_ * 2.2) + dust_ * near_ * 0.75)); roughnessFactor = 0.95; high = spot_; }`;
+/** Haut eines Seesterns: helle Kalkstacheln, darum herum Körnchen an Körnchen, dazwischen weiche dunkle Haut mit Kiemenbläschen */
+const STAR = `{ vec3 push_, small_; float close_ = smoothstep(0.0030, 0.0009, length(fwidth(vRaw))), blotch_ = texture2D(tRock, vRaw.xz * 3.1 + vRaw.y).a, fine_ = texture2D(tRock, vRaw.zx * 41.0 + vRaw.y * 13.0).a, one_ = grains(vRaw * vec3(92.0, 60.0, 92.0) + 5.0, push_), two_ = grains(vRaw * vec3(290.0, 230.0, 290.0) + 9.0, small_), top_ = smoothstep(-0.15, 0.35, vWorldNormal.y);
+  float knob_ = smoothstep(0.46, 0.34, one_) * top_, ring_ = smoothstep(0.62, 0.50, one_) * (1.0 - knob_), bead_ = smoothstep(0.54, 0.34, two_) * (1.0 - knob_), lum_ = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15)); vec3 base_ = diffuseColor.rgb * (0.62 + 0.75 * blotch_);
+  vec3 skin_ = base_ * mix(vec3(0.42, 0.34, 0.36), vec3(1.0), bead_) * (0.80 + 0.40 * fine_); skin_ = mix(skin_, base_ * 1.05 + lum_ * vec3(0.36, 0.26, 0.16), bead_ * (0.22 + 0.55 * ring_)); skin_ = mix(skin_, base_ * 0.35 + (0.05 + lum_) * vec3(1.55, 1.28, 0.98) * (0.75 + 0.5 * fine_) * (0.70 + 0.30 * smoothstep(0.40, 0.10, one_)), knob_ * 0.86);
+  diffuseColor.rgb = mix(base_ * 0.92, skin_, close_); nw = normalize(nw + vTurned * (push_ * knob_ * 1.7 + small_ * bead_ * 0.85) * close_); totalEmissiveRadiance *= 1.0 - 0.4 * close_; }`;
 const BLADE = `{ float u_ = vWear.z, t_ = vWear.y, seen_ = smoothstep(0.075, 0.018, fwidth(u_)), own_ = texture2D(tRock, floor(vStick.xz * 37.0) * 0.137).a, vein_ = 0.5 + 0.5 * cos(u_ * 56.55), grain_ = texture2D(tRock, vec2(u_ * 0.055 + own_, t_ * 0.55 + own_ * 3.0)).a, spot_ = texture2D(tRock, vec2(u_ * 0.030 + own_ * 5.0, t_ * 0.85 + own_)).b, dot_ = texture2D(tRock, vec2(u_ * 0.16 + own_ * 2.0, t_ * 5.2)).a, rib_ = exp(-pow((u_ - 0.5) / 0.055, 2.0));
   diffuseColor.rgb *= 1.0 + seen_ * (0.26 * (vein_ - 0.5) - 0.30 * rib_ + 0.75 * (grain_ - 0.5)); diffuseColor.rgb = mix(diffuseColor.rgb, dot(diffuseColor.rgb, vec3(0.4, 0.5, 0.1)) * vec3(1.15, 0.72, 0.36), smoothstep(0.56, 0.74, spot_ + 0.08 * t_) * 0.50);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.30, 0.29, 0.23) * (0.7 + 0.5 * dot_), smoothstep(0.66, 0.74, dot_ * 0.80 + spot_ * 0.20 + 0.04 * t_) * smoothstep(0.30, 0.8, t_) * 0.45); roughnessFactor = mix(0.38, 0.62, grain_); nw = normalize(nw + (texture2D(tRock, vec2(u_ * 0.10 + own_, t_ * 1.6)).xyz - 0.5) * 0.5 * seen_); }`;
@@ -354,7 +366,7 @@ export class Environment {
     if (on && !this.wild) {
       this.wild = true;
       const big = this.crowds.filter((c) => c.mesh.userData.large).map((c) => ({ matrices: c.matrices, count: c.count, form: c.mesh.userData.form[0] }));
-      const list = lush(forms, { height, clear: CLEAR, used: (x, z) => USED.some(([a, b, c, d]) => x > a - 0.2 && x < c + 0.2 && z > b - 0.2 && z < d + 0.2), rocks: big, stone: this.group.children.find((m) => m.userData.large).material, coral: this.coral, free: (x, z) => !KEEP.some(([kx, kz, r]) => Math.hypot(x - kx, z - kz) < r * 0.6) });
+      const list = lush(forms, { height, clear: CLEAR, used: (x, z) => USED.some(([a, b, c, d]) => x > a - 0.2 && x < c + 0.2 && z > b - 0.2 && z < d + 0.2), rocks: big, stone: this.group.children.find((m) => m.userData.large).material, coral: this.coral, rubble: seaMaterial(standard({ roughness: 0.92 }), { relief: true, silt: '0.15', fragmentHead: GRAINS, skin: RUBBLE }), free: (x, z) => !KEEP.some(([kx, kz, r]) => Math.hypot(x - kx, z - kz) < r * 0.6) });
       for (const mesh of list) { this.group.add(mesh); const c = new Crowd(mesh); c.level = undefined; this.crowds.push(c); }
       this.crisp = this.vents.map((v) => ({ mesh: v.mesh, old: v.mesh.geometry, form: 'chimney' }));
     }
@@ -564,7 +576,7 @@ export class Environment {
         float rings = 0.5 + 0.5 * sin(vTip * 95.0 + r.y * 9.0); diffuseColor.rgb *= (0.30 + 0.75 * r.x) * (0.6 + 0.5 * rings);
         nw = normalize(nw + vec3(0.0, 0.0, cos(vTip * 95.0 + r.y * 9.0) * 0.12)); }`, thin: '0.05' } });
     add(sponge(4), 26, ['#d0a52e', '#b04a7c', '#4a78c8', '#c8582c'], near, 18, [0.7, 1.5], { tall: true, form: ['sponge'], extra: { caustics: '0.6' } });
-    add(starfish(), 34, ['#d8552c', '#c83a52', '#d89a3c', '#5a6fc0'], CLEAR - 0.4, 14, [0.6, 1.3], { sink: -0.02, cast: false, form: ['starfish'], extra: { caustics: '0.5', silt: '0.0', skin: '{ float up_ = above(); diffuseColor.rgb *= mix(0.12, 1.0, smoothstep(-0.55, 0.15, vWorldNormal.y)) * mix(0.35, 1.0, smoothstep(0.0, 0.030, up_)); roughnessFactor = mix(1.0, 0.62, smoothstep(-0.4, 0.2, vWorldNormal.y)); }', vertex: '\n#ifdef RICH\ntransformed.y -= 0.0330;\n#endif\n' } });
+    add(starfish(), 34, ['#d8552c', '#c83a52', '#d89a3c', '#5a6fc0'], CLEAR - 0.4, 14, [0.6, 1.3], { sink: -0.02, cast: false, form: ['starfish'], extra: { caustics: '0.5', silt: '0.0', fragmentHead: GRAINS, skin: STAR + '{ float up_ = above(); diffuseColor.rgb *= mix(0.12, 1.0, smoothstep(-0.55, 0.15, vWorldNormal.y)) * mix(0.35, 1.0, smoothstep(0.0, 0.030, up_)); roughnessFactor = mix(1.0, 0.62, smoothstep(-0.4, 0.2, vWorldNormal.y)); }', vertex: '\n#ifdef RICH\ntransformed.y -= 0.0300;\n#endif\n' } });
     const tentacles = (k) => ({ ...TIP, caustics: '0.7', silt: '0.0', skin: FLESH(2.2, 0.35), vertex: sway('0.35', 'vTip = color.r;'),
       fragment: `${pale} ${soft} diffuseColor.rgb = pow(max(diffuseColor.rgb, 0.0), vec3(1.5 - 0.5 * tip)) * (0.92 - 0.22 * smoothstep(0.75, 1.0, tip));   // unten satter, die Spitzen nicht weiß
         totalEmissiveRadiance += diffuseColor.rgb * tip * thin * ${k};
