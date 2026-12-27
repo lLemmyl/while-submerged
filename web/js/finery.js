@@ -5,7 +5,7 @@ import { brass, dark, ring, rope, steel, wood } from './forms.js';
 import { strut, toys } from './models.js';
 import { named, refined } from './polish.js';
 import { seaMaterial } from './shaders.js';
-import { DEEP, LOW, PEARL, pearlMaterial, shellBowl, shellLid, shellMaterial, shellTone } from './shell.js';
+import { DEEP, LOW, PEARL, fineBowl, fineLid, pearlMaterial, shellMaterial, shellTone } from './shell.js';
 
 const smooth = T.MathUtils.smoothstep, CANVAS = '#8f5215', TONE = new T.Color(CANVAS), V = (x, y, z) => new T.Vector3(x, y, z);
 
@@ -199,7 +199,7 @@ export class Finery {
   }
 
   shells(root) {
-    this.make ??= [[shellBowl(), shellMaterial()], [shellLid(), null], [new T.SphereGeometry(0.092, 40, 28), pearlMaterial()]]; this.make[1][1] = this.make[0][1];
+    this.make ??= [[fineBowl(), shellMaterial()], [fineLid(), null], [new T.SphereGeometry(0.092, 40, 28), pearlMaterial()]]; this.make[1][1] = this.make[0][1];
     const [bowls, lids, pearls] = this.make.map(([g, m]) => { const mesh = new T.InstancedMesh(g, m, 10); mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; this.group.add(mesh); return mesh; });
     const m = new T.Matrix4(), one = new T.Matrix4(), tint = new T.Color(); let n = 0, k = 0;
     for (let r = 0; r < 2; r++) for (let i = 0; i < 5; i++, n++) {   // dieselbe Reihe wie in mussels()

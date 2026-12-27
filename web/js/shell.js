@@ -1,6 +1,7 @@
 // Die Muscheln: zwei dicke, gerippte Schalen mit Zuwachsstreifen, innen Perlmutt und ein weicher, gekräuselter Mantel, in dem die Perle liegt.
 // Maße: Die Schale ist 1 breit und knapp 1 tief. Der Nullpunkt liegt am Schloss, dort dreht sich der Deckel. Nach vorn (+z) geht sie auf.
 import * as T from '../vendor/three.js';
+import { mantle as flesh, SKIN, valve as crusty } from './clam.js';
 import { seaMaterial } from './shaders.js';
 
 export const DEEP = 0.92, LOW = 0.155, PEARL = [0, 0.012, 0.49];   // Tiefe, wie weit sie unter das Schloss reicht, Platz der Perle
@@ -47,7 +48,11 @@ function ligament() {
   g.setAttribute('aShell', new T.Float32BufferAttribute(new Float32Array(n * 3).fill(3), 3)); g.setAttribute('aAlong', new T.Float32BufferAttribute(Array.from({ length: n }, () => [1, 0, 0]).flat(), 3));
   return g;
 }
-export const shellBowl = () => T.mergeGeometries([valve(-1), mantle(), ligament()]), shellLid = () => valve(1);
+/** Auf „Ultra Ultra“ steht dort die Riesenmuschel aus clam.js */
+const worn = (g) => g.setAttribute('aWear', new T.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 4), 4));
+export const fineBowl = () => T.mergeGeometries([crusty(point, FOLDS, -1), flesh(point, PEARL), worn(ligament())]), fineLid = () => crusty(point, FOLDS, 1);
+const known = (g, better) => { g.userData.better = better; return g; };
+export const shellBowl = () => known(T.mergeGeometries([valve(-1), mantle(), ligament()]), fineBowl), shellLid = () => known(valve(1), fineLid);
 
 // Von klein nach groß: Schiefer, Meergrün, Sand, Koralle, Weinrot. Jede Größe hat ihre eigene Farbe, dazu kommt die echte Größe
 const TONES = ['#4c7f9c', '#4f9a94', '#8fa870', '#cda257', '#d97f52', '#c4505a', '#9b3a63'].map((c) => new T.Color(c));
@@ -57,7 +62,7 @@ export function shellTone(part, out) {
   return out.lerpColors(TONES[i], TONES[i + 1], k - i);
 }
 
-export const shellMaterial = () => seaMaterial(new T.MeshStandardMaterial({ roughness: 0.6, envMapIntensity: 0.6, side: T.DoubleSide }), { caustics: '0.7', relief: true,
+export const shellMaterial = () => seaMaterial(new T.MeshStandardMaterial({ roughness: 0.6, envMapIntensity: 0.6, side: T.DoubleSide }), { caustics: '0.7', relief: true, skin: SKIN,
   vertexHead: 'attribute vec3 aShell, aAlong; varying vec3 vShell, vAlong;',
   vertex: /* glsl */`vShell = aShell; vAlong = aAlong;
     #ifdef USE_INSTANCING
@@ -65,7 +70,9 @@ export const shellMaterial = () => seaMaterial(new T.MeshStandardMaterial({ roug
       if (aShell.z > 1.5 && aShell.z < 2.5) transformed.y += 0.007 * smoothstep(0.55, 0.9, aShell.y) * sin(uTime * 0.9 + aShell.x * 13.0 + instanceMatrix[3].x * 5.0 + instanceMatrix[3].z * 3.0);   // der Mantel wogt ganz leicht
     #endif`,
   fragmentHead: 'varying vec3 vShell, vAlong;',
-  fragment: /* glsl */`{
+  fragment: /* glsl */`
+  #ifndef RICH
+  {
     float u = vShell.x, t = vShell.y, kind = vShell.z; vec3 tint = diffuseColor.rgb, eye = normalize(vViewPosition);
     float facing = clamp(abs(dot(normalize(normal), eye)), 0.0, 1.0);
     vec4 grit = texture2D(tRock, vec2(u * 1.3, t * 0.55) + tint.rg), fine = texture2D(tRock, vec2(u * 4.1, t * 1.9));
@@ -80,9 +87,6 @@ export const shellMaterial = () => seaMaterial(new T.MeshStandardMaterial({ roug
       nw = normalize(nw + normalize(vAlong) * (0.60 * smoothstep(0.90, 1.0, part) - 0.25 * (1.0 - part)) * clear_ + vec3(fine.x - 0.5, 0.0, fine.y - 0.5) * 0.5);
     } else if (kind < 1.5) {   // innen: Perlmutt, das je nach Blick die Farbe wechselt, am Rand der Ton der Schale
       vec3 sheen = 0.5 + 0.5 * cos(6.28318 * (vec3(0.02, 0.36, 0.70) + facing * 1.05 + t * 0.70 + 0.12 * sin(u * 7.0) + grit.b * 0.20));
-      #ifdef RICH
-        sheen = mix(vec3(0.62, 0.60, 0.58), sheen, 0.42);   // echtes Perlmutt schimmert nur zart
-      #endif
       vec3 c = mix(vec3(0.50, 0.48, 0.45), vec3(0.62, 0.57, 0.58) * (0.50 + 0.80 * sheen), 0.80);
       c = mix(c, tint * 0.55, 0.10 + 0.90 * smoothstep(0.80, 0.95, t + 0.06 * (grit.b - 0.5)));
       c *= 0.72 + 0.28 * smoothstep(0.09, 0.16, distance(vec2(u * 0.42, t), vec2(0.0, 0.44))) + 0.05 * sin(t * 70.0);   // der Abdruck des Schließmuskels und feine Wachstumslinien
@@ -97,12 +101,18 @@ export const shellMaterial = () => seaMaterial(new T.MeshStandardMaterial({ roug
       nw = normalize(nw + vec3(grit.x - 0.5, 0.0, grit.y - 0.5) * 0.10);
       totalEmissiveRadiance += c * (0.05 + 0.22 * pow(1.0 - facing, 2.0) * hem);   // Licht scheint durch den dünnen Rand
     } else { diffuseColor.rgb = vec3(0.085, 0.050, 0.032) * (0.7 + 0.6 * grit.b); roughnessFactor = 0.55; }
-  }` });
+  }
+  #endif` });
 
 export const pearlMaterial = () => seaMaterial(new T.MeshStandardMaterial({ color: '#ffffff', roughness: 0.24, metalness: 0.0, envMapIntensity: 1.5 }), { caustics: '0.45', skin: '', fragment: /* glsl */`{
     float facing = clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0); vec3 sheen = 0.5 + 0.5 * cos(6.28318 * (vec3(0.0, 0.33, 0.67) + facing * 0.85 + 0.12));
     diffuseColor.rgb = mix(vec3(0.70, 0.66, 0.62), vec3(0.62, 0.56, 0.60) + 0.22 * sheen, 0.75) * (0.80 + 0.20 * facing);
-    totalEmissiveRadiance += (0.25 + 0.75 * sheen) * vec3(0.10, 0.085, 0.09) * (0.35 + pow(1.0 - facing, 2.0)); }` });   // tiefer Glanz: das Licht kommt aus mehreren Schichten
+    #ifdef RICH   // eine echte Perle ist cremeweiß, der Schimmer liegt nur wie ein Hauch darüber
+      diffuseColor.rgb = vec3(0.74, 0.66, 0.55) * (0.86 + 0.20 * sheen) * (0.72 + 0.28 * facing); roughnessFactor = 0.30; totalEmissiveRadiance += diffuseColor.rgb * vec3(0.13, 0.10, 0.07);
+    #else
+    totalEmissiveRadiance += (0.25 + 0.75 * sheen) * vec3(0.10, 0.085, 0.09) * (0.35 + pow(1.0 - facing, 2.0));
+    #endif
+    }` });   // tiefer Glanz: das Licht kommt aus mehreren Schichten
 
 /** Eine halb offene Muschel mit eingebrannten Farben, für den Hof der Meridian und die Zeichnungen im Logbuch. part: 0 klein, 1 groß */
 export function shellModel(part = 0.6, gape = 0.55) {

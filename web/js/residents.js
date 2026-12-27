@@ -153,6 +153,24 @@ function eel() {
   return bend(weld(T.mergeGeometries(parts)), (x, y) => { const h = Math.max(0, y); return [0.10 * h * h, 0, 0.13 * h * h, -h * 3]; });
 }
 
+/** Für „Ultra Ultra“ der Gefleckte Röhrenaal: hell und ledrig, über und über fein getupft, drei große dunkle Flecken, an den Kiemen, darunter und in der Mitte */
+function spotted() {
+  const SIDES = 36, dice = (a, b) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); }, top = new T.Color('#cfc6ab'), belly = new T.Color('#e4dfd0'), ink = new T.Color('#2b211b'), out = new T.Color();
+  const nose = (t) => Math.sqrt(Math.max(0, 1 - (Math.max(0, t - 0.945) / 0.055) ** 2)), thick = (t) => (0.0165 + 0.0075 * smooth(t, 0.80, 0.905) - 0.0085 * smooth(t, 0.905, 0.985) + 0.0005 * Math.sin(t * 260)) * nose(t) + 0.0003;
+  const spine = [V(0, -0.35, 0), V(0, 0.1, 0), V(0.01, 0.42, 0), V(0.05, 0.60, 0), V(0.115, 0.655, 0), V(0.175, 0.640, 0)], line = new T.CatmullRomCurve3(spine); let at = 0;
+  const skin = (t, up) => {   // Reihe für Reihe rundherum. Die Tupfen sitzen in einem lockeren Gitter, jeder etwas daneben
+    const side = at++ % (SIDES + 1) / SIDES, x = t * 92, y = side * 11; let spot = 0;
+    for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) { const i = Math.floor(x) + a, j = Math.floor(y) + b, k = (j + 11) % 11, d = Math.hypot(x - i - 0.2 - 0.6 * dice(i, k), y - j - 0.2 - 0.6 * dice(k + 40, i)), r = 0.17 + 0.17 * dice(i + 7, k + 3); spot = Math.max(spot, 1 - smooth(d, r * 0.7, r * 1.25)); }
+    const patch = Math.max(...[[0.905, 0.020], [0.815, 0.016], [0.60, 0.018]].map(([m, w]) => 1 - smooth(Math.hypot((t - m) / w, (Math.abs(((side * 2 + 0.5) % 1) - 0.5) - 0.0) * 2.2) + 0.25 * Math.sin(side * 40 + m * 90), 0.75, 1.15)));
+    out.copy(belly).lerp(top, smooth(up, -0.5, 0.6)).multiplyScalar(0.93 + 0.10 * dice(Math.floor(t * 300), Math.floor(side * 9)));
+    return out.lerp(ink, Math.max(0.86 * spot, 0.95 * patch)).clone();
+  };
+  const parts = [snake(spine, thick, skin, SIDES, 460)];
+  for (const s of [-1, 1]) parts.push(ball(0.0092, '#cbbd8c', [0.1375, 0.6600, s * 0.0165], [1, 1, 0.75], 22), ball(0.0064, '#040404', [0.1395, 0.6610, s * 0.0205], [1, 1, 0.75], 18),
+    snake([0.999, 0.99, 0.975, 0.955, 0.93].map((t) => { const q = line.getPointAt(t), r = thick(t); return V(q.x, q.y - r * 0.30, s * r * 0.95); }), () => 0.0008, () => new T.Color('#3a2a22'), 8, 24), ball(0.0016, '#2a1c18', [0.1700, 0.6455, s * 0.0052], [1, 1, 1], 10));   // Maul und Nasenloch
+  return bend(weld(T.mergeGeometries(parts)), (x, y) => { const h = Math.max(0, y); return [0.10 * h * h, 0, 0.13 * h * h, -h * 3]; });
+}
+
 /** Delfin, schaut nach +z: dunkler Sattel unter der Rückenflosse, graue Flanke, heller Bauch, Streifen vom Auge zur Brustflosse */
 function dolphin() {
   // Umriss von der Schnauze zur Schwanzwurzel: [z, halbe Breite, halbe Höhe, Mitte]
@@ -356,7 +374,8 @@ export class Residents {
     this.octopus = new Octopus(env);   // hat eigene Felsen, siehe octopus.js
 
     const eels = Array.from({ length: 15 }, (_, i) => { const a = i * 2.39996, r = 0.24 * Math.sqrt(i) + 0.05; return [3.74 + Math.cos(a) * r * 0.80, -6.45 + Math.sin(a) * r * 0.62, 0.72 + (i * 7 % 5) * 0.09, 0]; });
-    this.add('radio_2', eel(), eels.length, (i, time, life, dt) => {
+    const plain = eel(); plain.userData.better = spotted;
+    this.add('radio_2', plain, eels.length, (i, time, life, dt) => {
       const e = eels[i], [x, z, size] = e, dive = Math.max(this.fear(x, z, 3.4), Math.sin(time * 0.31 + i * 1.9) > 0.96 ? 1 : 0);
       e[3] += (dive - e[3]) * (1 - Math.exp(-dt * (dive > e[3] ? 9 : 1.1)));   // schnell weg, vorsichtig zurück
       dummy.position.set(x, ground(x, z) - e[3] * 0.72 * size * 1.05, z);
