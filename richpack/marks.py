@@ -378,4 +378,4 @@ def make_buoy():
     b.store("buoy", 200000, 0.2)
 
 
-for job in wanted or [k[5:] for k in list(globals()) if k.startswith("make_")]: globals()[f"make_{job}"]()
+for job in [] if __name__ != "__main__" else wanted or [k[5:] for k in list(globals()) if k.startswith("make_")]: globals()[f"make_{job}"]()

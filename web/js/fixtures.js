@@ -76,7 +76,7 @@ export function lampBeam() {
 
 const at = V(0, 0, 0), to = V(0, 0, 0), way = V(0, 0, 0);
 /** Lässt beide Köpfe langsam über die Baustelle schwenken und sagt den Shadern, wohin ihr Licht fällt. site, plan: Orte auf dem Meeresgrund [x, z] */
-export function sweep(heads, on, time, group, site, plan, reduced, cheap) {
+export function sweep(heads, on, time, group, site, plan, reduced, cheap, high = 0) {
   const lights = uniforms.uSpot.value, ways = uniforms.uSpotWay.value, scale = group.scale.x;
   heads.forEach((head, i) => {
     head.visible = on;
@@ -85,7 +85,8 @@ export function sweep(heads, on, time, group, site, plan, reduced, cheap) {
     const t = reduced ? 0.6 : time, slow = Math.sin(t * 0.19 + i * 2.1), up = Math.sin(t * 0.133 + i * 1.3);
     // Der vordere sucht zwischen den Ballons über dem Bauplatz, der hintere wandert vom Bauplan über den Grund
     if (i === 0) to.set(site[0] + 0.35 + 2.3 * slow, 2.0 + 1.2 * up, site[1] + 1.3 + 0.7 * Math.sin(t * 0.11)); else to.set(plan[0] + 0.4 + 1.9 * slow, 0.55 + 0.45 * up, plan[1] + 0.5 + 0.8 * Math.sin(t * 0.16 + 1));
-    group.localToWorld(to); head.lookAt(to); head.getWorldPosition(at);
+    group.localToWorld(to); if (high > 0) to.lerp(head.parent.localToWorld(way.set(24, 3.4 + 1.6 * up - i, 5 * slow)), high);   // beim Auftauchen leuchten sie voraus, nicht quer über den eigenen Rumpf
+    head.lookAt(to); head.getWorldPosition(at);
     if (cheap) return;
     way.subVectors(to, at).normalize(); lights[i].set(at.x, at.y, at.z, 1 / (scale * scale)); ways[i].copy(way);
   });

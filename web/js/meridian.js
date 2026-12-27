@@ -691,7 +691,7 @@ export class Meridian {
     });
     if (this.dish.visible) this.dish.rotation.y = time * 0.7;
     if (this.now.spin > 0) this.propeller.rotation.x = time * 1.6;
-    sweep(this.heads, this.chapter >= when('blueprint') && !this.landing, time, this.env.group, this.station, BOARD, reduced, this.cheap);
+    sweep(this.heads, this.chapter >= when('blueprint') && !this.landing, time, this.env.group, this.station, BOARD, reduced, this.cheap, T.MathUtils.smoothstep(this.boat.position.y - this.ground, 0.8, 6));
   }
 
   /** Für den Film am Anfang (prologue.js): Tang und Krusten am Rumpf einzeln, damit sie wachsen können. young() räumt sie wieder weg */

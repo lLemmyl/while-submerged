@@ -2,6 +2,7 @@
 import * as T from '../vendor/three.js';
 import { ball, box, can, cream, orange, ring, steel } from './forms.js';
 import { cylinder, part, strut, weld } from './models.js';
+import { named } from './polish.js';
 
 const navy = '#1d3b50', white = '#d9d6cc', keel = '#7c2a1d', deck = '#4a5a55', coal = '#1c262c', across = [0, 0, Math.PI / 2], clamp = T.MathUtils.clamp, LONG = 7.6;
 
@@ -29,7 +30,17 @@ function planks() {
   const g = new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(position, 3)).setAttribute('color', new T.Float32BufferAttribute(color, 3)); g.computeVertexNormals(); return g;
 }
 
-export function createVessel() {
+/** Ultra Ultra: dasselbe Schiff aus Platten, Relings und Fenstern (richpack/ship.py), dazu nur noch die Lampen */
+function fineVessel(radar) {
+  const paint = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0 }), glass = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.06, metalness: 0.25 }), lamps = [], group = new T.Group();
+  for (const s of [-1, 1]) { for (let i = 0; i < 7; i++) lamps.push(ball(0.022, '#ffd9a0', [-6.0 + i * 0.95, 1.30, s * 1.18])); for (let i = 0; i < 4; i++) lamps.push(ball(0.020, '#ffe2b4', [1.0 + i * 1.2, 1.98, s * 1.17])); }
+  lamps.push(ball(0.045, '#fff4d8', [2.72, 5.15, 0]), ball(0.045, '#fff4d8', [7.10, 2.92, 0]), ball(0.040, '#ff3a26', [3.3, 3.2, -1.44]), ball(0.040, '#3dff8a', [3.3, 3.2, 1.44]));
+  const bulbs = T.mergeGeometries(lamps.map((g) => { const q = g.index ? g.toNonIndexed() : g; q.deleteAttribute('uv'); return q; }));
+  group.add(new T.Mesh(named('yard-ship'), paint), new T.Mesh(named('yard-ship_glass'), glass), new T.Mesh(named('yard-ship_lit'), new T.MeshBasicMaterial({ vertexColors: true, color: new T.Color(1.5, 1.5, 1.5) })), new T.Mesh(bulbs, new T.MeshBasicMaterial({ vertexColors: true, color: new T.Color(3.4, 3.4, 3.4) })), radar);
+  return { group, radar };
+}
+
+export function createVessel(fine) {
   const p = [hull(), planks()], light = [], glow = (g) => light.push(g);
   /** Ein Deckshaus mit einer Reihe Fenster rundherum. dim: nur jedes so vielte ist dunkel */
   const house = (x0, x1, y, h, w, { lit = 3, size = [0.17, 0.17], color = white } = {}) => {
@@ -65,7 +76,7 @@ export function createVessel() {
   glow(ball(0.075, '#fff4d8', [2.72, 5.15, 0])); glow(ball(0.075, '#fff4d8', [7.05, 2.92, 0])); glow(ball(0.055, '#ff3a26', [3.3, 3.0, -1.47])); glow(ball(0.055, '#3dff8a', [3.3, 3.0, 1.47]));
   const clean = (list) => weld(T.mergeGeometries(list.map((g) => { const q = g.index ? g.toNonIndexed() : g; q.deleteAttribute('uv'); return q; })));
   const group = new T.Group(), radar = new T.Mesh(clean([box(0.05, 0.09, 0.95, coal, [0, 0, 0]), can(0.03, 0.03, 0.14, coal, [0, -0.07, 0])]), new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.5 }));
-  radar.position.set(2.98, 3.78, 0);
+  radar.position.set(2.98, 3.78, 0); if (fine) return fineVessel(radar);
   group.add(new T.Mesh(clean(p), new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.1, side: T.DoubleSide })), new T.Mesh(clean(light), new T.MeshBasicMaterial({ vertexColors: true, color: new T.Color(2.4, 2.4, 2.4) })), radar);
   return { group, radar };
 }

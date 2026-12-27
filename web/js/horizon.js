@@ -254,7 +254,7 @@ export class Horizon {
     this.drone = createDrone(0);
     this.drone.body.traverse((o) => { if (o.material?.isShaderMaterial) o.visible = false; });   // Lichtkegel sieht man nur unter Wasser
     this.diver = createDiver(); this.diver.group.scale.setScalar(0.95);
-    this.vessel = createVessel();
+    this.vessel = createVessel(Boolean(this.fine));
     this.scene.add(sea, this.boat, this.drone.group, drops, birds, this.vessel.group);
     this.apart = [sea, drops, birds, this.sky];   // was sich nicht spiegelt, siehe before
     if (this.fine) {   // das Licht kommt jetzt fast ganz aus dem Foto, dazu die Sonne mit echtem Schatten
