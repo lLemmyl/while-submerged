@@ -161,7 +161,9 @@ if (part === '3') {
       const [x, y] = await ev(`(() => { const r = [...document.querySelectorAll('.resource:not([hidden])')][${i}].getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
       await command('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
       await sleep(230);
-      const [left, right, room, word, seen] = await ev(`(() => { const n = [...document.querySelectorAll('.resource:not([hidden])')][${i}].querySelector('.in-code'), r = n.getBoundingClientRect(); return [r.left, r.right, document.querySelector('#panel').getBoundingClientRect().left, n.innerText, getComputedStyle(n).visibility]; })()`);
+      const sign = () => ev(`(() => { const n = [...document.querySelectorAll('.resource:not([hidden])')][${i}].querySelector('.in-code'), r = n.getBoundingClientRect(); return [r.left, r.right, document.querySelector('#panel').getBoundingClientRect().left, n.innerText, getComputedStyle(n).visibility]; })()`);
+      await until(async () => (await sign())[4] === 'visible', 3000);   // auf einem langsamen Rechner klappt es später auf
+      const [left, right, room, word, seen] = await sign();
       if (left < 0 || right > room || seen !== 'visible') out.push([word, Math.round(left), Math.round(right), Math.round(room), seen]);
       if (width === 1400 && i === 5) await shot('muenzen');
     }
