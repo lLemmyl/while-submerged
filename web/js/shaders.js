@@ -98,6 +98,11 @@ uniform vec3 uSunDir;
 varying vec3 vWorld;
 varying vec3 vWorldNormal;
 // Zwei gegeneinander laufende Netze, das Minimum davon wirkt wie echtes gebrochenes Licht
+#ifdef RICH
+#define SPLIT 0.0011   // Wasser zerlegt Licht nur ganz schwach in Farben
+#else
+#define SPLIT 0.005
+#endif
 #ifdef FRUGAL
 uniform float uFine;
 float close(float far) { return uFine > 900.0 ? 1.0 : 1.0 - smoothstep(far * 0.55, far, distance(cameraPosition, vWorld)); }
@@ -106,7 +111,7 @@ vec3 caustic(vec3 w) {
   if (k <= 0.0) return vec3(plain);
   vec2 a = p * 0.21 + vec2(uTime * 0.012, 0.0); const mat2 turn = mat2(0.8, 0.6, -0.6, 0.8);
   vec2 b = turn * p * 0.155 - vec2(0.0, uTime * 0.010), x = vec2(textureGrad(tCaustic, a, dx * 0.21, dy * 0.21).r, textureGrad(tCaustic, b, turn * dx * 0.155, turn * dy * 0.155).r), y = x;
-  if (uFine > 900.0) y = vec2(textureGrad(tCaustic, a + 0.005, dx * 0.21, dy * 0.21).r, textureGrad(tCaustic, b + 0.005, turn * dx * 0.155, turn * dy * 0.155).r);   // farbige Säume
+  if (uFine > 900.0) y = vec2(textureGrad(tCaustic, a + SPLIT, dx * 0.21, dy * 0.21).r, textureGrad(tCaustic, b + SPLIT, turn * dx * 0.155, turn * dy * 0.155).r);   // farbige Säume
   float r = min(x.x, x.y) + 0.30 * x.x * x.x, g = min(y.x, y.y) + 0.30 * y.x * y.x;
   float patches = 0.35 + 1.1 * smoothstep(0.3, 0.7, textureGrad(tSand, p * 0.031 + uTime * 0.0022, dx * 0.031, dy * 0.031).a);
   return mix(vec3(plain), vec3(r, g, g * 0.75 + r * 0.25) * patches, k);
@@ -126,7 +131,7 @@ vec2 rockRelief(vec3 p, inout vec3 n, float strength) {
 vec3 caustic(vec3 w) {
   vec2 p = w.xz - uSunDir.xz / uSunDir.y * w.y;
   vec2 a = p * 0.21 + vec2(uTime * 0.012, 0.0), b = mat2(0.8, 0.6, -0.6, 0.8) * p * 0.155 - vec2(0.0, uTime * 0.010);
-  vec2 x = vec2(texture2D(tCaustic, a).r, texture2D(tCaustic, b).r), y = vec2(texture2D(tCaustic, a + 0.005).r, texture2D(tCaustic, b + 0.005).r);
+  vec2 x = vec2(texture2D(tCaustic, a).r, texture2D(tCaustic, b).r), y = vec2(texture2D(tCaustic, a + SPLIT).r, texture2D(tCaustic, b + SPLIT).r);
   float r = min(x.x, x.y) + 0.30 * x.x * x.x, g = min(y.x, y.y) + 0.30 * y.x * y.x;
   float patches = 0.35 + 1.1 * smoothstep(0.3, 0.7, texture2D(tSand, p * 0.031 + uTime * 0.0022).a);
   return vec3(r, g, g * 0.75 + r * 0.25) * patches;
