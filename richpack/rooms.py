@@ -2,12 +2,12 @@
 blender -b --factory-startup -P rooms.py -- MOEBEL STOFFE ZIEL ZIMMER[,ZIMMER] [PROBEN] [BREITE]
 Ergebnis je Zimmer: Farbe und Tiefe als EXR. rooms_pack.py macht daraus ein Bild für das Spiel.
 Maße in Metern: x nach rechts, y in den Raum hinein, z nach oben. Das Fenster sitzt bei y = 0 in halber Höhe, sein Radius ist U."""
-import bpy, bmesh, math, random, sys
+import bpy, bmesh, math, os, random, sys
 from mathutils import Vector, Matrix
 
 U = 0.54; W, H, D = 1.95 * U, 1.70 * U, 3.80 * U; BACK = 3.2 * U   # halbe Breite, halbe Höhe, Tiefe, Abstand der Kamera
 A = sys.argv[sys.argv.index('--') + 1:]; MODELS, STUFF, OUT, WHICH = A[:4]; SAMPLES = int(A[4]) if len(A) > 4 else 160; WIDE = int(A[5]) if len(A) > 5 else 1024
-pi = math.pi
+pi = math.pi; SKIP = 'nur_neue' in A
 
 def clean():
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -20,7 +20,6 @@ def stuff(name, size=1.0, tint=None, rough=None, metal=0.0, bump=1.0, mix=1.0, u
     m = bpy.data.materials.new(name); m.use_nodes = True; n, l = m.node_tree.nodes, m.node_tree.links; b = n['Principled BSDF'] if 'Principled BSDF' in n else next(x for x in n if x.type == 'BSDF_PRINCIPLED')
     co = n.new('ShaderNodeTexCoord'); mp = n.new('ShaderNodeMapping'); mp.inputs['Scale'].default_value = (1 / size,) * 3 if not uv else (1, 1, 1); mp.inputs['Rotation'].default_value = (0, 0, turn); l.new(co.outputs['UV' if uv else 'Object'], mp.inputs[0])
     def image(kind, colour):
-        import os
         path = f'{STUFF}/{name}_{kind}.jpg'
         if not os.path.exists(path): return None
         t = n.new('ShaderNodeTexImage'); t.image = bpy.data.images.load(path, check_existing=True); t.image.colorspace_settings.name = 'sRGB' if colour else 'Non-Color'
@@ -201,6 +200,7 @@ def shell(floor, wall, side, ribs, ceiling=None, frames=(-0.62, 0.0, 0.62), pipe
         for i in range(4): tube([(-W, 0.62 + i * 0.016, 2 * H - 0.07 - 0.006 * (i % 2)), (W, 0.62 + i * 0.016, 2 * H - 0.07)], 0.007, DARK(), 0)
     for s in (-1, 1): box(min(s * W, s * (W - 0.012)), max(s * W, s * (W - 0.012)), 0, D, 0, 0.09, ribs, 0.004)
     box(-W, W, D - 0.014, D, 0, 0.09, ribs, 0.004)
+    for o in C.objects: o['wall'] = 1   # gehört zum leeren Raum
 
 def shade_lamp(x, y, z, colour, power=16):
     """Pendelleuchte mit Emailschirm"""
@@ -298,5 +298,10 @@ def render(name):
     sc.view_layers[0].use_pass_z = True; f = r.image_settings
     if hasattr(f, 'media_type'): f.media_type = 'MULTI_LAYER_IMAGE'
     f.file_format = 'OPEN_EXR_MULTILAYER'; f.color_depth = '32'; r.filepath = f'{OUT}/{name}.exr'; r.film_transparent = False
-    bpy.ops.render.render(write_still=True); print('ZIMMER', name, flush=True)
+    if not SKIP or not os.path.exists(r.filepath): bpy.ops.render.render(write_still=True)
+    print('ZIMMER', name, flush=True)
+    # Noch einmal ohne Möbel, ihr Schatten bleibt: Das sieht man, wo der Blick hinter etwas gerät
+    for o in C.objects:
+        if o.type in ('MESH', 'CURVE') and not o.get('wall'): o.visible_camera = False
+    y.samples = max(16, SAMPLES * 2 // 3); r.filepath = f'{OUT}/{name}_leer.exr'; bpy.ops.render.render(write_still=True); print('LEER', name, flush=True)
 for name in (ROOMS if WHICH == 'alle' else WHICH.split(',')): render(name)

@@ -28,7 +28,11 @@ function porthole(out, module, a, y, r, order, seed) {
 }
 
 /** Ein gebogenes Blatt entlang +z, in der Mitte am breitesten */
-function leaf(length, width, bend, low, high) {
+let fine = false;   // Stufe „Ultra Ultra“: runde Blätter mit welligem Rand, dazu aLeaf = Platz quer und längs im Blatt und was es ist
+const LEAVES = { plain: 0, fern: 1, corn: 2, petal: 3, tomato: 4 }, OTHERS = { stem: 5, fruit: 6, cob: 7, bark: 8 };
+const mark = (g, what) => { g.userData.what = OTHERS[what]; return g; }, berry = (r) => new T.SphereGeometry(r, ...(fine ? [26, 18] : [9, 7]));
+function leaf(length, width, bend, low, high, what = 'plain') {
+  if (fine) return fineLeaf(length, width, bend, low, high, LEAVES[what]);
   const g = new T.PlaneGeometry(1, 1, 2, 4), p = g.attributes.position, c = [], a = new T.Color(low), b = new T.Color(high), m = new T.Color();
   for (let i = 0; i < p.count; i++) {
     const t = p.getY(i) + 0.5, e = p.getX(i) * 2, w = width * Math.sin(Math.min(1, t * 1.05 + 0.10) * Math.PI) ** 0.75;
@@ -40,29 +44,44 @@ function leaf(length, width, bend, low, high) {
   g.deleteAttribute('uv');
   return g.toNonIndexed();
 }
+let nth = 0;
+function fineLeaf(length, width, bend, low, high, what) {
+  const g = new T.PlaneGeometry(1, 1, 8, 18), p = g.attributes.position, c = [], at = [], a = new T.Color(low), b = new T.Color(high), m = new T.Color(), s = ++nth * 1.7, wild = (k) => 0.5 + 0.5 * Math.sin(s * k);
+  const turn = (wild(3.1) - 0.5) * 0.5, wave = what === 3 ? 0.10 : 0.16, folds = 5 + 4 * wild(5.3), arc = bend * (0.85 + 0.4 * wild(7.7)), dry = wild(9.1) ** 6;
+  for (let i = 0; i < p.count; i++) {
+    const t = p.getY(i) + 0.5, e = p.getX(i) * 2, side = Math.abs(e);
+    let w = width * Math.sin(Math.min(1, t * (what === 2 ? 0.98 : 1.03) + (what === 3 ? 0.16 : 0.05)) * Math.PI) ** (what === 2 ? 0.55 : 0.8);
+    if (what === 4) w *= 0.72 + 0.42 * Math.abs(Math.sin(t * Math.PI * 2.6 + 0.4));   // Tomate: gelappt
+    const ripple = Math.sin(t * folds * 2.2 + s + (e > 0 ? 1.3 : 0)) * side * side * w * wave * 1.6, x = e * w * 0.5, y = Math.sin(t * arc) / Math.max(0.01, arc) * length * 0.9, z = (1 - Math.cos(t * arc)) / Math.max(0.01, arc) * length * 0.9, lift = side * w * 0.20 - side * side * w * 0.10 + ripple;
+    p.setXYZ(i, x * Math.cos(turn * t) + lift * Math.sin(turn * t), y + lift, z - x * Math.sin(turn * t)); at.push(e, t, what + 0.98 * wild(2.3) * 0.5);
+    m.lerpColors(a, b, 0.25 + t * 0.5 + 0.2 * side).lerp(new T.Color(what === 3 ? '#fff4ea' : '#b58a35'), what === 3 ? 0 : dry * 0.6 * Math.max(0, t * 1.4 + side * 0.4 - 0.7)).toArray(c, i * 3);
+  }
+  g.computeVertexNormals(); g.setAttribute('color', new T.Float32BufferAttribute(c, 3)); g.setAttribute('aLeaf', new T.Float32BufferAttribute(at, 3)); g.deleteAttribute('uv');
+  return g.toNonIndexed();
+}
 /** Pflanzen für den Garten. Jede ist erkennbar etwas: Salat, Farn, Tomate, Mais, Blume */
 function plant(kind, rnd) {
-  const p = [], blades = (n, length, width, bend, lean, low, high, y = 0) => { for (let i = 0; i < n; i++) p.push(leaf(length * (0.8 + rnd() * 0.4), width, bend, low, high).rotateX(lean * (0.6 + 0.8 * i / n)).rotateY(i * 2.39996 + rnd() * 0.4).translate(0, y, 0)); };
+  const p = [], blades = (n, length, width, bend, lean, low, high, y = 0) => { for (let i = 0; i < n; i++) p.push(leaf(length * (0.8 + rnd() * 0.4), width, bend, low, high, kind === 'fern' ? 'fern' : 'plain').rotateX(lean * (0.6 + 0.8 * i / n)).rotateY(i * 2.39996 + rnd() * 0.4).translate(0, y, 0)); };
   if (kind === 'salad') blades(16, 0.17, 0.12, 1.5, 0.75, '#2f6a1c', '#9fd04a');
   else if (kind === 'fern') blades(13, 0.42, 0.075, 1.9, 0.5, '#1d5a26', '#5fb04a');
-  else if (kind === 'corn') { p.push(tube([V(0, 0, 0), V(0.01, 0.3, 0), V(0, 0.62, 0)], 0.016, 0.008, '#4a7a2a', '#8fb04a', 5, 4)); for (let i = 0; i < 9; i++) p.push(leaf(0.34, 0.05, 1.8, '#2f6f22', '#8fc04a').rotateX(0.45).rotateY(i * 2.6).translate(0, 0.08 + i * 0.058, 0)); p.push(part(new T.CapsuleGeometry(0.024, 0.07, 3, 7), '#f0c23c', { at: [0.035, 0.36, 0.01], turn: [0, 0, -0.35] })); }
+  else if (kind === 'corn') { p.push(tube([V(0, 0, 0), V(0.01, 0.3, 0), V(0, 0.62, 0)], 0.016, 0.008, '#4a7a2a', '#8fb04a', 5, 4)); for (let i = 0; i < 9; i++) p.push(leaf(0.34, 0.05, 1.8, '#2f6f22', '#8fc04a', 'corn').rotateX(0.45).rotateY(i * 2.6).translate(0, 0.08 + i * 0.058, 0)); p.push(mark(part(new T.CapsuleGeometry(0.024, 0.07, ...(fine ? [12, 28] : [3, 7])), '#f0c23c', { at: [0.035, 0.36, 0.01], turn: [0, 0, -0.35] }), 'cob')); }
   else if (kind === 'tomato') {
-    for (let k = 0; k < 3; k++) { const a = k * 2.1, x = Math.cos(a) * 0.06, z = Math.sin(a) * 0.06, h = 0.44 + rnd() * 0.12; p.push(tube([V(x * 0.4, 0, z * 0.4), V(x, h * 0.5, z), V(x * 0.7, h, z * 0.7)], 0.011, 0.006, '#4a7a2a', '#6fa03a', 5, 4)); for (let i = 0; i < 8; i++) p.push(leaf(0.13, 0.075, 1.2, '#24591f', '#6fae3a').rotateX(0.9).rotateY(i * 2.4 + k).translate(x, 0.06 + i * h / 8.5, z)); }
-    for (let i = 0; i < 7; i++) { const a = i * 2.4 + 0.5; p.push(part(new T.SphereGeometry(0.029, 9, 7), i % 4 ? '#d8301c' : '#e8902a', { at: [Math.cos(a) * 0.105, 0.10 + i * 0.052, Math.sin(a) * 0.105] })); }
+    for (let k = 0; k < 3; k++) { const a = k * 2.1, x = Math.cos(a) * 0.06, z = Math.sin(a) * 0.06, h = 0.44 + rnd() * 0.12; p.push(tube([V(x * 0.4, 0, z * 0.4), V(x, h * 0.5, z), V(x * 0.7, h, z * 0.7)], 0.011, 0.006, '#4a7a2a', '#6fa03a', 5, 4)); for (let i = 0; i < 8; i++) p.push(leaf(0.13, 0.075, 1.2, '#24591f', '#6fae3a', 'tomato').rotateX(0.9).rotateY(i * 2.4 + k).translate(x, 0.06 + i * h / 8.5, z)); }
+    for (let i = 0; i < 7; i++) { const a = i * 2.4 + 0.5; p.push(mark(part(berry(0.029), i % 4 ? '#d8301c' : '#e8902a', { at: [Math.cos(a) * 0.105, 0.10 + i * 0.052, Math.sin(a) * 0.105] }), 'fruit')); }
   } else {   // Blume
     blades(6, 0.2, 0.06, 1.3, 0.8, '#2a6424', '#6fb04a');
-    for (let k = 0; k < 3; k++) { const a = k * 2.3, x = Math.cos(a) * 0.05, z = Math.sin(a) * 0.05, h = 0.3 + k * 0.07; p.push(tube([V(0, 0, 0), V(x, h * 0.6, z), V(x * 1.3, h, z * 1.3)], 0.008, 0.006, '#3f7a2a', '#6fa03a', 4, 4), part(new T.SphereGeometry(0.02, 8, 6), '#f3c23a', { at: [x * 1.3, h + 0.008, z * 1.3] })); for (let i = 0; i < 7; i++) p.push(leaf(0.07, 0.042, 0.6, kind, '#ffffff').rotateX(1.15).rotateY(i * TAU / 7).translate(x * 1.3, h, z * 1.3)); }
+    for (let k = 0; k < 3; k++) { const a = k * 2.3, x = Math.cos(a) * 0.05, z = Math.sin(a) * 0.05, h = 0.3 + k * 0.07; p.push(tube([V(0, 0, 0), V(x, h * 0.6, z), V(x * 1.3, h, z * 1.3)], 0.008, 0.006, '#3f7a2a', '#6fa03a', 4, 4), part(new T.SphereGeometry(0.02, 8, 6), '#f3c23a', { at: [x * 1.3, h + 0.008, z * 1.3] })); for (let i = 0; i < 7; i++) p.push(leaf(0.07, 0.042, 0.6, kind, '#ffffff', 'petal').rotateX(1.15).rotateY(i * TAU / 7).translate(x * 1.3, h, z * 1.3)); }
   }
   return p;
 }
 /** Ein kleiner Orangenbaum: Stamm, Äste und viele einzelne Blätter */
 function tree(rnd) {
-  const p = [tube([V(0, 0, 0), V(0.03, 0.18, 0.01), V(-0.01, 0.36, 0), V(0.02, 0.52, 0.01)], 0.045, 0.026, '#4a3423', '#7a5a3a', 8, 9)], tips = [];
-  for (let i = 0; i < 7; i++) { const a = i * 2.4, o = 0.20 + rnd() * 0.12, y = 0.60 + (i % 3) * 0.09, to = V(Math.cos(a) * o, y, Math.sin(a) * o); p.push(tube([V(0, 0.34 + i * 0.025, 0), V(to.x * 0.45, 0.48 + i * 0.02, to.z * 0.45), to], 0.018, 0.007, '#5a4028', '#7a5a3a', 5, 5)); tips.push(to); }
+  const p = [tube([V(0, 0, 0), V(0.03, 0.18, 0.01), V(-0.01, 0.36, 0), V(0.02, 0.52, 0.01)], 0.045, 0.026, '#4a3423', '#7a5a3a', ...(fine ? [24, 24] : [8, 9]))].map((g) => mark(g, 'bark')), tips = [];
+  for (let i = 0; i < 7; i++) { const a = i * 2.4, o = 0.20 + rnd() * 0.12, y = 0.60 + (i % 3) * 0.09, to = V(Math.cos(a) * o, y, Math.sin(a) * o); p.push(mark(tube([V(0, 0.34 + i * 0.025, 0), V(to.x * 0.45, 0.48 + i * 0.02, to.z * 0.45), to], 0.018, 0.007, '#5a4028', '#7a5a3a', ...(fine ? [14, 12] : [5, 5])), 'bark')); tips.push(to); }
   tips.push(V(0.02, 0.84, 0));
   for (const [k, tip] of tips.entries()) {
     for (let i = 0; i < 64; i++) { const a = i * 2.39996 + k, u = 1 - 2 * (i + 0.5) / 64, q = Math.sqrt(1 - u * u), r = i % 3 ? 0.13 + 0.05 * rnd() : 0.07; p.push(leaf(0.125, 0.082, 0.9, '#1f5a22', i % 5 ? '#5fa838' : '#a8cc4a').rotateX(1.1 - u * 0.9).rotateY(Math.atan2(Math.cos(a), Math.sin(a))).translate(tip.x + Math.cos(a) * q * r, tip.y + u * r * 0.8, tip.z + Math.sin(a) * q * r)); }
-    if (k % 2 === 0) p.push(part(new T.SphereGeometry(0.034, 10, 8), '#f08a1c', { at: [tip.x * 1.55, tip.y - 0.10, tip.z * 1.55] }));
+    if (k % 2 === 0) p.push(mark(part(fine ? berry(0.034) : new T.SphereGeometry(0.034, 10, 8), '#f08a1c', { at: [tip.x * 1.55, tip.y - 0.10, tip.z * 1.55] }), 'fruit'));
   }
   return p;
 }
@@ -290,6 +309,7 @@ export class Station {
     const all = { steel: [], glass: [], light: [], leaf: [] }, rooms = [];
     for (const [turn, out] of build(ground)) {
       const module = (x) => (x < -1.3 ? 1 : x > 1.4 ? 2 : 0), stamp = (g, order = 0) => { g = g.index ? g.toNonIndexed() : g; g.deleteAttribute('uv'); const n = g.attributes.position.count, data = new Float32Array(n * 3); for (let i = 0; i < n; i++) { data[i * 3] = turn; data[i * 3 + 1] = order; } g.setAttribute('aStep', new T.BufferAttribute(data, 3)); return g; };
+      this.stamp = stamp;
       for (const name of ['steel', 'glass', 'leaf']) all[name].push(...out[name].map((g) => stamp(g)));
       all.light.push(...out.light.map(([g, order]) => stamp(g, order)));
       rooms.push(...out.rooms.map((room) => ({ ...room, turn, module: module(room.at[0]) })));
@@ -310,7 +330,32 @@ export class Station {
         nw = normalize(nw + vec3(0.0, wall * rivet * 0.18, 0.0));
         for (int i = 0; i < 2; i++) if (uWeld[i].w > 0.0) { vec3 to = uWeld[i].xyz - vPart; float far = dot(to, to); totalEmissiveRadiance += (diffuseColor.rgb + 0.04) * vec3(1.0, 0.78, 0.52) * uWeld[i].w * (0.25 + 0.75 * max(0.0, dot(nw, to * inversesqrt(far + 1e-6)))) * 0.10 / (far + 0.012); } }` });   // hier wird gerade geschweißt
     const leaves = sea(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, side: T.DoubleSide }), { thin: '0.10', silt: '0.0', skin: '', caustics: '0.5',
-      fragment: 'totalEmissiveRadiance += diffuseColor.rgb * vec3(1.05, 0.90, 0.95) * uLit * 0.30;' });   // das Pflanzenlicht
+      vertexHead: `${LAND.vertexHead}\n#ifdef RICH\nattribute vec3 aLeaf; varying vec3 vLeaf;\n#endif`, vertex: `${LAND.vertex}\n#ifdef RICH\nvLeaf = aLeaf;\n#endif`, fragmentHead: `${LAND.fragmentHead}\n#ifdef RICH\nvarying vec3 vLeaf;\n#endif`,
+      fragment: /* glsl */`
+      #ifdef RICH
+      { // Echtes Grün: Mittelrippe, Adern, gezackter Rand, Flecken; das Licht scheint durch das Blatt
+        int what = int(vLeaf.z + 0.01); float seed = fract(vLeaf.z) * 12.0, e = abs(vLeaf.x), t = vLeaf.y, spots = texture2D(tRock, vPart.xz * 3.1 + vPart.y * 2.3).a, fine_ = texture2D(tRock, vPart.xy * 11.0 + vPart.z * 9.0).a; vec3 v = normalize(cameraPosition - vWorld);
+        if (what < 5) {
+          float teeth = what == 1 ? 0.0 : what == 2 ? 0.02 : what == 3 ? 0.03 : 0.10;
+          if (what == 1) { float leaflet = abs(fract(t * 19.0 - e * 1.3) - 0.5) * 2.0; if (e > 0.08 && (leaflet > 1.02 - 0.42 * e * e || e > 0.97 - 0.10 * leaflet)) discard; }   // Farn: lauter Fiedern
+          else if (e > 1.0 - teeth * abs(fract(t * 17.0 + seed) * 2.0 - 1.0) - teeth * 0.4 * abs(fract(t * 41.0) * 2.0 - 1.0)) discard;
+          float rib = smoothstep(0.10 - 0.05 * t, 0.02, e), n = what == 2 ? 0.0 : what == 3 ? 0.0 : 9.0, side = n > 0.0 ? smoothstep(0.42, 0.50, abs(fract(t * n - e * 1.15 + 0.03 * sin(seed + t * 30.0)) - 0.5)) * smoothstep(1.0, 0.75, e) : smoothstep(0.25, 0.5, abs(fract(vLeaf.x * (what == 2 ? 11.0 : 7.0)) - 0.5)) * 0.6, net = smoothstep(0.62, 0.72, texture2D(tRock, vec2(vLeaf.x * 0.7, t * 1.9) + seed).a);
+          vec3 c = diffuseColor.rgb; float l = dot(c, vec3(0.3, 0.6, 0.1));
+          if (what != 3) { c = mix(c, vec3(l) * vec3(0.95, 1.05, 0.55), 0.35); c *= 0.55 + 0.75 * spots; c = mix(c, vec3(0.30, 0.26, 0.09), 0.55 * smoothstep(0.66, 0.80, fine_ * 0.6 + spots * 0.4 + 0.12 * e)); c = mix(c, c * 1.55 + vec3(0.03, 0.035, 0.008), max(rib * 0.8, side * 0.45)); c *= 1.0 - 0.20 * net; if (!gl_FrontFacing) c = mix(c, vec3(l) * vec3(1.0, 1.15, 0.80), 0.4) * 1.15; }
+          else { c *= 0.80 + 0.35 * spots; c *= 1.0 - 0.25 * side; c = mix(c, vec3(0.75, 0.55, 0.12), smoothstep(0.22, 0.02, t) * 0.7); }
+          diffuseColor.rgb = c * 0.72; roughnessFactor = what == 3 ? 0.75 : mix(0.38, 0.62, spots);
+          nw = normalize(nw + vec3(side - 0.3, rib * 0.4, net - 0.3) * 0.16);
+          float through = pow(clamp(dot(-v, uSunDir) * 0.5 + 0.5, 0.0, 1.0), 2.0) * (1.0 - 0.6 * max(rib, side * 0.7));
+          totalEmissiveRadiance += c * c * vec3(2.6, 3.2, 0.9) * (0.10 + 0.34 * through) + c * vec3(1.0, 0.80, 0.62) * uLit * 0.16 * (1.0 - 0.5 * rib);
+        } else if (what == 6) {   // Frucht: glatte Haut mit feinen Punkten, unten etwas grüner
+          float f = 1.0 - max(0.0, dot(v, nw)); diffuseColor.rgb *= 0.62 + 0.45 * spots; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.25, 0.30, 0.04), 0.30 * smoothstep(0.2, 0.9, nw.y)); diffuseColor.rgb *= 1.0 - 0.15 * smoothstep(0.6, 0.7, fine_); roughnessFactor = 0.24 + 0.2 * fine_; totalEmissiveRadiance += diffuseColor.rgb * diffuseColor.rgb * (0.10 + 0.55 * f * f) + diffuseColor.rgb * uLit * 0.07;
+        } else if (what == 7) { vec2 k = vec2(atan(vPart.x * 57.0, vPart.z * 57.0) * 3.0, vPart.y * 150.0); float corn = length(fract(k) - 0.5); diffuseColor.rgb *= 0.35 + 0.8 * smoothstep(0.60, 0.20, corn); roughnessFactor = 0.35; totalEmissiveRadiance += diffuseColor.rgb * uLit * 0.10; }
+        else if (what == 8) { float ridge = texture2D(tRock, vec2(atan(vPart.x, vPart.z) * 0.9, vPart.y * 1.1)).a; diffuseColor.rgb *= 0.35 + 1.1 * ridge; roughnessFactor = 0.92; nw = normalize(nw + (ridge - 0.5) * vec3(0.7, 0.2, 0.7)); totalEmissiveRadiance += diffuseColor.rgb * uLit * 0.10; }
+        else { diffuseColor.rgb *= 0.55 + 0.5 * spots; roughnessFactor = 0.6; totalEmissiveRadiance += diffuseColor.rgb * uLit * 0.12; }
+      }
+      #else
+      totalEmissiveRadiance += diffuseColor.rgb * vec3(1.05, 0.90, 0.95) * uLit * 0.30;
+      #endif` });   // das Pflanzenlicht
     const glass = sea(new T.MeshPhysicalMaterial({ color: '#9fe8ee', roughness: 0.03, metalness: 0.1, transparent: true, opacity: 0.13, envMapIntensity: 5, depthWrite: false }), { caustics: '0.0', fragment: /* glsl */`
       { float edge = pow(max(1.0 - abs(dot(normalize(vViewPosition), normalize(vNormal))), 0.0), 2.0); diffuseColor.a = 0.05 + 0.34 * edge; totalEmissiveRadiance += vec3(1.0, 0.66, 0.36) * uLit * (0.035 + 0.10 * edge);
         float dry = vPart.x > 1.2 ? uDry.z : uDry.x, level = mix(vPart.x > 1.2 ? 1.50 : 2.02, 0.84, dry), under = smoothstep(0.004, -0.004, vPart.y - level) * step(dry, 0.999);   // solange noch Wasser darin steht
@@ -324,9 +369,18 @@ export class Station {
     };
     light.customProgramCacheKey = () => 'station light';
     this.meshes = [new T.Mesh(weld(T.mergeGeometries(all.steel)), hull), new T.Mesh(weld(T.mergeGeometries(all.leaf)), leaves), new T.Mesh(T.mergeGeometries(all.light), light), new T.Mesh(this.windows(rooms), this.rooms()), new T.Mesh(T.mergeGeometries(all.glass), glass)];
+    this.meshes[1].geometry.userData.better = () => this.foliage(ground);
     this.meshes[0].receiveShadow = this.meshes[1].receiveShadow = true;
     this.meshes.at(-1).renderOrder = 3;
     this.group.add(...this.meshes);
+  }
+
+  /** Dieselben Pflanzen noch einmal mit feinen Blättern, erst wenn sie jemand sehen will (siehe polish.js) */
+  foliage(ground) {
+    fine = true; nth = 0; const all = [];
+    try { for (const [turn, out] of build(ground)) for (const g of out.leaf) { const what = g.userData.what ?? OTHERS.stem, s = this.stamp(g); s.setAttribute('aStep', new T.BufferAttribute(s.attributes.aStep.array.map((v, i) => (i % 3 ? v : turn)), 3)); if (!s.attributes.aLeaf) { const n = s.attributes.position.count, data = new Float32Array(n * 3); for (let i = 0; i < n; i++) data[i * 3 + 2] = what; s.setAttribute('aLeaf', new T.BufferAttribute(data, 3)); } all.push(s); } }
+    finally { fine = false; }
+    return weld(T.mergeGeometries(all));
   }
 
   /** Alle runden Scheiben als ein Netz. aRoom: Platz auf der Scheibe, wann das Licht angeht, welches Zimmer */

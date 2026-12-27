@@ -13,13 +13,13 @@ async function pixels(url) {
   return { at(i) { pad.drawImage(image, 0, -i * HIGH); return pad.getImageData(0, 0, WIDE, HIGH).data; }, close: () => image.close() };
 }
 export const loadQuarters = (renderer) => loading ??= (async () => {
-  const [color, deep] = await Promise.all([pixels('/rich/rooms.webp'), pixels('/rich/rooms-deep.webp')]), one = WIDE * HIGH * 4, data = new Uint8Array(one * ROOMS.length);
-  for (let i = 0; i < ROOMS.length; i++) {
+  const [color, deep] = await Promise.all([pixels('/rich/rooms.webp'), pixels('/rich/rooms-deep.webp')]), one = WIDE * HIGH * 4, all = 2 * ROOMS.length, data = new Uint8Array(one * all);   // erst alle eingerichtet, dann alle leer
+  for (let i = 0; i < all; i++) {
     const c = color.at(i), d = deep.at(i); for (let k = 0; k < one; k += 4) c[k + 3] = d[k];
     data.set(c, i * one); await new Promise((done) => { setTimeout(done); });
   }
   color.close(); deep.close();
-  const t = new T.DataArrayTexture(data, WIDE, HIGH, ROOMS.length);
+  const t = new T.DataArrayTexture(data, WIDE, HIGH, all);
   Object.assign(t, { magFilter: T.LinearFilter, minFilter: T.LinearMipmapLinearFilter, generateMipmaps: true, anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()), needsUpdate: true });
   t.onUpdate = () => { t.image.data = null; };
   quarters.tRoom.value = t;
@@ -41,8 +41,14 @@ export const QUARTERS = /* glsl */`
     if (turned > 0.5) { q.x = -q.x; dir.x = -dir.x; }
     vec3 p = vec3(q, 0.0), d = normalize(dir); d.z = min(d.z, -0.05);
     vec3 far = (sign(d) * HALL * 0.999 - p) / d; far.z = HALL.z * 0.999 / -d.z; float end = min(far.x, min(far.y, far.z)), a = 0.0, b = end, layer = float(id);
-    float lod = max(0.0, log2(length(dx) * 0.25 * 1024.0));
-    for (int i = 1; i <= 36; i++) { float t = end * float(i) / 36.0; vec3 s = p + d * t; if (-s.z / HALL.z >= textureLod(tRoom, vec3(spot(s), layer), lod).a) { b = t; break; } a = t; }
+    float lod = max(0.0, log2(length(dx) * 0.25 * 1024.0)), bare = end; bool found = false;
+    // Möbel sind nicht unendlich tief: Geht der Blick weit genug hinter ihnen vorbei, sieht er die Wand des leeren Zimmers
+    for (int i = 1; i <= 44; i++) {
+      float t = end * float(i) / 44.0; vec3 s = p + d * t; float deep = -s.z / HALL.z, over = deep - textureLod(tRoom, vec3(spot(s), layer), lod).a;
+      if (over >= 0.0 && over < 0.075) { b = t; found = true; break; }
+      if (bare == end && deep >= textureLod(tRoom, vec3(spot(s), layer + 8.0), lod).a) { bare = t; if (over < 0.0) break; }
+      a = t; }
+    if (!found) { layer += 8.0; b = bare; a = max(0.0, bare - end / 44.0); }
     for (int i = 0; i < 6; i++) { float t = 0.5 * (a + b); vec3 s = p + d * t; if (-s.z / HALL.z >= textureLod(tRoom, vec3(spot(s), layer), lod).a) b = t; else a = t; }
     vec3 hit = p + d * b; depth = -hit.z; vec2 k = 0.5 / HALL.xy * AWAY / (AWAY - hit.z) * 1.15;
     vec3 c = textureGrad(tRoom, vec3(spot(hit), layer), dx * k, dy * k).rgb; c *= c;
