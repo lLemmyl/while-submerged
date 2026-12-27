@@ -4,7 +4,8 @@ import { PARTICLE_FRAGMENT, PARTICLE_VERTEX, uniforms } from './shaders.js';
 
 export class Particles {
   /** fragment: eigenes Aussehen der Punkte, sonst weiche Lichtflecken */
-  constructor(scene, count = 900, fragment = PARTICLE_FRAGMENT) {
+  constructor(scene, count = 900, fragment = PARTICLE_FRAGMENT, cloud = false) {   // cloud: Schwaden, die decken statt zu leuchten und dabei größer werden
+    this.cloud = cloud;
     this.count = count;
     this.next = 0;
     this.data = new Float32Array(count * 8);   // Geschwindigkeit, Leben, Dauer, Größe, Auftrieb, Alpha
@@ -15,8 +16,8 @@ export class Particles {
     g.setAttribute('position', this.position);
     g.setAttribute('aColor', this.color);
     g.setAttribute('aSize', this.size);
-    this.material = new T.ShaderMaterial({ uniforms: { uScale: { value: 800 }, uRich: uniforms.uRich, uTime: uniforms.uTime }, vertexShader: PARTICLE_VERTEX,
-      fragmentShader: fragment, transparent: true, depthWrite: false, blending: T.AdditiveBlending });
+    this.material = new T.ShaderMaterial({ uniforms: { uScale: { value: 800 }, uRich: uniforms.uRich, uTime: uniforms.uTime, tSand: uniforms.tSand }, vertexShader: PARTICLE_VERTEX,
+      fragmentShader: fragment, transparent: true, depthWrite: false, blending: cloud ? T.NormalBlending : T.AdditiveBlending });
     const points = this.points = new T.Points(g, this.material);
     points.frustumCulled = false;
     points.renderOrder = 5;
@@ -41,8 +42,8 @@ export class Particles {
       d[k + 1] = d[k + 1] * drag + d[k + 6] * dt;
       p[i * 3] += d[k] * dt; p[i * 3 + 1] += d[k + 1] * dt; p[i * 3 + 2] += d[k + 2] * dt;
       const t = Math.max(0, d[k + 3] / d[k + 4]);
-      this.color.array[i * 4 + 3] = d[k + 7] * Math.min(1, t * 2.5) * Math.min(1, (1 - t) * 8);
-      this.size.array[i] = d[k + 5] * (0.5 + 0.5 * t);
+      this.color.array[i * 4 + 3] = d[k + 7] * (this.cloud ? t ** 1.4 : Math.min(1, t * 2.5)) * Math.min(1, (1 - t) * 8);
+      this.size.array[i] = d[k + 5] * (this.cloud ? 0.35 + 1.05 * Math.sqrt(1 - t) : 0.5 + 0.5 * t);
     }
     this.position.needsUpdate = this.color.needsUpdate = this.size.needsUpdate = true;
   }

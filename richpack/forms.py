@@ -213,13 +213,15 @@ def make_branch1():
         grow(q[-1], w, long * 0.8, r1, left - 1, t1)
     for i in range(5):
         a = i * TAU / 5 + rnd.uniform(-0.4, 0.4); grow((0.03 * math.cos(a), -0.06, 0.03 * math.sin(a)), (math.cos(a) * 0.7, 0.8, math.sin(a) * 0.7), 0.31, 0.046, 3, 0)
-    m = melt(join(parts), 0.0058); push(m, fbm(m.p * 9, 3, 5) * 0.006); m, deep = two(m, polyps(m, 0.025, 0.0085, 2), 110000); finish("branch1", m, m.tip, deep)
+    parts.append(tube([(0, -0.10, 0), (0.004, -0.02, 0.003), (0.0, 0.030, 0.0), (0, 0.075, 0)], [0.21, 0.175, 0.115, 0.055], 28, [0, 0, 0, 0.02]))   # der Fuß, mit dem sie auf dem Stein festgewachsen ist
+    m = melt(join(parts), 0.0058); push(m, fbm(m.p * 9, 3, 5) * (0.006 + 0.030 * smooth(m.p[:, 1], 0.09, 0.0))); m, deep = two(m, polyps(m, 0.025, 0.0085, 2), 110000); finish("branch1", m, m.tip, deep)
 
 
 def make_branch2():
     r = Dice(8); q = r.uniform(-1, 1, (2600, 3)) * [0.62, 0.55, 0.62] + [0, 0.55, 0]; e = np.sqrt((q[:, 0] / 0.62) ** 2 + ((q[:, 1] - 0.45) / 0.68) ** 2 + (q[:, 2] / 0.62) ** 2); q = q[(e < 1) & (e > 0.55) & (q[:, 1] > 0.12)][:620]
     nodes, parent = colonize(q, [(0, -0.06, 0), (0, 0.0, 0), (0, 0.06, 0)], 0.045, 0.75, 0.075, seed=2, lift=0.25)
-    m = melt(join(limbs(nodes, parent, 0.0125, 2.7, 0.05)), 0.0058); push(m, fbm(m.p * 14, 3, 3) * 0.006); m, deep = two(m, polyps(m, 0.020, 0.0045, 5), 110000); finish("branch2", m, m.tip, deep)
+    parts = limbs(nodes, parent, 0.0125, 2.7, 0.05); parts.append(tube([(0, -0.10, 0), (0.004, -0.02, 0.003), (0.0, 0.030, 0.0), (0, 0.075, 0)], [0.21, 0.175, 0.115, 0.055], 28, [0, 0, 0, 0.02]))   # der Fuß, mit dem sie auf dem Stein festgewachsen ist
+    m = melt(join(parts), 0.0058); push(m, fbm(m.p * 14, 3, 3) * (0.006 + 0.022 * smooth(m.p[:, 1], 0.09, 0.0))); m, deep = two(m, polyps(m, 0.020, 0.0045, 5), 110000); finish("branch2", m, m.tip, deep)
 
 
 def make_fan():
@@ -264,11 +266,11 @@ def make_table():
         parts.append(tube([(0, y0 - 0.14, 0), (cx * 0.5, y0 - 0.05, cz * 0.5), (cx, y0, cz)], [0.07, 0.06, 0.09], 10, [0.1, 0.1, 0.2]))
         rim = lambda a: big * (1 + 0.13 * math.sin(a * 3 + k * 2 + 2) + 0.06 * math.sin(a * 7 + k))
         # die Platte: ein Geflecht flacher Äste, die nach außen laufen und sich verzweigen
-        q = [(r * math.cos(a), r * math.sin(a)) for a, r in ((rnd.uniform(0, TAU), math.sqrt(rnd.random())) for _ in range(520))]; q = np.array([(x * rim(math.atan2(z, x)), 0, z * rim(math.atan2(z, x))) for x, z in q])
-        nodes, parent = colonize(q, [(0, 0, 0)], 0.034, 0.5, 0.04, seed=k + 3); far = np.hypot(nodes[:, 0], nodes[:, 2]) / big; nodes[:, 1] = far ** 2 * 0.075 + fbm(nodes * 4 + k, 2, 4) * 0.035; nodes += [cx, y0 + 0.02, cz]
-        for m in limbs(nodes, parent, 0.0125, 3.2, 0.03, sides=8): m.tip = np.clip(np.hypot(m.p[:, 0] - cx, m.p[:, 2] - cz) / big, 0, 1) * 0.55; parts.append(m)
+        q = [(r * math.cos(a), r * math.sin(a)) for a, r in ((rnd.uniform(0, TAU), math.sqrt(rnd.random())) for _ in range(1500))]; q = np.array([(x * rim(math.atan2(z, x)), 0, z * rim(math.atan2(z, x))) for x, z in q])
+        nodes, parent = colonize(q, [(0, 0, 0)], 0.026, 0.5, 0.027, seed=k + 3); far = np.hypot(nodes[:, 0], nodes[:, 2]) / big; nodes[:, 1] = far ** 2 * 0.075 + fbm(nodes * 4 + k, 2, 4) * 0.035; nodes += [cx, y0 + 0.02, cz]
+        for m in limbs(nodes, parent, 0.0105, 3.0, 0.028, sides=8): m.tip = np.clip(np.hypot(m.p[:, 0] - cx, m.p[:, 2] - cz) / big, 0, 1) * 0.55; parts.append(m)
         for i, n in enumerate(nodes):
-            for _ in range(3):
+            for _ in range(2):
                 out = np.array([n[0] - cx, 0, n[2] - cz]); far = np.linalg.norm(out) / big; at = n + np.array([rnd.uniform(-1, 1), 0, rnd.uniform(-1, 1)]) * 0.016; w = np.array([0, 1.0, 0]) + out / big * 0.9 * far ** 2 + np.array([rnd.uniform(-1, 1), 0, rnd.uniform(-1, 1)]) * 0.28; w /= np.linalg.norm(w); h = rnd.uniform(0.026, 0.055)
                 twigs.append(tube([at, at + w * h * 0.5, at + w * h], [0.0085, 0.0075, 0.0055], 6, [0.4, 0.75, 1]))
     m = melt(join(parts + twigs), 0.0056); push(m, fbm(m.p * 45, 2, 3) * 0.003); m, _ = two(m, m.tip, 130000); a = shade(m, reach=0.12); save("table", m, (0.36 + 0.64 * m.tip ** 1.4) * (0.35 + 0.65 * a))

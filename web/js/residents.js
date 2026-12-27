@@ -400,9 +400,13 @@ export class Residents {
       const q = ((time + 6) % 44) / 13 - i * 0.075, side = Math.floor((time + 6) / 44) % 2 ? -1 : 1;   // alle 44 Sekunden zieht die Gruppe vorbei
       if (q < 0 || q > 1) return 0;
       const free = (t) => { const p = pod.at(side > 0 ? t : 1 - t); p[1] += (i - 1) * 0.55 + Math.sin(t * 9 + i) * 0.3; p[2] -= (i - 1) * 1.1; return p; };
-      dummy.position.set(...free(q));
-      dummy.lookAt(...free(q + 0.01));
-      life[0] = time * 5.5 + i * 1.3; life[1] = 1;
+      // Sein Körper ist länger als jeder Knick der Bahn: Er folgt ihrem weichen Mittel und zeigt von dort, wo sein Schwanz ist, dorthin, wo er gleich ist
+      const soft = (t) => { const sum = [0, 0, 0]; for (let k = -3; k <= 3; k++) { const p = free(t + k * 0.022), w = (4 - Math.abs(k)) / 16; for (let n = 0; n < 3; n++) sum[n] += p[n] * w; } return sum; };
+      const back = soft(q - 0.03), front = soft(q + 0.03), here = dummy.position.set(...soft(q));
+      dummy.lookAt(here.x + front[0] - back[0], here.y + front[1] - back[1], here.z + front[2] - back[2]);
+      // Ein paar kräftige Schläge, dann gleiten sie. In der Kurve legen sie sich schräg, ab und zu rollt sich einer auf die Seite
+      const pace = time * 0.62 + i * 2.1, turn = (front[2] - 2 * here.z + back[2]) * side; dummy.rotateZ(Math.max(-0.6, Math.min(0.6, turn * 7)) + 1.1 * smooth(Math.sin(time * 0.37 + i * 2.4), 0.80, 0.98));
+      life[0] = time * 5.2 + 1.5 * Math.sin(pace) + i * 1.3; life[1] = 0.40 + 0.95 * smooth(Math.sin(pace + 0.9), -0.45, 0.55);
       return smooth(q, 0, 0.06) * smooth(q, 1, 0.94) * (i === 2 ? 0.72 : 1.08);
     });
   }

@@ -62,8 +62,9 @@ export function porthole(shared, heaven, waves) {
   // Der Neigungsmesser: eine Messingplatte mit Skala und Pendel
   const at = V(HOLE * 2.05, -0.03, 0.0);
   rim.push(can(0.098, 0.098, 0.022, brass, [at.x, at.y, 0.012], flat, 48), ring(0.094, 0.008, '#d2a552', [at.x, at.y, 0.026]));
-  frame.push(can(0.086, 0.086, 0.004, '#d8cfb2', [at.x, at.y, 0.0245], flat, 48));
-  for (let k = -9; k <= 9; k++) { const a = k * 10 * Math.PI / 180, long = k % 3 ? 0.008 : 0.016; frame.push(box(0.0022, long, 0.002, '#1d1a14', [at.x + Math.sin(a) * (0.078 - long / 2), at.y - Math.cos(a) * (0.078 - long / 2), 0.0275], [0, 0, a], 0.0005)); }
+  const card = rich.on ? [] : frame;   // auf dem Blatt der Skala platzt kein Lack ab
+  card.push(can(0.086, 0.086, 0.004, '#d8cfb2', [at.x, at.y, 0.0245], flat, 48));
+  for (let k = -9; k <= 9; k++) { const a = k * 10 * Math.PI / 180, long = k % 3 ? 0.008 : 0.016; card.push(box(0.0022, long, 0.002, '#1d1a14', [at.x + Math.sin(a) * (0.078 - long / 2), at.y - Math.cos(a) * (0.078 - long / 2), 0.0275], [0, 0, a], 0.0005)); }
   const metal = (color, roughness, metalness) => { const m = new T.MeshStandardMaterial({ vertexColors: true, color, roughness, metalness });
     m.onBeforeCompile = (s) => { s.uniforms.tSand = shared.tSand; s.vertexShader = `varying vec3 vSpot;\n${s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvSpot = position;')}`;
       s.fragmentShader = `varying vec3 vSpot; uniform sampler2D tSand;\n${s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
@@ -72,7 +73,7 @@ export function porthole(shared, heaven, waves) {
     return m; };
   const add = (parts, material) => { const mesh = new T.Mesh(weld(T.mergeGeometries(parts)), material); group.add(mesh); return mesh; };
   const old = (roughness, metalness, scale, age) => seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, roughness, metalness }), { relief: true, skin: GEAR(scale, age) });   // Lack auf Stahl, an dem seit Jahren das Schwitzwasser herunterläuft
-  if (rich.on) { add(wall, old(0.55, 0.30, 2.6, 0.75)); add(rim, old(0.26, 0.95, 5.0, 0.32)); add(frame, old(0.42, 0.40, 4.0, 0.6)); }
+  if (rich.on) { add(wall, old(0.55, 0.30, 2.6, 0.75)); add(rim, old(0.26, 0.95, 5.0, 0.32)); add(frame, old(0.42, 0.40, 4.0, 0.6)); add(card, metal('#cfc4a4', 0.85, 0)); }
   else { add(wall, metal('#ffffff', 0.62, 0.15)); add(rim, metal('#ffffff', 0.24, 0.92)); add(frame, metal('#ffffff', 0.42, 0.35)); }
   const needle = new T.Mesh(weld(T.mergeGeometries([box(0.0045, 0.074, 0.003, '#8f1f14', [0, -0.035, 0], [0, 0, 0], 0.001), can(0.009, 0.009, 0.008, brass, [0, 0, 0.001], flat, 16), can(0.0085, 0.0085, 0.004, '#8f1f14', [0, -0.060, 0], flat, 16)])), group.children[2].material);
   needle.position.set(at.x, at.y + 0.004, 0.032);

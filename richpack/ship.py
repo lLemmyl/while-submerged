@@ -36,17 +36,17 @@ def hull(b):
     def side(s, thick):
         N, M = 620, 84; t, v = np.meshgrid(np.linspace(0, 1, N), np.linspace(0, 1, M), indexing="ij"); t, v = t.ravel(), v.ravel(); y = -0.62 + (sheer(t) + 0.62) * v; full = np.clip((y + 0.62) / 0.75, 0, 1) ** 0.42; flare = np.clip((t - 0.6) / 0.4, 0, 1)
         z = np.maximum(breadth(t) * full * (1 - flare * 0.46 * (1 - v) ** 1.2), 0.012); x = place(t) + 0.95 * flare ** 2 * (y - 0.1) * 0.62; bay = (x * 6.4) % 1; row = ((y + 0.62) * 2.6) % 1
-        z = z - 0.0065 * np.sin(math.pi * bay) ** 2 * np.sin(math.pi * row) ** 2 * (0.5 + fbm(np.stack([np.floor(x * 6.4), np.floor((y + 0.62) * 2.6), 0 * x + s], 1) * 0.73, 2, 4)) * 1.6 + 0.0022 * (np.exp(-((bay - 0.5) / 0.030) ** 2) * ((np.floor(x * 6.4) % 5) == 0) + np.exp(-((row - 0.5) / 0.035) ** 2)) - thick
+        z = z - 0.0090 * np.sin(math.pi * bay) ** 2 * np.sin(math.pi * row) ** 2 * (0.5 + fbm(np.stack([np.floor(x * 6.4), np.floor((y + 0.62) * 2.6), 0 * x + s], 1) * 0.73, 2, 4)) * 1.6 + 0.0022 * (np.exp(-((bay - 0.5) / 0.030) ** 2) * ((np.floor(x * 6.4) % 5) == 0) + np.exp(-((row - 0.5) / 0.035) ** 2)) - thick
         q = np.stack([x, y, s * np.maximum(z, 0.004)], 1); f = V([(i * M + j, i * M + j + 1, (i + 1) * M + j + 1, (i + 1) * M + j) for i in range(N - 1) for j in range(M - 1)]); f = np.concatenate([f[:, [0, 1, 2]], f[:, [0, 2, 3]]]); f = f[:, ::-1] if s > 0 else f
         n = np.cross(q[f[:, 1]] - q[f[:, 0]], q[f[:, 2]] - q[f[:, 0]])[:, 2].sum() * s; return q, (f if n > 0 else f[:, ::-1]), v
     scup = V([place(t) for t in np.linspace(0.05, 0.62, 13)])
     def skin(p, n):
         x, y = p[:, 0], p[:, 1]; a, bb, c = fbm(p * 2.3, 4, 1), fbm(p * 9 + 3, 4, 2), fbm(p * V([16, 1.1, 16]), 4, 3); top = sheer(np.clip(back(x), 0, 1)); w = 0.012 * a
-        out = np.where((y < 0.10 + w)[:, None], KEEL, np.where((y < 0.165 + w)[:, None], WHITE * 0.85, np.where((y > top - 0.045)[:, None], WHITE, NAVY))) * (0.86 + 0.35 * a + 0.22 * bb)[:, None]
-        fade = smooth(a + 0.4 * bb, 0.0, 0.5)[:, None] * 0.30; out = out * (1 - fade) + (out * 0.5 + V([0.10, 0.12, 0.13])) * fade   # ausgeblichen
+        out = np.where((y < 0.16 + w * 0.3)[:, None], KEEL, np.where((y < 0.205 + w * 0.3)[:, None], WHITE * 0.85, np.where((y > top - 0.045)[:, None], WHITE, NAVY))) * (0.93 + 0.16 * a + 0.10 * bb)[:, None]
+        fade = smooth(a + 0.4 * bb, 0.0, 0.5)[:, None] * 0.13; out = out * (1 - fade) + (out * 0.5 + V([0.10, 0.12, 0.13])) * fade   # ausgeblichen
         run = sum(np.exp(-((x - q + 0.012 * np.sin(y * 9 + q)) / (0.010 + 0.020 * np.clip(top - y, 0, 1))) ** 2) * np.exp(-np.clip(top - 0.12 - y, 0, 9) * (1.6 + 1.2 * math.sin(q * 7))) * (y < top - 0.10) for q in scup) + 0.9 * np.exp(-((x - 6.42) / 0.07) ** 2) * np.exp(-np.clip(1.12 - y, 0, 9) * 2.0) * (y < 1.14)
-        run = np.clip(run * (0.6 + 1.2 * np.clip(c + 0.4, 0, 1)), 0, 0.85)[:, None]; out = out * (1 - run) + RUST * 0.75 * run; spot = (smooth(bb + 0.6 * c, 0.24, 0.34) * smooth(0.55 - y, -0.4, 0.5))[:, None] * 0.75; out = out * (1 - spot) + RUST * (0.6 + 0.8 * np.clip(bb + 0.4, 0, 1))[:, None] * spot
-        scrape = (smooth(fbm(p * V([2.2, 26, 2.2]) + 5, 3, 6), 0.20, 0.30) * np.exp(-((y - 0.52) / 0.20) ** 2))[:, None] * 0.35; out = out * (1 - scrape) + GREY * 0.7 * scrape
+        run = np.clip(run * (0.6 + 1.2 * np.clip(c + 0.4, 0, 1)), 0, 0.85)[:, None]; out = out * (1 - run) + RUST * 0.75 * run; spot = (smooth(bb + 0.6 * c, 0.24, 0.34) * smooth(0.40 - y, -0.2, 0.4))[:, None] * 0.40; out = out * (1 - spot) + RUST * (0.6 + 0.8 * np.clip(bb + 0.4, 0, 1))[:, None] * spot
+        scrape = (smooth(fbm(p * V([2.2, 26, 2.2]) + 5, 3, 6), 0.20, 0.30) * np.exp(-((y - 0.66) / 0.10) ** 2))[:, None] * 0.30; out = out * (1 - scrape) + GREY * 0.7 * scrape
         weed = smooth(0.13 - y + 0.05 * bb, 0.0, 0.10)[:, None] * 0.45; out = out * (1 - weed) + V([0.035, 0.05, 0.025]) * weed; wet = smooth(0.40 - y + 0.12 * c, 0.0, 0.18)[:, None]; return out * (1 - 0.38 * wet)
     for s in (-1, 1):
         q, f, v = side(s, 0.0); b.add(Mesh(q, f), skin, None, 9); q, f, v = side(s, 0.022); b.add(Mesh(q, f[:, ::-1]), sea(WHITE * 0.8, 0.4), lambda p: p[:, 1] > sheer(np.clip(back(p[:, 0]), 0, 1)) - 0.17, 9)
@@ -60,7 +60,7 @@ def hull(b):
         for i in range(13):   # Bullaugen mit Rahmen
             x = -5.9 + i * 0.86; z = float(breadth(V(back(x)))); y = 0.44; b.add(lathe([(0.048, -0.01), (0.068, -0.01), (0.070, 0.010), (0.050, 0.014)], 24, (x, y, s * z), "z") if s > 0 else lathe([(0.048, 0.01), (0.068, 0.01), (0.070, -0.010), (0.050, -0.014)], 24, (x, y, s * z), "z"), sea(GREY, 0.6), None, 9); LIT[i % 5 == 1].add(lathe([(0, 0), (0.050, 0), (0.050, 0.006), (0, 0.006)], 20, (x, y, s * z - (0.003 if s < 0 else 0.003)), "z"), WARM if i % 5 == 1 else GLASS, None, 9)
         x, y, z = 6.42, 1.16, s * 0.70; b.add(lathe([(0.05, 0), (0.105, 0), (0.115, 0.02), (0.105, 0.045), (0.07, 0.05)], 26, (x, y, z - (0.05 if s > 0 else -0.05)), "z"), sea(NAVY * 0.7, 0.8), None, 9); b.rod((x, y + 0.03, z), (x + 0.02, y - 0.22, z + s * 0.045), 0.022, sea(COAL * 1.4, 0.8), 10); [b.rod((x + 0.02, y - 0.23, z + s * 0.045), (x + 0.02 + q * 0.13, y - 0.12, z + s * 0.085), 0.030, sea(COAL * 1.4, 0.8), 8, 0.012) for q in (-1, 1)]   # Anker in der Klüse
-        for i in range(9): b.add(block((6.75 + 0.004 * i, 0.22 + i * 0.075, s * 0.31 * 0 + s * (float(breadth(V(back(6.60)))) * 0.62 + i * 0.012)), (0.010, 0.014, 0.004), 0.002), WHITE, None, 9)
+        pass
 
 
 def rail(b, path, high=0.27, gap=0.33, rows=3):

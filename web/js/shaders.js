@@ -222,6 +222,16 @@ void gear(float scale, float age, inout vec4 color, inout vec3 n, inout float ro
   run = smoothstep(0.52, 0.70, run) * smoothstep(0.72, 0.95, upright) * age; color.rgb = mix(color.rgb, color.rgb * vec3(0.42, 0.33, 0.22), run * 0.65); rough = mix(rough, 0.86, run * 0.6);
   // Kalkpunkte und dünner Bewuchs
   float dot_ = smoothstep(0.655, 0.685, h.b) * smoothstep(0.50, 0.60, g.b) * age; color.rgb = mix(color.rgb, vec3(0.46, 0.43, 0.36), dot_ * 0.8); rough = mix(rough, 0.95, dot_); metal *= 1.0 - dot_;
+  // Ganz nah: Orangenhaut im Lack, feine Kratzer, Rostnarben mit einer kleinen Fahne darunter, ein Hauch von Algen
+  float close_ = 1.0 - smoothstep(0.7, 2.6, distance(cameraPosition, vWorld)); vec3 dx_ = dFdx(stuck), dy_ = dFdy(stuck);
+  if (close_ > 0.0) {
+    int side_ = sides.x > max(sides.y, sides.z) ? 0 : sides.y > sides.z ? 1 : 2; vec2 f = side_ == 0 ? stuck.zy : side_ == 1 ? stuck.xz : stuck.xy, u = side_ == 0 ? dx_.zy : side_ == 1 ? dx_.xz : dx_.xy, v = side_ == 0 ? dy_.zy : side_ == 1 ? dy_.xz : dy_.xy;
+    vec4 m1 = textureGrad(tRock, f * 8.3 + 0.19, u * 8.3, v * 8.3), m2 = textureGrad(tRock, f * 27.0, u * 27.0, v * 27.0); float line = 0.0;
+    for (int k = 0; k < 3; k++) { float a_ = 0.5 + float(k) * 1.1; mat2 r_ = mat2(cos(a_), -sin(a_), sin(a_), cos(a_)); vec2 q_ = vec2(41.0, 0.9), o_ = r_ * f + (m1.ab - 0.5) * vec2(0.004, 0.0), ou = r_ * u, ov = r_ * v; line = max(line, smoothstep(0.70, 0.78, textureGrad(tRock, o_ * q_ + float(k) * 0.37, ou * q_, ov * q_).a) * smoothstep(0.50, 0.64, textureGrad(tRock, o_ * 1.7 + float(k) * 0.23, ou * 1.7, ov * 1.7).a)); }
+    vec2 d_ = vec2(23.0, 1.7); float pit = smoothstep(0.640, 0.690, m2.a * 0.42 + m1.a * 0.40 + 0.18 * h.b + 0.05 * age), halo = smoothstep(0.575, 0.690, m2.a * 0.18 + m1.a * 0.62 + 0.20 * h.b + 0.05 * age), tear = smoothstep(0.60, 0.76, textureGrad(tRock, f * d_, u * d_, v * d_).a) * smoothstep(0.46, 0.66, m1.b) * upright, skin_ = close_ * painted;
+    color.rgb *= 1.0 + (0.26 * (m2.b - 0.5) + 0.20 * (m1.b - 0.5)) * close_; color.rgb = mix(color.rgb, color.rgb * 1.30 + 0.022, line * 0.55 * close_); color.rgb = mix(color.rgb, color.rgb * vec3(0.72, 0.52, 0.34), halo * 0.55 * skin_ * (1.0 - rubber)); color.rgb = mix(color.rgb, vec3(0.115, 0.040, 0.016) * (0.5 + m2.b), pit * 0.85 * skin_ * (1.0 - rubber)); color.rgb = mix(color.rgb, color.rgb * vec3(0.66, 0.52, 0.36), tear * 0.42 * close_ * age);
+    color.rgb = mix(color.rgb, color.rgb * vec3(0.66, 0.78, 0.50), smoothstep(0.50, 0.72, m1.x * 0.5 + g.a * 0.5) * 0.45 * close_ * age); n = normalize(n + vTurned * ((m2.xyz - 0.5) * 0.17 + (m1.xyz - 0.5) * 0.10) * close_ - n * pit * skin_ * 0.06); rough = clamp(rough + (0.22 * (m2.a - 0.5) + 0.20 * pit * painted - 0.10 * line) * close_, 0.14, 0.97); metal *= 1.0 - 0.9 * pit * skin_;
+  }
 }`;
 /** Sauberes auf altem Gerät: Glas und Schiefer liegen über Rost und Schlick */
 const CLEAN = /* glsl */`
@@ -552,6 +562,17 @@ export const PARTICLE_FRAGMENT = /* glsl */`
     if (d > 1.0) discard;
     float soft = pow(max(1.0 - d, 0.0), 1.8);
     gl_FragColor = vec4(vColor.rgb, vColor.a * soft);
+  }`;
+
+/** Tiefsee: aufgewirbelter Sand. Jeder Ballen ist eine Wolke mit Falten, oben heller, und löst sich zum Ende in Schleier auf */
+export const SILT_FRAGMENT = /* glsl */`
+  varying vec4 vColor; varying float vSeed; uniform sampler2D tSand; uniform float uTime;
+  void main() {
+    vec2 p = gl_PointCoord * 2.0 - 1.0; float d = length(p); if (d > 1.0) discard;
+    float turn = vSeed * 40.0 + uTime * 0.10 * (vSeed > 0.5 ? 1.0 : -1.0), c = cos(turn), s = sin(turn); vec2 q = mat2(c, s, -s, c) * p;
+    float n = texture2D(tSand, q * 0.10 + vSeed * 7.0).a * 0.44 + texture2D(tSand, q * 0.27 - vSeed * 3.0).a * 0.28 + texture2D(tSand, q * 0.71 + vSeed * 5.0).a * 0.18 + texture2D(tSand, q * 1.9 + vSeed * 2.0).a * 0.10;
+    float ball = sqrt(max(0.0, 1.0 - d * d)), body = smoothstep(0.30, 0.86, ball * 0.80 + (n - 0.5) * 2.0) * smoothstep(1.0, 0.35, d), grain = smoothstep(0.66, 0.80, texture2D(tSand, q * 5.3 + vSeed).a);
+    gl_FragColor = vec4(vColor.rgb * (0.50 + 0.55 * smoothstep(0.32, 0.66, n) - 0.28 * p.y + 0.25 * grain), vColor.a * body);
   }`;
 
 export const SNOW_VERTEX = /* glsl */`

@@ -56,7 +56,12 @@ export const fineFragment = (fragment) => swap(fragment, [CURTAIN,
     vec3 `],
   ['pow(clamp(1.0 - dot(n, view), 0.0, 1.0), 5.0)', 'pow(clamp(1.0 - dot(n, view), 0.0, 1.0), 5.0 * exp(-2.69 * sqrt(rough))) / (1.0 + 22.7 * pow(rough, 0.75))'],
   ['float thick = mix(0.012, 0.15, cover * cover), net = max(line(t2 + (fine - 0.5) * 0.06, thick), 0.75 * line(t3 + (fine - 0.5) * 0.10, thick * 0.8)) * mix(0.45, 0.95, cover), foam = max(net, smoothstep(0.60, 0.40, 1.0 - mass + (1.0 - dense) * 0.42 - 0.08) * smoothstep(0.35, 0.6, cover)) * smoothstep(0.02, 0.16, cover);',
-    'vec4 skin = froth(at * 0.9 + slope * 0.10, clamp(cover * (0.70 + 0.5 * t1), 0.0, 1.0), uSwell); float foam = skin.x * mix(0.70, 1.0, skin.w);'],
+    'vec4 skin = froth(at * 0.9 + slope * 0.10, clamp(cover * (0.70 + 0.5 * t1), 0.0, 1.0), uSwell); float foam = max(skin.x * mix(0.70, 1.0, skin.w), thread_ * (0.25 + 0.55 * top));'],
+  // Die Wand der großen Welle: Wasser wird in Bahnen hochgezogen, dick und dünn wechseln, Schaumfäden laufen mit hinauf
+  ['    c += vec3(0.013, 0.078, 0.076) * thin *', `    float s_ = dot(vFrom, S), rise_ = texture2D(tSand, vec2(s_ * 0.31 + small.x * 0.05, u * 0.040 + uSwell * 0.05)).a * 0.48 + texture2D(tSand, vec2(s_ * 1.13 + 0.3, u * 0.085 + uSwell * 0.09)).a * 0.32 + texture2D(tSand, vFrom * 0.83 + small.xy * 0.2).a * 0.20;
+    float wall_ = smoothstep(0.30, 0.62, top) * smoothstep(0.0, 0.35, g.y), thread_ = wall_ * smoothstep(0.50, 0.74, texture2D(tSand, vec2(s_ * 0.62 + small.y * 0.10, u * 0.060 + uSwell * 0.07)).a * 0.55 + texture2D(tSand, vec2(s_ * 2.3, u * 0.21 + uSwell * 0.12)).a * 0.45);
+    thin *= mix(1.0, (0.10 + 2.3 * smoothstep(0.34, 0.74, rise_)) * smoothstep(0.34, 0.92, top + (rise_ - 0.5) * 0.75), wall_);
+    c += mix(vec3(0.007, 0.052, 0.056), vec3(0.026, 0.088, 0.080), smoothstep(0.6, 1.0, top)) * thin *`],
   ['float bulk = clamp(0.5 + 1.2 * (t2 - 0.5) + 1.3 * (t3 - 0.5) + 1.1 * (fine - 0.5), 0.0, 1.4)', 'n = normalize(n - vec3(skin.y, 0.0, skin.z) * 1.4); float bulk = 0.25 + 0.95 * skin.w'],
   ['vec3 froth = (vec3(0.060', 'vec3 white = (vec3(0.060'],
   ['lit = 0.35 + 0.65 * max(0.0, dot(n, normalize(vec3(sin(uGlowAt.x) * 0.6, 0.75, -cos(uGlowAt.x) * 0.6))))', 'veil = smoothstep(0.02, 0.35, tip), lit = mix(0.35 + 0.65 * max(0.0, dot(n, normalize(vec3(sin(uGlowAt.x) * 0.6, 0.75, -cos(uGlowAt.x) * 0.6)))), 0.62, veil)'],   // durch den fallenden Vorhang scheint es hindurch, da zählt die Richtung der Fläche nicht

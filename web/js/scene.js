@@ -10,6 +10,7 @@ import { Horizon, OVER } from './horizon.js';
 import { beaconBody, cornerPost, createDrone, crystalGeometry, dress, drillBit, drillBody, drillCore, droneDetails, hullColor, noduleGeometry, random, weld }
   from './models.js';
 import { Particles } from './particles.js';
+import { SILT_FRAGMENT } from './shaders.js';
 import { Post } from './post.js';
 import { cling, bulbs, GEAR, rich, CRYSTAL, QUARTZ, BASE, RAY_VERTEX, RING_FRAGMENT, SUN, TILE, WATER, seaMaterial, frugal, uniforms }
   from './shaders.js';
@@ -764,7 +765,7 @@ export class Scene {
       const m = this.environment.meridian, y = m.ground - 0.85; m.touched = false;
       for (const [a, b] of [[-1.8, 1.0], [1.9, 1.0], [-1.8, -1.0], [1.9, -1.0], [0, 0.4]]) this.dust(m.x + a, y, m.z + b, a ? 0.8 : 1.9, a ? 150 : 220, scale);
     }
-    this.particles.update(step);
+    this.particles.update(step); if (this.silt) { this.silt.material.uniforms.uScale.value = this.particles.material.uniforms.uScale.value; this.silt.update(step); }
     this.ascent.update(this.surface, step, scale, time);
     this.residents.update(step, [...this.drones.values()].filter((d) => d.group.visible).map((d) => [d.group.position.x, d.group.position.z]), scale, this.reduced);
     this.environment.update(time, scale, step, this.state?.stands != null, this.camera);
@@ -1137,6 +1138,15 @@ export class Scene {
 
   /** Aufgewirbelter Sand rund um etwas, das gerade aufsetzt. Platz und Radius in den Maßen der Umgebung */
   dust(x, y, z, r, count, scale) {
+    if (rich.on) {   // richtige Schwaden: Sie quellen am Boden nach außen, steigen träge und hängen lange im Wasser
+      this.silt ??= new Particles(this.scene, 2600, SILT_FRAGMENT, true); const { bright } = this.seep();
+      for (let i = Math.ceil(count * 1.7); i--;) {
+        const a = Math.random() * 6.283, q = r * (0.35 + Math.random() * 0.85), wild = Math.random(), out = (0.15 + 1.5 * wild * wild) * (0.35 + r) * scale, wide = Math.min(1, 0.32 + r * 0.55), tone = (0.55 + 0.45 * Math.random()) * bright;
+        this.silt.spawn((x + Math.cos(a) * q) * scale, (y + Math.random() * 0.10 * r) * scale, (z + Math.sin(a) * q) * scale, Math.cos(a) * out, (0.10 + 0.55 * Math.random() ** 2) * scale * wide, Math.sin(a) * out,
+          2.6 + Math.random() * 4.2, (0.30 + 0.75 * Math.random()) * scale * wide, color.setRGB(0.170 * tone, 0.262 * tone, 0.246 * tone), 0.10 + 0.22 * Math.random(), 0.035);
+      }
+      return;
+    }
     for (let i = 0; i < count; i++) {
       const a = Math.random() * 6.283, q = r * (0.75 + Math.random() * 0.45), out = (0.3 + Math.random()) * (0.3 + r) * scale, wide = Math.min(1, 0.3 + r * 0.55);
       this.particles.spawn((x + Math.cos(a) * q) * scale, y * scale, (z + Math.sin(a) * q) * scale,

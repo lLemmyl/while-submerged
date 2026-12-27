@@ -60,8 +60,8 @@ const ROCKY = /* glsl */`{
       float sponge = smoothstep(0.600, 0.612, mid_.a * 0.45 + low_.b * 0.40 + far_.b * 0.15 + 0.05 * smoothstep(0.3, -0.3, up_)) * (1.0 - turf);
       vec3 rich_ = far_.a > 0.5 ? vec3(0.330, 0.115, 0.030) : vec3(0.260, 0.205, 0.060); float pore_ = smoothstep(0.62, 0.70, speck(p * 15.0, sides).a); col = mix(col, rich_ * (0.75 + 0.5 * tiny_.a) * (1.0 - 0.7 * pore_), sponge * 0.85); slope_ *= 1.0 - 0.5 * sponge;
       // Kalkröhren und Seepocken: helle Punkte in kleinen Gruppen
-      { vec3 w_ = abs(own); vec2 q = (w_.x > max(w_.y, w_.z) ? p.zy : w_.y > w_.z ? p.xz : p.xy) * 31.0, id = floor(q), dice = fract(sin(vec2(dot(id, vec2(127.1, 311.7)), dot(id, vec2(269.5, 183.3)))) * 43758.5453); float seen_ = smoothstep(0.7, 0.25, fwidth(q.x) + fwidth(q.y)), d_ = distance(fract(q), 0.3 + 0.4 * dice) / (0.16 + 0.16 * dice.x), some_ = step(0.80, dice.y) * smoothstep(0.55, 0.60, low_.a * 0.5 + mid_.b * 0.5) * seen_;
-        float cone_ = smoothstep(1.0, 0.75, d_) * some_, hole_ = smoothstep(0.42, 0.28, d_) * some_; col = mix(col, vec3(0.42, 0.40, 0.34), cone_ * 0.55) * (1.0 - 0.8 * hole_); }
+      { vec3 w_ = abs(own); vec2 q = (w_.x > max(w_.y, w_.z) ? p.zy : w_.y > w_.z ? p.xz : p.xy) * 31.0, id = floor(q), dice = fract(sin(vec2(dot(id, vec2(127.1, 311.7)), dot(id, vec2(269.5, 183.3)))) * 43758.5453); float seen_ = smoothstep(0.7, 0.25, fwidth(q.x) + fwidth(q.y)), wide_ = 0.16 + 0.16 * dice.x, some_ = step(0.80, dice.y) * smoothstep(0.55, 0.60, low_.a * 0.5 + mid_.b * 0.5) * seen_ * smoothstep(0.22, 0.60, size_); vec2 o_ = (fract(q) - 0.3 - 0.4 * dice) / wide_; float turn_ = dice.y * 47.0, plate_ = cos(atan(o_.y, o_.x) * 6.0 + turn_), d_ = length(o_) * (1.0 + 0.10 * plate_); vec2 slit_ = vec2(cos(turn_) * o_.x + sin(turn_) * o_.y, 1.9 * (cos(turn_) * o_.y - sin(turn_) * o_.x));
+        float cone_ = smoothstep(1.0, 0.75, d_) * some_, hole_ = smoothstep(0.44, 0.26, length(slit_)) * some_; col = mix(col, mix(col * 1.3, vec3(0.30, 0.27, 0.22), 0.65) * (0.72 + 0.28 * plate_) * (0.7 + 0.6 * tiny_.a), cone_ * 0.75) * (1.0 - 0.75 * hole_); slope_ += (w_.x > max(w_.y, w_.z) ? vec3(0.0, o_.y, o_.x) : w_.y > w_.z ? vec3(o_.x, 0.0, o_.y) : vec3(o_, 0.0)) * cone_ * (1.0 - hole_) * 0.55; }
       // Feiner Schlick bleibt nur in Mulden und auf wirklich Flachem liegen, das Körnige schaut heraus
       Skin d = skin(SAND, p * 1.3, sides); float lies = smoothstep(0.96, 1.10, up_ * 0.80 + nw.y * 0.10 + 0.55 * (0.5 - high) * (1.0 - turf) + 0.45 * (low_.b - 0.5) + 0.35 * (mid_.a - 0.5) + 0.35 * dent_); col = mix(col, d.color * 0.70, lies * 0.80); slope_ = mix(slope_, d.slope, lies * 0.6);
       col *= 1.0 - 0.62 * dent_ * (1.0 - 0.5 * lies);
@@ -690,7 +690,9 @@ export class Environment {
   species(on) {
     if (on && !this.kinds) {
       const { array } = this.fishMesh.instanceMatrix; let from = 0;
-      const material = seaMaterial(standard({ metalness: 0.2, roughness: 0.32, envMapIntensity: 1.2, side: T.DoubleSide }), { relief: true, skin: `{ float grey_ = dot(diffuseColor.rgb, vec3(0.32, 0.52, 0.16)); diffuseColor.rgb = mix(vec3(grey_) * vec3(1.0, 1.02, 1.0), diffuseColor.rgb, 0.66) * mix(vec3(0.62, 0.70, 0.74), vec3(1.0), smoothstep(-0.055, 0.045, -vRaw.y)) ; }   // Farbe wie im Wasser gesehen, der Rücken dunkler als der Bauch\n${SCALY(0.0068)}`, vertex: 'transformed.x += sin(uTime * 9.0 + float(gl_InstanceID) * 1.7 - position.z * 9.0) * 0.035 * smoothstep(0.12, -0.2, position.z);' });
+      const material = seaMaterial(standard({ metalness: 0.2, roughness: 0.32, envMapIntensity: 1.2, side: T.DoubleSide }), { relief: true, skin: `{ float grey_ = dot(diffuseColor.rgb, vec3(0.32, 0.52, 0.16)); diffuseColor.rgb = mix(vec3(grey_) * vec3(1.0, 1.02, 1.0), diffuseColor.rgb, 0.66) * mix(vec3(0.62, 0.70, 0.74), vec3(1.0), smoothstep(-0.055, 0.045, -vRaw.y)) ; }   // Farbe wie im Wasser gesehen, der Rücken dunkler als der Bauch\n${SCALY(0.0068)}`, vertex: `{ // Jeder schlägt in seinem Takt, legt ein paar Schläge zu und gleitet dann. Der Kopf hält fast still, die Welle wächst zum Schwanz hin
+        float who_ = float(gl_InstanceID), own_ = fract(who_ * 0.618), go_ = smoothstep(-0.55, 0.60, sin(uTime * (0.7 + 0.6 * own_) + who_ * 2.4)), back_ = smoothstep(0.17, -0.22, position.z);
+        transformed.x += sin(uTime * (7.5 + 3.5 * own_) + who_ * 1.7 + position.z * 8.0) * (0.007 + 0.034 * go_) * back_ * back_ + 0.018 * sin(uTime * 0.45 + who_ * 1.3) * back_; }` });
       this.kinds = this.schools.map(([count], k) => { const mesh = new T.InstancedMesh(named(['chromis', 'fusilier', 'anthias', 'tang', 'jewel'][k]), material, count), tone = new T.Color(); mesh.instanceMatrix = new T.InstancedBufferAttribute(array.subarray(from * 16, (from + count) * 16), 16); mesh.instanceMatrix.setUsage(T.DynamicDrawUsage); from += count;
         for (let i = 0; i < count; i++) mesh.setColorAt(i, tone.setScalar(0.78 + 0.44 * ((i * 0.618) % 1))); mesh.frustumCulled = false; mesh.castShadow = this.fishMesh.castShadow; this.group.add(mesh); return mesh; });
     }
@@ -701,14 +703,17 @@ export class Environment {
   /** Mantas und ein Wal ziehen weit draußen ihre Bahnen. */
   giants() {
     const ray = seaMaterial(standard({ roughness: 0.85, envMapIntensity: 0.18 }), { relief: true, skin: `${FLESH(1.4, 0.6)} ${MARINE(1.1, 0.7)}`,
-      vertexHead: 'varying vec3 vPart; varying float vBack;', fragmentHead: 'varying vec3 vPart; varying float vBack;', vertex: /* glsl */`
+      vertexHead: /* glsl */`varying vec3 vPart; varying float vBack;
+        // Winkel des Flügels an der Stelle a (0 Körper, 1 Spitze): Er schlägt schneller hinunter als hinauf, die Spitze läuft nach, dazwischen gleitet das Tier
+        float beat(float at) { return sin(at + 0.45 * sin(at + 0.6)); }
+        float flap(float a, float phase, float force) { return smoothstep(0.03, 0.50, a) * ((0.52 + 0.42 * a) * force * beat(phase - a * 1.55) + 0.10 - 0.16 * a * (1.0 - force)); }`, fragmentHead: 'varying vec3 vPart; varying float vBack;', vertex: /* glsl */`
       { // Der Schlag läuft als Welle vom Körper zur Flügelspitze, die Hinterkante hinkt nach
         vPart = position; vBack = objectNormal.y;
-        float a = abs(position.x), wave = uTime * 1.35 - a * 1.7 + position.z * 0.9 + length(modelMatrix[1]) * 9.0, lift = sin(wave) + 0.18;
-        transformed.y += lift * a * a * 0.40;
-        transformed.x *= 1.0 - 0.13 * a * lift * lift;
-        float slope = sign(position.x) * (0.80 * a * lift - 0.68 * a * a * cos(wave));
-        objectNormal = normalize(objectNormal - vec3(slope * objectNormal.y, 0.0, 0.0));
+        float a = abs(position.x), s = position.x < 0.0 ? -1.0 : 1.0, own = length(modelMatrix[1]) * 9.0, phase = uTime * 1.62 + own, force = 0.30 + 0.70 * smoothstep(-0.55, 0.25, sin(uTime * 0.23 + own * 2.0)), late = phase + position.z * 0.95, x = 0.0, y = 0.0;
+        for (int i = 0; i < 6; i++) { float turn = flap(a * (float(i) + 0.5) / 6.0, late, force); x += cos(turn) * a / 6.0; y += sin(turn) * a / 6.0; }   // der Flügel biegt sich, er wird nicht länger
+        float turn = flap(a, late, force), c = cos(turn), d = sin(turn); transformed.x = s * (x - position.y * d); transformed.y = y + position.y * c;
+        objectNormal = vec3(objectNormal.x * c - s * objectNormal.y * d, s * objectNormal.x * d + objectNormal.y * c, objectNormal.z);
+        float heave = beat(phase - 0.75), nose = beat(phase - 2.1); transformed.y -= force * (0.075 * heave + 0.055 * nose * position.z);   // Schlagen die Flügel hinunter, hebt es den Körper, die Nase nickt mit
         transformed.x += sin(uTime * 1.1 + position.z * 2.0) * 0.05 * smoothstep(-0.5, -1.5, position.z); }`, fragment: /* glsl */`
       if (vColor.r > 0.9) {   // Rücken dunkel mit hellen Schultern, Bauch weiß mit Kiemen und Flecken
         float a = abs(vPart.x), z = vPart.z, grain = texture2D(tRock, vPart.xz * 0.9).b, back = smoothstep(-0.12, 0.10, vBack);
@@ -838,7 +843,8 @@ export class Environment {
       dummy.position.set(...a);
       dummy.lookAt(...b);
       t.mesh.quaternion.copy(dummy.quaternion);
-      t.mesh.rotateZ(Math.sin(k * 2) * 0.16);
+      const c = t.lane.at((on + Math.sign(t.speed) * 0.05) / (TWICE / 2)), bend = (b[0] - a[0]) * (c[2] - b[2]) - (b[2] - a[2]) * (c[0] - b[0]), far = Math.hypot(b[0] - a[0], b[2] - a[2]) * Math.hypot(c[0] - b[0], c[2] - b[2]) || 1;   // in Kurven legt er sich hinein
+      t.roll = (t.roll ?? 0) + (T.MathUtils.clamp(bend / far * 3.4, -0.62, 0.62) - (t.roll ?? 0)) * (1 - Math.exp(-dt * 0.9)); t.mesh.rotateZ(t.roll + Math.sin(time * 0.31 + t.size * 7) * 0.05);
     }
     for (const [i, j] of this.jellyList.entries()) {
       const size = this.life.jelly[i];

@@ -91,7 +91,7 @@ function flipper(rich) {
   return blade(rich ? 260 : 64, rich ? 26 : 9, (u) => { const mid = (fore(u) + aft(u)) / 2, t = tip(u); return [mid + (fore(u) - mid) * t, mid + (aft(u) - mid) * t, (0.085 * (1 - u) ** 0.8 + 0.022) * (0.3 + 0.7 * t), 0]; }, (u, v, under) => [under ? 0.86 : 0.18 + 0.34 * u + 0.30 * smooth(v, 0.8, 1), Math.max(0.001, u)], reach);
 }
 /** Umriss der Fluke, w = 0 Mitte, 1 Spitze: Die Spitzen sind nach hinten gezogen, die Hinterkante schwingt neben der Kerbe erst nach hinten, dann nach vorn */
-const LEAD = (w) => 0.46 - 0.30 * w - 0.95 * w ** 2.2, TRAIL = (w) => -0.27 - 0.25 * bell(w, 0.20, 0.17) - 0.65 * w ** 3.6;
+const LEAD = (w) => 0.46 - 0.30 * w - 0.80 * w ** 2.2, TRAIL = (w) => -0.27 - 0.25 * bell(w, 0.20, 0.17) - 0.47 * w ** 3.8;
 /** Fluke: breit, gekerbt, Hinterkante leicht ausgefranst */
 function flukes(rich) {
   const wide = 1.42;
@@ -146,13 +146,14 @@ vec3 pose(inout vec3 p, inout vec3 n) {
     float bend = s * beat * (0.35 + 0.65 * u) * smoothstep(0.0, 0.14, u), twist = s * pitch * smoothstep(0.02, 0.30, u);
     p = turned(turned(p - joint, along, twist), vec3(0.0, 0.0, 1.0), bend) + joint; n = turned(turned(n, along, twist), vec3(0.0, 0.0, 1.0), bend);
   }
+  float past = max((${NOSE.toFixed(2)} - p.z) - ${LONG.toFixed(2)}, 0.0);   // Die Spitzen der Fluke reichen weiter zurück als die Wirbelsäule
   float f = clamp((${NOSE.toFixed(2)} - p.z) / ${LONG.toFixed(2)}, 0.0, 0.9999) * ${(NODES - 1).toFixed(1)}; int i = int(f); float t = f - float(i);
   vec4 a = uSpine[max(i - 1, 0)], b = uSpine[i], c = uSpine[i + 1], d = uSpine[min(i + 2, ${NODES - 1})];
   if (i == 0) a = 2.0 * b - c; if (i == ${NODES - 2}) d = 2.0 * c - b;
   vec4 at = b + 0.5 * t * (c - a + t * (2.0 * a - 5.0 * b + 4.0 * c - d + t * (3.0 * (b - c) + d - a)));
   vec3 dir = -normalize((c - a + 2.0 * t * (2.0 * a - 5.0 * b + 4.0 * c - d) + 3.0 * t * t * (3.0 * (b - c) + d - a)).xyz), side = normalize(cross(vec3(0.0, 1.0, 0.0), dir)), up = cross(dir, side);
   side = turned(side, dir, at.w); up = turned(up, dir, at.w);
-  p = at.xyz + (side * p.x + up * p.y) * uBulk; n = normalize(side * n.x + up * n.y + dir * n.z); return dir;
+  p = at.xyz + (side * p.x + up * p.y - dir * past) * uBulk; n = normalize(side * n.x + up * n.y + dir * n.z); return dir;
 }`;
 const SKIN = /* glsl */`{
   #ifdef RICH

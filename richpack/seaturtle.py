@@ -102,7 +102,7 @@ def make_body():
 def limb(name, span, front, rear, thick, big, claw, most, blunt=0.955):
     """Eine Flosse als gewölbtes Blatt: vorn dick und rund mit großen Schuppen, hinten dünn. Sie zeigt nach +x, die andere ist ihr Spiegelbild"""
     N, M = 460, 300; b = Body(); t = np.linspace(-0.10, 1, N); t = np.where(t > 0.9, 1 - (1 - t) * (1 - 0.35 * (t - 0.9) / 0.1), t); a = np.arange(M) * TAU / M; T_, A = np.meshgrid(t, a, indexing="ij"); C, S = np.cos(A), np.sin(A); k = np.clip(T_, 0, 1); f, r = front(k), rear(k); round_ = np.sqrt(np.clip(1 - np.clip((T_ - blunt) / (1 - blunt), 0, 1) ** 2, 0.0004, 1)); mid = (f + r) / 2; half = (f - r) / 2 * round_
-    chord = C * half; along = C; body = np.sign(S) * np.abs(S) ** 0.80 * (0.30 + 0.70 * ((1 + C) / 2) ** 0.75); high = thick(k) * round_ * body; arm = 0.012 * np.exp(-((C - 0.45) / 0.34) ** 2) * np.sign(S) * (1 - 0.8 * k) * (np.abs(S) > 0.02)
+    chord = C * half; along = C; body = np.sign(S) * np.abs(S) ** 0.80 * (1 - (1 - 0.90 * np.exp(-(k / 0.22) ** 2)) * 0.70 * (1 - ((1 + C) / 2) ** 0.75)); high = thick(k) * round_ * body; arm = 0.012 * np.exp(-((C - 0.45) / 0.34) ** 2) * np.sign(S) * (1 - 0.8 * k) * (np.abs(S) > 0.02)
     x = span * T_; z = mid + chord; y = high + arm * np.abs(S) - 0.022 * k ** 2 * (0.4 - 0.6 * C) + 0.0040 * np.sin(k * 26 + 1.2) * smooth(C, -0.35, -1.0) * k; p = np.stack([x, y, z], -1).reshape(-1, 3); m = Mesh(p, quads(N, M)); m.f = np.asarray(m.f, int); n = normals(m)
     if (n[:, 1] * np.sign(S.ravel()))[np.abs(S.ravel()) > 0.5].mean() < 0: m.f = m.f[:, ::-1]; n = -n
     e = along.ravel(); tk = k.ravel(); top = S.ravel(); flat = p * [1, 0.0, 1] + np.stack([0 * top, np.sign(top) * 0.5, 0 * top], 1)
@@ -117,7 +117,7 @@ def limb(name, span, front, rear, thick, big, claw, most, blunt=0.955):
     b.store(f"{name}_r", 0.05); right = b.parts; left = Body(); left.most = [10 ** 9] * len(right); left.parts = [(Mesh(q.p * [-1, 1, 1], np.asarray(q.f)[:, ::-1]), c, s) for q, c, s in right]; left.store(f"{name}_l", 0.05)
 
 
-def make_flipper(): limb("turtle_flipper", 0.47, lambda t: 0.034 + 0.078 * np.sin(t * 2.6) - 0.235 * t ** 1.7, lambda t: -0.032 - 0.032 * np.sin(t * 3.1) - 0.146 * t ** 1.5 - 0.010 * t, lambda t: 0.0195 * (1 - 0.80 * t ** 0.8) + 0.0080 * np.exp(-(t / 0.13) ** 2), 0.030, 0.40, 64000)
+def make_flipper(): limb("turtle_flipper", 0.47, lambda t: 0.034 + 0.078 * np.sin(t * 2.6) - 0.235 * t ** 1.7 - 0.030 * np.exp(-((t - 0.15) / 0.105) ** 2), lambda t: -0.032 - 0.032 * np.sin(t * 3.1) - 0.146 * t ** 1.5 - 0.010 * t + 0.026 * np.exp(-((t - 0.16) / 0.10) ** 2), lambda t: 0.0195 * (1 - 0.80 * t ** 0.8) + 0.0110 * np.exp(-(t / 0.22) ** 2), 0.030, 0.40, 64000)
 def make_paddle(): limb("turtle_paddle", 0.17, lambda t: 0.045 - 0.10 * t ** 1.6, lambda t: -0.050 - 0.080 * np.sin(t * 2.0) - 0.005 * t, lambda t: 0.0145 * (1 - 0.70 * t), 0.020, 0.62, 30000, 0.55)
 
 
