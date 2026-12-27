@@ -1,7 +1,7 @@
 // Die Sturmnacht (storm.js) in der Stufe „Ultra Ultra“: dasselbe Boot auf denselben großen Wellen, dazu Tausende kleine (ocean.js), ein echtes Foto der
 // Sturmwolken, die über den Himmel ziehen, echter Schaum und das Boot, das sich mit seinen Lampen im Wasser spiegelt.
 import * as T from '../vendor/three.js';
-import { FROTH, loadFoam, Twin } from './daybreak.js';
+import { FROTH, loadFoam, SURFACE, Twin } from './daybreak.js';
 import { loadSky, Ocean } from './ocean.js';
 
 export async function loadTempest(renderer) {
@@ -42,8 +42,7 @@ export const fineVertex = (vertex) => swap(vertex, [
 
 export const fineFragment = (fragment) => swap(fragment, [
   ['varying vec3 vPoint;', 'uniform sampler2D tMove[2], tSlope[2], tFoam, tTwin; uniform float uTile[2]; uniform mat4 uTwin; varying vec3 vPoint;'],
-  ['  vec3 ripples(', `  ${FROTH}
-  void add(sampler2D map, vec2 at, mat2 turn, float strong, inout vec2 slope, inout float rough) { vec3 s = texture2D(map, turn * at).xyz; rough += max(s.z - dot(s.xy, s.xy), 0.0) * strong * strong; slope += (s.xy * turn) * strong; }
+  ['  vec3 ripples(', `  ${SURFACE} ${FROTH}
   vec3 ripples(`],
   ['calm = 1.0 / (1.0 + away * 0.024)', 'calm = 1.0, rough = 0.0012 + 0.006 * smoothstep(20.0, 160.0, away)'],
   ['vec3 small = ripples(at, uSwell);', `vec3 small = vec3(0.0, 0.0, clamp(0.34 + 1.15 * (1.0 - texture2D(tSlope[0], at * uTile[0]).w), 0.0, 1.3)); float gust = 0.75 + 0.6 * texture2D(tSand, at * 0.013 - uSwell * 0.004).a;

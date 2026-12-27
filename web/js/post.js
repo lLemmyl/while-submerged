@@ -163,7 +163,7 @@ const FINAL = /* glsl */`
       uv += hot * uHaze.z * 0.030 * vec2(sin(q.y * 13.0 - uTime * 4.1 + sin(q.x * 7.0 + uTime * 1.3) * 1.4), 0.6 * cos(q.x * 11.0 - uTime * 2.6 + q.y * 6.0));
     }
     float r2 = dot(d, d), depth = depthAt(uv);
-    vec2 shift = d * r2 * 0.0045;
+    vec2 shift = d * r2 * mix(0.0045, 0.0014, uFilm);   // Farbsaum der Linse. Auf der höchsten Stufe unter einem Bildpunkt, sonst bekommen dünne Seile grüne Kanten
     vec3 c = at(uv);
     if (uSharpen > 0.0) {
       vec3 blur = (at(uv + vec2(uTexel.x, 0.0)) + at(uv - vec2(uTexel.x, 0.0)) + at(uv + vec2(0.0, uTexel.y)) + at(uv - vec2(0.0, uTexel.y))) * 0.25;

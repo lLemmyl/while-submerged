@@ -27,9 +27,12 @@ export const HEAVEN = /* glsl */`
   }`;
 export const DOME = /* glsl */`varying vec3 vDir; ${HEAVEN} void main() { gl_FragColor = vec4(heaven(normalize(vDir), -1.0), 1.0); }`;
 
+/** Gefälle der Wellen aufaddieren: map ein Stück Meer, turn gedreht, strong wie stark. rough sammelt, was zu fein für das Bild ist */
+export const SURFACE = /* glsl */`
+  const mat2 TURN1 = mat2(0.829, 0.559, -0.559, 0.829), TURN2 = mat2(0.292, -0.956, 0.956, 0.292);
+  void add(sampler2D map, vec2 at, mat2 turn, float strong, inout vec2 slope, inout float rough) { vec3 s = texture2D(map, turn * at).xyz; rough += max(s.z - dot(s.xy, s.xy), 0.0) * strong * strong; slope += (s.xy * turn) * strong; }`;
 /** Schaum, siehe richpack/foam.py */
 export const FROTH = /* glsl */`
-  const mat2 TURN1 = mat2(0.829, 0.559, -0.559, 0.829), TURN2 = mat2(0.292, -0.956, 0.956, 0.292);
   vec4 froth(vec2 at, float cover, float t) {   // Anteil weiß, dazu Gefälle und Dicke: ein grobes und ein feines Netz, die sich langsam gegeneinander verschieben
     vec3 a = texture2D(tFoam, at * 0.23 + t * vec2(0.004, 0.002)).rgb, b = texture2D(tFoam, TURN2 * at * 0.61 - t * vec2(0.003, 0.005)).rgb, c = texture2D(tFoam, TURN1 * at * 2.3).rgb;
     float p = a.r * 0.52 + b.r * 0.33 + c.r * 0.15, edge = mix(0.86, 0.16, sqrt(cover)), fine = smoothstep(edge, edge + 0.20, p);
@@ -38,7 +41,7 @@ export const FROTH = /* glsl */`
 
 /** Ein Meter im Film sind vier in echt. Lange Dünung kommt von den vier Wellen in horizon.js, dies ist alles darunter */
 const TILES = [{ size: 27, long: 8.5, short: 0.42, steep: 0.105, wind: [0.45, 0.89], spread: 3, chop: 1.05, seed: 5 }, { size: 4.3, long: 0.75, short: 0.045, steep: 0.125, wind: [0.62, 0.78], spread: 1.6, chop: 0.9, seed: 9 }];
-const FIELDS = 'uniform sampler2D tMove[2], tSlope[2]; uniform float uTile[2];';
+export const FIELDS = 'uniform sampler2D tMove[2], tSlope[2]; uniform float uTile[2];';
 
 export const seaVertex = (waves, wake) => /* glsl */`
   uniform float uSwell; varying vec3 vPoint; varying vec2 vFrom; ${FIELDS} ${wake}
@@ -56,8 +59,7 @@ export const seaFragment = (waves, wake) => /* glsl */`
   uniform float uSwell, uGleam; uniform vec4 uShip; uniform vec3 uSunlight; uniform sampler2D tSand, tFoam, tTwin; uniform mat4 uTwin; varying vec3 vPoint; varying vec2 vFrom; ${FIELDS} ${wake}
   ${HEAVEN}
   vec3 waves(vec2 p, float t) { vec3 w = vec3(0.0); ${waves} return w; }
-  ${FROTH}
-  void add(sampler2D map, vec2 at, mat2 turn, float strong, inout vec2 slope, inout float rough) { vec3 s = texture2D(map, turn * at).xyz; rough += max(s.z - dot(s.xy, s.xy), 0.0) * strong * strong; slope += (s.xy * turn) * strong; }
+  ${SURFACE} ${FROTH}
   void main() {
     vec3 eye = cameraPosition - vPoint; float away = length(eye); vec3 view = eye / away; vec2 at = vFrom, slope = vec2(0.0); float rough = 0.0007;
     vec3 w0 = wake(at), swell = waves(at, uSwell); float gust = smoothstep(0.34, 0.66, texture2D(tSand, at * 0.0061 + uSwell * 0.0006).a * 0.6 + texture2D(tSand, at * 0.023).a * 0.4), still = smoothstep(-0.1, 1.6, w0.y);

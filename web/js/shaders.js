@@ -396,9 +396,9 @@ export const BASE = { relief: true, caustics: '0.9', fragment: /* glsl */`
 
 export const PARTICLE_VERTEX = /* glsl */`
   attribute vec4 aColor; attribute float aSize; uniform float uScale;
-  varying vec4 vColor;
+  varying vec4 vColor; varying float vSeed;
   void main() {
-    vColor = aColor;
+    vColor = aColor; vSeed = fract(float(gl_VertexID) * 0.61803);
     vec4 mv = modelViewMatrix * vec4(position, 1.0);
     vColor.a *= smoothstep(0.8, 2.6, -mv.z);   // dicht vor der Kamera wäre ein Funke so groß wie das halbe Bild
     gl_PointSize = aSize * uScale / -mv.z;

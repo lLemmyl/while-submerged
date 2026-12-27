@@ -789,7 +789,7 @@ export class Scene {
     if (fine) { const { loadDaybreak } = await import('./daybreak.js'); photos = await loadDaybreak(this.renderer).catch(() => null); }
     if (this.horizon && Boolean(this.horizon.fine) !== (fine && Boolean(photos))) { this.horizon.done(); this.horizon = null; }   // die Stufe hat inzwischen gewechselt
     this.horizon ??= new Horizon(this.renderer, photos);
-    this.horizon.moor(this.environment.meridian);
+    this.horizon.moor(this.environment.meridian); this.ascent.dawn(this.horizon.fine);
     await this.compile(this.level, this.horizon.scene, this.horizon.camera);
   }
 

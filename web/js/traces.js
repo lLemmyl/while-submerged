@@ -317,7 +317,7 @@ export class Traces {
       else if (vPhase < -29.0) b = 0.25 + 1.1 * step(0.55, fract(uTime * 0.42 - vPhase * 0.21));
       else if (vPhase < 0.0) b = 0.35 + 0.85 * step(0.30, fract(sin(floor(uTime * 2.3 - vPhase * 0.37) * 7.1 + vPhase * 3.7) * 43.7));
       diffuseColor.rgb *= b; }`));
-    const beams = glow({ transparent: true, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide, fog: false }, 'if (uRich > 0.5) diffuseColor.rgb *= 0.30 * pow(vFace, 3.4) / (1.0 + vSpan * vSpan * 2.2) * smoothstep(2.7, 1.6, vSpan); else diffuseColor.rgb *= 0.16 * pow(clamp(1.0 - vSpan / 2.7, 0.0, 1.0), 1.6) * smoothstep(0.02, 0.85, vFace);');
+    const beams = glow({ transparent: true, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide, fog: false }, 'if (uRich > 0.5) diffuseColor.rgb *= 0.30 * pow(clamp(vFace, 0.0, 1.0), 3.4) / (1.0 + vSpan * vSpan * 2.2) * smoothstep(2.7, 1.6, vSpan); else diffuseColor.rgb *= 0.16 * pow(clamp(1.0 - vSpan / 2.7, 0.0, 1.0), 1.6) * smoothstep(0.02, 0.85, vFace);');
     const glass = seaMaterial(new T.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.03, metalness: 0.1, transparent: true, opacity: 0.16, envMapIntensity: 4, depthWrite: false }), { ...look, uniforms: this.look, caustics: '0.0',
       fragment: '{ float edge = pow(max(1.0 - abs(dot(normalize(vViewPosition), normalize(vNormal))), 0.0), 2.0); diffuseColor.rgb *= vec3(0.62, 0.90, 0.93); diffuseColor.a = 0.06 + 0.40 * edge; }' });
     this.group = new T.Group();

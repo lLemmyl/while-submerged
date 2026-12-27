@@ -493,7 +493,7 @@ export class Meridian {
     this.lid.position.set(...HATCH);
     boat.add(this.lid);
     // Die beiden Suchscheinwerfer: Kopf, leuchtendes Glas und Lichtkegel schwenken zusammen, siehe sweep() in fixtures.js
-    const head = lampHead(), glass = lampGlass(), cone = lampBeam(), rays = this.shine();
+    const head = lampHead(), glass = lampGlass(), cone = lampBeam(), rays = this.rays = this.shine();
     this.heads = LAMPS.map((at) => { const mesh = new T.Mesh(head, this.fittings), beam = Object.assign(new T.Mesh(cone, rays), { renderOrder: 5 }); mesh.position.set(...at); mesh.visible = false; mesh.add(new T.Mesh(glass, env.light), beam); boat.add(mesh); return mesh; });
     const blades = [ball(0.1, brass, [0, 0, 0], [1.3, 1, 1])];
     for (let i = 0; i < 5; i++) blades.push(part(new T.BoxGeometry(0.05, 0.46, 0.17), brass, { at: [0, 0.24, 0], turn: [0, 0.6, 0] }).applyMatrix4(new T.Matrix4().makeRotationX(i * 1.2566)));
@@ -528,7 +528,7 @@ export class Meridian {
       vertexShader: /* glsl */`varying vec3 vTone, vAt; varying float vEdge;
         void main() { vTone = color; vAt = (modelMatrix * vec4(position, 1.0)).xyz; vEdge = abs(dot(normalize((modelMatrix * vec4(normal, 0.0)).xyz), normalize(cameraPosition - vAt))); gl_Position = projectionMatrix * viewMatrix * vec4(vAt, 1.0); }`,
       fragmentShader: /* glsl */`varying vec3 vTone, vAt; varying float vEdge; uniform float uTime, uPower, uRich; uniform sampler2D tSand;
-        void main() { if (uRich > 0.5) { float tone = max(vTone.r, max(vTone.g, vTone.b)), murk = texture2D(tSand, vAt.xy * 0.23 + vec2(uTime * 0.010, -uTime * 0.017)).a * texture2D(tSand, vAt.zy * 0.57 - uTime * 0.013).a * 3.4; gl_FragColor = vec4(vTone * mix(vec3(0.55, 0.95, 0.92), vec3(1.0), tone) * (0.12 + 0.88 * tone * tone) * uPower * 0.20 * pow(vEdge, 3.4) * smoothstep(-0.6, 1.8, vAt.y) * murk, 1.0); return; } float dust = 0.82 + 0.18 * sin(vAt.x * 5.0 + vAt.y * 1.7 - uTime * 0.5) * sin(vAt.z * 4.0 + vAt.y * 2.3 + uTime * 0.4); gl_FragColor = vec4(vTone * uPower * 0.21 * pow(smoothstep(0.0, 1.0, vEdge), 1.7) * smoothstep(-0.6, 1.8, vAt.y) * dust, 1.0); }` });
+        void main() { if (uRich > 0.5) { float tone = max(vTone.r, max(vTone.g, vTone.b)), murk = texture2D(tSand, vAt.xy * 0.23 + vec2(uTime * 0.010, -uTime * 0.017)).a * texture2D(tSand, vAt.zy * 0.57 - uTime * 0.013).a * 3.4; gl_FragColor = vec4(vTone * mix(vec3(0.55, 0.95, 0.92), vec3(1.0), tone) * (0.06 + 0.94 * tone * tone) * tone * uPower * 0.20 * pow(clamp(vEdge, 0.0, 1.0), 3.4) * smoothstep(-0.6, 1.8, vAt.y) * murk, 1.0); return; } float dust = 0.82 + 0.18 * sin(vAt.x * 5.0 + vAt.y * 1.7 - uTime * 0.5) * sin(vAt.z * 4.0 + vAt.y * 2.3 + uTime * 0.4); gl_FragColor = vec4(vTone * uPower * 0.21 * pow(smoothstep(0.0, 1.0, vEdge), 1.7) * smoothstep(-0.6, 1.8, vAt.y) * dust, 1.0); }` });
   }
 
   /** Formen einer Sache, fertig verschoben: am Boot, im Hof oder am Platz der Station */

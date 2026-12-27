@@ -1,6 +1,6 @@
 // Leuchtende Punkte mit eigener Bewegung: Blasen, Sand, Funken. Wer welche braucht, ruft spawn() auf.
 import * as T from '../vendor/three.js';
-import { PARTICLE_FRAGMENT, PARTICLE_VERTEX } from './shaders.js';
+import { PARTICLE_FRAGMENT, PARTICLE_VERTEX, uniforms } from './shaders.js';
 
 export class Particles {
   /** fragment: eigenes Aussehen der Punkte, sonst weiche Lichtflecken */
@@ -15,7 +15,7 @@ export class Particles {
     g.setAttribute('position', this.position);
     g.setAttribute('aColor', this.color);
     g.setAttribute('aSize', this.size);
-    this.material = new T.ShaderMaterial({ uniforms: { uScale: { value: 800 } }, vertexShader: PARTICLE_VERTEX,
+    this.material = new T.ShaderMaterial({ uniforms: { uScale: { value: 800 }, uRich: uniforms.uRich, uTime: uniforms.uTime }, vertexShader: PARTICLE_VERTEX,
       fragmentShader: fragment, transparent: true, depthWrite: false, blending: T.AdditiveBlending });
     const points = this.points = new T.Points(g, this.material);
     points.frustumCulled = false;
