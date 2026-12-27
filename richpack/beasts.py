@@ -102,14 +102,14 @@ def make_crab():
 
 
 # ------------------------------------------------------------------------------------------------ Die Krake: Kopf und Mantel, Blick nach +z
-EYE, LOOK, BALL = np.array((0.082, 0.156, 0.046)), unit((0.86, 0.10, 0.50)), 0.0290
+EYE, LOOK, BALL = np.array((0.060, 0.172, 0.034)), unit((0.90, 0.16, 0.42)), 0.0290
 ACROSS = unit(np.cross((0, 1, 0), LOOK)); ABOVE = np.cross(LOOK, ACROSS)
 
 
 def sac(p):
-    x = np.abs(p[..., 0]); q = np.stack([x, p[..., 1], p[..., 2]], -1); a = np.arctan2(p[..., 2], p[..., 0]); c, s = math.cos(0.42), math.sin(0.42); o = p - np.array((0, 0.190, -0.130)); o = np.stack([o[..., 0], o[..., 1] * c + o[..., 2] * s, o[..., 2] * c - o[..., 1] * s], -1); o[..., :2] = o[..., :2] / (1 - 0.9 * np.clip(-o[..., 2] - 0.02, 0, 0.17) - 0.9 * np.clip(o[..., 2] - 0.05, 0, 0.12))[..., None]; mantle = egg(o, (0, 0, 0), (0.124, 0.112, 0.178)) * 0.85
-    d = mix(mantle, egg(p, (0, 0.108, 0.012), (0.080, 0.078, 0.082)), 0.030); d = mix(d, egg(q, EYE, (0.0430, 0.0420, 0.0430)), 0.026); d = mix(d, egg(q, (0.030, 0.150, 0.052), (0.040, 0.030, 0.030)), 0.03)
-    r = 1 + 0.07 * np.cos(8 * a + math.pi); d = mix(d, egg(p / np.stack([r, np.ones_like(r), r], -1), (0, 0.012, 0), (0.094, 0.058, 0.094)), 0.030); return d
+    x = np.abs(p[..., 0]); q = np.stack([x, p[..., 1], p[..., 2]], -1); a = np.arctan2(p[..., 2], p[..., 0]); c, s = math.cos(0.42), math.sin(0.42); o = p - np.array((0, 0.196, -0.158)); o = np.stack([o[..., 0], o[..., 1] * c + o[..., 2] * s, o[..., 2] * c - o[..., 1] * s], -1); o[..., :2] = o[..., :2] / (1 - 0.9 * np.clip(-o[..., 2] - 0.02, 0, 0.17) - 0.9 * np.clip(o[..., 2] - 0.05, 0, 0.12))[..., None]; mantle = egg(o, (0, 0, 0), (0.148, 0.124, 0.200)) * 0.85
+    d = mix(mantle, egg(p, (0, 0.100, 0.002), (0.092, 0.092, 0.096)), 0.045); d = mix(d, egg(q, EYE, (0.0420, 0.0410, 0.0430)), 0.022); d = mix(d, egg(p, (0, 0.128, 0.052), (0.052, 0.050, 0.046)), 0.040)
+    r = 1 + 0.10 * np.cos(8 * a + math.pi); d = mix(d, egg(p / np.stack([r, np.ones_like(r), r], -1), (0, 0.008, 0), (0.122, 0.056, 0.122)), 0.050); return d
 
 
 def make_octopus():
@@ -120,7 +120,7 @@ def make_octopus():
     def skin(p):
         d = sac(p); gap, ball, wide, far = lids(p); ring = np.exp(-((wide - 0.0060) / 0.0045) ** 2) * (far > 0); d = d - 0.0030 * ring; d = mix(d, pipe(p, 0), 0.010); d = both(d, -np.minimum(pipe(p, -0.0048, 5), limb(p, path[-2], path[-1] + (path[-1] - path[-2]) * 1.6, (0.0112, 0.0130))), 0.003); d = both(d, -gap, 0.0035); d = both(d, -ball, 0.001)
         calm = smooth(wide, 0.004, 0.022) if True else 1; back = smooth(p[..., 2], 0.02, -0.10); crease = 1 - np.abs(noise((p * [34, 34, 13]).reshape(-1, 3), 5).reshape(p.shape[:-1])) * 2.2; return d - np.where(far > -0.02, calm, 1) * (0.0020 * fbm(p.reshape(-1, 3) * 30, 4, 3).reshape(p.shape[:-1]) + 0.0016 * back * np.clip(crease, 0, 1) ** 2)
-    m = net(skin, (-0.17, -0.055, -0.375), (0.17, 0.375, 0.155), 0.0029, 62000); n = normals(m); gap, _, wide, far = lids(m.p); calm = np.where(far > 0, smooth(wide, 0.003, 0.016), 1) * smooth(np.linalg.norm(m.p - path[-1], axis=1), 0.022, 0.05); up = smooth(n[:, 1], -0.5, 0.3)
+    m = net(skin, (-0.20, -0.060, -0.430), (0.20, 0.400, 0.170), 0.0029, 62000); n = normals(m); gap, _, wide, far = lids(m.p); calm = np.where(far > 0, smooth(wide, 0.003, 0.016), 1) * smooth(np.linalg.norm(m.p - path[-1], axis=1), 0.022, 0.05); up = smooth(n[:, 1], -0.5, 0.3)
     small, _, mark = cells(m.p / 0.0088, 4, 0.85); wart, _, big = cells(m.p / 0.040, 9, 0.8); m.p = m.p + n * (calm * (0.0017 * np.sqrt(np.clip(1 - (small / 0.60) ** 2, 0, 1)) * (0.3 + mark) + up * (big > 0.45) * 0.0105 * np.clip(1 - wart / 0.27, 0, 1) ** 1.6))[:, None]
     lip = np.where(far > 0, smooth(wide, 0.0045, 0.001), 0) * 0.35; b.add(m, (1, 1, 1), aRest=m.p, aPale=lip[:, None]); b.store(SKULL, 0.12, painted=False)
     # Augen: Goldbraune Iris mit dunklen Sprenkeln, die Pupille ein liegender Balken

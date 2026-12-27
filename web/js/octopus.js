@@ -13,6 +13,8 @@ const ROCKS = [
   { at: [7.45, -4.55], size: 1.00, turn: 1.9, stone: ['#5e4038', '#9a6a55', '#7a3a44'], skin: ['#8f4a3c', '#d9a083'] },
   { at: [7.90, -2.05], size: 1.06, turn: 4.0, stone: ['#66727c', '#a9b2b4', '#4f7f86'], skin: ['#8d9aa0', '#d8dcd2'] },
 ];
+/** Dicke eines Arms, t: 0 am Körper bis 1 an der Spitze */
+const GIRTH = [0.058, 1.30, 0.0032], girth = (t) => GIRTH[0] * (1 - t) ** GIRTH[1] + GIRTH[2];
 const LIVELY = ['#c2502b', '#f0a566'], ARMS = 8, RINGS = 38, SIDES = 10, ACROSS = 5, DOWN = 8, SEAT = 0.055;
 
 /** Höhe des Felsens über dem Boden an einer Stelle in seinen eigenen Maßen, oder tief darunter */
@@ -153,7 +155,7 @@ export class Octopus {
   /** Stufe „Tiefsee“: Arme mit flacher Unterseite und zwei Reihen echter Saugnäpfe. Die Form steht fest, die Karte tArm sagt dem Shader in jedem Bild nur, wo jeder Arm entlangläuft.
       aOff: Lage im Querschnitt in Armdicken [oben, seitlich, längs], aArm: [Arm, Stelle] */
   sleeves() {
-    const LONG = 190, ROUND = 30, position = [], off = [], arm = [], normal = [], pale = [], id = [], thick = (t) => 0.047 * (1 - t) ** 0.8 + 0.0065, wide = (r) => thick(r / RINGS) * (r < 4 ? Math.sqrt(1 - (1 - r / 4) ** 2) : 1);
+    const LONG = 190, ROUND = 30, position = [], off = [], arm = [], normal = [], pale = [], id = [], thick = girth, wide = (r) => thick(r / RINGS) * (r < 4 ? Math.sqrt(1 - (1 - r / 4) ** 2) : 1);
     const put = (i, r, o, n, white) => { const w = thick(r / RINGS); position.push(r * 0.021 + i * 1.3 + o[2] * w, o[0] * w, o[1] * w + i * 0.4); off.push(...o); arm.push(i, r); normal.push(...n); pale.push(white); return pale.length - 1; };
     for (let i = 0; i < ARMS; i++) {
       for (let k = 0; k <= LONG; k++) for (let j = 0; j <= ROUND; j++) {
@@ -179,7 +181,7 @@ export class Octopus {
     extra.vertex += /* glsl */`{
       float r = min(aArm.y, ${RINGS}.0 - 0.001); int i = int(r); float t = r - float(i); vec3 a = stop(i - 1), b = stop(i), c = stop(i + 1), d = stop(i + 2);
       vec3 at = b + 0.5 * t * (c - a + t * (2.0 * a - 5.0 * b + 4.0 * c - d + t * (3.0 * (b - c) + d - a))), way = normalize(c - a + 2.0 * t * (2.0 * a - 5.0 * b + 4.0 * c - d) + 3.0 * t * t * (3.0 * (b - c) + d - a) + 1e-6);
-      vec3 side = normalize(cross(way, vec3(0.0, 1.0, 0.0)) + 1e-6), nose = cross(side, way); float w = (0.047 * pow(max(0.0, 1.0 - r / ${RINGS}.0), 0.8) + 0.0065) * uGrown * (1.0 + 0.035 * sin(r * 1.9 + aArm.x));
+      vec3 side = normalize(cross(way, vec3(0.0, 1.0, 0.0)) + 1e-6), nose = cross(side, way); float w = (${GIRTH[0]} * pow(max(0.0, 1.0 - r / ${RINGS}.0), ${GIRTH[1].toFixed(2)}) + ${GIRTH[2]}) * uGrown * (1.0 + 0.020 * sin(r * 0.9 + aArm.x));
       if (r < 4.0) w *= sqrt(1.0 - (1.0 - r / 4.0) * (1.0 - r / 4.0)); if (r > ${RINGS - 2}.0) w *= 0.05 + 0.475 * (${RINGS}.0 - r);
       transformed = at + (nose * aOff.x + side * aOff.y + way * aOff.z) * w; objectNormal = normalize(nose * normal.x + side * normal.y + way * normal.z); }`;
     const m = new T.Mesh(g, seaMaterial(new T.MeshStandardMaterial({ roughness: 0.5, metalness: 0.02, side: T.DoubleSide }), extra)); m.frustumCulled = false; m.receiveShadow = m.castShadow = true;
@@ -190,17 +192,17 @@ export class Octopus {
 
   /** Legt die Arme: Fuß und Körper stehen fest, dazwischen ein Bogen, der auf Fels und Sand aufliegt, am Ende rollt er sich ein */
   shape(time) {
-    const { at, jet, limbs } = this, p = limbs.geometry.attributes.position.array, nrm = limbs.geometry.attributes.normal.array, thick = (t) => (0.047 * (1 - t) ** 0.8 + 0.0065) * this.grown, cap = (r) => (r < 4 ? Math.sqrt(1 - (1 - r / 4) ** 2) : 1) * (r > RINGS - 2 ? 0.05 + 0.475 * (RINGS - r) : 1), away = V(-Math.sin(this.path ?? 0), 0, -Math.cos(this.path ?? 0));
-    const way = V(0, 0, 0), side = V(0, 0, 0), up = V(0, 1, 0), nose = V(0, 0, 0), HOLD = Math.round(RINGS * 0.70);
+    const { at, jet, limbs } = this, p = limbs.geometry.attributes.position.array, nrm = limbs.geometry.attributes.normal.array, thick = (t) => girth(t) * this.grown, cap = (r) => (r < 4 ? Math.sqrt(1 - (1 - r / 4) ** 2) : 1) * (r > RINGS - 2 ? 0.05 + 0.475 * (RINGS - r) : 1), away = V(-Math.sin(this.path ?? 0), 0, -Math.cos(this.path ?? 0));
+    const way = V(0, 0, 0), side = V(0, 0, 0), up = V(0, 1, 0), nose = V(0, 0, 0), HOLD = Math.round(RINGS * 0.62), deep = this.deep ??= new Float32Array(RINGS + 1);
     this.arms.forEach((arm, i) => {
       const { points } = arm, a = -arm.a - this.yaw + Math.PI / 2, bx = at.x + Math.cos(a) * 0.022, bz = at.z + Math.sin(a) * 0.022, by = at.y + 0.010, foot = arm.foot;
       const dx = foot.x - bx, dz = foot.z - bz, feel = arm.bow + 0.035 * Math.sin(time * 0.5 + i * 1.9), mx = (bx + foot.x) / 2 - dz * feel * 1.6, mz = (bz + foot.z) / 2 + dx * feel * 1.6;
       let heading = 0, x = 0, z = 0;
       for (let r = 0; r <= RINGS; r++) {
         const t = r / RINGS, u = Math.min(1, r / HOLD), q = points[r];
-        if (r <= HOLD) { const v = 1 - u; x = v * v * bx + 2 * v * u * mx + u * u * foot.x; z = v * v * bz + 2 * v * u * mz + u * u * foot.z; heading = Math.atan2(2 * v * (mz - bz) + 2 * u * (foot.z - mz), 2 * v * (mx - bx) + 2 * u * (foot.x - mx)); }
-        else { const k = (r - HOLD) / (RINGS - HOLD); heading += arm.curl * (0.12 + 0.50 * k) * (0.75 + 0.25 * Math.sin(time * 0.6 + i * 2.3) - 0.5 * arm.lift); x += Math.cos(heading) * 0.024 * (1 - 0.55 * k); z += Math.sin(heading) * 0.024 * (1 - 0.55 * k); }
-        const low = this.surface(x, z) + thick(t) * 0.72, free = by * (1 - u) ** 2 + (1 - (1 - u) ** 2) * low + arm.lift * 0.13 * Math.sin(Math.min(1, u) * 2.2) * (r <= HOLD ? 1 : 0.9);
+        if (r <= HOLD) { const v = 1 - u; x = v * v * bx + 2 * v * u * mx + u * u * foot.x; z = v * v * bz + 2 * v * u * mz + u * u * foot.z; heading = Math.atan2(2 * v * (mz - bz) + 2 * u * (foot.z - mz), 2 * v * (mx - bx) + 2 * u * (foot.x - mx)); const snake = 0.55 * (u * v) ** 2 * (Math.sin(u * 8.5 + i * 2.3 + time * 0.23) + 0.5 * Math.sin(u * 15 + i * 4.1 - time * 0.31)); x -= Math.sin(heading) * snake; z += Math.cos(heading) * snake; }   // er liegt nie gerade
+        else { const k = (r - HOLD) / (RINGS - HOLD); heading += arm.curl * (0.05 + 0.62 * k ** 1.4) * (0.75 + 0.25 * Math.sin(time * 0.6 + i * 2.3) - 0.5 * arm.lift); x += Math.cos(heading) * 0.030 * (1 - 0.62 * k); z += Math.sin(heading) * 0.030 * (1 - 0.62 * k); }
+        const low = deep[r] = this.surface(x, z) + thick(t) * 0.72, free = by * (1 - u) ** 2 + (1 - (1 - u) ** 2) * low + arm.lift * 0.13 * Math.sin(Math.min(1, u) * 2.2) * (r <= HOLD ? 1 : 0.9);
         q.set(x, Math.max(low, free) + (r > HOLD ? 0.006 * Math.sin(time * 0.9 + i + r * 0.4) ** 2 : 0), z);
         if (jet > 0) {   // im Flug: alle Arme zusammengelegt hinter dem Körper her
           const s = t * 0.86, o = (i + 0.5) / ARMS * TAU, spread = (0.022 + 0.052 * smooth(t, 0, 0.14)) * (1 - 0.72 * t) + 0.10 * this.squeeze * Math.sin(t * 2.6), sway = 0.030 * Math.sin(t * 7 - time * 6 + i) * t, across = Math.cos(o) * spread + sway;   // ringsum um die Flugrichtung
@@ -208,9 +210,12 @@ export class Octopus {
           q.lerp(nose, jet); q.y = Math.max(q.y, this.surface(q.x, q.z) + thick(t) * 0.72);
         }
       }
+      if (jet < 0.5) for (let turn = 0; turn < 9; turn++) {   // Er knickt nirgends: Über Kanten spannt er sich, danach legt er sich weich ab
+        let last = points[0].y; for (let r = 1; r < RINGS; r++) { const here = points[r].y, y = 0.25 * last + 0.5 * here + 0.25 * points[r + 1].y; last = here; points[r].y = turn < 6 ? Math.max(deep[r], y) : y; }
+      }
       for (let r = 0, n = i * (RINGS + 1) * (SIDES + 1); r <= RINGS; r++) {
         way.subVectors(points[Math.min(RINGS, r + 1)], points[Math.max(0, r - 1)]).normalize(); side.crossVectors(way, up).normalize(); nose.crossVectors(side, way);
-        const w = thick(r / RINGS) * (1 + 0.035 * Math.sin(r * 1.9 + i)) * cap(r);
+        const w = thick(r / RINGS) * (1 + 0.020 * Math.sin(r * 0.9 + i)) * cap(r);
         for (let k = 0; k <= SIDES; k++, n++) { const o = k / SIDES * TAU, c = Math.cos(o) * w * 0.86, s = Math.sin(o) * w, q = points[r]; p[n * 3] = q.x + nose.x * c + side.x * s; p[n * 3 + 1] = q.y + nose.y * c + side.y * s; p[n * 3 + 2] = q.z + nose.z * c + side.z * s; nrm[n * 3] = nose.x * c + side.x * s; nrm[n * 3 + 1] = nose.y * c + side.y * s; nrm[n * 3 + 2] = nose.z * c + side.z * s; }
       }
     });
@@ -220,7 +225,7 @@ export class Octopus {
     }
     for (let i = 0, n = this.skinAt; i < ARMS; i++) { const one = this.arms[i].points, two = this.arms[(i + 1) % ARMS].points, start = n;   // Haut zwischen den Armen: in der Mitte kürzer, wie ein gespannter Schirm
       for (let a = 0; a <= ACROSS; a++) { const u = a / ACROSS, short = 1 - 0.42 * Math.sin(u * Math.PI); for (let d = 0; d <= DOWN; d++, n++) {
-        const f = d / DOWN * RINGS * 0.36 * short, k = Math.floor(f), m = f - k; way.lerpVectors(one[k], one[k + 1], m); side.lerpVectors(two[k], two[k + 1], m); way.lerp(side, u); way.y -= 0.010 * Math.sin(u * Math.PI) * d / DOWN;
+        const f = d / DOWN * RINGS * 0.40 * short, k = Math.floor(f), m = f - k; way.lerpVectors(one[k], one[k + 1], m); side.lerpVectors(two[k], two[k + 1], m); way.lerp(side, u); way.y -= 0.010 * Math.sin(u * Math.PI) * d / DOWN;
         if (jet < 0.5) way.y = Math.max(way.y, this.surface(way.x, way.z) + 0.010); p[n * 3] = way.x; p[n * 3 + 1] = way.y; p[n * 3 + 2] = way.z; } }
       for (let a = 0; a <= ACROSS; a++) for (let d = 0; d <= DOWN; d++) { const g = (q, w) => (start + Math.min(ACROSS, Math.max(0, q)) * (DOWN + 1) + Math.min(DOWN, Math.max(0, w))) * 3, l = g(a - 1, d), r = g(a + 1, d), o = g(a, d - 1), b = g(a, d + 1); way.set(p[r] - p[l], p[r + 1] - p[l + 1], p[r + 2] - p[l + 2]); side.set(p[b] - p[o], p[b + 1] - p[o + 1], p[b + 2] - p[o + 2]); nose.crossVectors(side, way).normalize().toArray(nrm, g(a, d)); }
     }

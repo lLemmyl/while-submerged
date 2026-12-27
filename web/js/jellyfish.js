@@ -80,7 +80,7 @@ const MOVE = /* glsl */`
 const BODY = /* glsl */`{
   float clock = uTime * uRate + uSeed, down = max(0.0, -transformed.y), t = aPart.y; vPart = aPart; vShape = transformed;
   if (aPart.x > 2.6) {   // Glocke: Der Rand zieht sich zuletzt und am stärksten zusammen
-    float k = squeeze(clock - 0.05 * t), rim = pow(t, 1.6); vec3 was = transformed;
+    float k = squeeze(clock - 0.05 * t + 0.030 * sin(aPart.z + uSeed * 6.0)), rim = pow(t, 1.6); vec3 was = transformed;
     transformed.xz *= 1.0 - 0.30 * k * rim; transformed.y += 0.045 * k * (1.0 - t) - 0.085 * k * rim;
     transformed.xz *= 1.0 + 0.012 * sin(aPart.z * 5.0 + uTime * 1.3) * rim;
     objectNormal = normalize(objectNormal + vec3(0.0, 0.55 * k * rim, 0.0));
@@ -90,8 +90,8 @@ const BODY = /* glsl */`{
     transformed.xz *= 1.0 - (aPart.x < 0.5 ? 0.28 : 0.10) * k * exp(-down * 0.9);
     transformed.y += (aPart.x < 0.5 ? -0.085 * k * exp(-down * 3.0) : 0.0) + 0.22 * (lift(clock - lag) - lift(clock)) * smoothstep(0.0, 1.0, down * 2.0);
     float way = aPart.x < 0.5 ? aPart.z * 3.0 : aPart.z;
-    transformed.x += hang * down * (0.10 * sin(uTime * 0.55 + uSeed * 9.0 - down * 1.7) + 0.045 * sin(uTime * 1.1 - down * 4.2 + way));
-    transformed.z += hang * down * (0.10 * cos(uTime * 0.43 + uSeed * 7.0 - down * 1.4) + 0.045 * cos(uTime * 0.9 - down * 3.7 + way * 1.7));
+    transformed.x += hang * down * down * 0.16 * (0.7 + 0.3 * sin(uSeed * 11.0)); transformed.x += hang * down * (0.14 * sin(uTime * 0.40 + uSeed * 9.0 - down * 1.7) + 0.045 * sin(uTime * 1.1 - down * 4.2 + way));
+    transformed.z += hang * down * down * 0.09 * cos(uSeed * 7.0); transformed.z += hang * down * (0.14 * cos(uTime * 0.33 + uSeed * 7.0 - down * 1.4) + 0.045 * cos(uTime * 0.9 - down * 3.7 + way * 1.7));
   } }`;
 // Tiefsee: Gallerte statt Seifenblase. Je flacher man hindurchsieht, desto mehr davon liegt im Weg, und Licht von oben und hinten bleibt darin hängen
 const GEL = /* glsl */`{
@@ -112,7 +112,7 @@ const GEL = /* glsl */`{
         float far_ = length((fract(cell) - 0.5 - (dice - 0.5) * 0.5) * vec2(1.0, 0.8)), size_ = 0.16 + 0.20 * fract(dice.x * 7.3 + dice.y); mark_ = max(mark_, smoothstep(size_, size_ * 0.35, far_) * step(0.35, dice.y) * (i == 0 ? 1.0 : 0.7)); }
       mark_ *= smoothstep(0.03, 0.15, t) * (1.0 - 0.7 * skirt); glow += mark_ * 0.35;
     } else {   // Kristallqualle: fast nur Wasser, haarfeine Kanäle, der Rand leuchtet
-      float ray = abs(fract(turn_ * 88.0 + (soft_.a - 0.5) * 0.25) - 0.5); mark_ = smoothstep(0.40, 0.49, ray) * smoothstep(0.16, 0.30, t) * 0.55; dense *= 0.62; float bead = smoothstep(0.35, 0.10, abs(fract(turn_ * 88.0) - 0.5)); mark_ = max(mark_, smoothstep(0.955, 0.985, t) * bead); glow += smoothstep(0.955, 1.0, t) * bead * 2.0;
+      float bent_ = turn_ * 88.0 + 0.45 * sin(a * 9.0 + uSeed * 5.0) + 0.30 * sin(a * 23.0 + t * 3.0) + (soft_.a - 0.5) * 0.9 * t, ray = abs(fract(bent_) - 0.5), own_ = fract(sin(floor(bent_ + 0.5) * 12.9898) * 43758.5453); mark_ = smoothstep(0.42, 0.495, ray) * smoothstep(0.10 + 0.35 * own_, 0.34 + 0.35 * own_, t) * (0.12 + 0.55 * own_) * (0.6 + 0.8 * fine_.a); dense *= 0.62; float bead = smoothstep(0.35, 0.10, abs(fract(turn_ * 88.0) - 0.5)); mark_ = max(mark_, smoothstep(0.955, 0.985, t) * bead); glow += smoothstep(0.955, 1.0, t) * bead * 2.0;
     }
     c = mix(c * (0.80 + 0.40 * soft_.b), uMark, mark_ * 0.92); alpha = 1.0 - exp(-dense * (0.75 + 0.6 * soft_.a) / ndv); alpha = max(alpha, 1.0 - (1.0 - alpha) * (1.0 - mark_ * 0.55 * (uPattern > 0.5 && uPattern < 1.5 ? 1.25 : 0.8))); alpha = max(alpha, skirt * 0.22); alpha += dots_ * 0.12 * (1.0 - mark_); c = mix(c, vec3(0.85, 0.90, 0.88), dots_ * 0.35 * (1.0 - mark_)); alpha *= mix(1.0, 0.50, inner);
   } else if (vPart.x > 1.6) { float knot = 0.6 + 0.7 * fine_.a; c = uInner * knot; alpha = 1.0 - exp(-0.42 / ndv); glow = 0.12; }

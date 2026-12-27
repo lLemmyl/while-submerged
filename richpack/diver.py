@@ -127,7 +127,8 @@ class Build:
 
 def folds(p, along, turns, deep, seed, where):
     """Falten im Neopren: Quer zum Arm oder Bein, gestaucht wo er sich beugt"""
-    a = np.arctan2(p[..., 0], p[..., 2]); q = np.stack([np.sin(a) * 1.3, np.cos(a) * 1.3, p[..., 1] * along], -1); n = fbm(q + seed, 3, seed); ridge = 1 - np.abs(np.sin((p[..., 1] * turns + n * 2.6) * TAU)); return deep * where * (ridge ** 2 - 0.4)
+    a = np.arctan2(p[..., 0], p[..., 2]); q = np.stack([np.sin(a) * 0.85, np.cos(a) * 0.85, p[..., 1] * along * 0.30], -1); n = fbm(q + seed, 2, seed); strong = smooth(fbm(q * 1.7 + seed * 3.1, 2, seed + 5), -0.20, 0.22)   # weiche Wülste mit engen Kehlen, jede läuft irgendwo aus
+    bulge = np.sqrt(np.sin((p[..., 1] * turns * 0.80 + n * 0.95) * TAU) ** 2 + 0.012); return deep * 1.45 * where * (0.25 + 0.75 * strong) * (bulge - 0.62)
 
 
 # ---- Körper
