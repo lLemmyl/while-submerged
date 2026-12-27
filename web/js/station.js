@@ -3,7 +3,7 @@
 import * as T from '../vendor/three.js';
 import { cylinder, part, random, strut, toyDrone, weld } from './models.js';
 import { tube } from './nature.js';
-import { GEAR, seaMaterial, uniforms } from './shaders.js';
+import { bulbs, GEAR, seaMaterial, uniforms } from './shaders.js';
 
 const V = (x, y, z) => new T.Vector3(x, y, z), TAU = Math.PI * 2, flat = [Math.PI / 2, 0, 0], smooth = T.MathUtils.smoothstep, clamp = T.MathUtils.clamp;
 const cream = '#ddd2b4', roof = '#5c7470', shade = '#9fa79f', dark = '#27343c', steel = '#8f9ea4', brass = '#cf9038', orange = '#e07a24', soil = '#3a2a1c', wood = '#8a6238';
@@ -314,7 +314,7 @@ export class Station {
       { float edge = pow(max(1.0 - abs(dot(normalize(vViewPosition), normalize(vNormal))), 0.0), 2.0); diffuseColor.a = 0.05 + 0.34 * edge; totalEmissiveRadiance += vec3(1.0, 0.66, 0.36) * uLit * (0.035 + 0.10 * edge);
         float dry = vPart.x > 1.2 ? uDry.z : uDry.x, level = mix(vPart.x > 1.2 ? 1.50 : 2.02, 0.84, dry), under = smoothstep(0.004, -0.004, vPart.y - level) * step(dry, 0.999);   // solange noch Wasser darin steht
         diffuseColor.a += 0.30 * under; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.10, 0.42, 0.44), under); totalEmissiveRadiance += vec3(0.25, 0.55, 0.55) * exp(-pow((vPart.y - level) / 0.008, 2.0)) * step(dry, 0.999) * step(0.001, dry); }` });
-    const light = new T.MeshBasicMaterial({ vertexColors: true });
+    const light = bulbs(new T.MeshBasicMaterial({ vertexColors: true }));
     light.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, uniforms, this.look);
       shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${LAND.vertexHead}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${LAND.vertex}`);

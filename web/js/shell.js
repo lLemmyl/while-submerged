@@ -96,7 +96,7 @@ export const shellMaterial = () => seaMaterial(new T.MeshStandardMaterial({ roug
     } else { diffuseColor.rgb = vec3(0.085, 0.050, 0.032) * (0.7 + 0.6 * grit.b); roughnessFactor = 0.55; }
   }` });
 
-export const pearlMaterial = () => seaMaterial(new T.MeshStandardMaterial({ color: '#ffffff', roughness: 0.24, metalness: 0.0, envMapIntensity: 1.5 }), { caustics: '0.45', fragment: /* glsl */`{
+export const pearlMaterial = () => seaMaterial(new T.MeshStandardMaterial({ color: '#ffffff', roughness: 0.24, metalness: 0.0, envMapIntensity: 1.5 }), { caustics: '0.45', skin: '', fragment: /* glsl */`{
     float facing = clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0); vec3 sheen = 0.5 + 0.5 * cos(6.28318 * (vec3(0.0, 0.33, 0.67) + facing * 0.85 + 0.12));
     diffuseColor.rgb = mix(vec3(0.70, 0.66, 0.62), vec3(0.62, 0.56, 0.60) + 0.22 * sheen, 0.75) * (0.80 + 0.20 * facing);
     totalEmissiveRadiance += (0.25 + 0.75 * sheen) * vec3(0.10, 0.085, 0.09) * (0.35 + pow(1.0 - facing, 2.0)); }` });   // tiefer Glanz: das Licht kommt aus mehreren Schichten

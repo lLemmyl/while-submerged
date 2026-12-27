@@ -64,7 +64,7 @@ export class Octopus {
   constructor(env) {
     this.env = env; this.group = new T.Group(); this.rnd = random(77);
     this.tint = { uDark: { value: new T.Color(LIVELY[0]) }, uLight: { value: new T.Color(LIVELY[1]) }, uRough: { value: 0 } };
-    const stone = seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), env.stone);
+    const stone = seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), { ...env.stone, skin: 'dress(REEF, 1.10, 0.35, 1.2, diffuseColor, nw, roughnessFactor, high);' });
     this.seats = ROCKS.map(({ at: [x, z], size, turn, stone: tones, skin }) => { const y = env.height(x, z), mesh = new T.Mesh(boulder(tones, size, turn, 0), stone); mesh.position.set(x, y, z); mesh.receiveShadow = true; this.group.add(mesh); return { x, y, z, size, turn, skin, mesh, c: Math.cos(turn), s: Math.sin(turn) }; });
     const skin = seaMaterial(new T.MeshStandardMaterial({ roughness: 0.50, metalness: 0.02, side: T.DoubleSide }), { relief: true, caustics: '0.6', skin: FLESH(5.0, 0.7), uniforms: this.tint, vertexHead: 'attribute vec3 aRest; attribute float aPale; varying vec3 vRest; varying float vPale;', vertex: 'vRest = aRest; vPale = aPale;',
       fragmentHead: /* glsl */`varying vec3 vRest; varying float vPale; uniform vec3 uDark, uLight; uniform float uRough;
@@ -77,7 +77,7 @@ export class Octopus {
         nw = normalize(nw + (vec3(small, grain, cloud(q * 120.0 + 31.0)) - 0.5) * (0.22 + 0.75 * uRough) * (1.0 - vPale) * near);   // auf dem Fels stellt sie die Haut zu kleinen Zotten auf
         roughnessFactor = mix(0.42, 0.85, uRough); }` });
     const [hide, eyes] = head(); this.head = new T.Group();
-    this.skull = new T.Mesh(hide, skin); this.eyes = new T.Mesh(eyes, seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.16 }), { caustics: '0.4' }));
+    this.skull = new T.Mesh(hide, skin); this.eyes = new T.Mesh(eyes, seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.16 }), { caustics: '0.4', skin: '' }));
     this.head.add(this.skull, this.eyes);
     this.limbs = new T.Mesh(this.weave(), skin); this.limbs.frustumCulled = false;
     this.group.add(this.head, this.limbs);

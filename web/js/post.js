@@ -33,6 +33,10 @@ const DEPTH = /* glsl */`
 const LIGHT = /* glsl */`
   varying vec2 vUv; ${DEPTH}
   uniform mat4 uWorld; uniform vec2 uTexel; uniform float uReach; uniform sampler2D tCaustic; uniform vec3 uSunDir; uniform float uTime;
+  #ifdef RICH
+  uniform highp sampler2DShadow tShade; uniform mat4 uShadeAt; uniform float uShadeOn;
+  float open(vec3 w) { vec3 q = (uShadeAt * vec4(w, 1.0)).xyz; if (uShadeOn < 0.5 || any(lessThan(q, vec3(0.0))) || any(greaterThan(q, vec3(1.0)))) return 1.0; return textureLod(tShade, vec3(q.xy, q.z - 0.0008), 0.0); }
+  #endif
   float jitter(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
   void main() {
     vec3 p = viewAt(vUv);
@@ -59,7 +63,11 @@ const LIGHT = /* glsl */`
     for (int i = 0; i < STEPS; i++) {
       vec3 w = eye + ray * reach * (float(i) + noise) / float(STEPS);
       vec2 q = w.xz - uSunDir.xz / uSunDir.y * w.y;
+      #ifdef RICH   // schmalere Strahlen, und wo ein Boot, ein Fels oder ein Wal davor ist, bleibt das Wasser dunkel
+      float beam = (0.35 * textureLod(tCaustic, q * 0.035 + uTime * 0.0035, 3.0).r + 1.15 * pow(textureLod(tCaustic, q * 0.052 - uTime * 0.0028, 1.6).r, 1.5)) * textureLod(tCaustic, q * 0.013 - uTime * 0.002, 2.0).r * open(w);
+      #else
       float beam = textureLod(tCaustic, q * 0.035 + uTime * 0.0035, 3.0).r * textureLod(tCaustic, q * 0.013 - uTime * 0.002, 2.0).r;
+      #endif
       light += beam * exp((min(w.y, 14.0) - 14.0) * 0.075);
     }
     light *= reach / float(STEPS) * (0.55 + 1.6 * pow(max(0.0, dot(ray, uSunDir) * 0.5 + 0.5), 3.0));
@@ -216,9 +224,9 @@ export class Post {
     this.caustic = material(CAUSTIC);
     // Je Grafikstufe ein eigener Lichtschacht-Shader: Ein Wechsel muss dann nichts neu übersetzen
     this.lighting = new Map();
-    this.lightFor = (light) => {
-      const defines = { SAMPLES: light || 1, STEPS: light > 10 ? 20 : 12 }, key = JSON.stringify(defines);
-      if (!this.lighting.has(key)) this.lighting.set(key, material(LIGHT, { uTexel: new T.Vector2(), uReach: 1 }, { defines }));
+    this.lightFor = (light, rich) => {
+      const defines = { SAMPLES: light || 1, STEPS: rich ? 36 : light > 10 ? 20 : 12, ...(rich && { RICH: 1 }) }, key = JSON.stringify(defines);
+      if (!this.lighting.has(key)) this.lighting.set(key, material(LIGHT, { uTexel: new T.Vector2(), uReach: 1, ...(rich && { tShade: null, uShadeAt: new T.Matrix4(), uShadeOn: 0 }) }, { defines }));
       return this.lighting.get(key);
     };
     this.blur = material(BLUR, { tSource: null, uStep: new T.Vector2() });
@@ -247,14 +255,14 @@ export class Post {
     this.half = bloom || lens ? make(1)[0] : null;
     this.lensTarget = lens ? make(1)[0] : null;
     this.chain = make(bloom ? LEVELS : 0);
-    this.light = this.lightFor(light);
+    this.light = this.lightFor(light, rich);
     this.final.uniforms.uSharpen.value = sharpen;
     if (this.w) this.setSize(this.w, this.h);
   }
 
   /** Alle Materialien, die render() mit diesen Einstellungen braucht */
-  materials({ light }) {
-    return [this.caustic, this.lightFor(light), this.blur, this.compose, this.lens, this.down, this.up, this.final];
+  materials({ light, rich }) {
+    return [this.caustic, this.lightFor(light, rich), this.blur, this.compose, this.lens, this.down, this.up, this.final];
   }
 
   /** Legt den Shader eines Materials an, siehe Scene.compile */
@@ -274,6 +282,12 @@ export class Post {
     size(this.target, w, h);
     for (const t of [this.half, this.lensTarget, ...this.lights]) if (t) size(t, w / 2, h / 2);
     this.chain.forEach((t, i) => size(t, w / 2 ** (i + 1), h / 2 ** (i + 1)));
+  }
+
+  /** Auf der höchsten Stufe werfen Dinge auch im Wasser Schatten: Schattenkarte der Sonne für die Lichtschächte */
+  shade(sun) {
+    const u = this.light?.uniforms; if (!u?.uShadeOn) return;
+    const map = sun?.castShadow ? sun.shadow.map?.depthTexture : null; u.uShadeOn.value = Number(Boolean(map)); u.tShade.value = map ?? null; if (map) u.uShadeAt.value.copy(sun.shadow.matrix);
   }
 
   /** Scharf von near bis far, dahinter und davor weich. */

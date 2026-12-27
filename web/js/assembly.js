@@ -5,7 +5,7 @@ import * as T from '../vendor/three.js';
 import { createDiver } from './diver.js';
 import { ball, can, dark, ring, V } from './forms.js';
 import { createDrone, part, random, soften, weld } from './models.js';
-import { seaMaterial, uniforms } from './shaders.js';
+import { NEOPRENE, seaMaterial, uniforms } from './shaders.js';
 import { DOCK, GARDEN, LAB, PIECES, screw, screws } from './station.js';
 
 /** Acht Einstellungen: Blick nach oben, der große Raum setzt auf, alles hängt, verschrauben, Baum und Kuppel, abpumpen, Lichter, die ganze Station */
@@ -82,7 +82,7 @@ export class Assembly {
     this.rig = env.meridian.rigging(); for (const [mesh] of this.rig) this.group.add(mesh);
     this.water = new T.Mesh(new T.CircleGeometry(1, 72).rotateX(-Math.PI / 2), new T.ShaderMaterial({ ...SURFACE, transparent: true, depthWrite: false, side: T.DoubleSide, uniforms: { uTime: uniforms.uTime, tCaustic: uniforms.tCaustic, uSize: { value: 1 }, uFade: { value: 1 } } })); this.water.renderOrder = 2; this.water.visible = false; here.add(this.water);
     this.drones = [0, 1, 2].map((id) => { const d = createDrone(id); if (id === 1) d.paint.color.set('#e8b52c'); d.group.scale.setScalar(0.82); d.mark.visible = false; d.group.traverse((o) => { o.frustumCulled = false; }); here.add(d.group); return d; });
-    this.crew = CREW.map(() => { const d = createDiver({ whole: true, dress: (c) => seaMaterial(c, { caustics: '0.6' }) }); d.group.scale.setScalar(0.62); here.add(d.group); return d; });
+    this.crew = CREW.map(() => { const d = createDiver({ whole: true, dress: (c) => seaMaterial(c, { caustics: '0.6', skin: NEOPRENE }) }); d.group.scale.setScalar(0.62); here.add(d.group); return d; });
     this.glow = [0, 1].map(() => { const mesh = new T.Mesh(new T.PlaneGeometry(1, 1), new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, uniforms: { uPower: { value: 0 } }, vertexShader: 'varying vec2 vAt; void main() { vAt = uv * 2.0 - 1.0; gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position, 1.0); }',
       fragmentShader: 'varying vec2 vAt; uniform float uPower; void main() { float d = length(vAt); if (d > 1.0) discard; float soft = 1.0 - d; gl_FragColor = vec4((vec3(1.0, 0.72, 0.42) * pow(soft, 4.0) * 0.20 + vec3(3.2, 3.4, 4.0) * smoothstep(0.050, 0.012, d) + vec3(1.0, 0.85, 0.7) * exp(-abs(vAt.y) * 70.0) * soft * soft * 0.5) * uPower, 1.0); }' })); mesh.renderOrder = 6; here.add(mesh); return mesh; });
     // Am Flansch entlang läuft der Brenner

@@ -10,12 +10,36 @@ export const uniforms = { uTime: { value: 0 }, uCaustics: { value: 1 }, tCaustic
   uSpot: { value: [0, 1].map(() => new T.Vector4(0, 0, 0, 0)) }, uSpotWay: { value: [0, 1].map(() => new T.Vector3(0, 0, 1)) },   // Suchscheinwerfer an der Meridian: Ort, Stärke und Richtung, siehe fixtures.js
   uTide: { value: [0, 1, 2, 3].map(() => new T.Vector4(0, 0, 0, 0)) }, uTidePart: { value: 1 }, uBloom: { value: 0 },   // Meeresleuchten: vier Lichtwellen (Ort, Halbmesser, Stärke), ihre Breite und wie viel leuchtet, siehe plankton.js
   uFine: { value: 1e3 },   // bis zu welcher Entfernung schwache Rechner feine Steinmuster und Lichtnetze zeichnen, darüber hinaus nur noch ihren Mittelwert
+  uRich: { value: 0 },   // 1 auf der höchsten Stufe, für Shader ohne eigene Fassung (Lichtkegel)
   uGust: { value: new T.Vector4(0, 0, 0, 0) } };   // Stoß seiner Fluke, in den Maßen der Umgebung: Pflanzen weichen ihm aus
 
 /** Auf der niedrigsten Stufe können die Shader Feines in der Ferne weglassen (uFine), siehe TRIM in governor.js. Alle anderen Stufen rechnen es ohne jede Abfrage */
 export const frugal = { on: false };
 /** Die Stufe über „Ultra“ (beyond): feine Struktur und Ablagerungen auf allem, trüberes Wasser. Alle anderen Stufen bekommen davon keine Zeile */
 export const rich = { on: false };
+/** Leuchtendes: Auf der höchsten Stufe ein heißer Kern hinter mattem Glas mit Spiegelung am Rand, sonst wie immer eine gleichmäßig helle Fläche */
+export function bulbs(material) {
+  const before = material.onBeforeCompile, key = material.customProgramCacheKey?.() ?? '';
+  material.onBeforeCompile = (shader, renderer) => {
+    before?.call(material, shader, renderer);
+    if (!rich.on) return;
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLampN, vLampV;').replace('#include <project_vertex>', `#include <project_vertex>
+      { vec3 n = normal;
+      #ifdef USE_INSTANCING
+        n = mat3(instanceMatrix) * n;
+      #endif
+      vLampN = normalMatrix * n; vLampV = -mvPosition.xyz; }`);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLampN, vLampV;').replace('#include <opaque_fragment>', `{
+      vec3 v = normalize(vLampV), n = normalize(vLampN); float f = abs(dot(v, n)), power = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b)); vec3 tone = outgoingLight / max(power, 1e-4);
+      vec3 hot = mix(tone * tone * vec3(1.0, 0.86, 0.80), mix(tone, vec3(1.0), 0.45), smoothstep(0.55, 1.0, f));
+      vec3 lamp = hot * power * (0.16 + 0.55 * f + 1.9 * pow(f, 9.0));
+      vec3 up = normalize((vec4(reflect(-v, n), 0.0) * viewMatrix).xyz); lamp += vec3(0.05, 0.16, 0.18) * pow(1.0 - f, 3.0) + vec3(0.5, 0.8, 0.8) * smoothstep(0.93, 0.98, dot(up, normalize(vec3(-0.7, 2.4, -0.5))));
+      outgoingLight = lamp; }
+      #include <opaque_fragment>`);
+  };
+  material.customProgramCacheKey = () => `${key}${rich.on ? 'glas' : ''}`;
+  material.userData.glows = true; return material;
+}
 
 // Farbe des offenen Wassers je Blickrichtung. Himmel, Nebel und Spiegelungen benutzen dieselbe Funktion,
 // deshalb lösen sich entfernte Dinge nahtlos im Wasser auf.
@@ -167,7 +191,7 @@ void gear(float scale, float age, inout vec4 color, inout vec3 n, inout float ro
   color.rgb = mix(color.rgb, c.color * 0.8, bloom * 0.7); metal *= 1.0 - 0.8 * bloom; rough = mix(rough, 0.88, bloom);
   // Fahnen: Was aus Fugen und Kratzern läuft, zieht nach unten
   float run = texture2D(tRock, vec2((stuck.x + stuck.z) * scale * 1.35 + 0.2 * h.a, stuck.y * scale * 0.11)).a * 0.6 + 0.4 * texture2D(tRock, vec2((stuck.x - stuck.z) * scale * 2.9, stuck.y * scale * 0.21 + 0.4)).a;
-  run = smoothstep(0.52, 0.70, run) * upright * age; color.rgb = mix(color.rgb, color.rgb * vec3(0.42, 0.33, 0.22), run * 0.65); rough = mix(rough, 0.86, run * 0.6);
+  run = smoothstep(0.52, 0.70, run) * smoothstep(0.72, 0.95, upright) * age; color.rgb = mix(color.rgb, color.rgb * vec3(0.42, 0.33, 0.22), run * 0.65); rough = mix(rough, 0.86, run * 0.6);
   // Kalkpunkte und dünner Bewuchs
   float dot_ = smoothstep(0.655, 0.685, h.b) * smoothstep(0.50, 0.60, g.b) * age; color.rgb = mix(color.rgb, vec3(0.46, 0.43, 0.36), dot_ * 0.8); rough = mix(rough, 0.95, dot_); metal *= 1.0 - dot_;
 }`;
@@ -199,6 +223,11 @@ export const FLESH = (scale, deep = 0.5) => `dress(HIDE, ${scale.toFixed(2)}, 0.
 /** Fischhaut: Wo die Form es sagt (vWear.z), liegen Schuppen wie Dachziegel übereinander und schillern je nach Blickwinkel */
 export const SCALY = (size) => `if (vWear.z > 0.01) scales(${size.toFixed(4)}, vWear.z, diffuseColor, nw, roughnessFactor); else { roughnessFactor = 0.42; } metalnessFactor *= 0.35; high = 0.5;
   totalEmissiveRadiance += diffuseColor.rgb * vec3(0.10, 0.12, 0.12) * (1.0 - vWear.z) * smoothstep(-0.2, 0.8, abs(nw.y) + 0.3);`;
+/** Neopren: feines Gestrick, Falten quer zu Armen und Beinen, dunkle Wasserflecken, abgeriebene Stellen. In Metern des Tauchers */
+export const NEOPRENE = `{ float dark_ = 1.0 - smoothstep(0.02, 0.06, dot(diffuseColor.rgb, vec3(0.33))); vec3 q = stuck; float ringed = texture2D(tRock, vec2(atan(q.x, q.z) * 0.32, q.y * 3.4)).a, deep_ = texture2D(tRock, vec2(atan(q.x, q.z) * 0.32, q.y * 3.4 + 0.035)).a, near_ = smoothstep(3.0, 0.8, distance(cameraPosition, vWorld));
+  nw = normalize(nw + vTurned * vec3(0.0, (ringed - deep_) * 3.2, 0.0)); vec2 knit = vec2(dot(q, vec3(1.0, 0.0, 1.0)), q.y) * 2100.0, loop = sin(knit) * smoothstep(1.6, 0.5, max(fwidth(knit.x), fwidth(knit.y)));
+  nw = normalize(nw + vTurned * vec3(loop.x, loop.y, loop.x) * 0.10 * near_); diffuseColor.rgb *= (0.74 + 0.52 * ringed) * (0.90 + 0.10 * loop.x * loop.y); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.45, smoothstep(0.54, 0.66, texture2D(tRock, q.xy * 2.3 + q.z).a) * 0.5 * (1.0 - dark_));
+  diffuseColor.rgb += dark_ * 0.012; roughnessFactor = 0.78 - 0.18 * dark_; float graze = pow(1.0 - abs(dot(nw, normalize(cameraPosition - vWorld))), 3.0); diffuseColor.rgb += (diffuseColor.rgb + 0.02) * graze * 0.5; high = ringed; }`;
 const PLAIN = 'dress(PAINT, 0.55, 0.0, 0.55, diffuseColor, nw, roughnessFactor, high);';
 /** scale: Fotokacheln je Meter, age: 0 = fast neu bis 1 = alt */
 export const GEAR = (scale, age) => `gear(${scale.toFixed(2)}, ${age.toFixed(2)}, diffuseColor, nw, roughnessFactor, metalnessFactor, high);`;
@@ -415,11 +444,14 @@ export const CONE_VERTEX = /* glsl */`
     gl_Position = projectionMatrix * mv;
   }`;
 export const CONE_FRAGMENT = /* glsl */`
-  varying vec2 vUv; varying vec3 vN, vV, vW; uniform sampler2D tSand; uniform float uTime; uniform vec3 uTint;
+  varying vec2 vUv; varying vec3 vN, vV, vW; uniform sampler2D tSand; uniform float uTime, uRich; uniform vec3 uTint;
   void main() {
-    float soft = pow(abs(dot(normalize(vN), normalize(vV))), 1.6);   // an den Rändern weich auslaufen
+    float soft = pow(abs(dot(normalize(vN), normalize(vV))), mix(1.6, 3.6, uRich));   // an den Rändern weich auslaufen
     float dust = 0.55 + 0.9 * texture2D(tSand, vW.xz * 0.16 + vW.y * 0.1 + uTime * 0.012).a;
     float fade = pow(max(vUv.y, 0.0), 2.4);
+    if (uRich > 0.5) {   // Schwebeteilchen treiben durch den Kegel, die Helligkeit nimmt mit dem Quadrat der Entfernung ab
+      float far = 1.0 - vUv.y, murk = texture2D(tSand, vW.xy * 0.23 + vec2(uTime * 0.010, -uTime * 0.017)).a * texture2D(tSand, vW.zy * 0.57 - uTime * 0.013).a * 3.2;
+      gl_FragColor = vec4(uTint * mix(vec3(1.0), vec3(0.55, 0.95, 0.92), far), soft * murk * 0.62 / (1.0 + far * far * 26.0) * smoothstep(1.0, 0.72, far)); return; }
     gl_FragColor = vec4(uTint, fade * soft * dust * 0.34);
   }`;
 

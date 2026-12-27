@@ -2,7 +2,7 @@
 import * as T from '../vendor/three.js';
 import { gear, TURN, turning } from './gear.js';
 import { LAMPS, PAINTS, STICKERS } from './look.js';
-import { CONE_FRAGMENT, CONE_VERTEX, LED_FRAGMENT, LED_VERTEX, MARK_FRAGMENT, GEAR, RAY_VERTEX, seaMaterial, uniforms } from './shaders.js';
+import { bulbs, CONE_FRAGMENT, CONE_VERTEX, LED_FRAGMENT, LED_VERTEX, MARK_FRAGMENT, GEAR, RAY_VERTEX, seaMaterial, uniforms } from './shaders.js';
 
 export function random(seed) {
   let a = seed * 2654435761 >>> 0;
@@ -367,12 +367,12 @@ function droneParts() {
     domeMaterial: new T.MeshPhysicalMaterial({ color: '#0d4a63', metalness: 0.1, roughness: 0.04, clearcoat: 1,
       transparent: true, opacity: 0.62, envMapIntensity: 3 }),
     insideMaterial: new T.ShaderMaterial({ uniforms: { uTime: uniforms.uTime, uWake: uniforms.uWake }, vertexShader: LED_VERTEX, fragmentShader: LED_FRAGMENT, side: T.DoubleSide }),
-    portMaterial: new T.MeshBasicMaterial({ color: new T.Color(3.5, 0.25, 0.15) }),
-    starMaterial: new T.MeshBasicMaterial({ color: new T.Color(0.2, 3.2, 0.7) }),
-    beaconMaterial: new T.MeshBasicMaterial({ color: new T.Color(5, 1.2, 0.5) }),
-    lampMaterial: new T.MeshBasicMaterial({ color: new T.Color(2.2, 2, 1.35) }),
+    portMaterial: bulbs(new T.MeshBasicMaterial({ color: new T.Color(3.5, 0.25, 0.15) })),
+    starMaterial: bulbs(new T.MeshBasicMaterial({ color: new T.Color(0.2, 3.2, 0.7) })),
+    beaconMaterial: bulbs(new T.MeshBasicMaterial({ color: new T.Color(5, 1.2, 0.5) })),
+    lampMaterial: bulbs(new T.MeshBasicMaterial({ color: new T.Color(2.2, 2, 1.35) })),
     coneMaterial: new T.ShaderMaterial({ vertexShader: CONE_VERTEX, fragmentShader: CONE_FRAGMENT,
-      uniforms: { uTime: uniforms.uTime, tSand: uniforms.tSand, uTint: { value: new T.Color(1, 0.9, 0.66) } }, transparent: true,
+      uniforms: { uTime: uniforms.uTime, uRich: uniforms.uRich, tSand: uniforms.tSand, uTint: { value: new T.Color(1, 0.9, 0.66) } }, transparent: true,
       depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide }),
   };
   shared.details = shared.bare;

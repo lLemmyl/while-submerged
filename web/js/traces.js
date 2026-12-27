@@ -4,7 +4,7 @@
 import * as T from '../vendor/three.js';
 import { crystalGeometry, cylinder, lump, part, random, strut, weld } from './models.js';
 import { tube } from './nature.js';
-import { GEAR as OLD, seaMaterial, uniforms } from './shaders.js';
+import { bulbs, GEAR as OLD, seaMaterial, uniforms } from './shaders.js';
 
 const TAU = Math.PI * 2, V = (x, y, z) => new T.Vector3(x, y, z), flat = [Math.PI / 2, 0, 0], side = [0, 0, Math.PI / 2];
 const steel = '#8f9ea4', dark = '#27343c', brass = '#a86f2c', orange = '#b8601f', wood = '#7d5a38', cream = '#cfc6b0', blue = '#3f7f96', rubber = '#141b20';
@@ -305,19 +305,19 @@ export class Traces {
       m.onBeforeCompile = (shader) => {
         Object.assign(shader.uniforms, uniforms, this.look);
         shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${look.vertexHead} varying float vSpan, vFace;`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${look.vertex}\nvSpan = length(position - aRoot); vFace = abs(dot(normal, normalize((inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz - transformed)));`);
-        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${look.fragmentHead} uniform float uTime; varying float vSpan, vFace;`).replace('#include <color_fragment>', `#include <color_fragment>\n${code}`);
+        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${look.fragmentHead} uniform float uTime, uRich; varying float vSpan, vFace;`).replace('#include <color_fragment>', `#include <color_fragment>\n${code}`);
       };
       m.customProgramCacheKey = () => code;
       return m;
     };
     // vPhase: 0 brennt ruhig, 0 bis 1 atmet, ab 2 läuft ein Licht das Kabel entlang (nur wenn ein Programm läuft), unter 0 blinkt es wie an einem Rechner
-    const lamps = glow({ color: new T.Color(1.25, 1.18, 1.05) }, /* glsl */`{ float b = 1.0;
+    const lamps = bulbs(glow({ color: new T.Color(1.25, 1.18, 1.05) }, /* glsl */`{ float b = 1.0;
       if (vPhase >= 2.0) b = 0.50 + 0.12 * sin(uTime * 1.3) + uRun * 1.9 * pow(fract((vPhase - 2.0) * 2.0 - uTime * 0.8), 5.0);
       else if (vPhase > 0.0) b = 0.80 + 0.32 * sin(uTime * 1.9 + vPhase * 9.0);
       else if (vPhase < -29.0) b = 0.25 + 1.1 * step(0.55, fract(uTime * 0.42 - vPhase * 0.21));
       else if (vPhase < 0.0) b = 0.35 + 0.85 * step(0.30, fract(sin(floor(uTime * 2.3 - vPhase * 0.37) * 7.1 + vPhase * 3.7) * 43.7));
-      diffuseColor.rgb *= b; }`);
-    const beams = glow({ transparent: true, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide, fog: false }, 'diffuseColor.rgb *= 0.16 * pow(clamp(1.0 - vSpan / 2.7, 0.0, 1.0), 1.6) * smoothstep(0.02, 0.85, vFace);');
+      diffuseColor.rgb *= b; }`));
+    const beams = glow({ transparent: true, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide, fog: false }, 'if (uRich > 0.5) diffuseColor.rgb *= 0.30 * pow(vFace, 3.4) / (1.0 + vSpan * vSpan * 2.2) * smoothstep(2.7, 1.6, vSpan); else diffuseColor.rgb *= 0.16 * pow(clamp(1.0 - vSpan / 2.7, 0.0, 1.0), 1.6) * smoothstep(0.02, 0.85, vFace);');
     const glass = seaMaterial(new T.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.03, metalness: 0.1, transparent: true, opacity: 0.16, envMapIntensity: 4, depthWrite: false }), { ...look, uniforms: this.look, caustics: '0.0',
       fragment: '{ float edge = pow(max(1.0 - abs(dot(normalize(vViewPosition), normalize(vNormal))), 0.0), 2.0); diffuseColor.rgb *= vec3(0.62, 0.90, 0.93); diffuseColor.a = 0.06 + 0.40 * edge; }' });
     this.group = new T.Group();

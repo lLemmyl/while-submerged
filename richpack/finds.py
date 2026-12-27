@@ -57,8 +57,8 @@ def make_crystal(key):
         put(tip)
         for level in range(2): faces.extend((n + level * 6 + k, n + level * 6 + 6 + k, n + level * 6 + 6 + (k + 1) % 6, n + level * 6 + (k + 1) % 6) for k in range(6))
         faces.extend((n + 12 + k, n + 18, n + 12 + (k + 1) % 6) for k in range(6))
-    spike(0, 0, 0.115, 0.62, 0.05, 0.3); spike(0.10, 0.05, 0.078, 0.41, 0.42, 0.4); spike(-0.10, 0.07, 0.072, 0.37, 0.45, 2.5); spike(-0.05, -0.12, 0.066, 0.33, 0.42, 4.3); spike(0.09, -0.09, 0.052, 0.26, 0.55, 5.6); spike(0.02, 0.13, 0.05, 0.27, 0.40, 1.5)
-    for k in range(20): a = k * 2.399; d = rnd.uniform(0.11, 0.24); spike(math.cos(a) * d, math.sin(a) * d, rnd.uniform(0.016, 0.034), rnd.uniform(0.07, 0.17), rnd.uniform(0.25, 0.85), a)
+    spike(0, 0, 0.080, 0.62, 0.05, 0.3); spike(0.085, 0.045, 0.058, 0.47, 0.30, 0.4); spike(-0.085, 0.055, 0.052, 0.41, 0.36, 2.5); spike(-0.035, -0.10, 0.050, 0.36, 0.38, 4.3); spike(0.085, -0.08, 0.040, 0.30, 0.50, 5.6); spike(0.02, 0.12, 0.042, 0.33, 0.36, 1.5); spike(-0.13, -0.03, 0.036, 0.25, 0.62, 3.3); spike(0.055, 0.0, 0.034, 0.53, 0.10, 1.0)
+    for k in range(64): a = k * 2.399; d = 0.07 + 0.20 * math.sqrt((k + 1) / 64) * rnd.uniform(0.8, 1.05); grow = rnd.random() ** 2; spike(math.cos(a) * d, math.sin(a) * d, 0.009 + 0.020 * grow, 0.045 + 0.13 * grow + 0.05 * (0.25 - d) / 0.2, rnd.uniform(0.10, 0.95), a)
     m = Mesh(np.array(points), faces); m = change(m, ("BEVEL", {"width": 0.0022, "segments": 1, "limit_method": "ANGLE"}), ("TRIANGULATE", {}), carry=False); store(key, m, np.repeat((0.55 + 0.45 * smooth(m.p[:, 1], 0.0, 0.25))[:, None], 3, 1), reach=0.12, floor=True)
 
 
@@ -261,6 +261,22 @@ def make_bones(key):
     def how(p, n, c):
         f = fbm(p * 6, 5, 3); pit, _, m = cells(p / 0.055, 4, 0.9); hole = smooth(pit, 0.30, 0.12) * (m > 0.5); color = lerp(rgb("#cfc3a2"), rgb("#7d6f4e"), smooth(f, 0.0, 0.32)); color = lerp(color, rgb("#48552c"), smooth(fbm(p * 3 + 5, 4, 8), 0.02, 0.22) * smooth(n[:, 1], -0.2, 0.5) * 0.8); color = lerp(color, rgb("#b98a86"), smooth(fbm(p * 4 + 9, 3, 2), 0.12, 0.25) * 0.6); return 0.012 * f - 0.010 * hole, color * (1 - 0.6 * hole)[:, None]
     touch(key, how)
+
+
+def make_den(key):   # Fels der Krake: Er behält seine Höhe, damit die Arme aufliegen. Alles Neue geht nach innen
+    base = dict(np.load(f"{TARGET}/../fein/{key}.npz")); m = Mesh(base["p"].astype(float), base["f"].astype(int)); m = change(m, ("SUBSURF", {"levels": 1, "render_levels": 1, "subdivision_type": "SIMPLE"}), ("TRIANGULATE", {}), carry=False); m.f = np.asarray(m.f)
+    p = m.p; one, two, mark = cells(p * 5.5 + fbm(p * 4, 3, 2)[:, None] * 0.7, 3, 0.9); split = smooth(two - one, 0.09, 0.0) * smooth(fbm(p * 2.2, 3, 7), -0.05, 0.15); pit, _, r = cells(p / 0.055, 9, 0.9); hole = smooth(pit, 0.36, 0.10) * (r > 0.62); top = smooth(p[:, 1], -0.02, 0.08); ledge = np.abs(noise(p * [2.5, 11, 2.5], 4))
+    push(m, -0.040 * split * top - 0.024 * hole - 0.018 * ledge + 0.016 * fbm(p * 14, 4, 5)); m = slim(m, 60000); m.f = np.asarray(m.f); p = m.p
+    g = fbm(p * 5, 4, 8); c = lerp(rgb("#6b6152"), rgb("#a59a80"), smooth(g, -0.2, 0.25)); c = lerp(c, rgb("#8a4a58"), 0.75 * smooth(fbm(p * 3.4 + 4, 4, 2), 0.05, 0.20)); c = lerp(c, rgb("#5b6a35"), 0.6 * smooth(fbm(p * 4 + 9, 3, 6), 0.08, 0.25)); store(key, m, c * (0.75 + 0.5 * fbm(p * 22, 3, 3))[:, None], reach=0.12)
+
+
+def make_clam(key):   # Riesenmuschel: schuppige Schalen, fleischiger Mantel, echte Perle. Woraus eine Stelle ist, steht in scaly
+    d = dict(np.load(f"{TARGET}/../fein/{key}.npz")); p, c = d["p"].astype(float), d["a_color"].astype(float); f = d["f"].astype(int); r, g, b = c.T; q = np.hypot(p[:, 0] / 1.5, (p[:, 2] - 0.22) / 1.22)
+    pearl = np.linalg.norm(p - [0, 1.06, 0.42], axis=1) < 0.315; mantle = ~pearl & (b > r * 1.05) & (q < 1.08) & (p[:, 1] > 0.35) & (p[:, 1] < 1.25); shell = ~pearl & ~mantle & (r > g) & (g > b) & (np.abs(p[:, 0]) < 1.95)
+    far = np.linalg.norm(p - [0, 0.55, -0.55], axis=1); ring = far * 7.5 + 0.35 * fbm(p * 2.0, 3, 4); saw = ring % 1; lip = 0.034 * saw ** 2 * smooth(saw, 1.0, 0.86); rough = fbm(p * 9, 4, 6); hole, _, m2 = cells(p / 0.06, 5, 0.9); worm = smooth(hole, 0.30, 0.1) * (m2 > 0.7)
+    out = np.where(shell, lip * smooth(far, 0.2, 0.9) + 0.020 * rough - 0.014 * worm, 0) + np.where(mantle, 0.020 * fbm(p * 7, 3, 9) + 0.006 * np.sin(q * 60 + 4 * fbm(p * 4, 2, 3)), 0); n = d["n"].astype(float); m = Mesh(p + n * out[:, None], f); m.f = f
+    dirt = lerp(rgb("#c9bfa4"), rgb("#7f7358"), smooth(rough, -0.1, 0.25)); dirt = lerp(dirt, rgb("#59683a"), 0.7 * smooth(fbm(p * 3 + 2, 4, 7), 0.02, 0.22)); dirt = lerp(dirt, rgb("#9a5a68"), 0.7 * smooth(fbm(p * 4 + 8, 4, 2), 0.08, 0.22)) * (0.55 + 0.55 * saw)[:, None]; c = np.where(shell[:, None], dirt, c)
+    d["p"], d["n"], d["a_color"], d["scaly"] = m.p, normals(m), np.clip(c, 0, 4).astype(np.float32), (pearl * 1.0 + mantle * 0.7 + shell * 0.4).astype(np.float32); np.savez(f"{TARGET}/{key}.npz", **d); print("NEU", key, len(f), "Dreiecke", pearl.sum(), mantle.sum(), shell.sum(), flush=True)
 
 
 for job in JOBS: name, key = job.split("=", 1); globals()[f"make_{name}"](key)

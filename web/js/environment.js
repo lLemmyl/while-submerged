@@ -12,7 +12,7 @@ import { lush } from './lush.js';
 import { Station, TOP } from './station.js';
 import { Traces } from './traces.js';
 import { named } from './polish.js';
-import { FLESH, SCALY, SKY_FRAGMENT, SNOW_FRAGMENT, SNOW_VERTEX, seaMaterial, uniforms } from './shaders.js';
+import { bulbs, FLESH, SCALY, SKY_FRAGMENT, SNOW_FRAGMENT, SNOW_VERTEX, seaMaterial, uniforms } from './shaders.js';
 
 // Der Meeresboden auf der höchsten Stufe: Sand, Rippeln, Muschelbruch, Korallenschutt und an steilen Stellen Fels
 const GROUND = /* glsl */`
@@ -436,7 +436,14 @@ export class Environment {
     add(starfish(), 34, ['#d8552c', '#c83a52', '#d89a3c', '#5a6fc0'], CLEAR - 0.4, 14, [0.6, 1.3], { sink: -0.02, cast: false, form: ['starfish'], extra: { caustics: '0.5' } });
     const tentacles = (k) => ({ ...TIP, caustics: '0.7', silt: '0.0', skin: FLESH(2.2, 0.35), vertex: sway('0.35', 'vTip = color.r;'),
       fragment: `${pale} ${soft} diffuseColor.rgb = pow(max(diffuseColor.rgb, 0.0), vec3(1.5 - 0.5 * tip)) * (0.92 - 0.22 * smoothstep(0.75, 1.0, tip));   // unten satter, die Spitzen nicht weiß
-        totalEmissiveRadiance += diffuseColor.rgb * tip * thin * ${k};` });
+        totalEmissiveRadiance += diffuseColor.rgb * tip * thin * ${k};
+        #ifdef RICH
+          float foot = smoothstep(0.17, 0.08, tip), arm = smoothstep(0.14, 0.40, tip);   // der Fuß ist ledrig, mit senkrechten Falten und Warzen, die Arme sind milchig und lassen Licht durch
+          vec3 own_ = vColor.rgb; float fold_ = sin(atan(vRaw.z, vRaw.x) * 46.0 + sin(vRaw.y * 40.0) * 0.8), wart = smoothstep(0.56, 0.68, texture2D(tRock, vec2(atan(vRaw.z, vRaw.x) * 1.9, vRaw.y * 5.0)).a);
+          diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.34, 0.20, 0.13), vec3(0.42, 0.34, 0.22), wart) * (0.62 + 0.20 * fold_ + 0.35 * wart), foot);
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.80 + vec3(0.13, 0.12, 0.10), arm * 0.55 * (1.0 - smoothstep(0.80, 0.95, tip))); diffuseColor.rgb *= 0.86 + 0.14 * sin(tip * 95.0) * arm;
+          float veil_ = pow(1.0 - abs(dot(nw, normalize(cameraPosition - vWorld))), 2.0); totalEmissiveRadiance += (diffuseColor.rgb * 0.8 + 0.03) * vec3(0.55, 0.85, 0.85) * veil_ * arm * 0.32;
+        #endif` });
     const homes = add(anemone(), 34, ['#39c6b4', '#e26aa4', '#8f7bff', '#e8b24a'], near, 15, [0.7, 1.6], { form: ['anemone'], extra: tentacles('0.9') });
     // Die drei mit den Clownfischen sieht man sich aus der Nähe an, sie sind deshalb viel feiner. Dafür fallen drei andere weg
     const fine = new T.InstancedMesh(weld(anemone(true)), homes.material, ANEMONES.length);
@@ -480,7 +487,16 @@ export class Environment {
           { vec2 r = rockRelief(vWorld * 0.7, nw, 2.2); diffuseColor.rgb *= 0.4 + 1.6 * r.x;
             diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.28, 0.06), smoothstep(0.55, 0.7, r.y) * 0.7);
             float crack = pow(max(1.0 - r.x, 0.0), 4.0) * 3.0;
-            totalEmissiveRadiance += vec3(3.2, 0.62, 0.08) * (smoothstep(0.85, 1.35, vRock.y) * 0.8 + crack * smoothstep(-0.6, 1.2, vRock.y)) * (0.8 + 0.2 * sin(uTime * 3.0 + vWorld.x)); ${FLOW.body} }` }));
+            #ifdef RICH
+              // Unter der erkalteten Kruste glüht es: hell nur in den tiefen Rissen und innen am Rand, dazwischen bleibt das Gestein schwarz
+              float ember = texture2D(tRock, vRock.xy * 0.62 + vRock.z * 0.31).a, split = texture2D(tRock, vRock.zy * 1.9 + vRock.x * 0.7).a, heat = smoothstep(0.35, 1.38, vRock.y + (ember - 0.5) * 1.1);
+              float gap = smoothstep(0.50, 0.34, split * 0.62 + r.y * 0.38), glow = heat * heat * (0.10 + 0.90 * gap) + smoothstep(1.22, 1.31, vRock.y) * 0.35 * (0.3 + gap);
+              glow *= 0.82 + 0.18 * sin(uTime * 1.7 + vWorld.x * 2.0 + ember * 9.0); diffuseColor.rgb *= 1.0 - 0.6 * heat;
+              totalEmissiveRadiance += vec3(2.9, 0.0, 0.0) * smoothstep(0.02, 0.60, glow) * glow + vec3(0.0, 1.0, 0.0) * smoothstep(0.22, 0.95, glow) * glow + vec3(0.0, 0.0, 0.30) * smoothstep(0.55, 1.1, glow);
+            #else
+            totalEmissiveRadiance += vec3(3.2, 0.62, 0.08) * (smoothstep(0.85, 1.35, vRock.y) * 0.8 + crack * smoothstep(-0.6, 1.2, vRock.y)) * (0.8 + 0.2 * sin(uTime * 3.0 + vWorld.x));
+            #endif
+            ${FLOW.body} }` }));
       mesh.position.set(x, height(x, z) + 1.1 * s, z);
       mesh.scale.setScalar(s);
       this.group.add(mesh);
@@ -500,10 +516,24 @@ export class Environment {
         metalnessFactor *= 1.0 - max(worn, moss); roughnessFactor = mix(0.5, 0.95, max(worn, moss)); }` });
 
     const base = height(...STATION) + 0.05, home = this.station = (this.base = new Station((x, z) => height(STATION[0] + x, STATION[1] + z) - base)).group;
-    this.steel = seaMaterial(standard({ roughness: 0.4, metalness: 0.45 }), { relief: true, silt: '0.6', skin: dress('RUSTY', '0.4', '0.25', '0.6'),
+    this.steel = seaMaterial(standard({ roughness: 0.4, metalness: 0.45 }), { relief: true, silt: '0.6', skin: `float cloth = smoothstep(0.050, 0.020, distance(vColor.rgb, vec3(0.2747, 0.0844, 0.0075)));
+        if (cloth > 0.5) {   // Segeltuch: Gewebe, Falten zu den Ecken hin, ausgeblichen und an den Rändern voller Algen
+          vec2 q = stuck.xz; float wave_ = texture2D(tRock, q * vec2(0.42, 0.13)).a, crease = texture2D(tRock, q * vec2(0.9, 0.31) + 0.4).a, near_ = smoothstep(3.5, 1.0, distance(cameraPosition, vWorld));
+          nw = normalize(nw + vTurned * vec3((texture2D(tRock, (q + vec2(0.05, 0.0)) * vec2(0.42, 0.13)).a - wave_) * 1.6 + (texture2D(tRock, (q + vec2(0.02, 0.0)) * vec2(0.9, 0.31) + 0.4).a - crease) * 1.1, 0.0, (texture2D(tRock, (q + vec2(0.0, 0.05)) * vec2(0.42, 0.13)).a - wave_) * 0.8));
+          vec2 yarn = sin(q * 1150.0); nw = normalize(nw + vTurned * vec3(yarn.x, 0.0, yarn.y) * 0.10 * near_ * smoothstep(1.4, 0.4, fwidth(q.x * 1150.0)));
+          diffuseColor.rgb = mix(vec3(0.30, 0.235, 0.145), vec3(0.17, 0.125, 0.070), smoothstep(0.35, 0.65, wave_)) * (0.80 + 0.40 * crease); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.055, 0.070, 0.030), smoothstep(0.55, 0.70, texture2D(tRock, q * 0.6 + 0.2).a) * 0.65); roughnessFactor = 0.95; metalnessFactor = 0.0;
+        } else { ${dress('RUSTY', '0.4', '0.25', '0.6')} }`,
       fragment: '{ vec2 r = rockRelief(vWorld * 0.8, nw, 0.12); diffuseColor.rgb *= 0.55 + 0.7 * r.x; }' });
-    this.light = new T.MeshBasicMaterial({ vertexColors: true, color: new T.Color(1.25, 1.15, 1.0) });
-    this.coral = seaMaterial(standard({ roughness: 0.75, side: T.DoubleSide }), { relief: true, silt: '0.15', skin: dress('CRUST', '1.6', '0.0', '0.8'), fragment: '{ vec2 r = rockRelief(vWorld * 1.7, nw, 0.7); diffuseColor.rgb *= 0.65 + 0.7 * r.x; }' });
+    this.light = bulbs(new T.MeshBasicMaterial({ vertexColors: true, color: new T.Color(1.25, 1.15, 1.0) }));
+    // vWear.z sagt bei der Riesenmuschel, woraus sie besteht (siehe make_clam in finds.py): Perle, Mantel oder Schale. Alles andere ist Koralle
+    this.coral = seaMaterial(standard({ roughness: 0.75, side: T.DoubleSide }), { relief: true, silt: '(vWear.z > 0.55 ? 0.0 : 0.15)', skin: `if (vWear.z > 0.85) {
+        nw = normalize(vWorldNormal); vec3 look_ = normalize(cameraPosition - vWorld); float facing = clamp(dot(nw, look_), 0.0, 1.0); vec3 sheen = 0.5 + 0.5 * cos(6.283 * (facing * 0.9 + vec3(0.05, 0.36, 0.68) + 0.10 * texture2D(tRock, stuck.xy * 1.3).a));
+        diffuseColor.rgb = mix(vec3(0.78, 0.73, 0.68), vec3(0.62, 0.55, 0.58) + 0.26 * sheen, 0.6); roughnessFactor = 0.20; totalEmissiveRadiance += sheen * vec3(0.05, 0.045, 0.05) * (0.4 + pow(1.0 - facing, 2.0));
+      } else if (vWear.z > 0.55) {
+        float cell_ = texture2D(tRock, stuck.xz * 5.3 + stuck.y).a, big_ = texture2D(tRock, stuck.xz * 1.3 + 0.3).a, thin_ = texture2D(tRock, stuck.zx * 13.0).a; vec3 look_ = normalize(cameraPosition - vWorld); float turn_ = dot(nw, look_);
+        ${dress('HIDE', '2.2', '0.0', '0.7')} float dots_ = smoothstep(0.56, 0.64, cell_ * 0.7 + thin_ * 0.3); vec3 iris_ = mix(vec3(0.02, 0.55, 0.60), vec3(0.10, 0.25, 0.95), smoothstep(0.2, 0.9, turn_ + (big_ - 0.5) * 0.8));
+        diffuseColor.rgb = mix(diffuseColor.rgb * (0.35 + 1.1 * big_), vec3(0.20, 0.13, 0.05) * (0.5 + big_), smoothstep(0.50, 0.62, big_) * 0.55); diffuseColor.rgb = mix(diffuseColor.rgb, iris_, dots_ * 0.85); totalEmissiveRadiance += iris_ * dots_ * 0.10 * smoothstep(0.1, 0.9, turn_); roughnessFactor = 0.34;
+      } else { ${dress('CRUST', '1.6', '0.0', '0.8')} if (vWear.z > 0.25) { ${dress('LIME', '0.9', '0.25', '1.3')} } }`, fragment: '{ vec2 r = rockRelief(vWorld * 1.7, nw, 0.7); diffuseColor.rgb *= 0.65 + 0.7 * r.x; }' });
     this.meridian = new Meridian(this, STATION);
     this.group.add((this.traces = new Traces(height)).group);
     home.position.set(STATION[0], base, STATION[1]);
@@ -572,6 +602,11 @@ export class Environment {
         float edge = smoothstep(0.02, -0.16, z + 0.10 + a * 0.10) * smoothstep(0.16, 0.45, a) + smoothstep(0.72, 0.98, a);
         float spots = smoothstep(0.70, 0.78, texture2D(tRock, vPart.xz * 1.7 + 0.3).a) * smoothstep(0.05, -0.05, z) * smoothstep(0.34, 0.2, a);
         vec3 belly = mix(vec3(0.52, 0.56, 0.56), vec3(0.055, 0.068, 0.078), clamp(edge + gill + spots, 0.0, 1.0) * 0.9);
+        #ifdef RICH
+          float mark_ = texture2D(tRock, vPart.xz * vec2(1.1, 0.6)).a, small_ = texture2D(tRock, vPart.zx * 3.7).a, scar_ = smoothstep(0.012, 0.0, abs(texture2D(tRock, vPart.xz * vec2(0.35, 1.3) + 0.2).a - 0.5)) * smoothstep(0.55, 0.62, texture2D(tRock, vPart.xz * 0.8 + 0.6).a);
+          top = mix(vec3(0.016, 0.021, 0.026) * (0.5 + 1.0 * mark_), vec3(0.30, 0.33, 0.33), shoulder * smoothstep(0.30, 0.55, mark_ * 0.6 + small_ * 0.4 + shoulder * 0.25) * 0.85); top = mix(top, vec3(0.16, 0.17, 0.17), scar_ * 0.7 + 0.35 * smoothstep(0.66, 0.72, small_)); top *= mix(1.0, 0.55, smoothstep(0.75, 1.0, a));
+          belly *= 0.75 + 0.45 * mark_; belly = mix(belly, vec3(0.20, 0.17, 0.14), 0.5 * smoothstep(0.60, 0.70, small_) * smoothstep(0.55, 0.45, mark_));
+        #endif
         diffuseColor.rgb = mix(belly, top, back);
         float round_ = 0.62 + 0.38 * smoothstep(0.42, 0.05, a) * smoothstep(-0.45, 0.15, z), crease = smoothstep(0.012, 0.002, abs(a - 0.20 - 0.10 * smoothstep(0.1, -0.3, z))) * smoothstep(0.28, 0.1, z) * smoothstep(-0.42, -0.2, z);   // der Körper wölbt sich, wo die Flügel ansetzen, liegt eine Falte
         vec2 ripple = vPart.xz * 0.42 + vec2(uTime * 0.021, -uTime * 0.017); float net = min(texture2D(tCaustic, ripple).r, texture2D(tCaustic, ripple.yx * 1.21 + 0.3).r);
