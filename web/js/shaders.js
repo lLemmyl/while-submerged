@@ -415,10 +415,10 @@ export const CRYSTAL = /* glsl */`vec3 eye = normalize(vViewPosition); float rim
 
 /** Echter Quarz für die Stufe „Tiefsee“, braucht CRYSTAL davor. Der Sehstrahl geht wirklich hinein: Er bricht, spiegelt sich innen bis zu viermal an den sechs Seiten, wird unterwegs gefärbt und zeigt, was dahinter liegt */
 export const QUARTZ = /* glsl */`vec4 fog_ = texture2D(tRock, vStick.xy * 1.9 + vStick.z * vec2(1.1, 0.7)); float line = texture2D(tRock, vec2(vStick.x + vStick.z, vStick.y * 7.0) * 1.6).a;   // Wachstumsstreifen quer, Nebel und Risse im Inneren, unten trüb
-        vec3 face_ = own; nw = normalize(nw + vTurned * vec3(0.0, (line - 0.5) * 0.16, 0.0)); vec3 look_ = normalize(vWorld - cameraPosition), go = normalize(refract(look_, nw, 0.65) * vTurned), at_ = vStick; float mist = 0.0;
+        vec3 face_ = own; float rib_ = texture2D(tRock, vec2(vStick.x + vStick.z, vStick.y * 23.0) * 1.1 + 0.3).a, pit_ = texture2D(tRock, vStick.xy * 13.0 + vStick.z * 9.0).a; nw = normalize(nw + vTurned * vec3((pit_ - 0.5) * 0.05, (line - 0.5) * 0.22 + (rib_ - 0.5) * 0.20 * step(abs(face_.y), 0.45), (pit_ - 0.5) * 0.05)); vec3 look_ = normalize(vWorld - cameraPosition), go = normalize(refract(look_, nw, 0.65) * vTurned), at_ = vStick; float mist = 0.0;
         for (int k = 0; k < 4; k++) { at_ += go * 0.022; mist += smoothstep(0.27, 0.40, texture2D(tRock, at_.xy * 2.1 + at_.z * 1.7).a * texture2D(tRock, at_.zy * 4.7 + at_.x * 2.3).a) * (1.0 - 0.17 * float(k)); }   // Schleier in vier Tiefen verschieben sich beim Vorbeischwimmen
         float sheet = texture2D(tRock, vStick.xy * 0.9 + go.xy * 0.35 + vStick.z * 0.6).a, plane_ = smoothstep(0.52, 0.56, sheet) * smoothstep(0.60, 0.565, sheet);
-        vec3 tint_ = clamp(diffuseColor.rgb, 0.004, 1.0); tint_ = mix(vec3(dot(tint_, vec3(0.35, 0.5, 0.15))), tint_, 0.72); tint_ = pow(tint_ / max(tint_.r, max(tint_.g, tint_.b)), vec3(0.62));
+        vec3 tint_ = clamp(diffuseColor.rgb, 0.004, 1.0); tint_ = mix(vec3(dot(tint_, vec3(0.35, 0.5, 0.15))), tint_, 0.92); tint_ = pow(tint_ / max(tint_.r, max(tint_.g, tint_.b)), vec3(0.80));
         vec2 flat_ = normalize(face_.xz + 1e-4); vec3 spot = vec3(flat_ * 0.94 + vec2(-flat_.y, flat_.x) * 0.52 * sin(dot(vStick.xz, vec2(-flat_.y, flat_.x)) * 46.0), 0.0).xzy; spot.y = 0.0;
         float turn_ = atan(flat_.y, flat_.x), deep_ = max(0.0, vStick.y) * 19.0, way_ = 0.0, left_ = 1.0; vec3 seen = vec3(0.0);
         for (int k = 0; k < 4; k++) {
@@ -428,11 +428,15 @@ export const QUARTZ = /* glsl */`vec4 fog_ = texture2D(tRock, vStick.xy * 1.9 + 
           spot += go * near_; way_ += near_; vec3 out_ = refract(go, -normalize(wall), 1.54); vec3 veil = pow(tint_, vec3(0.46 * way_)) * exp(-0.05 * way_);
           if (wall.y < -0.5) { seen += left_ * veil * tint_ * 0.10; left_ = 0.0; break; }   // unten steht er im Fels
           float pass_ = dot(out_, out_) < 0.01 ? 0.0 : 1.0 - pow(1.0 - abs(dot(out_, normalize(wall))), 5.0);
-          if (pass_ > 0.0) { vec3 o_ = normalize(vTurned * out_); vec3 far_ = mix(vec3(0.15, 0.18, 0.16) * (0.5 + 1.0 * fog_.b), waterColor(o_) * mix(0.55, 2.4, smoothstep(0.0, 0.75, o_.y)), smoothstep(-0.14, 0.10, o_.y)) + vec3(9.0, 9.2, 8.6) * pow(max(0.0, dot(o_, vec3(${SUN.x.toFixed(3)}, ${SUN.y.toFixed(3)}, ${SUN.z.toFixed(3)}))), 90.0); seen += left_ * pass_ * veil * far_; left_ *= 1.0 - pass_; }
+          if (pass_ > 0.0) { vec3 o_ = normalize(vTurned * out_); vec2 on_ = o_.xz / (abs(o_.y) + 0.22); float dunes_ = texture2D(tRock, on_ * 0.31 + vWorld.xz * 0.6).a * 0.6 + texture2D(tRock, on_ * 1.3 + 0.4).a * 0.4;   // Was man durch ihn hindurch sieht: unten dunkle Kanten und heller Sand, oben das Netz aus Licht
+            vec3 far_ = mix(vec3(0.17, 0.19, 0.165) * smoothstep(0.30, 0.68, dunes_) * 1.7 + 0.012, waterColor(o_) * mix(0.40, 2.6, smoothstep(0.05, 0.85, o_.y)) * (0.45 + 1.5 * smoothstep(0.42, 0.70, dunes_)), smoothstep(-0.10, 0.08, o_.y)) + vec3(9.0, 9.2, 8.6) * pow(max(0.0, dot(o_, vec3(${SUN.x.toFixed(3)}, ${SUN.y.toFixed(3)}, ${SUN.z.toFixed(3)}))), 90.0); seen += left_ * pass_ * veil * far_; left_ *= 1.0 - pass_; }
           go = reflect(go, normalize(wall));
         }
-        seen += left_ * waterColor(vec3(0.0, 0.4, 0.9)) * pow(tint_, vec3(0.30 * way_)); float cloudy = clamp(smoothstep(0.09, 0.0, vStick.y) * 0.60 + 0.34 * smoothstep(0.58, 0.78, fog_.a), 0.0, 0.92);
-        totalEmissiveRadiance = seen * (1.0 - cloudy) * 0.95 + (tint_ * 0.6 + 0.4) * (plane_ * 0.12 + mist * 0.045) * (0.6 + 0.4 * nw.y); diffuseColor.rgb = mix(vec3(0.015), tint_ * 0.45 + 0.16, cloudy); roughnessFactor = mix(0.045, 0.50, cloudy) + 0.07 * line; metalnessFactor = 0.0;`;
+        seen += left_ * waterColor(vec3(0.0, 0.4, 0.9)) * pow(tint_, vec3(0.30 * way_)); float milk_ = smoothstep(0.17, 0.0, vStick.y + 0.10 * (fog_.a - 0.5)), cloudy = clamp(milk_ * 0.72 + 0.30 * smoothstep(0.56, 0.74, fog_.a), 0.0, 0.92);
+        // Risse im Inneren stehen wie kleine Spiegel im Stein und schillern, Kanten sind angestoßen und fangen das Licht
+        float crack_ = texture2D(tRock, vStick.zy * vec2(2.7, 1.9) + go.zy * 0.9 + 0.2).a, flash_ = smoothstep(0.60, 0.66, crack_) * smoothstep(0.35, 0.60, fog_.b), chip_ = smoothstep(0.25, 0.80, vWear.y * (0.6 + 0.8 * pit_)); vec3 up_ = reflect(look_, nw); float rim_ = 0.045 + 0.955 * pow(1.0 - clamp(-dot(look_, nw), 0.0, 1.0), 5.0);
+        vec3 glint_ = waterColor(up_) * rim_ * 1.5 + vec3(0.95, 1.0, 0.95) * smoothstep(0.965, 0.997, dot(up_, normalize(vec3(-0.35, 1.0, 0.30)))) * 0.9 + (0.5 + 0.5 * cos(6.28318 * (vec3(0.0, 0.33, 0.67) + crack_ * 3.0))) * flash_ * 0.16 * (tint_ * 0.6 + 0.4);
+        totalEmissiveRadiance = seen * (1.0 - cloudy) * 0.95 + (tint_ * 0.6 + 0.4) * (plane_ * 0.12 + mist * 0.050 * (0.35 + milk_)) * (0.6 + 0.4 * nw.y) + glint_ * uDim + (tint_ * 0.35 + 0.35) * chip_ * 0.22; diffuseColor.rgb = mix(vec3(0.015), mix(tint_, vec3(0.62, 0.60, 0.55), 0.45 * milk_) * 0.42 + 0.08, max(cloudy, chip_ * 0.5)); roughnessFactor = mix(0.045, 0.55, cloudy) + 0.07 * line; metalnessFactor = 0.0;`;
 
 // Die Arbeitslampe vorn in der Drohne: sieben LEDs, jede in einem verspiegelten Trichter, siehe cluster() in models.js. aLed: welche LED, 0 = Chip bis 1 = Rand des Trichters
 export const LED_VERTEX = /* glsl */`attribute vec2 aLed; varying vec2 vLed; varying vec3 vN, vV, vAxis, vPart;

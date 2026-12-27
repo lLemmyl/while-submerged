@@ -159,11 +159,11 @@ function garland(a, b, sag, n, bulb, from = 1) {
   for (let i = from; i < n; i++) { const [body, glow] = bulb(i, at(i / n)); steel.push(...body); light.push(...glow); }
   return { steel, light };
 }
-/** Wo die Ketten am Turm festgemacht sind: erst an einer Öse auf seinem Rand, später mit einer Schelle am Funkmast */
-const EYE = [0.62, 1.66, -0.28], CLAMP = [0.10, 2.06, -0.12];
+/** Wo die Ketten am Turm festgemacht sind: erst an einer Öse auf seinem Rand, später mit einer Schelle am Sehrohr, damit nichts über die Luke hängt */
+const EYE = [0.62, 1.66, -0.28], CLAMP = [0.80, 2.30, 0.02];
 const masthead = (env, berth, at = CLAMP) => { const [x, z] = beside(berth, at[0], at[2]); return [x, env.height(...berth.at) + berth.lift + at[1], z]; };
 /** Schelle oder Öse, an der die Leine wirklich hängt */
-const holdfast = ([x, y, z], low) => (low ? [strut([x, y - 0.12, z], [x, y - 0.02, z], 0.009, steel, 8), ring(0.020, 0.006, steel, [x, y, z])] : [can(0.030, 0.030, 0.045, steel, [x, y, z], [0, 0, 0], 16), ring(0.036, 0.006, steel, [x, y, z], flat), ring(0.017, 0.005, steel, [x + 0.045, y - 0.004, z])]);
+const holdfast = ([x, y, z], low) => (low ? [strut([x, y - 0.12, z], [x, y - 0.02, z], 0.009, steel, 8), ring(0.020, 0.006, steel, [x, y, z])] : [can(0.056, 0.056, 0.040, steel, [x, y, z], [0, 0, 0], 20), ring(0.060, 0.006, steel, [x, y, z], flat), ring(0.017, 0.005, steel, [x, y - 0.004, z + 0.070])]);
 function lights(env) {   // in der Meridian brennt wieder Licht, und eine Kette reicht bis hinüber zum Felsbogen
   const eye = masthead(env, BERTHS[0], EYE), chain = garland(eye, [2.05, 3.0, -11.5], 0.62, 17, (i, q) => [[can(0.022, 0.030, 0.05, dark, [q.x, q.y - 0.035, q.z], [0, 0, 0], 10)], [ball(0.052, i % 3 ? '#ffc56a' : '#ffe6b0', [q.x, q.y - 0.09, q.z], [1, 1.2, 1])]]);
   chain.steel.push(...holdfast(eye, true)); return chain;

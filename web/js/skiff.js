@@ -7,7 +7,7 @@ import { tube, wing } from './nature.js';
 import { GEAR, seaMaterial } from './shaders.js';
 
 export const LEAN = [0.17, -0.10];   // so liegt es im Sand
-export const PROPS = [-1, 1].map((s) => [-0.955, 0.74, s * 0.45]);
+export const PROPS = [-1, 1].map((s) => [-1.015, 0.74, s * 0.575]);
 const UP = 0.72, TANK = [0.50, 0.545], shell = '#cfd0c2', petrol = '#1f6472', coal = '#1c262c', bare = '#7d8a8f', across = [0, 0, Math.PI / 2], TAU = Math.PI * 2;
 const around = (n, make, from = 0) => Array.from({ length: n }, (_, i) => make(from + i / n * TAU, i));
 
