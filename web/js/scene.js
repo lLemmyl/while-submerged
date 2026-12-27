@@ -11,7 +11,7 @@ import { beaconBody, cornerPost, createDrone, crystalGeometry, dress, drillBit, 
   from './models.js';
 import { Particles } from './particles.js';
 import { Post } from './post.js';
-import { bulbs, GEAR, rich, CRYSTAL, QUARTZ, BASE, RAY_VERTEX, RING_FRAGMENT, SUN, TILE, WATER, seaMaterial, frugal, uniforms }
+import { cling, bulbs, GEAR, rich, CRYSTAL, QUARTZ, BASE, RAY_VERTEX, RING_FRAGMENT, SUN, TILE, WATER, seaMaterial, frugal, uniforms }
   from './shaders.js';
 import { CHAPTERS } from './meridian.js';
 import { Residents } from './residents.js';
@@ -383,7 +383,7 @@ export class Scene {
         this.sun.shadow.map = null;
         this.sun.shadow.mapSize.set(q.shadow, q.shadow);
       }
-      for (const root of [this.scene, this.horizon?.scene]) root?.traverse((o) => { if (o.material?.isMeshStandardMaterial || o.material?.userData?.glows) o.material.needsUpdate = true; });
+      for (const root of [this.scene, this.horizon?.scene]) root?.traverse((o) => { if (o.material?.isMeshStandardMaterial || o.material?.userData?.glows) { o.material.needsUpdate = true; cling(o.material); } });
       this.post.configure(q);
     }
     (this.coarse ??= new Coarse(this.scene)).set(less.dots);
