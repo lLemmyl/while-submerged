@@ -14,7 +14,7 @@ import { Flock } from './flock.js';
 import { Station, TOP } from './station.js';
 import { Traces } from './traces.js';
 import { named } from './polish.js';
-import { bulbs, FLESH, GEAR, SCALY, SKY_FRAGMENT, SNOW_FRAGMENT, SNOW_VERTEX, seaMaterial, TIMBER, uniforms } from './shaders.js';
+import { bulbs, FLESH, GEAR, MARINE, SCALY, SKY_FRAGMENT, SNOW_FRAGMENT, SNOW_VERTEX, seaMaterial, TIMBER, uniforms } from './shaders.js';
 
 // Der Meeresboden auf der höchsten Stufe: Sand, Rippeln, Muschelbruch, Korallenschutt und an steilen Stellen Fels
 /** Stufe „Tiefsee“: Sand weht an den alten Rumpf an, unter den Füßen der Beine wölbt er sich auf. Dafür rückt der Boden wirklich, mit passender Neigung */
@@ -447,7 +447,7 @@ export class Environment {
       diffuseColor.rgb *= mix(0.50, 1.0, smoothstep(0.0, 0.17, vRaw.y)); diffuseColor.rgb = mix(diffuseColor.rgb, sand_.color * 0.80, root_ * 0.95); nw = normalize(mix(nw, vec3(0.0, 1.0, 0.0) + sand_.slope, root_ * 0.65)); roughnessFactor = mix(roughnessFactor, 0.96, root_); }`;
     const add = (geometry, first, colors, near, far, scale, { extra = {}, material = {}, group = {}, sink = 0, cast = true, tall = false, form = null, polyps = 0 } = {}) => {
       const count = first + Math.ceil(first * 0.6 / 4) * 4, since = new Float32Array(count);
-      const look = { relief: true, silt: '0.12', skin: dress('CRUST', '1.6', '0.0', '0.8'), fragment: porous, ...extra }; if (polyps) look.skin += POLYPS(polyps, extra.vertex === 'vTip = color.r;'); if (form?.[0] === 'table') look.skin += ' { float l_ = dot(diffuseColor.rgb, vec3(0.30, 0.55, 0.15)), up_ = smoothstep(-0.1, 0.8, vWorldNormal.y), patch_ = smoothstep(0.40, 0.62, stain); vec3 live_ = l_ * mix(vec3(1.62, 1.16, 0.58), vec3(1.30, 1.22, 0.66), patch_); diffuseColor.rgb = mix(diffuseColor.rgb, live_, 0.62) * (0.85 + 0.55 * up_); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.50, 0.46, 0.52) * (0.35 + 1.2 * l_), 0.55 * smoothstep(0.72, 0.98, vColor.r) * up_); }'; look.skin += rooted;
+      const look = { relief: true, silt: '0.12', skin: dress('CRUST', '1.6', '0.0', '0.8'), fragment: porous, ...extra }; if (polyps) look.skin += POLYPS(polyps, extra.vertex === 'vTip = color.r;'); if (form?.[0] === 'table') look.skin += ' { float l_ = dot(diffuseColor.rgb, vec3(0.30, 0.55, 0.15)), up_ = smoothstep(-0.1, 0.8, vWorldNormal.y), patch_ = smoothstep(0.40, 0.62, stain); vec3 live_ = l_ * mix(vec3(2.05, 1.12, 0.46), vec3(1.62, 1.18, 0.50), patch_); diffuseColor.rgb = mix(diffuseColor.rgb, live_, 0.86) * (0.85 + 0.55 * up_); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.50, 0.46, 0.52) * (0.35 + 1.2 * l_), 0.55 * smoothstep(0.72, 0.98, vColor.r) * up_); }'; look.skin += rooted;
       const mesh = new T.InstancedMesh(weld(geometry), seaMaterial(standard({ roughness: 0.72, ...material }), look), count);
       const place = (rnd) => (o, i) => {
         const s = scale[0] + (scale[1] - scale[0]) * rnd() ** 1.6;
@@ -646,7 +646,7 @@ export class Environment {
 
   /** Mantas und ein Wal ziehen weit draußen ihre Bahnen. */
   giants() {
-    const ray = seaMaterial(standard({ roughness: 0.85, envMapIntensity: 0.18 }), { relief: true, skin: FLESH(1.4, 0.6),
+    const ray = seaMaterial(standard({ roughness: 0.85, envMapIntensity: 0.18 }), { relief: true, skin: `${FLESH(1.4, 0.6)} ${MARINE(1.1, 0.7)}`,
       vertexHead: 'varying vec3 vPart; varying float vBack;', fragmentHead: 'varying vec3 vPart; varying float vBack;', vertex: /* glsl */`
       { // Der Schlag läuft als Welle vom Körper zur Flügelspitze, die Hinterkante hinkt nach
         vPart = position; vBack = objectNormal.y;

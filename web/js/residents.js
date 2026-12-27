@@ -6,7 +6,7 @@ import { CHAPTERS } from './meridian.js';
 import { part, random, soften, weld } from './models.js';
 import { fbm, grass, wing } from './nature.js';
 import { Octopus } from './octopus.js';
-import { FLESH, rich, SCALY, seaMaterial } from './shaders.js';
+import { FLESH, MARINE, rich, SCALY, seaMaterial } from './shaders.js';
 import { paddling } from './visitors.js';
 
 const V = (x, y, z) => new T.Vector3(x, y, z), clamp = T.MathUtils.clamp, TAU = Math.PI * 2;
@@ -305,7 +305,7 @@ export class Residents {
     this.env = env;
     this.group = new T.Group();
     env.group.add(this.group);
-    this.material = seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.52, metalness: 0.05, side: T.DoubleSide }), { caustics: '0.6', skin: `if (vWear.z > 0.005) { ${SCALY(0.0062)} } else { ${FLESH(4.0, 0.7)} }`,
+    this.material = seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.52, metalness: 0.05, side: T.DoubleSide }), { caustics: '0.6', skin: `if (vWear.z > 0.005) { ${SCALY(0.0062)} } else { ${FLESH(4.0, 0.7)} ${MARINE(2.4, 0.9)} }`,
       vertexHead: 'attribute vec4 aBend; attribute vec2 aLife;', vertex: 'transformed += aBend.w > 90.0 ? aBend.xyz * floor(aLife.y * 0.1) * 0.1 * (0.6 + 0.4 * sin(aLife.x * 0.42 + aBend.w)) : aBend.w > 45.0 ? aBend.xyz * sin(uTime * 31.0 + aBend.w) : aBend.xyz * sin(aLife.x + aBend.w) * mod(aLife.y, 10.0);' });   // um 60 herum flattern feine Flossen, ab 90 sind es die Scheren einer Krabbe, die sie zum Winken hebt
     this.kinds = [];
     this.near = [];   // Drohnen, in den Maßen der Umgebung

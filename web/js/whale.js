@@ -3,7 +3,7 @@
 import * as T from '../vendor/three.js';
 import { part } from './models.js';
 import { fbm } from './nature.js';
-import { FLESH, seaMaterial } from './shaders.js';
+import { FLESH, MARINE, seaMaterial } from './shaders.js';
 
 const V = (x, y, z) => new T.Vector3(x, y, z), clamp = T.MathUtils.clamp, smooth = T.MathUtils.smoothstep, bell = (x, m, w) => Math.exp(-(((x - m) / w) ** 2));
 const NOSE = 3.30, TAIL = -4.10, LONG = NOSE - TAIL, NODES = 16, AROUND = 72, GROOVES = 24;
@@ -202,7 +202,7 @@ const SKIN = /* glsl */`{
 /** Ein Wal. fill: wie stark ihn das Wasser aufhellt, 1 = ganz nah am Feld */
 export class Whale {
   constructor(size, fill = 1) {
-    const spine = Array.from({ length: NODES }, () => new T.Vector4()), extra = { relief: true, caustics: '1.7', calm: '0.75', skin: FLESH(0.9, 0.45), uniforms: { uSpine: { value: spine }, uFins: { value: new T.Vector4() }, uBulk: { value: size }, uFill: { value: fill } } };
+    const spine = Array.from({ length: NODES }, () => new T.Vector4()), extra = { relief: true, caustics: '1.7', calm: '0.75', skin: `${FLESH(0.9, 0.45)} ${MARINE(0.75, 0.8)}`, uniforms: { uSpine: { value: spine }, uFins: { value: new T.Vector4() }, uBulk: { value: size }, uFill: { value: fill } } };
     const material = seaMaterial(new T.MeshStandardMaterial({ roughness: 0.5, envMapIntensity: 0.55 }), { ...extra, vertexHead: `varying vec3 vPart, vAlong; varying vec4 vSkin; ${POSE}`, fragmentHead: 'varying vec3 vPart, vAlong; varying vec4 vSkin; uniform float uFill;', vertex: 'vPart = position; vSkin = aSkin; vAlong = pose(transformed, objectNormal);', fragment: SKIN });
     // Der Schatten biegt sich mit
     const depth = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking }); depth.customProgramCacheKey = () => 'whale';

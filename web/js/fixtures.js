@@ -65,6 +65,13 @@ export function lampHead() {
   return one(p);
 }
 export const lampGlass = () => one([part(new T.SphereGeometry(0.093, 26, 8, 0, PI * 2, 0, PI / 2), '#fff2cf', { at: [0, 0, 0.066], turn: flat, scale: [1, 0.20, 1] })]);
+/** Was man durch das Glas sieht: der blanke Spiegel, in seiner Mitte die Fassung */
+export function lampMirror() {
+  const bowl = part(lathe([[0.0935, 0.062], [0.0900, 0.050], [0.0820, 0.022], [0.0690, -0.008], [0.0520, -0.034], [0.0330, -0.051], [0.0150, -0.059], [0, -0.060]], 40), '#dfe3e0', { turn: flat });
+  return one([bowl, part(new T.CylinderGeometry(0.0150, 0.0190, 0.030, 16), brass, { at: [0, 0, -0.046], turn: flat }), ring(0.0935, 0.0045, dark, [0, 0, 0.064])]);
+}
+/** Die Glühlampe darin */
+export const lampBulb = () => one([part(new T.SphereGeometry(0.0200, 20, 14), '#fff2cf', { at: [0, 0, -0.010], scale: [1, 1, 1.25] })]);
 const REACH = 9;
 /** Lichtkegel entlang +z, nach hinten immer schwächer. In den Farben steckt die Stärke, das Material ist shine() in meridian.js */
 export function lampBeam() {

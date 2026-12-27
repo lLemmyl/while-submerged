@@ -4,7 +4,7 @@ import * as T from '../vendor/three.js';
 import { cylinder, part, random, strut, toyDrone, toys, weld } from './models.js';
 import { cabins, panes } from './cabins.js';
 import { cleft, crevice, gemstone } from './crevice.js';
-import { DISH, dishHead, dishMount, lampBeam, lampGlass, lampHead, lampMounts, LAMPS, patch, sweep } from './fixtures.js';
+import { DISH, dishHead, dishMount, lampBeam, lampBulb, lampGlass, lampHead, lampMirror, lampMounts, LAMPS, patch, sweep } from './fixtures.js';
 import { bare, Finery, bunting, fitting, gathered, screw, settlers, towerFittings, whole } from './finery.js';
 import { named } from './polish.js';
 import { ball, box, brass, can, cream, dark, flat, orange, red, ring, rope, side, steel, V, wood } from './forms.js';
@@ -518,8 +518,11 @@ export class Meridian {
     this.lid.position.set(...HATCH);
     boat.add(this.lid);
     // Die beiden Suchscheinwerfer: Kopf, leuchtendes Glas und Lichtkegel schwenken zusammen, siehe sweep() in fixtures.js
-    const head = lampHead(), glass = lampGlass(), cone = lampBeam(), rays = this.rays = this.shine();
+    const head = lampHead(), glass = lampGlass(), mirror = lampMirror(), bulb = lampBulb(), cone = lampBeam(), rays = this.rays = this.shine();
     this.heads = LAMPS.map((at) => { const mesh = new T.Mesh(head, this.fittings), beam = Object.assign(new T.Mesh(cone, rays), { renderOrder: 5 }); mesh.position.set(...at); mesh.visible = false; mesh.add(new T.Mesh(glass, env.light), beam); boat.add(mesh); return mesh; });
+    // Über Wasser sind sie aus, dann sieht man durch das Glas in den Spiegel, siehe twin()
+    this.pane = Object.assign(new T.MeshStandardMaterial({ color: '#dfeee8', roughness: 0.06, metalness: 0, transparent: true, opacity: 0.24, depthWrite: false })); this.cold = new T.MeshStandardMaterial({ color: '#e9e2cf', roughness: 0.18, metalness: 0 });
+    this.inside = () => [new T.Mesh(mirror, this.fittings), new T.Mesh(bulb, this.cold), Object.assign(new T.Mesh(glass, this.pane), { renderOrder: 6 })];
     const blades = [ball(0.1, brass, [0, 0, 0], [1.3, 1, 1])];
     for (let i = 0; i < 5; i++) blades.push(part(new T.BoxGeometry(0.05, 0.46, 0.17), brass, { at: [0, 0.24, 0], turn: [0, 0.6, 0] }).applyMatrix4(new T.Matrix4().makeRotationX(i * 1.2566)));
     this.propeller = new T.Mesh(weld(T.mergeGeometries(blades)), this.fittings);
@@ -763,7 +766,7 @@ export class Meridian {
     this.finish();
     const g = new T.Group();
     for (const o of this.boat.children) if (o.visible) g.add(Object.assign(new T.Mesh(o.geometry, o.material), { name: o === this.propeller ? 'propeller' : o === this.dish ? 'dish' : o === this.lid ? 'lid' : '' }));
-    g.children.forEach((o, i) => { const from = this.boat.children.filter((q) => q.visible)[i]; o.position.copy(from.position); o.rotation.copy(from.rotation); });
+    g.children.forEach((o, i) => { const from = this.boat.children.filter((q) => q.visible)[i]; o.position.copy(from.position); o.rotation.copy(from.rotation); if (this.heads.includes(from)) o.add(...this.inside()); });
     return g;
   }
 

@@ -343,7 +343,7 @@ export class Horizon {
     if (this.handle) this.handle.rotation.y = -5.2 * (smooth(now, 8.35, 8.85) * 0.45 + smooth(now, 8.9, 9.35) * 0.55);
     g.visible = Boolean(lid) && now > 9.4; this.cabin.intensity = 0.55 * smooth(open, 0.02, 0.5); if (!lid) return;
     // Solange die Hände am Deckel sind, hebt er sich genau so weit, wie der Körper steigt
-    const push = 1 - smooth(now, 11.22, 11.62), lifted = 1.243 + 0.36 * Math.sin(Math.min(turn, 1.15)), climb = 1.572 + 0.018 * Math.sin((now - 11.3) * 5.5) * Math.exp(-Math.max(0, now - 11.3) * 1.6), breath = Math.sin(time * 1.7), up = lerp(climb, lifted, push) + 0.0022 * breath, effort = push * smooth(now, 9.9, 10.2);
+    const push = 1 - smooth(now, 11.22, 11.62), lifted = 1.168 + 0.40 * Math.sin(Math.min(turn, 1.15)), climb = 1.572 + 0.018 * Math.sin((now - 11.3) * 5.5) * Math.exp(-Math.max(0, now - 11.3) * 1.6), breath = Math.sin(time * 1.7), up = lerp(climb, lifted, push) + 0.0022 * breath, effort = push * smooth(now, 9.9, 10.2);
     const yaw = Math.PI - 1.0 * smooth(now, 12.5, 13.3) * 0 + (AFT + Math.PI) * found, roll = this.boat.rotation;
     g.position.set(HATCH[0], up, lerp(0.0, 0.030, push)); g.rotation.set(0, 0, 0); g.rotation.order = 'YXZ'; g.rotation.y = yaw;
     const lean = Math.sin(yaw) * roll.z + Math.cos(yaw) * roll.x; g.rotation.x = -0.55 * lean + 0.05 * effort + 0.012 * breath * 0.3; g.rotation.z = -0.55 * (Math.cos(yaw) * roll.z - Math.sin(yaw) * roll.x) + 0.012 * Math.sin(time * 0.8) - 0.07 * wave;
@@ -379,7 +379,7 @@ export class Horizon {
       c.lookAt(0.25 - ease * 0.2, 1.0 + 0.55 * smooth(age, 0.3, 1.5) * (1 - smooth(age, 1.9, 3.2)), 0);
     } else if (now < OVER.ship) {   // auf Augenhöhe am Turm, die Kamera schwimmt ein Stück mit
       const t = (now - OVER.near) / (OVER.ship - OVER.near), ride = this.boat.position.y * 0.7;
-      if (this.fine) { const e = t * t * (3 - 2 * t), wide = Math.max(1, 1.2 / aspect), sway = [0.012 * Math.sin(time * 0.9), 0.010 * Math.sin(time * 1.3 + 1)]; c.fov = 27; c.position.set(0.50 - 0.16 * e + sway[0], 2.20 + 0.04 * e + ride + sway[1], (2.12 - 0.18 * e) * wide); c.lookAt(0.40, 1.80 + 0.05 * e + ride, -0.06); }   // zwischen den beiden Suchscheinwerfern hindurch
+      if (this.fine) { const e = t * t * (3 - 2 * t), wide = Math.max(1, 1.2 / aspect), sway = [0.012 * Math.sin(time * 0.9), 0.010 * Math.sin(time * 1.3 + 1)]; c.fov = 27; c.position.set(-0.62 + 0.14 * e + sway[0], 2.24 + 0.05 * e + ride + sway[1], (1.96 - 0.14 * e) * wide); c.lookAt(0.40, 1.80 + 0.05 * e + ride, -0.06); }   // über den hinteren Suchscheinwerfer hinweg, so verdeckt der vordere den Deckel nicht
       else { c.fov = 30; c.position.set(2.75 - 0.95 * t, 2.12 + 0.10 * t + ride, (3.55 - 0.35 * t) * Math.max(1, 1.1 / aspect)); c.lookAt(0.42, 1.74 + 0.06 * t + ride, 0); }
     } else {   // hinter dir: das Meer, die Sonne und das Schiff
       const t = Math.min(1, (now - OVER.ship) / (OVER.end - OVER.ship)), ease = t * (2 - t);
