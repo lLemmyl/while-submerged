@@ -370,6 +370,7 @@ export class Station {
         float rivet = smoothstep(0.0085, 0.0045, length(vec2(abs(fract(a * 2.9) - 0.5) / 2.9 - 0.016, (fract(vPart.y * 16.0) - 0.5) / 16.0)));
         float drip = smoothstep(0.55, 0.95, texture2D(tRock, vec2(a * 0.9, vPart.y * 0.10)).b) * 0.35;
         #ifdef RICH
+        wall *= smoothstep(0.965, 0.985, dot(normalize(off), nw.xz));
         if (wall > 0.0) {   // echte Nietköpfe, eingezogene Fugen, zwischen den Spanten leicht verzogenes Blech, darunter Laufspuren
           vec3 along_ = vec3(off.y, 0.0, -off.x) / length(off); vec2 q = vec2((abs(fract(a * 2.9) - 0.5) / 2.9 - 0.016) * sign(fract(a * 2.9) - 0.5), (fract(vPart.y * 16.0) - 0.5) / 16.0) / 0.0078; float k = length(q), head = step(k, 1.0) * wall, id = floor(a * 2.9 + 0.5) * 7.0 + floor(vPart.y * 16.0);
           float cell = fract(a * 2.9 + 0.5) - 0.5, sunk = smoothstep(0.0075, 0.0015, seam), one = fract(sin(id * 12.9898) * 43758.5453), sheet_ = fract(sin(floor(a * 2.9 + 0.5) * 3.7 + step(0.68, vPart.y) * 5.1 + step(0.38, vPart.y) * 9.3) * 4375.85);

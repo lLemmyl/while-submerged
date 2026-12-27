@@ -427,6 +427,9 @@ export const BASE = { relief: true, caustics: '0.9', fragment: /* glsl */`
         diffuseColor.rgb *= 1.0 - 0.75 * smoothstep(0.485, 0.495, seam);
         float strip = smoothstep(0.022, 0.012, abs(vWorld.y + 0.2)) * smoothstep(0.42, 0.40, seam) * smoothstep(0.03, 0.01, fwidth(vWorld.y));
         float run = 0.55 + 0.45 * sin(along * 1.4 - uTime * 1.6);
+        #ifdef RICH
+        run *= 0.16;   // blinde Leuchtröhre hinter altem Glas
+        #endif
         totalEmissiveRadiance += vec3(0.08, 1.15, 1.0) * strip * run;
       } }` };
 

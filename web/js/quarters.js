@@ -44,11 +44,13 @@ export const QUARTERS = /* glsl */`
     if (turned > 0.5) { q.x = -q.x; dir.x = -dir.x; }
     vec3 p = vec3(q, 0.0), d = normalize(dir); d.z = min(d.z, -0.05);
     vec3 far = (sign(d) * HALL * 0.999 - p) / d; far.z = HALL.z * 0.999 / -d.z; float end = min(far.x, min(far.y, far.z)), a = 0.0, b = end, layer = float(id);
-    float lod = max(0.0, log2(length(dx) * 0.25 * 1024.0)), bare = end; bool found = false;
+    float lod = max(0.0, log2(length(dx) * 0.25 * 1024.0)), bare = end, last = -1.0, face_ = 0.0; bool found = false;
     // Möbel sind nicht unendlich tief: Geht der Blick weit genug hinter ihnen vorbei, sieht er die Wand des leeren Zimmers
     for (int i = 1; i <= 76; i++) {
-      float t = end * float(i) / 76.0; vec3 s = p + d * t; float deep = -s.z / HALL.z, over = deep - textureLod(tRoom, vec3(spot(s), layer), lod).a;
-      if (over >= 0.0 && over < 0.034) { b = t; found = true; break; }
+      float t = end * float(i) / 76.0; vec3 s = p + d * t; float deep = -s.z / HALL.z, surf = textureLod(tRoom, vec3(spot(s), layer), lod).a, over = deep - surf;
+      if (over >= 0.0 && last < 0.0 && abs(surf - face_) < 0.055) { b = t; found = true; break; }   // springt die Tiefe, ist es eine Kante: Der Blick geht dahinter weiter
+      if (over >= 0.0 && last >= 0.0 && surf - face_ > 0.030) { a = b = t; found = true; break; }   // hinter dem Gegenstand wieder aufgetaucht: Dort liegt schon die Fläche dahinter
+      last = over; face_ = surf;
       if (bare == end && deep >= textureLod(tRoom, vec3(spot(s), layer + 8.0), lod).a) { bare = t; if (over < 0.0) break; }
       a = t; }
     if (!found) { layer += 8.0; b = bare; a = max(0.0, bare - end / 76.0); }
