@@ -185,7 +185,7 @@ function plane() {
   const tilt = new T.Matrix4().compose(V(0, 0.62, 0), new T.Quaternion().setFromEuler(new T.Euler(0.10, 0, -0.13)), V(1, 1, 1));
   for (const g of rust) g.applyMatrix4(tilt);
   stone.push(grown(branching(7), '#d85a4a', -0.75, 1.0, 0.15, 0.85, 0.2), grown(sponge(5), '#dca83a', -1.6, 0.95, 0.05, 0.75, 0.1), grown(table(4), '#5f8fb0', 0.2, 1.78, 1.7, 0.6), grown(anemone(), '#e0709a', 0.95, 1.62, -1.1, 0.8), grown(branching(5, { depth: 5, flat: 0.1, ways: 3, spread: 0.62, thick: 0.035, length: 0.27 }), '#9a4fc0', -2.2, 0.0, 0.9, 1.2), grown(sponge(9), '#c8508a', 2.7, 0.0, 0.85, 0.8));
-  light.push(part(new T.SphereGeometry(0.055, 12, 8), '#7dffb0', { at: [0.42, 1.24, 3.55] }));   // Das Positionslicht glimmt noch
+  light.push(part(new T.SphereGeometry(0.055, 12, 8), '#7dffb0', { at: [0.66, 1.22, 2.62] }));   // Das Positionslicht glimmt noch
   return { steel: rust, stone, light };
 }
 

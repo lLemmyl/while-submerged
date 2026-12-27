@@ -290,7 +290,18 @@ def make_sponge():
 
 
 def make_starfish():
-    parts = [tube([(0, 0.012, 0), (math.cos(a) * 0.07, 0.014, math.sin(a) * 0.07), (math.cos(a + 0.06) * 0.14, 0.006, math.sin(a + 0.06) * 0.14), (math.cos(a + 0.14) * 0.195, 0.0, math.sin(a + 0.14) * 0.195)], [0.048, 0.037, 0.025, 0.011], 16, [0.7, 0.8, 0.95, 1]) for a in np.arange(5) * TAU / 5]
+    """Seestern: fünf ungleich gebogene Arme, eine Spitze hebt sich. Oben ein Pflaster aus Kalkplatten: große Stachelknöpfe in Reihen, dazwischen kleine Körner, am Rand zwei Reihen Platten und kurze Stacheln"""
+    A = np.arange(5) * TAU / 5 + np.array([0.0, 0.07, -0.06, 0.05, -0.04]); L = np.array([0.198, 0.186, 0.202, 0.170, 0.194]); B = np.array([0.32, -0.20, 0.12, 0.38, -0.34]); mids = []; parts = []
+    for a, l, bend, up in zip(A, L, B, (0, 0, 0.018, 0, 0.004)):
+        t = np.linspace(0, 1, 15); an = a + bend * t ** 1.7; q = np.stack([np.cos(an) * l * t, 0.013 * (1 - t) ** 0.8 + up * t ** 5 + 0.0015, np.sin(an) * l * t], 1); mids.append(q); parts.append(tube(q, 0.0490 * (1 - t) ** 0.72 * (1 - 0.18 * np.sin(math.pi * t)) + 0.0085, 20, np.linspace(0.6, 1, 15)))
+    m = melt(join(parts), 0.0024); m.p[:, 1] *= 0.60; low = m.p[:, 1] < -0.003; m.p[low, 1] = -0.003 + (m.p[low, 1] + 0.003) * 0.18; p = m.p; nn = normals(m); far = np.full(len(p), 9.0); along = np.zeros(len(p)); side = np.zeros(len(p))
+    for q in mids:
+        for i in range(14):
+            d = q[i + 1] - q[i]; w = p - q[i]; s = np.clip((w[:, 0] * d[0] + w[:, 2] * d[2]) / (d[0] ** 2 + d[2] ** 2), 0, 1); e = np.hypot(w[:, 0] - s * d[0], w[:, 2] - s * d[2]); near = e < far; along = np.where(near, (i + s) / 14, along); side = np.where(near, w[:, 0] * d[2] - w[:, 2] * d[0], side) if False else np.where(near, np.sign(w[:, 0] * d[2] - w[:, 2] * d[0]), side); far = np.where(near, e, far)
+    wide = 0.0490 * (1 - along) ** 0.72 * (1 - 0.18 * np.sin(math.pi * along)) + 0.0085; out = np.clip(far / wide, 0, 1.2); top = smooth(nn[:, 1], 0.05, 0.45)
+    a1, _, r1 = cells(p * [1, 0.5, 1] / 0.0125, 2, 0.55); big = np.sqrt(np.clip(1 - (a1 / 0.34) ** 2, 0, 1)) * (r1 > 0.30) * top; a2, b2, _ = cells(p * [1, 0.5, 1] / 0.0044, 5, 0.6); grain = np.sqrt(np.clip(1 - (a2 / 0.52) ** 2, 0, 1)); keel = np.exp(-(out / 0.10) ** 2) * (np.abs((along * 17) % 1 - 0.5) < 0.30) * top * (along > 0.08)
+    rim = np.exp(-((nn[:, 1] - 0.05) / 0.20) ** 2) * (p[:, 1] < 0.012); plate = rim * smooth(np.abs(np.sin(along * 75)), 0.15, 0.55); eyelid = np.exp(-(np.hypot(p[:, 0] - 0.018, p[:, 2] - 0.014) / 0.0050) ** 2) * top
+    push(m, 0.0034 * np.maximum(big, keel) + 0.0011 * grain * top * (1 - big) + 0.0020 * plate + 0.0022 * eyelid + 0.0016 * fbm(p * 60, 3, 4)); knob = np.clip(np.maximum(big, keel) + 0.35 * grain * top + 0.6 * plate + eyelid, 0, 1); m, deep = two(m, knob, 60000); s = shade(m, reach=0.04); save("starfish", m, (0.30 + 0.70 * deep) * (0.30 + 0.70 * s)); return
     m = melt(join(parts), 0.0032); m.p[:, 1] *= 0.62; low = m.p[:, 1] < -0.004; m.p[low, 1] = -0.004 + (m.p[low, 1] + 0.004) * 0.25; a, _, r = cells(m.p / 0.0095, 2, 0.6); knob = np.sqrt(np.clip(1 - (a / 0.46) ** 2, 0, 1)) * (r > 0.12); push(m, knob * 0.0032 * smooth(m.p[:, 1], -0.004, 0.006)); m, deep = two(m, knob, 40000); s = shade(m, reach=0.04); save("starfish", m, (0.58 + 0.42 * deep) * (0.45 + 0.55 * s))
 
 

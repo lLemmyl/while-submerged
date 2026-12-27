@@ -225,6 +225,11 @@ export function around(p, solids, margin = 0, sharp = 4) {
 }
 
 const TWICE = Math.PI * 4;
+/** Haut des Seesterns: Körner blass, dazwischen dunkler und satter, Arme zur Spitze hin heller, nur ganz unten etwas Sand */
+const STARRY = ` { float fleck_ = texture2D(tRock, vRaw.xz * 5.0 + vRaw.y).a, small_ = texture2D(tRock, vRaw.xz * 21.0 + vRaw.y * 9.0).a, out_ = smoothstep(0.03, 0.19, length(vRaw.xz)), top_ = smoothstep(0.0, 0.7, vWorldNormal.y); vec3 own_ = diffuseColor.rgb; float l_ = dot(own_, vec3(0.30, 0.59, 0.11));
+      vec3 rich_ = mix(vec3(l_), own_, 1.10) * vec3(0.46, 0.40, 0.36); diffuseColor.rgb = max(mix(rich_, mix(vec3(l_), own_, 0.45) * vec3(0.62, 0.52, 0.42), 0.55 * smoothstep(0.52, 0.70, fleck_) + 0.25 * out_), 0.0) * mix(0.60, 1.30, small_);
+      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.42, 0.36, 0.40), smoothstep(0.50, 0.36, fleck_) * top_ * 0.8); roughnessFactor = 0.52 + 0.25 * small_; metalnessFactor = 0.0; nw = normalize(nw + vTurned * (texture2D(tRock, vRaw.xz * 34.0).xyz - 0.5) * 0.18);
+      float grit_ = texture2D(tRock, vWorld.xz * 5.1).a, root_ = smoothstep(0.0045, 0.0, vRaw.y - 0.004 * (grit_ - 0.4)) * 0.85; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.12, 0.095) * (0.6 + 0.8 * small_), root_); }`;
 export class Environment {
   constructor(scene) {
     this.group = new T.Group();
@@ -447,7 +452,7 @@ export class Environment {
       diffuseColor.rgb *= mix(0.50, 1.0, smoothstep(0.0, 0.17, vRaw.y)); diffuseColor.rgb = mix(diffuseColor.rgb, sand_.color * 0.80, root_ * 0.95); nw = normalize(mix(nw, vec3(0.0, 1.0, 0.0) + sand_.slope, root_ * 0.65)); roughnessFactor = mix(roughnessFactor, 0.96, root_); }`;
     const add = (geometry, first, colors, near, far, scale, { extra = {}, material = {}, group = {}, sink = 0, cast = true, tall = false, form = null, polyps = 0 } = {}) => {
       const count = first + Math.ceil(first * 0.6 / 4) * 4, since = new Float32Array(count);
-      const look = { relief: true, silt: '0.12', skin: dress('CRUST', '1.6', '0.0', '0.8'), fragment: porous, ...extra }; if (polyps) look.skin += POLYPS(polyps, extra.vertex === 'vTip = color.r;'); if (form?.[0] === 'table') look.skin += ' { float l_ = dot(diffuseColor.rgb, vec3(0.30, 0.55, 0.15)), up_ = smoothstep(-0.1, 0.8, vWorldNormal.y), patch_ = smoothstep(0.40, 0.62, stain); vec3 live_ = l_ * mix(vec3(2.05, 1.12, 0.46), vec3(1.62, 1.18, 0.50), patch_); diffuseColor.rgb = mix(diffuseColor.rgb, live_, 0.86) * (0.85 + 0.55 * up_); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.50, 0.46, 0.52) * (0.35 + 1.2 * l_), 0.55 * smoothstep(0.72, 0.98, vColor.r) * up_); }'; look.skin += rooted;
+      const look = { relief: true, silt: '0.12', skin: dress('CRUST', '1.6', '0.0', '0.8'), fragment: porous, ...extra }; if (polyps) look.skin += POLYPS(polyps, extra.vertex === 'vTip = color.r;'); if (form?.[0] === 'table') look.skin += ' { float l_ = dot(diffuseColor.rgb, vec3(0.30, 0.55, 0.15)), up_ = smoothstep(-0.1, 0.8, vWorldNormal.y), patch_ = smoothstep(0.40, 0.62, stain); vec3 live_ = l_ * mix(vec3(2.05, 1.12, 0.46), vec3(1.62, 1.18, 0.50), patch_); diffuseColor.rgb = mix(diffuseColor.rgb, live_, 0.86) * (0.85 + 0.55 * up_); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.50, 0.46, 0.52) * (0.35 + 1.2 * l_), 0.55 * smoothstep(0.72, 0.98, vColor.r) * up_); }'; look.skin += form?.[0] === 'starfish' ? STARRY : rooted;
       const mesh = new T.InstancedMesh(weld(geometry), seaMaterial(standard({ roughness: 0.72, ...material }), look), count);
       const place = (rnd) => (o, i) => {
         const s = scale[0] + (scale[1] - scale[0]) * rnd() ** 1.6;
@@ -479,7 +484,7 @@ export class Environment {
         float rings = 0.5 + 0.5 * sin(vTip * 95.0 + r.y * 9.0); diffuseColor.rgb *= (0.30 + 0.75 * r.x) * (0.6 + 0.5 * rings);
         nw = normalize(nw + vec3(0.0, 0.0, cos(vTip * 95.0 + r.y * 9.0) * 0.12)); }`, thin: '0.05' } });
     add(sponge(4), 26, ['#d0a52e', '#b04a7c', '#4a78c8', '#c8582c'], near, 18, [0.7, 1.5], { tall: true, form: ['sponge'], extra: { caustics: '0.6' } });
-    add(starfish(), 34, ['#d8552c', '#c83a52', '#d89a3c', '#5a6fc0'], CLEAR - 0.4, 14, [0.6, 1.3], { sink: -0.02, cast: false, form: ['starfish'], extra: { caustics: '0.5' } });
+    add(starfish(), 34, ['#d8552c', '#c83a52', '#d89a3c', '#5a6fc0'], CLEAR - 0.4, 14, [0.6, 1.3], { sink: -0.02, cast: false, form: ['starfish'], extra: { caustics: '0.5', silt: '0.0', skin: '' } });
     const tentacles = (k) => ({ ...TIP, caustics: '0.7', silt: '0.0', skin: FLESH(2.2, 0.35), vertex: sway('0.35', 'vTip = color.r;'),
       fragment: `${pale} ${soft} diffuseColor.rgb = pow(max(diffuseColor.rgb, 0.0), vec3(1.5 - 0.5 * tip)) * (0.92 - 0.22 * smoothstep(0.75, 1.0, tip));   // unten satter, die Spitzen nicht weiß
         totalEmissiveRadiance += diffuseColor.rgb * tip * thin * ${k};

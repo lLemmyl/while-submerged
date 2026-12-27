@@ -409,7 +409,7 @@ export class Residents {
 
   /** Tiefsee: Seepferdchen in den Farben, die es im Meer wirklich gibt */
   refine(on) {
-    const wild = ['#f6c670', '#d8a888', '#c9bba0', '#efe3b8', '#cf9276', '#bfb98e'];
+    const wild = ['#cdb08a', '#d8a888', '#c9bba0', '#efe3b8', '#cf9276', '#bfb98e'];
     for (const { mesh, count, name, colors } of this.kinds) if (name === 'Seepferdchen') { for (let i = 0; i < count; i++) mesh.setColorAt(i, tone.set((on ? wild : colors)[i % 6])); mesh.instanceColor.needsUpdate = true; }
   }
 

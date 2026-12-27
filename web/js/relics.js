@@ -37,6 +37,10 @@ export function relic(mark, forms, crowds, steel) {
     if (spots.length) one(new T.SphereGeometry(1, 14, 10), own.glow, spots.map((m) => root.clone().multiply(m)), spots.length).castShadow = false;
   }
   const c = new T.Color(), made = mark.make();
+  if (swap && all.children.length || mark.sight === 'relay') for (const g of made.light ?? []) {   // nackte Leuchtkugeln sitzen hier in einer Schiffslampe
+    g.computeBoundingBox(); const { min, max } = g.boundingBox, a = max.x - min.x, r = a / 2 / 0.05; if (a < 0.10 || a > 0.22 || Math.abs(a - (max.z - min.z)) > 0.02 || Math.abs(a - (max.y - min.y)) > 0.02 || !named('yard-lampcage')) continue;
+    const cage = put(new T.Mesh(named('yard-lampcage'), steel)); cage.position.set((min.x + max.x) / 2, (min.y + max.y) / 2, (min.z + max.z) / 2); cage.scale.setScalar(r); if (mark.sight === 'plane') cage.rotation.x = Math.PI / 2; if (mark.sight === 'relay') cage.rotation.set(0.92, -0.42, 0, 'YXZ');
+  }
   for (const mesh of mark.meshes) {
     const parts = made[mesh.userData.name];
     const plants = parts.filter((g) => g.userData.plant), whole = plants.length === parts.length || Boolean(swap?.gone.includes(mesh.userData.name) && all.children.length);
