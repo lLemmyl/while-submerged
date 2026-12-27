@@ -84,8 +84,8 @@ const LEAF = `{ float a_ = texture2D(tRock, stuck.xy * vec2(3.1, 0.7) + stuck.z 
 
 /** Seegras von nahem: feine Längsadern, eine Mittelrippe, zum Rand hin dünner, dazu braune Stellen und Kalkpünktchen. vWear.z = quer über das Blatt, vWear.y = am Blatt hinauf */
 const BLADE = `{ float u_ = vWear.z, t_ = vWear.y, seen_ = smoothstep(0.075, 0.018, fwidth(u_)), own_ = texture2D(tRock, floor(vStick.xz * 37.0) * 0.137).a, vein_ = 0.5 + 0.5 * cos(u_ * 56.55), grain_ = texture2D(tRock, vec2(u_ * 0.055 + own_, t_ * 0.55 + own_ * 3.0)).a, spot_ = texture2D(tRock, vec2(u_ * 0.030 + own_ * 5.0, t_ * 0.85 + own_)).b, dot_ = texture2D(tRock, vec2(u_ * 0.16 + own_ * 2.0, t_ * 5.2)).a, rib_ = exp(-pow((u_ - 0.5) / 0.055, 2.0));
-  diffuseColor.rgb *= 1.0 + seen_ * (0.26 * (vein_ - 0.5) - 0.30 * rib_ + 0.75 * (grain_ - 0.5)); diffuseColor.rgb = mix(diffuseColor.rgb, dot(diffuseColor.rgb, vec3(0.4, 0.5, 0.1)) * vec3(1.15, 0.72, 0.36), smoothstep(0.54, 0.66, spot_ + 0.10 * t_) * 0.75);
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.30, 0.29, 0.23) * (0.7 + 0.5 * dot_), smoothstep(0.60, 0.68, dot_ * 0.75 + spot_ * 0.25 + 0.05 * t_) * smoothstep(0.15, 0.6, t_) * 0.7); roughnessFactor = mix(0.38, 0.62, grain_); nw = normalize(nw + (texture2D(tRock, vec2(u_ * 0.10 + own_, t_ * 1.6)).xyz - 0.5) * 0.5 * seen_); }`;
+  diffuseColor.rgb *= 1.0 + seen_ * (0.26 * (vein_ - 0.5) - 0.30 * rib_ + 0.75 * (grain_ - 0.5)); diffuseColor.rgb = mix(diffuseColor.rgb, dot(diffuseColor.rgb, vec3(0.4, 0.5, 0.1)) * vec3(1.15, 0.72, 0.36), smoothstep(0.56, 0.74, spot_ + 0.08 * t_) * 0.50);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.30, 0.29, 0.23) * (0.7 + 0.5 * dot_), smoothstep(0.66, 0.74, dot_ * 0.80 + spot_ * 0.20 + 0.04 * t_) * smoothstep(0.30, 0.8, t_) * 0.45); roughnessFactor = mix(0.38, 0.62, grain_); nw = normalize(nw + (texture2D(tRock, vec2(u_ * 0.10 + own_, t_ * 1.6)).xyz - 0.5) * 0.5 * seen_); }`;
 const CLEAR = 5.6;   // Radius, der für das Spielfeld frei bleibt (bei Skalierung 1)
 const WRECK = BERTHS[0].at, STATION = [4.05, -9.75];
 // Hier wächst nichts: U-Boot mit seinem Hof, Station, Sicht der Kamera von vorn (x, z, Radius)

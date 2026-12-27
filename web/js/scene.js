@@ -1147,7 +1147,7 @@ export class Scene {
       for (let i = Math.ceil(count * 1.7); i--;) {
         const a = Math.random() * 6.283, q = r * (0.35 + Math.random() * 0.85), wild = Math.random(), out = (0.15 + 1.5 * wild * wild) * (0.35 + r) * scale, wide = Math.min(1, 0.32 + r * 0.55), tone = (0.55 + 0.45 * Math.random()) * bright;
         this.silt.spawn((x + Math.cos(a) * q) * scale, (y + Math.random() * 0.10 * r) * scale, (z + Math.sin(a) * q) * scale, Math.cos(a) * out, (0.10 + 0.55 * Math.random() ** 2) * scale * wide, Math.sin(a) * out,
-          2.6 + Math.random() * 4.2, (0.30 + 0.75 * Math.random()) * scale * wide, color.setRGB(0.170 * tone, 0.262 * tone, 0.246 * tone), 0.10 + 0.22 * Math.random(), 0.035);
+          2.6 + Math.random() * 4.2, (0.30 + 0.75 * Math.random()) * scale * wide, color.setRGB(0.140 * tone, 0.262 * tone, 0.252 * tone), 0.10 + 0.22 * Math.random(), 0.035);
       }
       return;
     }
