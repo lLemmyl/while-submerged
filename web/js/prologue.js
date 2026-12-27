@@ -20,7 +20,7 @@ const v = V(), w = V(), look = V(), tint = new T.Color(), either = () => Math.ra
 export class Prologue {
   constructor(scene) {
     this.scene = scene;
-    this.storm = scene.storm ?? new Storm(scene.renderer);
+    this.storm = scene.storm ?? new Storm(scene.renderer, scene.stormy);
     scene.storm = null;
     this.s = 0;
     this.active = false;

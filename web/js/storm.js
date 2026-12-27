@@ -5,7 +5,8 @@ import * as T from '../vendor/three.js';
 import { porthole } from './porthole.js';
 import { random } from './models.js';
 import { BREAK, chop, FALL, G, HIT, PACE, ROGUE, rogue, sailing, smooth, speed, STORM, swell, voyage, WAVES } from './seaway.js';
-import { uniforms } from './shaders.js';
+import { rich, uniforms } from './shaders.js';
+import { fineDrift, fineFragment, fineRain, fineSpray, fineVertex, HEAVEN as FINE, SPRAY, Tempest } from './tempest.js';
 
 export { HIT, STORM, BREAK as LIP };
 const f = (n) => n.toFixed(5), TAU = 2 * Math.PI, lerp = T.MathUtils.lerp;
@@ -244,15 +245,18 @@ const DRIFT_VERTEX = /* glsl */`
 const V = () => new T.Vector3(), glance = V();
 
 export class Storm {
-  constructor(renderer) {
+  /** photos: für „Ultra Ultra“, siehe loadTempest */
+  constructor(renderer, photos = null) {
+    this.fine = photos && rich.on ? new Tempest(renderer, photos, G) : null;
+    const sky = this.fine ? FINE : HEAVEN, plain = (shader) => (this.fine ? shader.replace(HEAVEN, FINE) : shader);
     this.scene = new T.Scene();
     this.camera = new T.PerspectiveCamera(36, 1, 0.3, 1200);
     this.calm = false;   // „Weniger Bewegung“: Blitze als ruhiges Licht
     // Zwei Fahrten: Erst kämpft sie sich gegen die See an, dann liegt sie quer
     this.rides = voyages();
     const shared = this.shared = { tSand: uniforms.tSand, uSwell: { value: 0 }, uAge: { value: 0 }, uScale: this.scale = { value: 800 }, uAspect: { value: 1.6 }, uBolt: { value: V() }, uCenter: { value: new T.Vector2() }, uGlowAt: { value: new T.Vector2(0, 1) }, uClear: { value: 0 },
-      uRogue: { value: new T.Vector4() }, uLip: { value: new T.Vector4() }, uBoat: { value: new T.Vector4(0, 0, 1, 0) }, uSink: { value: new T.Vector4() }, uLamps: { value: new T.Vector4(0.5, 1, 0, 1) } };
-    const dome = new T.ShaderMaterial({ side: T.BackSide, depthWrite: false, uniforms: shared, fragmentShader: DOME_FRAGMENT,
+      uRogue: { value: new T.Vector4() }, uLip: { value: new T.Vector4() }, uBoat: { value: new T.Vector4(0, 0, 1, 0) }, uSink: { value: new T.Vector4() }, uLamps: { value: new T.Vector4(0.5, 1, 0, 1) }, ...this.fine?.shared };
+    const dome = new T.ShaderMaterial({ side: T.BackSide, depthWrite: false, uniforms: shared, fragmentShader: plain(DOME_FRAGMENT),
       vertexShader: 'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }' });
     this.sky = new T.Mesh(new T.SphereGeometry(900, 48, 32), dome);
     this.sky.renderOrder = 2;
@@ -264,22 +268,26 @@ export class Storm {
     this.rim = new T.DirectionalLight('#86a9c8', 0.85); this.front = new T.DirectionalLight('#5d7f9c', 0.42); this.air = new T.HemisphereLight('#5b7890', '#0b1a20', 0.55);   // ein Rest Mondlicht hinter den Wolken
     this.scene.add(this.sky, this.flash, this.flash.target, this.rim, this.rim.target, this.front, this.front.target, this.air);
 
-    const n = 230, g = new T.PlaneGeometry(2, 2, n, n).rotateX(-Math.PI / 2), p = g.attributes.position;
+    const n = this.fine ? 460 : 230, g = new T.PlaneGeometry(2, 2, n, n).rotateX(-Math.PI / 2), p = g.attributes.position;
     const spread = (v) => Math.sign(v) * (Math.abs(v) * 30 + Math.abs(v) ** 5 * 900);
     for (let i = 0; i < p.count; i++) p.setXYZ(i, spread(p.getX(i)), 0, spread(p.getZ(i)));
-    const mist = { transparent: true, depthWrite: false }, next = random(17), seeds = new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(new Float32Array(900 * 3), 3)).setAttribute('aSeed', new T.Float32BufferAttribute(Float32Array.from({ length: 900 * 4 }, next), 4));
-    this.sea = new T.Mesh(g, new T.ShaderMaterial({ uniforms: shared, vertexShader: SEA_VERTEX, fragmentShader: SEA_FRAGMENT, side: T.DoubleSide }));
-    const drops = new T.Points(spray(this.rides), new T.ShaderMaterial({ uniforms: shared, vertexShader: SPRAY_VERTEX, fragmentShader: SPRAY_FRAGMENT, ...mist })), drift = new T.Points(seeds, new T.ShaderMaterial({ uniforms: shared, vertexShader: DRIFT_VERTEX, fragmentShader: SPRAY_FRAGMENT, ...mist }));
-    this.streaks = new T.Mesh(rain(), new T.ShaderMaterial({ uniforms: shared, vertexShader: RAIN_VERTEX, transparent: true, depthWrite: false, depthTest: true, side: T.DoubleSide, blending: T.AdditiveBlending,
+    const drop = this.fine ? SPRAY : SPRAY_FRAGMENT, mist = { transparent: true, depthWrite: false }, next = random(17), seeds = new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(new Float32Array(900 * 3), 3)).setAttribute('aSeed', new T.Float32BufferAttribute(Float32Array.from({ length: 900 * 4 }, next), 4));
+    this.sea = new T.Mesh(g, new T.ShaderMaterial({ uniforms: shared, vertexShader: this.fine ? fineVertex(SEA_VERTEX) : SEA_VERTEX, fragmentShader: this.fine ? fineFragment(plain(SEA_FRAGMENT)) : SEA_FRAGMENT, side: T.DoubleSide }));
+    const drops = new T.Points(spray(this.rides), new T.ShaderMaterial({ uniforms: shared, vertexShader: this.fine ? fineSpray(SPRAY_VERTEX) : SPRAY_VERTEX, fragmentShader: drop, ...mist })), drift = new T.Points(seeds, new T.ShaderMaterial({ uniforms: shared, vertexShader: this.fine ? fineDrift(DRIFT_VERTEX) : DRIFT_VERTEX, fragmentShader: drop, ...mist }));
+    this.streaks = new T.Mesh(rain(), new T.ShaderMaterial({ uniforms: shared, vertexShader: this.fine ? fineRain(RAIN_VERTEX) : RAIN_VERTEX, transparent: true, depthWrite: false, depthTest: true, side: T.DoubleSide, blending: T.AdditiveBlending,
       fragmentShader: 'varying float vShade; uniform vec3 uBolt; uniform vec2 uGlowAt; void main() { gl_FragColor = vec4((vec3(0.060, 0.082, 0.100) * (0.7 + 0.5 * uGlowAt.y) + vec3(0.45, 0.62, 0.90) * uBolt.x) * vShade, 1.0); }' }));
     for (const one of [this.sea, drops, drift, this.streaks]) one.frustumCulled = false;
     drift.renderOrder = 4; drops.renderOrder = 5; this.streaks.renderOrder = 6;
     this.boat = new T.Group(); this.boat.rotation.order = 'YZX';
     this.lamp = new T.PointLight('#ffb35c', 5, 7, 1.6);
-    this.window = porthole(shared, HEAVEN, GLSL);
+    this.window = porthole(shared, sky, GLSL);
     this.camera.add(this.window.group);
+    this.apart = [this.sea, this.sky, drops, drift, this.streaks, this.window.group];   // was sich nicht spiegelt
     this.scene.add(this.camera, this.sea, this.boat, drift, drops, this.streaks);
   }
+
+  /** Vor jedem Bild auf der höchsten Stufe, siehe horizon.js */
+  before(w, h) { if (this.boat.visible) this.fine?.before(this.shared.uSwell.value, this.scene, this.camera, this.level, this.apart, w, h); else this.fine?.ocean.update(this.shared.uSwell.value); }
 
   /** Das Boot, wie es damals war, siehe twin() in meridian.js */
   moor(meridian) {
@@ -294,7 +302,7 @@ export class Storm {
   done() {
     this.boat.removeFromParent();
     if (this.look) this.look.uWash.value = 0;
-    this.scene.environment.dispose();
+    this.scene.environment.dispose(); this.fine?.done();
     this.scene.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); });
   }
 
@@ -306,7 +314,7 @@ export class Storm {
     boat.position.set(x, y, z); boat.rotation.set(roll, yaw, pitch);
     shared.uSwell.value = shared.uAge.value = age; shared.uAspect.value = aspect;
     shared.uRogue.value.set(w.at, w.high, w.front, w.rear); shared.uLip.value.set(age - BREAK, 0, 0, 0);
-    const surface = swell(x, z, age), under = smooth(surface - y, 0.9, 2.3), down = smooth(age, HIT + 6.2, STORM - 0.6);
+    const surface = this.level = swell(x, z, age), under = smooth(surface - y, 0.9, 2.3), down = smooth(age, HIT + 6.2, STORM - 0.6);
     if (this.propeller) this.propeller.rotation.x = -age * 9 * (1 - smooth(age, HIT, HIT + 1.5)) - age;
     const blink = age > HIT + 3 ? 0.55 + 0.45 * Math.sign(Math.sin(age * 5.1) + Math.sin(age * 3.3) + 0.9) : 1;   // die Lampen beginnen zu flackern, langsam
     this.blink = (this.blink ?? 1) + (blink - (this.blink ?? 1)) * 0.25;

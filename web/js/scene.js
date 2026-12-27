@@ -820,16 +820,24 @@ export class Scene {
     const { Storm, chart } = await import('./storm.js');
     await chart();
     if (this.storm || this.prologue) return;
-    this.storm = new Storm(this.renderer);
+    await this.brew(); if (this.storm || this.prologue) return;
+    this.storm = new Storm(this.renderer, this.stormy);
     this.storm.moor(this.environment.meridian);
     await this.compile(this.level, this.storm.scene, this.storm.camera, true);
+  }
+
+  /** Himmel und Schaum für den Sturm auf der höchsten Stufe */
+  async brew() {
+    const fine = Boolean(QUALITY[this.level]?.rich); this.stormy = null;
+    if (fine) { const { loadTempest } = await import('./tempest.js'); this.stormy = await loadTempest(this.renderer).catch(() => null); }
+    if (this.storm && Boolean(this.storm.fine) !== Boolean(this.stormy)) this.coolPrologue();
   }
 
   coolPrologue() { this.storm?.done(); this.storm = null; }
 
   /** Bereitet den Film am Anfang vor: Das Meer sieht dafür aus wie im ersten Abschnitt, auch wenn man ihn später noch einmal ansieht. */
   async preparePrologue() {
-    const { Prologue } = await import('./prologue.js');
+    const { Prologue } = await import('./prologue.js'); await this.brew();
     this.chapter = 0;
     this.restage(0);
     this.environment.parade = 'wait';

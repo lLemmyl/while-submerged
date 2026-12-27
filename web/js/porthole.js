@@ -4,6 +4,7 @@ import * as T from '../vendor/three.js';
 import { box, brass, can, dark, flat, ring, steel, V } from './forms.js';
 import { part, weld } from './models.js';
 import { tube } from './nature.js';
+import { GEAR, rich, seaMaterial } from './shaders.js';
 
 const HOLE = 0.262, AWAY = -0.92;   // Halbmesser des Glases, Abstand der Wand
 const paint = '#a9a68f', green = '#5c6f5f';
@@ -70,7 +71,9 @@ export function porthole(shared, heaven, waves) {
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + (worn - 0.5) * 0.35, 0.08, 1.0);')}`; };
     return m; };
   const add = (parts, material) => { const mesh = new T.Mesh(weld(T.mergeGeometries(parts)), material); group.add(mesh); return mesh; };
-  add(wall, metal('#ffffff', 0.62, 0.15)); add(rim, metal('#ffffff', 0.24, 0.92)); add(frame, metal('#ffffff', 0.42, 0.35));
+  const old = (roughness, metalness, scale, age) => seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, roughness, metalness }), { relief: true, skin: GEAR(scale, age) });   // Lack auf Stahl, an dem seit Jahren das Schwitzwasser herunterläuft
+  if (rich.on) { add(wall, old(0.55, 0.30, 2.6, 0.75)); add(rim, old(0.26, 0.95, 5.0, 0.32)); add(frame, old(0.42, 0.40, 4.0, 0.6)); }
+  else { add(wall, metal('#ffffff', 0.62, 0.15)); add(rim, metal('#ffffff', 0.24, 0.92)); add(frame, metal('#ffffff', 0.42, 0.35)); }
   const needle = new T.Mesh(weld(T.mergeGeometries([box(0.0045, 0.074, 0.003, '#8f1f14', [0, -0.035, 0], [0, 0, 0], 0.001), can(0.009, 0.009, 0.008, brass, [0, 0, 0.001], flat, 16), can(0.0085, 0.0085, 0.004, '#8f1f14', [0, -0.060, 0], flat, 16)])), group.children[2].material);
   needle.position.set(at.x, at.y + 0.004, 0.032);
   const uniforms = { ...shared, uLevel: { value: new T.Vector4(0, 0, 0, 1) }, uSoak: { value: 1 }, uNow: { value: 0 } };

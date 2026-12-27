@@ -7,11 +7,11 @@ const SUN_AT = 0.61279, NEAR = [112, 40];   // Spalte der Sonne im Foto; der sch
 let foam = null;
 /** Lädt die Fotos. Danach lässt sich alles ohne Warten bauen */
 export async function loadDaybreak(renderer) {
-  foam ??= new T.TextureLoader().loadAsync('/rich/foam.webp').then((t) => Object.assign(t, { wrapS: T.RepeatWrapping, wrapT: T.RepeatWrapping, anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()) }));
-  const [wide, near, froth] = await Promise.all([loadSky('sky-dawn', true), loadSky('sky-dawn-near', false), foam]);
+  const [wide, near, froth] = await Promise.all([loadSky('sky-dawn', true), loadSky('sky-dawn-near', false), loadFoam(renderer)]);
   near.anisotropy = 4;
   return { tSky: { value: wide }, tNear: { value: near }, tFoam: { value: froth } };
 }
+export const loadFoam = (renderer) => foam ??= new T.TextureLoader().loadAsync('/rich/foam.webp').then((t) => Object.assign(t, { wrapS: T.RepeatWrapping, wrapT: T.RepeatWrapping, anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()) }));
 
 /** Der Himmel in eine Richtung. soft: wie unscharf, als Stufe der Textur; unter null das scharfe Foto */
 export const HEAVEN = /* glsl */`
@@ -26,6 +26,15 @@ export const HEAVEN = /* glsl */`
     return c * uGrade;
   }`;
 export const DOME = /* glsl */`varying vec3 vDir; ${HEAVEN} void main() { gl_FragColor = vec4(heaven(normalize(vDir), -1.0), 1.0); }`;
+
+/** Schaum, siehe richpack/foam.py */
+export const FROTH = /* glsl */`
+  const mat2 TURN1 = mat2(0.829, 0.559, -0.559, 0.829), TURN2 = mat2(0.292, -0.956, 0.956, 0.292);
+  vec4 froth(vec2 at, float cover, float t) {   // Anteil weiß, dazu Gefälle und Dicke: ein grobes und ein feines Netz, die sich langsam gegeneinander verschieben
+    vec3 a = texture2D(tFoam, at * 0.23 + t * vec2(0.004, 0.002)).rgb, b = texture2D(tFoam, TURN2 * at * 0.61 - t * vec2(0.003, 0.005)).rgb, c = texture2D(tFoam, TURN1 * at * 2.3).rgb;
+    float p = a.r * 0.52 + b.r * 0.33 + c.r * 0.15, edge = mix(0.86, 0.16, sqrt(cover)), fine = smoothstep(edge, edge + 0.20, p);
+    return vec4(fine * smoothstep(0.0, 0.05, cover), (a.gb - 0.5) + (b.gb - 0.5) * TURN2 + (c.gb - 0.5) * TURN1 * 0.8, smoothstep(edge, edge + 0.55, p));
+  }`;
 
 /** Ein Meter im Film sind vier in echt. Lange Dünung kommt von den vier Wellen in horizon.js, dies ist alles darunter */
 const TILES = [{ size: 27, long: 8.5, short: 0.42, steep: 0.105, wind: [0.45, 0.89], spread: 3, chop: 1.05, seed: 5 }, { size: 4.3, long: 0.75, short: 0.045, steep: 0.125, wind: [0.62, 0.78], spread: 1.6, chop: 0.9, seed: 9 }];
@@ -47,13 +56,8 @@ export const seaFragment = (waves, wake) => /* glsl */`
   uniform float uSwell, uGleam; uniform vec4 uShip; uniform vec3 uSunlight; uniform sampler2D tSand, tFoam, tTwin; uniform mat4 uTwin; varying vec3 vPoint; varying vec2 vFrom; ${FIELDS} ${wake}
   ${HEAVEN}
   vec3 waves(vec2 p, float t) { vec3 w = vec3(0.0); ${waves} return w; }
-  const mat2 TURN1 = mat2(0.829, 0.559, -0.559, 0.829), TURN2 = mat2(0.292, -0.956, 0.956, 0.292);
+  ${FROTH}
   void add(sampler2D map, vec2 at, mat2 turn, float strong, inout vec2 slope, inout float rough) { vec3 s = texture2D(map, turn * at).xyz; rough += max(s.z - dot(s.xy, s.xy), 0.0) * strong * strong; slope += (s.xy * turn) * strong; }
-  vec4 froth(vec2 at, float cover, float t) {   // Anteil weiß, dazu Gefälle und Dicke: ein grobes und ein feines Netz, die sich langsam gegeneinander verschieben
-    vec3 a = texture2D(tFoam, at * 0.23 + t * vec2(0.004, 0.002)).rgb, b = texture2D(tFoam, TURN2 * at * 0.61 - t * vec2(0.003, 0.005)).rgb, c = texture2D(tFoam, TURN1 * at * 2.3).rgb;
-    float p = a.r * 0.52 + b.r * 0.33 + c.r * 0.15, edge = mix(0.86, 0.16, sqrt(cover)), fine = smoothstep(edge, edge + 0.20, p);
-    return vec4(fine * smoothstep(0.0, 0.05, cover), (a.gb - 0.5) + (b.gb - 0.5) * TURN2 + (c.gb - 0.5) * TURN1 * 0.8, smoothstep(edge, edge + 0.55, p));
-  }
   void main() {
     vec3 eye = cameraPosition - vPoint; float away = length(eye); vec3 view = eye / away; vec2 at = vFrom, slope = vec2(0.0); float rough = 0.0007;
     vec3 w0 = wake(at), swell = waves(at, uSwell); float gust = smoothstep(0.34, 0.66, texture2D(tSand, at * 0.0061 + uSwell * 0.0006).a * 0.6 + texture2D(tSand, at * 0.023).a * 0.4), still = smoothstep(-0.1, 1.6, w0.y);
@@ -113,7 +117,7 @@ export const SPRAY = /* glsl */`
   }`;
 
 /** Zeichnet dieselben Dinge noch einmal, gespiegelt an der Wasserfläche */
-class Twin {
+export class Twin {
   constructor() {
     this.camera = new T.PerspectiveCamera(); this.matrix = { value: new T.Matrix4() }; this.target = new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter, samples: 2 });
     this.at = new T.Vector3(); this.look = new T.Vector3(); this.turn = new T.Matrix4(); this.plane = new T.Plane(); this.cut = new T.Vector4(); this.q = new T.Vector4(); this.clear = new T.Color();
