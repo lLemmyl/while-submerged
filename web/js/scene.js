@@ -518,6 +518,7 @@ export class Scene {
     const mix = (a, b) => a + (b - a) * e;
     if (this.surface || film > 0.5) this.post.focus(0, 1e3, 1); else {
       const off = Math.hypot(this.lens.aim.x, this.lens.aim.z), lens = [mix(d - s * 0.85 - 0.8 - off, 1) * (1 - v), mix(d + s * 0.8 + 0.5 + off, 21 * z) + v * 12 * z, mix(d * 1.1 + 3, 26 * z)];
+      if (QUALITY[this.level]?.rich) { lens[0] *= 0.5; lens[1] *= 1.7; lens[2] *= 2.6; }   // eine Kamera im Weitwinkel ist fast überall scharf. Mit viel Unschärfe sähe das Meer aus wie ein Modell
       if (this.shut > 0.001 && this.lens.sharp) { const at = this.lens.sharp, near = [at * 0.62 - 0.1, at * 1.45 + 0.5, at * 1.6 + 1.2]; lens.forEach((q, i) => { lens[i] = q + (near[i] - q) * this.shut; }); }
       if (yard) this.assembly.lens.forEach((q, i) => { lens[i] += (q * z - lens[i]) * yard; });
       this.post.focus(...lens);
