@@ -5,7 +5,7 @@ import { cylinder, part, random, strut, toyDrone, weld } from './models.js';
 import { cabins, panes } from './cabins.js';
 import { cleft, crevice, gemstone } from './crevice.js';
 import { DISH, dishHead, dishMount, lampBeam, lampGlass, lampHead, lampMounts, LAMPS, patch, sweep } from './fixtures.js';
-import { bare, Finery, gathered, towerFittings } from './finery.js';
+import { bare, Finery, bunting, gathered, towerFittings } from './finery.js';
 import { ball, box, brass, can, cream, dark, flat, orange, red, ring, rope, side, steel, V, wood } from './forms.js';
 import { shellModel } from './shell.js';
 import { anemone, barnacles, branching, grass, rock, sponge, submarine, tube } from './nature.js';
@@ -367,7 +367,7 @@ export const THINGS = [
   { from: 'own_file', make: shelf, sight: 'shelf', at: [-0.02, -7.30], turn: 0.05, keep: [1.8, 0.95, 0.5] },
   { from: 'trade', make: cargo, sight: 'cargo', at: [0.45, -10.95], turn: -0.12, size: 0.9, keep: [4.8, 0.85, 0.8] },
   { from: 'trade', to: 'blueprint', make: freight, sight: 'freight', at: [0.20, -5.65], turn: 0.05, size: 0.81, keep: [1.4, 1.4, 0.6] },
-  { from: 'ask_name', make: deck.flags }, { from: 'ask_name', to: 'first_part', make: lampions, sight: 'lampions', at: [0, 0], flat: true, keep: [2.2, 0.45, 0.45, 3.42, -7.02] }, { from: 'part_make', make: lampions, sight: 'lampions', at: [0, 0], flat: true, keep: [2.2, 0.45, 0.45, 3.42, -7.02] },
+  { from: 'ask_name', make: deck.flags, fine: 'flags' }, { from: 'ask_name', to: 'first_part', make: lampions, sight: 'lampions', at: [0, 0], flat: true, keep: [2.2, 0.45, 0.45, 3.42, -7.02] }, { from: 'part_make', make: lampions, sight: 'lampions', at: [0, 0], flat: true, keep: [2.2, 0.45, 0.45, 3.42, -7.02] },
   { from: 'ask_name', to: 'blueprint', make: nook, sight: 'nook', at: [-2.58, -5.60], turn: 0.0, size: 1.0 },
   { from: 'part_pearls', to: 'first_part', make: () => rubble(0), sight: 'ground', station: true, keep: [1.5, 3.7, 2.3] }, { from: 'first_part', to: 'blueprint', make: () => rubble(1), sight: 'ground', station: true, keep: [5.2, 4.4, 3.2] }, { from: 'blueprint', to: 'part_make', make: () => rubble(2), sight: 'ground', station: true, keep: [7.6, 4.1, 2.9] },
   { from: 'part_pearls', to: 'first_part', make: () => workbench(false), sight: 'bench', at: [-4.72, -6.25], turn: 0.04, keep: [2.4, 1.4, 1.0] },
@@ -529,7 +529,7 @@ export class Meridian {
       vertexShader: /* glsl */`varying vec3 vTone, vAt; varying float vEdge;
         void main() { vTone = color; vAt = (modelMatrix * vec4(position, 1.0)).xyz; vEdge = abs(dot(normalize((modelMatrix * vec4(normal, 0.0)).xyz), normalize(cameraPosition - vAt))); gl_Position = projectionMatrix * viewMatrix * vec4(vAt, 1.0); }`,
       fragmentShader: /* glsl */`varying vec3 vTone, vAt; varying float vEdge; uniform float uTime, uPower, uRich; uniform sampler2D tSand;
-        void main() { if (uRich > 0.5) { float tone = max(vTone.r, max(vTone.g, vTone.b)), murk = texture2D(tSand, vAt.xy * 0.23 + vec2(uTime * 0.010, -uTime * 0.017)).a * texture2D(tSand, vAt.zy * 0.57 - uTime * 0.013).a * 3.4; gl_FragColor = vec4(vTone * mix(vec3(0.50, 0.95, 0.90), vec3(0.90, 1.0, 0.92), tone) * (0.10 + 0.90 * tone * tone) * tone * uPower * 0.10 * pow(clamp(vEdge, 0.0, 1.0), 3.4) * smoothstep(-0.6, 1.8, vAt.y) * murk, 1.0); return; } float dust = 0.82 + 0.18 * sin(vAt.x * 5.0 + vAt.y * 1.7 - uTime * 0.5) * sin(vAt.z * 4.0 + vAt.y * 2.3 + uTime * 0.4); gl_FragColor = vec4(vTone * uPower * 0.21 * pow(smoothstep(0.0, 1.0, vEdge), 1.7) * smoothstep(-0.6, 1.8, vAt.y) * dust, 1.0); }` });
+        void main() { if (uRich > 0.5) { float tone = max(vTone.r, max(vTone.g, vTone.b)), murk = texture2D(tSand, vAt.xy * 0.23 + vec2(uTime * 0.010, -uTime * 0.017)).a * texture2D(tSand, vAt.zy * 0.57 - uTime * 0.013).a * 3.4; gl_FragColor = vec4(vTone * mix(vec3(0.50, 0.95, 0.90), vec3(0.90, 1.0, 0.92), tone) * (0.10 + 0.90 * tone * tone) * tone * uPower * 0.055 * pow(clamp(vEdge, 0.0, 1.0), 3.4) * smoothstep(-0.6, 1.8, vAt.y) * murk, 1.0); return; } float dust = 0.82 + 0.18 * sin(vAt.x * 5.0 + vAt.y * 1.7 - uTime * 0.5) * sin(vAt.z * 4.0 + vAt.y * 2.3 + uTime * 0.4); gl_FragColor = vec4(vTone * uPower * 0.21 * pow(smoothstep(0.0, 1.0, vEdge), 1.7) * smoothstep(-0.6, 1.8, vAt.y) * dust, 1.0); }` });
   }
 
   /** Formen einer Sache, fertig verschoben: am Boot, im Hof oder am Platz der Station */
@@ -560,13 +560,15 @@ export class Meridian {
     }
     this.things = things;
     if (this.finery) this.finery.set(things);
+    if (this.bunting) this.bunting.visible = this.rails.visible && things.some(({ fine }) => fine === 'flags');
   }
 
   /** Ultra Ultra: Muscheln und Segeltuch in echt, siehe finery.js */
   refine(on) {
     if (on && !this.finery) { this.finery = new Finery(this.yard, this.env.steel); if (this.things) this.finery.set(this.things); }
-    if (on && !this.rails) this.boat.add(this.rails = towerFittings(this.fittings));
+    if (on && !this.rails) this.boat.add(this.rails = towerFittings(this.fittings), this.bunting = bunting());
     if (this.finery) this.finery.group.visible = this.rails.visible = on;
+    if (this.bunting) this.bunting.visible = on && Boolean(this.things?.some(({ fine }) => fine === 'flags'));
   }
 
   /** Beim ersten Mal steht gleich alles, danach wächst das Neue heran. Gibt true zurück, wenn es etwas zu sehen gibt. */

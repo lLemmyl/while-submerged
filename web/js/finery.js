@@ -4,6 +4,7 @@ import * as T from '../vendor/three.js';
 import { brass, ring, rope } from './forms.js';
 import { strut } from './models.js';
 import { named, refined } from './polish.js';
+import { seaMaterial } from './shaders.js';
 import { DEEP, LOW, PEARL, pearlMaterial, shellBowl, shellLid, shellMaterial, shellTone } from './shell.js';
 
 const smooth = T.MathUtils.smoothstep, CANVAS = '#8f5215', TONE = new T.Color(CANVAS), V = (x, y, z) => new T.Vector3(x, y, z);
@@ -22,7 +23,7 @@ const GONE = {
 /** Was die Werkstatt neu gebaut hat (richpack/workshop.py): Name der Form, und wo sie an der Sache sitzt [Ort, Drehung, Farbe] */
 const MADE = { bench: [['bench']], shelf: [['shelf']], board: [['board']], cargo: [['container', [0, 1.75, 0], 0.35, '#b4503a'], ['container', [0.1, 0.24, 0.1], -0.2, '#3a758c']] };
 const near = (r, g, b, color) => { const c = new T.Color(color); return Math.abs(r - c.r) + Math.abs(g - c.g) + Math.abs(b - c.b) < 0.03; };
-Object.assign(GONE, { shelf: () => true, board: () => true, cargo: (x, y, z, ...c) => near(...c, '#c4573a') || near(...c, '#3f7f96') });
+Object.assign(GONE, { flags: (x, y, z, ...c) => !near(...c, rope), shelf: () => true, board: () => true, cargo: (x, y, z, ...c) => near(...c, '#c4573a') || near(...c, '#3f7f96') });
 const dyed = new Map();
 function made(name, color) {
   if (!color) return named(`yard-${name}`); if (dyed.has(color)) return dyed.get(color);
@@ -30,7 +31,7 @@ function made(name, color) {
   g.setAttribute('color', a); dyed.set(color, g); return g;
 }
 /** Eine Sache ohne das, was hier eine eigene Form hat */
-export const bare = (thing, name, g) => (name === 'steel' && GONE[thing.sight] ? without(g, GONE[thing.sight]) : g);
+export const bare = (thing, name, g) => (name === 'steel' && GONE[thing.fine ?? thing.sight] ? without(g, GONE[thing.fine ?? thing.sight]) : g);
 /** Alle Dinge zusammen in einem Netz, jedes mit seiner feinen Form (richpack/polish.py). So stimmt der Hof in jedem Abschnitt, egal was gerade darin steht. things: [Sache, Form in ihren eigenen Maßen] */
 export function gathered(things) {
   const parts = things.map(([thing, raw]) => { let g = refined(raw) ?? raw.clone(); if (!g.index) g.setIndex(Array.from({ length: g.attributes.position.count }, (_, i) => i)); return [g, placed(thing)]; });
@@ -91,6 +92,30 @@ function awning() {
 
 /** Nieten, Steigeisen, Geländer, Deckel und Ösen am Turm */
 export function towerFittings(material) { const mesh = new T.Mesh(named('yard-tower'), material); mesh.castShadow = mesh.receiveShadow = true; return mesh; }
+
+/** Signalflaggen aus Wolltuch, oben an die Leine genäht. Sie wehen weich, und je Flagge ein eigenes Muster. Leine wie flags() in meridian.js */
+const RED = '#9c2f22', CREAM = '#cbbf9f', BLUE = '#27507f', GOLD = '#b5832f', GREEN = '#4f7a45', SIGNALS = [
+  () => RED, (u, v) => (u > 0.5 ? BLUE : CREAM), (u, v) => (Math.abs(v - 0.5) < 0.17 || Math.abs(u - 0.5) < 0.17 ? CREAM : BLUE), () => GOLD, (u, v) => (Math.max(Math.abs(u - 0.5), Math.abs(v - 0.5)) < 0.22 ? CREAM : GREEN),
+  (u, v) => (Math.abs(u - v) < 0.14 || Math.abs(1 - u - v) < 0.14 ? RED : CREAM), (u, v) => (u + v > 1 ? GOLD : RED), (u, v) => ((u > 0.5) === (v > 0.5) ? BLUE : CREAM), (u) => (u * 5 % 2 < 1 ? GOLD : BLUE)];
+export function bunting() {
+  const from = V(0.8, 2.45, 0.02), to = V(3.0, 0.62, 0.05), at = (t) => from.clone().lerp(to, t).add(V(0, -0.22 * Math.sin(t * Math.PI), 0)), N = 30, M = 26, position = [], color = [], hang = [], index = [], c = new T.Color(), edge = new T.Color(CREAM);
+  SIGNALS.forEach((paint, i) => {
+    const t0 = (i + 0.42) / 10.2, t1 = t0 + 0.066, start = position.length / 3;
+    for (let j = 0; j <= M; j++) for (let k = 0; k <= N; k++) {
+      const u = k / N, v = j / M, top = at(t0 + (t1 - t0) * u), long = 0.165 * v, ply = Math.sin(u * 9 + i * 2.1 + v * 2.6) * 0.012 * v + Math.sin(u * 17 + i + v * 5) * 0.004 * v;
+      position.push(top.x - 0.018 * v * (u - 0.5) + 0.02 * v * Math.sin(i * 1.7), top.y - 0.004 - long * (1 - 0.06 * Math.sin(u * Math.PI)), top.z + ply + 0.03 * v * v * Math.cos(i * 2.3));
+      const seam = Math.min(u, 1 - u, 1 - v) < 0.028 || v < 0.05; c.set(paint(u, v)); if (v < 0.05) c.lerp(edge, 0.7); if (seam) c.multiplyScalar(0.72); c.toArray(color, color.length); hang.push(v, i * 1.9 + u * 2.2, 0);
+    }
+    for (let j = 0; j < M; j++) for (let k = 0; k < N; k++) { const a = start + j * (N + 1) + k, b = a + N + 1; index.push(a, b, a + 1, b, b + 1, a + 1); }
+  });
+  const g = new T.BufferGeometry(); for (const [name, data] of Object.entries({ position, color, aHang: hang })) g.setAttribute(name, new T.Float32BufferAttribute(data, 3)); g.setIndex(index); g.computeVertexNormals();
+  g.setAttribute('aWear', new T.BufferAttribute(new Uint8Array(position.length / 3 * 4), 4, true));
+  const m = seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0, side: T.DoubleSide }), { relief: true, thin: '0.35', vertexHead: 'attribute vec3 aHang;',
+    vertex: '{ float w = uTime * 1.7 + aHang.y; transformed.z += aHang.x * (0.016 * sin(w * 1.3) + 0.010 * sin(w * 2.7 + aHang.x * 4.0)); transformed.x += aHang.x * 0.006 * sin(w * 0.9); }',
+    skin: `{ vec2 q = stuck.xy; float near_ = smoothstep(2.5, 0.6, distance(cameraPosition, vWorld)); vec2 yarn = sin(q * 1700.0) * smoothstep(0.9, 0.25, fwidth(q.x * 1700.0) + fwidth(q.y * 1700.0)); nw = normalize(nw + vTurned * vec3(yarn, 0.0) * 0.14 * near_);
+      diffuseColor.rgb *= 0.62 + 0.62 * texture2D(tRock, q * 1.9 + stuck.z).a; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))) * vec3(1.05, 1.0, 0.88), 0.18 + 0.30 * smoothstep(0.45, 0.70, texture2D(tRock, q * 0.8 + 0.3).a)); roughnessFactor = 0.95; high = 0.5; }` });
+  const mesh = new T.Mesh(g, m); mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; return mesh;
+}
 
 export class Finery {
   constructor(yard, steel) { this.group = new T.Group(); this.steel = steel; yard.add(this.group); }
