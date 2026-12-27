@@ -142,6 +142,11 @@ class Crowd {
         this.near.push({ mesh, kind, from: step ? reach[step - 1] : 0, to: reach[Math.min(step, reach.length - 1)] * (list.length === 1 && !own ? 1.6 : 1), last: new Uint16Array(this.count), shown: -1 }); this.mesh.parent.add(mesh);
       }));
     }
+    // Die Strömung kommt für alle aus derselben Richtung: Jeder Tang weht mit nur wenig Abweichung dorthin
+    if (!this.stream && this.mesh.userData.kelp) {
+      this.stream = this.matrices.slice(); const m = new T.Matrix4(), at = new T.Vector3(), turn = new T.Quaternion(), size = new T.Vector3(), up = new T.Vector3(0, 1, 0), own_ = 0.7 + Number(names[0].at(-1)) - 1;
+      for (let i = 0; i < this.count; i++) { m.fromArray(this.matrices, i * 16).decompose(at, turn, size); turn.setFromAxisAngle(up, own_ + 0.35 + 0.45 * Math.sin(i * 7.3) + 0.25 * Math.sin(at.x * 0.3)); m.compose(at, turn, size).toArray(this.stream, i * 16); }
+    }
     // Echte Korallen leuchten nicht wie frisch gestrichen: ein Schuss Braun und Oliv, aus dem die Farbe herausschaut
     if (!this.muted && this.colors) { this.muted = this.colors.slice(); if (this.alive && !own) for (let i = 0, keep = names[0] === 'sponge' ? 0.32 : 0.5; i < this.count; i++) { const c = this.muted, k = i * 3, l = c[k] * 0.32 + c[k + 1] * 0.55 + c[k + 2] * 0.13, warm = (i * 0.618) % 1; [0.30 + 0.12 * warm, 0.24, 0.13].forEach((v, j) => { c[k + j] = c[k + j] * keep + (l * 1.25 * v / 0.25) * (1 - keep); c[k + j] *= 1.45; }); } }
     this.fine = on; this.shown = -1; for (const t of this.near) { t.shown = -1; if (!on) t.mesh.visible = false; }
@@ -166,10 +171,10 @@ class Crowd {
     if (same && n === note.shown) return;
     note.shown = mesh.count = n;
     mesh.visible = n > 0;
-    const { instanceMatrix, instanceColor } = mesh;
+    const { instanceMatrix, instanceColor } = mesh, placed = this.fine && this.stream || this.matrices;
     for (let k = 0; k < n; k++) {
       const i = note.last[k];
-      for (let j = 0; j < 16; j++) instanceMatrix.array[k * 16 + j] = this.matrices[i * 16 + j] * (j > 11 ? 1 : j > 3 && j < 8 ? this.size[i] : this.wide[i]);
+      for (let j = 0; j < 16; j++) instanceMatrix.array[k * 16 + j] = placed[i * 16 + j] * (j > 11 ? 1 : j > 3 && j < 8 ? this.size[i] : this.wide[i]);
       if (instanceColor) for (let j = 0; j < 3; j++) instanceColor.array[k * 3 + j] = (this.fine ? this.muted : this.colors)[i * 3 + j];
     }
     instanceMatrix.needsUpdate = true;
