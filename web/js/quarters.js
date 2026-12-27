@@ -30,6 +30,9 @@ export const PANE_HEAD = 'varying vec3 vPaneV, vPaneN;';
 export const PANE = 'vPaneV = (modelMatrix * vec4(transformed, 1.0)).xyz - cameraPosition; vPaneN = mat3(modelMatrix) * normal;';
 
 export const QUARTERS = /* glsl */`
+#ifndef RICH
+#define RICH
+#endif
   uniform highp sampler2DArray tRoom; ${PANE_HEAD}
   vec3 waterColor(vec3 dir);   // steht weiter unten beim Nebel, siehe shaders.js
   const vec3 HALL = vec3(1.95, 1.70, 3.80); const float AWAY = 3.2;

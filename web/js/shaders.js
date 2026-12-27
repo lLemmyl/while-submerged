@@ -63,6 +63,8 @@ T.ShaderChunk.fog_vertex = '#ifdef USE_FOG\nvFogView = mvPosition.xyz;\n#endif';
 T.ShaderChunk.fog_pars_fragment = `#ifdef USE_FOG
 uniform vec3 fogColor; uniform float fogDensity; varying vec3 vFogView;
 ${WATER}
+#elif defined(RICH)
+vec3 waterColor(vec3 dir) { return mix(vec3(0.012, 0.030, 0.036), mix(vec3(0.34, 0.27, 0.22), vec3(0.13, 0.15, 0.19), smoothstep(0.0, 0.7, dir.y)), smoothstep(-0.06, 0.05, dir.y)); }   // über Wasser spiegelt sich die Luft
 #endif`;
 T.ShaderChunk.fog_fragment = /* glsl */`#ifdef USE_FOG
 #ifdef RICH
