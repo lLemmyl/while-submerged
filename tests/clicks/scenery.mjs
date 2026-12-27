@@ -30,6 +30,16 @@ const text = s => ev(`document.querySelector(${JSON.stringify(s)})?.innerText ??
 const choose = name => ev(`(() => { const s = document.querySelector('#quality'); s.value = '${name}'; s.dispatchEvent(new Event('change')); })()`);
 await until(() => shown('#play'), 30000);
 T('Ohne Paket ist nichts vom Laden zu sehen', !(await shown('#scenery')));
+await ev(`document.querySelector('#start-photo').click()`);
+T('Im Fotomodus geht ein einzelnes Foto', await until(() => shown('#photo-long'), 5000));
+await sleep(700);
+await click('#photo-long');
+T('Auch dort wird zuerst nach dem Paket gefragt', await until(async () => /(jeder Rechner|Any computer)/.test(await text('#dialog')), 5000), await text('#dialog'));
+await sleep(400);
+await shot('foto');
+await click('#dialog [data-cancel]');
+await click('#photo-close');
+await sleep(900);
 await ev(`document.querySelector('#menu').hidden = false`);
 await choose('beyond');
 T('Erst wird gefragt', await until(() => ev(`document.querySelector('#dialog').open`), 5000));

@@ -6,7 +6,8 @@ testet GitHub bei jedem Pull Request. Hier deshalb nur:
      Start und Wechsel der Grafikstufe ohne Hänger, Neustart nach einem Absturz der Grafik
   2. Die ersten Missionen mit echter Grafikkarte, also mit allen 3D-Bildern
   3. Logbuch, die Szene über Wasser und die Urkunde
-  4. Die gebaute App (dist/) als normaler Benutzer: Fenster und Grafikkarte
+  4. Die Langzeitbelichtung in „Ultra Ultra“, wenn das Bildpaket hier liegt
+  5. Die gebaute App (dist/) als normaler Benutzer: Fenster und Grafikkarte
 Die Installation auf diesem Rechner und der Spielstand werden nicht angefasst.
 """
 import ctypes
@@ -85,6 +86,9 @@ def main():
     check("Missionen 1 bis 6 mit 3D", okay, errors)
     okay, gpu, errors = node(os.path.join(CLICKS, "story.mjs"), "de", "1")
     check("Logbuch, Auftauchen und Urkunde mit 3D", okay, errors)
+    if os.path.isfile(os.path.join(ROOT, "web", "rich", "models.json")):   # das große Bildpaket liegt nur auf dem Rechner, der es baut
+        okay, gpu, errors = node(os.path.join(CLICKS, "exposure.mjs"), "de")
+        check("Langzeitbelichtung in Ultra Ultra", okay, errors)
     app()
     print(f"\n{len(problems)} FEHLER (Bilder und Protokolle in tests/results/)" if problems else "\nALLES OK")
     sys.exit(bool(problems))

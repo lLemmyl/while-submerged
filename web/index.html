@@ -244,6 +244,11 @@
       <div class="look-groups"></div>
     </div>
   </dialog>
+  <dialog id="exposure" aria-labelledby="exposure-title">
+    <canvas width="16" height="9" role="img"></canvas>
+    <div class="exposure-bar"><h2 id="exposure-title" data-en="Long exposure">Langzeitbelichtung</h2><p role="status"></p><progress max="24"></progress>
+      <div class="dialog-buttons"><button type="button" data-cancel></button><button type="button" class="primary" data-en="Save picture">Bild speichern</button></div></div>
+  </dialog>
   <dialog id="takeaway" aria-labelledby="takeaway-title">
     <div class="missions-head"><h2 id="takeaway-title" data-en="Take a program with you">Programm mitnehmen</h2><button class="close" type="button" aria-label="Schließen" data-en-label="Close">×</button></div>
     <p data-en="What you write here is real Python. Programs without the drone also run on any other computer.">Was du hier schreibst, ist echtes Python. Programme ohne Drohne laufen auch auf jedem anderen Computer.</p>
@@ -374,6 +379,7 @@
   <div id="photo-bar">
     <button id="photo-help" type="button" aria-expanded="false" aria-controls="photo-keys" data-en="Controls">Steuerung</button>
     <button id="photo-save" type="button" data-en="Save picture">Bild speichern</button>
+    <button id="photo-long" type="button" hidden data-en="Expose in Ultra Ultra">In Ultra Ultra belichten</button>
     <button id="photo-close" type="button"><span data-en="Back">Zurück</span><kbd>Esc</kbd></button>
   </div>
 </body>

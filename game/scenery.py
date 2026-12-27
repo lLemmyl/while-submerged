@@ -15,9 +15,9 @@ import urllib.request
 
 from . import desktop
 
-NAME = ""
-SIZE = 0
-SHA256 = ""
+NAME = "While-Submerged-Ultra-Ultra-c605331d6d99.tar.xz"
+SIZE = 153852076
+SHA256 = "c605331d6d99a47b0091c464612be8bca0a36cfc705f7391cc99cb5f3400772c"
 SOURCE = "https://github.com/lLemmyl/while-submerged/releases/download/ultra-ultra"
 ROOM = 3   # so viel mehr Platz braucht es ausgepackt, das Paket selbst eingerechnet
 

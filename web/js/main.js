@@ -20,6 +20,7 @@ import { Riddles } from './riddles.js';
 import { Played, sinceText } from './played.js';
 import { duration as spell, Progress } from './progress.js';
 import { Scene } from './scene.js';
+import { expose, SHOTS } from './exposure.js';
 import { Search } from './search.js';
 import { Sights } from './sights.js';
 import { Tour } from './tour.js';
@@ -2464,6 +2465,26 @@ function savePhoto() {
   sound.click();
 }
 
+/** Langzeitbelichtung in „Ultra Ultra“, siehe exposure.js. Fehlt das Bildpaket noch, wird erst danach gefragt */
+async function exposePhoto() {
+  sound.click();
+  if (!(state?.scenery ?? game.scenery).ready) { await askScenery('photo'); return; }
+  const box = $('#exposure'), paper = box.querySelector('canvas'), note = box.querySelector('p'), bar = box.querySelector('progress'), [close, keep] = box.querySelectorAll('button'), stop = new AbortController();
+  const title = tr('Foto in Ultra Ultra', 'Photo in Ultra Ultra'); let done = false;
+  Object.assign(paper, { width: 16, height: 9, ariaLabel: title }); bar.hidden = false; bar.removeAttribute('value'); keep.hidden = true; close.textContent = tr('Abbrechen', 'Cancel');
+  close.onclick = () => box.close(); keep.onclick = () => { sound.click(); paper.toBlob((blob) => download(blob, 'ultra-ultra'), 'image/png'); };
+  box.onclose = () => stop.abort(); box.classList.remove('done'); box.showModal();
+  const tell = (n) => {
+    if (n < 0) { note.textContent = tr('Das Meer wird in Ultra Ultra aufgebaut. Beim ersten Mal dauert das ein paar Minuten, danach geht es schnell.', 'The sea is being rebuilt in Ultra Ultra. The first time takes a few minutes, after that it is quick.'); return; }
+    bar.value = n; note.textContent = tr(`Nicht wackeln, die Blende ist offen: Bild ${n} von ${SHOTS}`, `Hold still, the shutter is open: frame ${n} of ${SHOTS}`);
+  };
+  try { done = await expose(scene, paper, tell, stop.signal); } catch (e) { console.error(e); }
+  if (stop.signal.aborted) return;
+  bar.hidden = true; keep.hidden = !done; close.textContent = tr('Zurück', 'Back'); box.classList.toggle('done', done);
+  note.textContent = done ? tr('Entwickelt. So sieht es da draußen wirklich aus.', 'Developed. This is what it really looks like out there.') : tr('Das Foto ist nichts geworden. Versuch es noch einmal, am besten nach einem Neustart des Spiels.', 'The photo did not turn out. Try again, ideally after restarting the game.');
+  if (done) keep.focus();
+}
+
 function setPanel(width) {
   const w = Math.max(400, Math.min(width, innerWidth - 420));
   document.documentElement.style.setProperty('--panel', `${w}px`);
@@ -2687,16 +2708,24 @@ async function pickQuality(name) {
     return;
   }
   $('#quality').value = store.get('quality', 'auto');
+  await askScenery(true);
+}
+/** what: true, wer die Stufe will, 'photo' für ein einzelnes Foto. Das geht auf jedem Rechner */
+async function askScenery(what) {
+  const { mb } = state?.scenery ?? game.scenery, photo = what === 'photo';
+  if ((state?.scenery ?? game.scenery).share !== null) return;   // lädt schon
   const go = await dialog({ title: 'Ultra Ultra', ok: tr(`${mb} MB laden`, `Download ${mb} MB`), cancel: tr('Lieber nicht', 'Not now'),
-    text: tr(`So nah kommst du dem echten Meer sonst nur mit Taucherflasche: fotografierte Felsen, Korallen und Pflanzen, eingerichtete Zimmer hinter jedem Bullauge.\n\nDafür braucht das Spiel einmal ein Bildpaket von ${mb} MB aus dem Internet und einen wirklich starken Rechner. Ist er zu langsam, schaltet das Spiel von selbst wieder zurück.`,
-      `The closest you can get to the real sea without a diving tank: photographed rocks, corals and plants, furnished rooms behind every porthole.\n\nFor this the game needs a one-time ${mb} MB picture pack from the internet and a really powerful computer. If yours is too slow, the game switches back by itself.`) });
-  if (go) { scenery.wanted = true; await api('scenery', { wish: 'load' }); }
+    text: tr(`So nah kommst du dem echten Meer sonst nur mit Taucherflasche: fotografierte Felsen, Korallen und Pflanzen, eingerichtete Zimmer hinter jedem Bullauge.\n\n${photo ? `Dafür braucht das Spiel einmal ein Bildpaket von ${mb} MB aus dem Internet. Ein einzelnes Foto schafft jeder Rechner, er nimmt sich dafür nur mehr Zeit.` : `Dafür braucht das Spiel einmal ein Bildpaket von ${mb} MB aus dem Internet und einen wirklich starken Rechner. Ist er zu langsam, schaltet das Spiel von selbst wieder zurück.`}`,
+      `The closest you can get to the real sea without a diving tank: photographed rocks, corals and plants, furnished rooms behind every porthole.\n\n${photo ? `For this the game needs a one-time ${mb} MB picture pack from the internet. Any computer can manage a single photo, it just takes its time.` : `For this the game needs a one-time ${mb} MB picture pack from the internet and a really powerful computer. If yours is too slow, the game switches back by itself.`}`) });
+  if (go) { scenery.wanted = what; await api('scenery', { wish: 'load' }); }
 }
 function showScenery({ ready, mb, share, problem, stored }) {
   const key = [ready, share, problem, scenery.wanted, stored].join(); if (key === scenery.seen) return;
   scenery.seen = key;
   const box = $('#scenery'), [text, bar, button] = box.children, option = $('#quality option[value=beyond]');
-  option.hidden = option.disabled = !ready && !mb;
+  option.hidden = option.disabled = $('#photo-long').hidden = !ready && !mb;
+  $('#photo-long').textContent = share !== null ? tr(`Bildpaket: ${Math.round(share * mb)} von ${mb} MB`, `Picture pack: ${Math.round(share * mb)} of ${mb} MB`) : tr('In Ultra Ultra belichten', 'Expose in Ultra Ultra');
+  $('#photo-long').disabled = share !== null;
   const trouble = scenery.wanted && share === null && !ready && problem;
   box.hidden = share === null && !trouble && !stored; bar.hidden = share === null; bar.value = share ?? 0;
   if (share !== null) { text.textContent = tr(`Bildpaket: ${Math.round(share * mb)} von ${mb} MB`, `Picture pack: ${Math.round(share * mb)} of ${mb} MB`); button.textContent = tr('Abbrechen', 'Cancel'); button.onclick = guard(async () => { scenery.wanted = false; await api('scenery', { wish: 'stop' }); }); }
@@ -2707,6 +2736,7 @@ function showScenery({ ready, mb, share, problem, stored }) {
     if (!await dialog({ title: tr('Bildpaket löschen?', 'Delete the picture pack?'), text: tr('Das gibt Platz auf der Festplatte frei. Du kannst es jederzeit wieder laden.', 'This frees disk space. You can download it again at any time.'), ok: tr('Löschen', 'Delete') })) return;
     if (store.get('quality', 'auto') === 'beyond') { $('#quality').value = 'ultra'; await pickQuality('ultra'); }
     await api('scenery', { wish: 'remove' }); }); }
+  if (ready && scenery.wanted === 'photo') { scenery.wanted = false; notify(tr('Fotomodus', 'Photo mode'), 'Ultra Ultra', tr('Das Bildpaket ist da. Such dir eine schöne Stelle und belichte.', 'The picture pack has arrived. Find a beautiful spot and expose.')); }
   if (ready && scenery.wanted) { $('#quality').value = 'beyond'; pickQuality('beyond'); notify(tr('Grafik', 'Graphics'), 'Ultra Ultra', tr('Das Bildpaket ist da. Das Meer wird gerade neu aufgebaut, das dauert beim ersten Mal ein paar Minuten.', 'The picture pack has arrived. The sea is being rebuilt, which takes a few minutes the first time.')); }
 }
 
@@ -3079,7 +3109,7 @@ async function start() {
   $('#play').onclick = dive;
   $('#start-photo').onclick = $('#photo').onclick = () => show('photo');
   $('#to-start').onclick = () => show('menu');
-  $('#photo-save').onclick = savePhoto;
+  $('#photo-save').onclick = savePhoto; $('#photo-long').onclick = guard(exposePhoto);
   $('#photo-help').onclick = () => photoKeys(!$('#photo-keys').classList.contains('open'));
   $('#photo-close').onclick = () => show(show.back);
   scene.onBuild = () => sound.build();

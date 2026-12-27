@@ -296,7 +296,7 @@ export class Scene {
   /** Bereitet eine andere Stufe einmal vor. Wer sie inzwischen haben will, bekommt sie, sobald sie fertig ist. */
   prepare(level) {
     if (this.prepared.has(level)) return null;
-    return (this.preparing ??= {})[level] ??= this.compile(level).then(() => { this.prepared.add(level); if (this.governor.level === level) { this.applyQuality(); this.onQuality?.(this.governor); } });
+    return (this.preparing ??= {})[level] ??= this.compile(level).then(() => { this.prepared.add(level); if (this.governor.level === level) { this.applyQuality(); if (!this.exposing) this.onQuality?.(this.governor); } });
   }
 
   /**
@@ -677,7 +677,7 @@ export class Scene {
 
   // ------------------------------------------------------------------- Bild
   frame(dt, now) {
-    if (!this.ready) return;
+    if (!this.ready || this.exposing) return;   // siehe exposure.js
     // Schafft die Grafikkarte nicht einmal die unterste Stufe, bekommt sie nach jedem Bild eine Pause, so lang wie das Bild
     // gedauert hat. Sonst wartet alles andere auf sie, auch Editor und Knöpfe. Am Bild selbst ändert das nichts.
     this.owed += dt;
