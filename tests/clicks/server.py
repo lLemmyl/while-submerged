@@ -91,6 +91,10 @@ def run(speed):
     server.Game.cmd_poke = poke
     engine.time, engine.threading = Time(), Threads()
     server.Game.cmd_grant, server.Game.cmd_peek, server.Game.cmd_pace = grant, peek, change
+    if "SCENERY_TEST" in os.environ:   # ein kleines Bildpaket statt des großen, siehe scenery.mjs
+        from game import scenery
+        name, size, digest = os.environ["SCENERY_TEST"].split()
+        scenery.NAME, scenery.SIZE, scenery.SHA256 = name, int(size), digest
     server.main(window=False)
 
 

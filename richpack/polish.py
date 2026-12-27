@@ -24,9 +24,15 @@ def load(key):
 
 def weld(data, faces):
     """Gleiche Ecken zusammen, aber nur, wenn auch alles andere gleich ist (außer der Normale)"""
-    names = [n for n in data if n not in ("normal", "uv")]; rows = np.concatenate([np.round(data[n] * 20000) for n in names], 1).astype(np.int64); _, first, back = np.unique(rows, axis=0, return_index=True, return_inverse=True); faces = back.reshape(-1)[faces]
+    was = faces; names = [n for n in data if n not in ("normal", "uv")]; rows = np.concatenate([np.round(data[n] * 20000) for n in names], 1).astype(np.int64); _, first, back = np.unique(rows, axis=0, return_index=True, return_inverse=True); faces = back.reshape(-1)[faces]
     keep = (faces[:, 0] != faces[:, 1]) & (faces[:, 1] != faces[:, 2]) & (faces[:, 0] != faces[:, 2]); faces = faces[keep]
-    _, once = np.unique(np.sort(faces, 1), axis=0, return_index=True); return {n: data[n][first] for n in names}, faces[np.sort(once)]
+    corner = data["normal"][was[keep]] if "normal" in data else np.zeros((len(faces), 3, 3)); _, once = np.unique(np.sort(faces, 1), axis=0, return_index=True); once = np.sort(once); return {n: data[n][first] for n in names}, faces[once], round_(faces[once], corner[once])
+
+
+def round_(faces, corner):
+    """Kanten, über die das Licht schon im Spiel weich läuft: Kugeln, Ringe und Rohre mit wenigen Seiten. Die sind rund gemeint, nicht kantig"""
+    corner = corner / np.maximum(np.linalg.norm(corner, axis=2, keepdims=True), 1e-9); side = [(0, 1), (1, 2), (2, 0)]; e = np.concatenate([faces[:, s] for s in side]); n = np.concatenate([corner[:, s] for s in side]); turn = e[:, 0] > e[:, 1]; e[turn] = e[turn][:, ::-1]; n[turn] = n[turn][:, ::-1]
+    order = np.lexsort((e[:, 1], e[:, 0])); e, n = e[order], n[order]; pair = (e[1:] == e[:-1]).all(1); same = ((n[1:] * n[:-1]).sum(2) > 0.995).all(1); return {(int(a), int(b)) for a, b in e[1:][pair & same]}
 
 
 def pieces(count, faces):
@@ -46,7 +52,7 @@ def rod(edge):
     return True
 
 
-def refine(data, faces):
+def refine(data, faces, soft):
     """Gibt die Stücke zurück, nach nötiger Rundung sortiert: {Stufe: (Werte, Flächen)}"""
     p = data["position"]; mark = pieces(len(p), faces); order = np.argsort(mark[faces[:, 0]], kind="stable"); faces = faces[order]; heads = np.unique(mark[faces[:, 0]], return_index=True)[1].tolist() + [len(faces)]; names = list(data); wide = np.concatenate([data[n] for n in names], 1); out = {0: [], 1: [], 2: []}
     for a, b in zip(heads, heads[1:]):
@@ -58,13 +64,15 @@ def refine(data, faces):
         for f in local:
             try: bm.faces.new([verts[i] for i in f])
             except ValueError: pass
+        bm.verts.index_update(); same = [tuple(sorted((int(used[e.verts[0].index]), int(used[e.verts[1].index])))) in soft for e in bm.edges]; mark_ = bm.edges.layers.int.new("soft")
+        for e, yes in zip(bm.edges, same): e[mark_] = int(yes)
         size = np.ptp(q[:, :3], axis=0); big = float(size.max()); bm.normal_update()
         if len(part) < 9000: bmesh.ops.join_triangles(bm, faces=bm.faces[:], angle_face_threshold=math.radians(1.2), angle_shape_threshold=math.radians(75), cmp_seam=False, cmp_sharp=False, cmp_uvs=False, cmp_vcols=False, cmp_materials=False)
         hard, steep = [], 0.0
         for e in bm.edges:
             if len(e.link_faces) != 2: continue
             turn = e.calc_face_angle(0.0)
-            if turn > HARD and not (turn < math.radians(76) and rod(e)): hard.append(e)
+            if turn > HARD and not (e[mark_] and turn < math.radians(100)) and not (turn < math.radians(76) and rod(e)): hard.append(e)
             elif turn > SOFT: steep = max(steep, turn)
         if hard and len(part) < 20000:
             least = min(e.calc_length() for e in hard); thin = float(np.sort(size)[0]); width = min(0.0055, max(0.0007, big * 0.016), least * 0.30, (thin if thin > 1e-4 else 1) * 0.22)
@@ -144,8 +152,8 @@ for path in glob.glob(f"{SOURCE}/*.json"):
     keys.append((note["i"], note["key"]))
 keys = [k for _, k in sorted(keys, reverse=True)]; keys = [k for k in keys if k in ONLY] if ONLY else keys[int(PART)::int(PARTS)]
 for key in keys:
-    begin = time.time(); note, data, faces = load(key); data, faces = weld(data, faces)
+    begin = time.time(); note, data, faces = load(key); data, faces, soft = weld(data, faces)
     if not len(faces): continue
-    names, q, f = refine(data, faces); size = float(np.ptp(q[:, :3], axis=0).max()); q, f = split(q, f, max(size / (80 if note['count'] < 61 else 24), 0.012)); q, f = thin(q, f, allowed(note['count'], len(faces))); p = q[:, :3]; n = normals(p, f); ao = shade(p, f, size * 0.09 if size < 3 else 0.30); out = {"p": p, "n": n, "f": f.astype(np.uint32), "ao": ao, "worn": worn(p, f, n)}; at = 3
+    names, q, f = refine(data, faces, soft); size = float(np.ptp(q[:, :3], axis=0).max()); q, f = split(q, f, max(size / (80 if note['count'] < 61 else 24), 0.012)); q, f = thin(q, f, allowed(note['count'], len(faces))); p = q[:, :3]; n = normals(p, f); ao = shade(p, f, size * 0.09 if size < 3 else 0.30); out = {"p": p, "n": n, "f": f.astype(np.uint32), "ao": ao, "worn": worn(p, f, n)}; at = 3
     for name in names[1:]: wide = data[name].shape[1]; out[f"a_{name}"] = q[:, at:at + wide].astype(np.float32); at += wide
     np.savez(f"{OUT}/{key}.npz", **out); print("FEIN", key, note["ways"][0], len(faces), "->", len(f), "Dreiecke", len(p), "Ecken", round(time.time() - begin, 1), "s", flush=True)

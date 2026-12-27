@@ -26,6 +26,7 @@ from . import closer, coach, course, crash, desk, desktop, developer, docs, docs
 from .engine import Session
 from .lang import pick, tr
 from .runner import API
+from .scenery import Scenery
 from .update import Updater, source
 from .versions import PROVEN, Versions
 from .world import SAVE_VERSION, World
@@ -218,6 +219,7 @@ class Game:
         self.rush = 1                       # noch schneller, nur im Entwicklermodus
         runs, last = run_ids(), load_settings()["run"]
         self.updated = self._open(last if last in runs else runs[0] if runs else FIRST_RUN)
+        self.scenery = Scenery(DATA)
         self.updater = Updater(DATA)
         if load_settings()["updates"]:
             self.updater.start()
@@ -766,7 +768,7 @@ class Game:
             "api": api, "scripts": self.scripts(), "desk": self.desk, "notice": notice,
             "runs": len(run_ids()), "run": run_name(self.run, {"name": self.name}), "run_id": self.run,
             "version": desktop.VERSION, "updated": self.updated, "news": news.since(self.updated) if self.updated else [], "crashed": self.crashed,
-            "updates": load_settings()["updates"] if source() else None, "window": desktop.window is not None}
+            "updates": load_settings()["updates"] if source() else None, "window": desktop.window is not None, "scenery": self.scenery.state()}
 
     def cmd_seen_news(self):
         """Der Spieler weiß jetzt vom Update. Sonst käme das Fenster nach jedem neuen oder geladenen Spiel wieder."""
@@ -996,6 +998,10 @@ class Game:
             self.updater.start()
         else:
             self.updater.stop()
+
+    def cmd_scenery(self, wish):
+        """Bildpaket für „Ultra Ultra“: load, stop oder remove"""
+        {"load": self.scenery.start, "stop": self.scenery.stop, "remove": self.scenery.remove}[wish]()
 
     def cmd_open_scripts(self):
         desktop.open_folder(self.script_folder)
@@ -1416,7 +1422,7 @@ class Game:
             tried = self.lab_world if self.training else world   # dort stehen Probelauf und Zusehen
             clock = slot.session.view_time() if slot.running else shown.time
             state = {
-                "reset": f"{self.reset}{f':{self.training.key}' if self.on_field else ''}", "update": self.updater.found,
+                "reset": f"{self.reset}{f':{self.training.key}' if self.on_field else ''}", "update": self.updater.found, "scenery": self.scenery.state(),
                 "time": round(clock, 4),
                 "pace": slot.session.pace if slot.running else 1, "fast": [self._pace(), world.fastest],
                 "speed": shown.speed, "size": shown.size, "items": dict(shown.items),
@@ -1496,7 +1502,11 @@ class Handler(BaseHTTPRequestHandler):
             return self._events()
         relative = urllib.parse.unquote(url.path).lstrip("/") or "index.html"
         path = os.path.realpath(os.path.join(WEB, relative))
-        if not path.startswith(os.path.realpath(WEB) + os.sep) or not os.path.isfile(path):
+        if relative.startswith("rich/"):   # Bildpaket, siehe scenery.py
+            path = self.game.scenery.find(relative.removeprefix("rich/"))
+            if not path:
+                return self._reply(404, {"error": "Not found"})
+        elif not path.startswith(os.path.realpath(WEB) + os.sep) or not os.path.isfile(path):
             return self._reply(404, {"error": "Not found"})
         if relative == "index.html":
             Handler.opened = time.monotonic()

@@ -2320,6 +2320,7 @@ function receive(next) {
   if (state && next.reset !== state.reset) { mission = undefined; if (fresh) forgetMessages(); for (const k in shown) shown[k] = null; }
   if (state && next.size !== state.size && !next.cells) return;   // unvollständig, das nächste Bild kommt gleich
   state = { ...state, ...next };
+  showScenery(state.scenery);
   scene.apply(next);
   dressDrone();
   if (!fresh) {
@@ -2677,6 +2678,38 @@ function showQuality({ auto, level, id, failed }) {
   for (const option of select.options) option.textContent = option.textContent.replace(/ …$/, '') + (scene.pending && option.selected ? ' …' : '');
 }
 
+/** „Ultra Ultra“ braucht ein eigenes Bildpaket (game/scenery.py). Es wird erst geladen, wenn jemand die Stufe wählt. */
+const scenery = { wanted: false, seen: '' };
+async function pickQuality(name) {
+  const { ready, mb } = state?.scenery ?? game.scenery;
+  if (name !== 'beyond' || ready) {
+    scenery.wanted = false; store.set('quality', name); scene.setQuality(name, store.get('quality-auto', undefined)); showQuality(scene.governor);
+    return;
+  }
+  $('#quality').value = store.get('quality', 'auto');
+  const go = await dialog({ title: 'Ultra Ultra', ok: tr(`${mb} MB laden`, `Download ${mb} MB`), cancel: tr('Lieber nicht', 'Not now'),
+    text: tr(`So nah kommst du dem echten Meer sonst nur mit Taucherflasche: fotografierte Felsen, Korallen und Pflanzen, eingerichtete Zimmer hinter jedem Bullauge.\n\nDafür braucht das Spiel einmal ein Bildpaket von ${mb} MB aus dem Internet und einen wirklich starken Rechner. Ist er zu langsam, schaltet das Spiel von selbst wieder zurück.`,
+      `The closest you can get to the real sea without a diving tank: photographed rocks, corals and plants, furnished rooms behind every porthole.\n\nFor this the game needs a one-time ${mb} MB picture pack from the internet and a really powerful computer. If yours is too slow, the game switches back by itself.`) });
+  if (go) { scenery.wanted = true; await api('scenery', { wish: 'load' }); }
+}
+function showScenery({ ready, mb, share, problem, stored }) {
+  const key = [ready, share, problem, scenery.wanted, stored].join(); if (key === scenery.seen) return;
+  scenery.seen = key;
+  const box = $('#scenery'), [text, bar, button] = box.children, option = $('#quality option[value=beyond]');
+  option.hidden = option.disabled = !ready && !mb;
+  const trouble = scenery.wanted && share === null && !ready && problem;
+  box.hidden = share === null && !trouble && !stored; bar.hidden = share === null; bar.value = share ?? 0;
+  if (share !== null) { text.textContent = tr(`Bildpaket: ${Math.round(share * mb)} von ${mb} MB`, `Picture pack: ${Math.round(share * mb)} of ${mb} MB`); button.textContent = tr('Abbrechen', 'Cancel'); button.onclick = guard(async () => { scenery.wanted = false; await api('scenery', { wish: 'stop' }); }); }
+  else if (trouble) {
+    text.textContent = problem === 'space' ? tr(`Zu wenig Platz auf der Festplatte. Gebraucht werden ${mb * 3} MB.`, `Not enough disk space. ${mb * 3} MB are needed.`) : problem === 'broken' ? tr('Das Bildpaket kam beschädigt an.', 'The picture pack arrived damaged.') : tr('Das Bildpaket ließ sich nicht laden. Bist du mit dem Internet verbunden?', 'The picture pack could not be downloaded. Are you connected to the internet?');
+    button.textContent = tr('Noch einmal', 'Try again'); button.onclick = guard(() => api('scenery', { wish: 'load' }));
+  } else if (stored) { text.textContent = tr('Bildpaket für Ultra Ultra ist geladen', 'Picture pack for Ultra Ultra is installed'); button.textContent = tr('Löschen', 'Delete'); button.onclick = guard(async () => {
+    if (!await dialog({ title: tr('Bildpaket löschen?', 'Delete the picture pack?'), text: tr('Das gibt Platz auf der Festplatte frei. Du kannst es jederzeit wieder laden.', 'This frees disk space. You can download it again at any time.'), ok: tr('Löschen', 'Delete') })) return;
+    if (store.get('quality', 'auto') === 'beyond') { $('#quality').value = 'ultra'; await pickQuality('ultra'); }
+    await api('scenery', { wish: 'remove' }); }); }
+  if (ready && scenery.wanted) { $('#quality').value = 'beyond'; pickQuality('beyond'); notify(tr('Grafik', 'Graphics'), 'Ultra Ultra', tr('Das Bildpaket ist da. Das Meer wird gerade neu aufgebaut, das dauert beim ersten Mal ein paar Minuten.', 'The picture pack has arrived. The sea is being rebuilt, which takes a few minutes the first time.')); }
+}
+
 /** Trennlinie zwischen Code und Ausgabe: ziehen, Pfeiltasten oder Doppelklick für die normale Größe. */
 function buildSplit() {
   const line = $('#split'), panel = $('#panel');
@@ -2836,6 +2869,7 @@ async function start() {
   farmOutput.dataset.empty = labOutput.dataset.empty = tr('Hier erscheint, was du mit print() ausgibst.', 'Whatever you print() shows up here.');
   await new Promise((done) => { requestAnimationFrame(() => setTimeout(done)); });   // Ladeanzeige erst zeichnen
   scene = new Scene($('#world'), game.times);
+  if (store.get('quality', 'auto') === 'beyond' && !game.scenery.ready) store.set('quality', 'ultra');   // das Bildpaket ist nicht mehr da oder veraltet
   const quality = store.get('quality', 'auto');
   $('#quality').value = quality;
   scene.setQuality(quality, store.get('quality-auto', undefined));
@@ -3133,7 +3167,7 @@ async function start() {
   $('#open-takeaway').onclick = guard(openTakeaway);
   $('#open-progress').onclick = () => { $('#menu').hidden = true; showProgress(); };
   $('#slow button').onclick = () => { autoStep.on = !autoStep.on; autoStep.since = 0; };
-  $('#quality').onchange = (e) => { store.set('quality', e.target.value); scene.setQuality(e.target.value, store.get('quality-auto', undefined)); showQuality(scene.governor); };
+  $('#quality').onchange = guard((e) => pickQuality(e.target.value));
   const fullscreen = guard(async () => {
     if (game.window) await api('fullscreen');
     else if (document.fullscreenElement) await document.exitFullscreen();

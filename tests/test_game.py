@@ -1,5 +1,6 @@
 """Start: python -m pytest tests   (oder: python tests/test_game.py)"""
 import ast
+import contextlib
 import hashlib
 import http.server
 import io
@@ -4468,6 +4469,80 @@ class OtherWaysTests(CodeCase):
         self.assertIn("continue", coach.only_lacks(mission, missions.analyse({"main.py": code})))
         self.assertIsNone(coach.only_lacks(mission, missions.analyse({"main.py": mission.solution})))
         self.assertIsNone(coach.only_lacks(mission, missions.analyse({"main.py": "x = 1"})))   # da fehlt noch viel mehr
+
+
+class SceneryPack(unittest.TestCase):
+    """Das Bildpaket für „Ultra Ultra“ lädt sich nur auf Wunsch, und nur genau das richtige wird ausgepackt."""
+
+    def load(self, change=lambda data: data, files=(("models.json", b"{}"), ("0-color.webp", b"bild")), free=None, server=True):
+        import tarfile
+        from game import scenery
+        raw = io.BytesIO()
+        with tarfile.open(fileobj=raw, mode="w:xz") as pack:
+            for name, body in files:
+                entry = tarfile.TarInfo(name)
+                entry.size = len(body)
+                pack.addfile(entry, io.BytesIO(body))
+        data = raw.getvalue()
+
+        class Files(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(change(data))
+
+            def log_message(self, *args):
+                pass
+        web = http.server.HTTPServer(("127.0.0.1", 0), Files)
+        threading.Thread(target=web.serve_forever, daemon=True).start()
+        with tempfile.TemporaryDirectory() as folder, contextlib.ExitStack() as patches:
+            for name, value in {"NAME": "pack.tar.xz", "SIZE": len(data), "SHA256": hashlib.sha256(data).hexdigest()}.items():
+                patches.enter_context(unittest.mock.patch.object(scenery, name, value))
+            if free is not None:
+                patches.enter_context(unittest.mock.patch.object(scenery.shutil, "disk_usage", lambda path: SimpleNamespace(free=free)))
+            patches.enter_context(unittest.mock.patch.dict(os.environ, WHILE_SUBMERGED_SCENERY=f"http://127.0.0.1:{web.server_port}"))
+            if not server:
+                web.shutdown()
+                web.server_close()
+            pack = scenery.Scenery(folder)
+            pack.built = os.path.join(folder, "none")   # auf dem Rechner des Entwicklers liegt das Paket schon im Projekt
+            pack.ready = pack.stored = False
+            os.makedirs(os.path.join(pack.root, "old"))
+            pack.start()
+            pack._thread.join(20)
+            found = pack.find("0-color.webp")
+            body = None
+            if found:
+                with open(found, "rb") as f:
+                    body = f.read()
+            result = pack.state(), body, sorted(os.listdir(folder)), sorted(os.listdir(pack.root)), pack.find("../secret"), pack.find("missing.bin")
+            if pack.ready:
+                self.assertTrue(scenery.Scenery(folder).ready)   # auch beim nächsten Start
+                pack.remove()
+                self.assertFalse(pack.ready or os.path.exists(pack.root))
+            if server:
+                web.shutdown()
+                web.server_close()
+            return result
+
+    def test_download(self):
+        state, body, _, inside, outside, missing = self.load()
+        self.assertEqual((state["ready"], state["stored"], state["share"], state["problem"], body, outside, missing), (True, True, None, "", b"bild", None, None))
+        self.assertEqual(len(inside), 1)   # das alte Paket ist weg
+
+    def test_wrong_pack_is_refused(self):
+        for change in (lambda d: d[:-1] + b"x", lambda d: d + b"x", lambda d: d[:50]):
+            state, body, *_ = self.load(change)
+            self.assertEqual((state["ready"], state["problem"], body), (False, "broken", None))
+
+    def test_no_file_leaves_the_folder(self):
+        state, _, outside, inside, *_ = self.load(files=(("models.json", b"{}"), ("../evil.txt", b"x"), ("sub/evil.txt", b"x")))
+        self.assertTrue(state["ready"])
+        self.assertEqual((outside, len(inside)), (["ultra"], 1))
+
+    def test_no_room_and_no_internet(self):
+        self.assertEqual(self.load(free=10)[0]["problem"], "space")
+        self.assertEqual(self.load(server=False)[0]["problem"], "offline")
 
 
 if __name__ == "__main__":

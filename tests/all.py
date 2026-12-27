@@ -41,6 +41,7 @@ def tasks():
         yield f"progress_{lang}", ["node", os.path.join(clicks, "progress.mjs"), lang, size]
         yield f"riddles_{lang}", ["node", os.path.join(clicks, "riddles.mjs"), lang, size]
         yield f"projects_{lang}", ["node", os.path.join(clicks, "projects.mjs"), lang, size]
+        yield f"scenery_{lang}", ["node", os.path.join(clicks, "scenery.mjs"), lang, size]
         yield f"crash_{lang}", ["node", os.path.join(clicks, "crash.mjs"), lang, size]
         yield f"topbar_{lang}", ["node", os.path.join(clicks, "topbar.mjs"), lang]
         yield f"moving_{lang}", ["node", os.path.join(clicks, "moving.mjs"), lang, size]
