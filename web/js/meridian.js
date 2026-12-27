@@ -167,8 +167,9 @@ const LAMPIONS = ['#e2503a', '#f0a03a', '#3fb8a8', '#8a6be0', '#e87a9a'];
 function lampions(env) {   // bunte Papierlaternen vom Turm bis zu einem Mast bei der Muschelbank
   const paper = (i, q) => { const c = new T.Color(LAMPIONS[i % 5]).multiplyScalar(0.8), y = q.y - 0.17, r = 0.115; return [[can(0.045, 0.045, 0.02, dark, [q.x, y + r * 0.86, q.z], [0, 0, 0], 12), can(0.045, 0.045, 0.02, dark, [q.x, y - r * 0.86, q.z], [0, 0, 0], 12), ...[-0.5, 0, 0.5].map((k) => ring(Math.sqrt(1 - k * k * 0.8) * r * 1.02, 0.004, dark, [q.x, y + k * r * 1.2, q.z], flat))], [ball(r, c, [q.x, y, q.z], [1, 0.92, 1])]]; };
   const m = MASTS.map(([x, z, h]) => [x, h, z]), a = garland(masthead(env, BERTHS[1]), m[0], 0.32, 8, paper, 2), b = garland(m[0], m[1], 0.34, 8, (i, q) => paper(i + 2, q));
+  const hung = [[masthead(env, BERTHS[1]), m[0], 0.32, 2, 0], [m[0], m[1], 0.34, 1, 2]].flatMap(([p, q, sag, from, more]) => Array.from({ length: 8 - from }, (_, k) => { const t = (k + from) / 8, c = V(...p).lerp(V(...q), t); return [c.x, c.y - sag * Math.sin(t * Math.PI) - 0.17, c.z, LAMPIONS[(k + from + more) % 5]]; }));
   for (const [x, z, h, low] of MASTS) a.steel.push(strut([x, low - 0.1, z], [x, h + 0.06, z], 0.028, wood, 8), ball(0.045, brass, [x, h + 0.08, z]), can(0.11, 0.15, 0.09, dark, [x, low + 0.03, z]));
-  return { steel: [...a.steel, ...b.steel], light: [...a.light, ...b.light] };
+  return { steel: [...a.steel, ...b.steel], light: [...a.light, ...b.light], ...(toys.mark ? { paper: hung } : {}) };   // die Orte braucht nur Finery
 }
 function nook() {   // Feierabend: ein Liegestuhl, Tee, ein Buch, und für die Drohne ein Platz gleich daneben
   const p = [], light = [], cloth = ['#9c3a28', '#8f866c'];
@@ -546,7 +547,7 @@ export class Meridian {
   /** Dieselben Formen in ihren eigenen Maßen, für richpack/polish.py und finery.js */
   raw(thing) {
     if (thing.raw) return thing.raw;
-    toys.mark = true; const made = thing.make(this.env); toys.mark = false; thing.toys = [];
+    toys.mark = true; const made = thing.make(this.env); toys.mark = false; thing.toys = []; thing.paper = made.paper; delete made.paper;
     for (const parts of Object.values(made)) for (const g of parts.filter((q) => q.userData.toy)) {   // hier steht eine kleine Drohne, siehe Finery
       const p = g.attributes.position, [o, x, y, z] = [0, 1, 2, 3].map((i) => new T.Vector3().fromBufferAttribute(p, i)); thing.toys.push([g.userData.toy, new T.Matrix4().makeBasis(x.sub(o), y.sub(o), z.sub(o)).setPosition(o)]); parts.splice(parts.indexOf(g), 1);
     }

@@ -4,7 +4,7 @@
 import * as T from '../vendor/three.js';
 import { crystalGeometry, cylinder, lens, lump, part, random, strut, weld } from './models.js';
 import { tube } from './nature.js';
-import { bulbs, GEAR as OLD, QUARTZ, seaMaterial, uniforms } from './shaders.js';
+import { bulbs, GEAR as OLD, QUARTZ, seaMaterial, TIMBER, uniforms } from './shaders.js';
 
 const TAU = Math.PI * 2, V = (x, y, z) => new T.Vector3(x, y, z), flat = [Math.PI / 2, 0, 0], side = [0, 0, Math.PI / 2];
 const steel = '#8f9ea4', dark = '#27343c', brass = '#a86f2c', orange = '#b8601f', wood = '#7d5a38', cream = '#cfc6b0', blue = '#3f7f96', rubber = '#141b20';
@@ -257,6 +257,15 @@ const LOOK = (n) => ({ vertexHead: `attribute vec3 aHave, aRoot, aPush; uniform 
       transformed = aRoot + (transformed - aRoot) * max(0.0, 1.0 + 2.2 * q * left + 1.2 * left);
       transformed.y += aHave.z * left * step(0.001, k); transformed.xz += abs(aPush.x) > 1.5 ? aPush.xz * 0.5 * uShift.z : aPush.xz * uShift.yx; vPhase = aPush.y; }` });
 
+// Ultra Ultra: woraus eine Stelle besteht, sagt vWear.z (richpack/stores.py). 0 = Stahl, 0,1 bis 0,3 = Holz (quer, längs, aufrecht), 0,4 = Stein, 0,5 = Sand, 0,6 = blankes Metall, 0,8 = Ton, Papier, Gummi, 1 = Perle und glatter Kunststoff
+const GOODS = /* glsl */`else if (vWear.z > 0.25 && vWear.z < 0.35) ${TIMBER.replace('vWear.z', '0.5')} else if (vWear.z > 0.05 && vWear.z < 0.35) ${TIMBER}
+  else if (vWear.z > 0.9) { vec3 n_ = normalize(vWorldNormal), look_ = normalize(cameraPosition - vWorld); float facing = clamp(dot(n_, look_), 0.0, 1.0), pearl = smoothstep(0.18, 0.34, min(vColor.r, vColor.b)); vec3 sheen = 0.5 + 0.5 * cos(6.283 * (facing * 0.8 + vec3(0.05, 0.36, 0.68)));
+    nw = normalize(mix(nw, n_, 0.8)); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * (0.88 + 0.14 * sheen), pearl); totalEmissiveRadiance += pearl * sheen * vec3(0.016, 0.014, 0.014) * (0.3 + pow(1.0 - facing, 2.0)) * uDim; roughnessFactor = mix(0.34 + 0.25 * blot, 0.20 + 0.10 * blot, pearl); metalnessFactor = 0.0; }
+  else if (vWear.z > 0.7) { roughnessFactor = 0.62 + 0.30 * blot; metalnessFactor = 0.0; diffuseColor.rgb *= 0.80 + 0.40 * blot; vec2 r = rockRelief(vStick * 2.6, nw, 0.16); high = r.x; }
+  else if (vWear.z > 0.55) { float scratch = texture2D(tRock, vStick.xy * vec2(13.0, 1.7) + vStick.z * 5.0).a, tarnish = smoothstep(0.46, 0.68, stain * 0.5 + blot * 0.5); diffuseColor.rgb *= mix(vec3(1.0), vec3(0.55, 0.46, 0.38), tarnish) * (0.85 + 0.3 * scratch); roughnessFactor = 0.34 + 0.14 * scratch + 0.34 * tarnish; metalnessFactor = 0.94 - 0.35 * tarnish; high = scratch; }
+  else if (vWear.z > 0.45) { roughnessFactor = 0.95; dress(SAND, 1.6, 0.35, 0.9, diffuseColor, nw, roughnessFactor, high); metalnessFactor = 0.0; }
+  else if (vWear.z > 0.35) { roughnessFactor = 0.82; dress(ROCK, 2.3, 0.18, 1.25, diffuseColor, nw, roughnessFactor, high); metalnessFactor = 0.0; }`;
+
 export class Traces {
   /** ground(x, z): Höhe des Bodens, material: das Stahl der Umgebung */
   constructor(ground) {
@@ -295,8 +304,11 @@ export class Traces {
     for (const [g, push] of line.p) stamp('steel', g, slot, 0, 0, [-2.75, ground(-2.75, -4.4), -4.4], (z) => -push(z));
     for (const [g, push, phase] of line.light) stamp('light', g, slot, 0, 0, [-2.75, ground(-2.75, -4.4), -4.4], (z) => -push(z), 2 + phase);
 
-    const look = LOOK(SLOTS.length), hull = seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.4 }), { ...look, uniforms: this.look, relief: true, silt: '0.35', skin: `if (abs(vPhase - 0.30) < 0.005) { ${QUARTZ} } else { ${OLD(1.0, 0.8)} }`,   // 0,30: die Kristalle in ihrer Kiste
+    const look = LOOK(SLOTS.length), hull = seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.4 }), { ...look, uniforms: this.look, relief: true, silt: '(vWear.z > 0.55 || vPhase > 0.02 ? 0.0 : vWear.z > 0.05 ? 0.12 : 0.35)', skin: `if (abs(vPhase - 0.30) < 0.005) { vec3 core_ = vStick + vec3(0.0, 0.37, 0.0); ${QUARTZ.replaceAll('vStick', 'core_')} } ${GOODS} else { ${OLD(1.0, 0.8)} }`,   // 0,30: die Kristalle in ihrer Kiste
       caustics: '0.55', fragment: /* glsl */`
+      #ifdef RICH
+      if (abs(vPhase - 0.30) < 0.005) totalEmissiveRadiance += vColor.rgb * 0.04; else if (vWear.z > 0.05) totalEmissiveRadiance += vColor.rgb * max(vPhase, 0.0); else
+      #endif
       { float rough = step(vPhase, -0.5); vec2 r = rockRelief(vWorld * mix(0.8, 2.3, rough), nw, mix(0.10, 0.75, rough));   // Knollen und Erz sind Stein, der Rest lackiertes Blech
         diffuseColor.rgb *= mix(0.62 + 0.6 * r.x, 0.35 + 1.25 * r.x, rough); totalEmissiveRadiance += vColor.rgb * max(vPhase, 0.0);
         float pale = smoothstep(0.30, 0.50, min(vColor.r, vColor.b));
@@ -320,7 +332,7 @@ export class Traces {
       diffuseColor.rgb *= b; }`));
     const beams = glow({ transparent: true, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide, fog: false }, 'if (uRich > 0.5) diffuseColor.rgb *= 0.30 * pow(clamp(vFace, 0.0, 1.0), 3.4) / (1.0 + vSpan * vSpan * 2.2) * smoothstep(2.7, 1.6, vSpan); else diffuseColor.rgb *= 0.16 * pow(clamp(1.0 - vSpan / 2.7, 0.0, 1.0), 1.6) * smoothstep(0.02, 0.85, vFace);');
     const glass = seaMaterial(new T.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.03, metalness: 0.1, transparent: true, opacity: 0.16, envMapIntensity: 4, depthWrite: false }), { ...look, uniforms: this.look, caustics: '0.0',
-      fragment: '{ float edge = pow(max(1.0 - abs(dot(normalize(vViewPosition), normalize(vNormal))), 0.0), 2.0); diffuseColor.rgb *= vec3(0.62, 0.90, 0.93); diffuseColor.a = 0.06 + 0.40 * edge; }' });
+      fragment: '{ float edge = pow(max(1.0 - abs(dot(normalize(vViewPosition), normalize(vNormal))), 0.0), 2.0); diffuseColor.rgb *= vec3(0.62, 0.90, 0.93); diffuseColor.a = 0.06 + 0.40 * edge;\n#ifdef RICH\nfloat cut = smoothstep(0.3, 0.9, vWear.z), smear = smoothstep(0.50, 0.75, stain * 0.5 + blot * 0.5); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.52, 0.44), cut); diffuseColor.a = mix(diffuseColor.a + 0.05 + 0.10 * smear, 0.88, cut); roughnessFactor += 0.25 * smear;\n#endif\n }' });
     this.group = new T.Group();
     this.group.add(...[['steel', hull], ['light', lamps], ['glass', glass], ['beam', beams]].map(([name, material], i) => { const mesh = new T.Mesh(join(all[name]), material); mesh.frustumCulled = false; mesh.receiveShadow = i === 0; mesh.renderOrder = [0, 0, 3, 4][i]; return mesh; }));
   }

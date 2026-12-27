@@ -19,7 +19,7 @@ import { Studio } from './studio.js';
 import { Surroundings } from './surroundings.js';
 import { dressed, loadSkins } from './skins.js';
 import { loadForms } from './sculpt.js';
-import { loadModels, polish, shade } from './polish.js';
+import { loadModels, named, polish, shade } from './polish.js';
 import { loadGarden } from './garden.js';
 import { loadQuarters } from './quarters.js';
 import { bakeTextures } from './textures.js';
@@ -253,7 +253,7 @@ export class Scene {
       seaMaterial(standard({ color: '#1a2a33', roughness: 0.5, metalness: 0.65 }), { ...BASE, silt: '0.7' }));
     base.receiveShadow = base.castShadow = true;
     this.scene.add(base);
-    this.posts = new Batch(this.scene, cornerPost(), metal, 4);
+    this.posts = new Batch(this.scene, cornerPost(), metal, 4); this.posts.mesh.geometry.userData.better = () => named('yard-post');
     this.postLights = new Batch(this.scene, new T.SphereGeometry(0.06, 16, 12), bulbs(new T.MeshBasicMaterial()), 4, false);
     this.seeds = Array.from({ length: CELLS }, (_, i) => {
       const r = random(i + 5);

@@ -21,9 +21,10 @@ function unpack(old, e) {
   if (!fits(old)) return null;
   e ??= index[nameOf(old)]; if (!e || Object.entries(old.attributes).some(([k, a]) => !a.isInstancedBufferAttribute && !['position', 'normal', 'uv'].includes(k) && !e.a[k])) return null;
   const g = new T.BufferGeometry(), view = ([type, at], count) => new READ[type](data, at, count);
-  for (const [name, { wide, low, size, at }] of Object.entries(e.a)) {
+  for (const [name, { wide, low, size, at, root }] of Object.entries(e.a)) {
     const raw = view(at, e.n * wide), most = at[0] === 'u2' ? 65535 : 255, out = new Float32Array(e.n * wide);
     for (let k = 0; k < out.length; k++) out[k] = low[k % wide] + raw[k] / most * size[k % wide];
+    if (root) for (let k = 0; k < out.length; k++) out[k] *= out[k];   // Farben liegen als Wurzel darin, so reicht ein Byte auch für dunkle Töne
     g.setAttribute(name, new T.BufferAttribute(out, wide));
   }
   g.setAttribute('normal', new T.BufferAttribute(view(e.normal, e.n * 4), 4, true)); g.setAttribute('aWear', new T.BufferAttribute(view(e.wear, e.n * 4), 4, true));

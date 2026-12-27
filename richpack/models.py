@@ -34,7 +34,7 @@ found = {os.path.basename(path)[:-4]: path for folder in sys.argv[1:] for path i
 for key, path in sorted(found.items()):
     m = dict(np.load(path)); m["worn"] = rims(m["p"], m["f"].astype(int), m["n"]); f, rank = order(m["f"].astype(int), len(m["p"])); pad = np.zeros((len(rank), 1)); a = {"position": packed(m["p"][rank], 65535, "u2")}
     for name in m:
-        if name.startswith("a_"): v = np.maximum(m[name][rank], 0) if name == "a_color" else m[name][rank]; a[name[2:]] = packed(v, 65535, "u2")
+        if name.startswith("a_"): v = np.maximum(m[name][rank], 0) if name == "a_color" else m[name][rank]; a[name[2:]] = {**packed(np.sqrt(v), 255, "u1"), "root": 1} if name == "a_color" else packed(v, 65535, "u2")
     n = len(rank); index[key] = {"n": n, "i": int(f.size), "a": a, "normal": add("i1", np.round(np.concatenate([m["n"][rank], pad], 1) * 127)),
         "wear": add("u1", np.round(np.concatenate([1 - m["ao"][rank, None], m["worn"][rank, None], m["scaly"][rank, None] if "scaly" in m else pad, pad], 1) * 255)), "f": add("u2" if n < 65536 else "u4", f)}
 with open(f"{target}/models.bin", "wb") as f: f.write(blob)
