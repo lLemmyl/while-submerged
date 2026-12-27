@@ -2717,7 +2717,27 @@ async function askScenery(what) {
   const go = await dialog({ title: tr('Grafikstufe „Tiefsee“', '“Deep Sea” graphics'), ok: tr(`${mb} MB laden`, `Download ${mb} MB`), cancel: tr('Lieber nicht', 'Not now'),
     text: tr(`So nah kommst du dem echten Meer sonst nur mit Taucherflasche: fotografierte Felsen, Korallen und Pflanzen, eingerichtete Zimmer hinter jedem Bullauge.\n\n${photo ? `Dafür braucht das Spiel einmal ein Bildpaket von ${mb} MB aus dem Internet. Ein einzelnes Foto schafft jeder Rechner, er nimmt sich dafür nur mehr Zeit.` : `Dafür braucht das Spiel einmal ein Bildpaket von ${mb} MB aus dem Internet und einen wirklich starken Rechner. Ist er zu langsam, schaltet das Spiel von selbst wieder zurück.`}`,
       `The closest you can get to the real sea without a diving tank: photographed rocks, corals and plants, furnished rooms behind every porthole.\n\n${photo ? `For this the game needs a one-time ${mb} MB picture pack from the internet. Any computer can manage a single photo, it just takes its time.` : `For this the game needs a one-time ${mb} MB picture pack from the internet and a really powerful computer. If yours is too slow, the game switches back by itself.`}`) });
-  if (go) { scenery.wanted = what; await api('scenery', { wish: 'load' }); }
+  if (go) { scenery.wanted = what; await api('scenery', { wish: 'load' }); $('#supply').showModal(); supply({ mb, share: 0 }); }
+}
+const troubleWith = (problem, mb) => (problem === 'space' ? tr(`Zu wenig Platz auf der Festplatte. Gebraucht werden ${mb * 3} MB.`, `Not enough disk space. ${mb * 3} MB are needed.`) : problem === 'broken' ? tr('Das Bildpaket kam beschädigt an.', 'The picture pack arrived damaged.') : tr('Das Bildpaket ließ sich nicht laden. Bist du mit dem Internet verbunden?', 'The picture pack could not be downloaded. Are you connected to the internet?'));
+/** Der Ladebildschirm. Wer ihn schließt, spielt weiter, und die Anzeige im Menü zählt mit */
+function supply({ ready, mb, share, problem }) {
+  const box = $('#supply'), bar = box.querySelector('progress'), note = box.querySelector('.supply-note'), [stop, go] = box.querySelectorAll('button'); if (!box.open) return;
+  const shut = () => box.close(), oops = share === null && !ready && problem, got = Math.min(1, (share ?? 0) / 0.95);   // die letzten 5 % sind das Auspacken
+  go.textContent = oops ? tr('Noch einmal', 'Try again') : tr('Solange weiterspielen', 'Keep playing meanwhile'); go.onclick = oops ? guard(() => { supply.from = null; return api('scenery', { wish: 'load' }); }) : shut;
+  stop.hidden = Boolean(ready); stop.textContent = oops ? tr('Zurück', 'Back') : tr('Abbrechen', 'Cancel');
+  stop.onclick = guard(async () => { shut(); scenery.wanted = false; if (!oops) await api('scenery', { wish: 'stop' }); });
+  bar.hidden = Boolean(oops);
+  if (oops) { note.textContent = troubleWith(problem, mb); return; }
+  if (ready) {   // jetzt baut scene.js die Stufe auf
+    bar.removeAttribute('value'); note.textContent = tr('Alles ist da. Jetzt wird das Meer neu aufgebaut, das dauert beim ersten Mal ein paar Minuten.', 'Everything has arrived. Now the sea is being rebuilt, which takes a few minutes the first time.');
+    const wait = setInterval(() => { if (!box.open || !scene.pending) { clearInterval(wait); box.close(); } }, 300);
+    return;
+  }
+  if (got >= 1) { bar.removeAttribute('value'); note.textContent = tr('Angekommen. Jetzt wird ausgepackt.', 'It has arrived and is being unpacked.'); return; }
+  bar.value = got; const now = performance.now(); if (!(supply.from?.got <= got)) supply.from = { now, got };
+  const { from } = supply, left = got > from.got && now - from.now > 3000 ? (1 - got) * (now - from.now) / (got - from.got) / 60000 : 0;
+  note.textContent = tr(`${Math.round(got * mb)} von ${mb} MB`, `${Math.round(got * mb)} of ${mb} MB`) + (!left ? '' : left < 1 ? tr(', noch weniger als eine Minute', ', less than a minute left') : tr(`, noch etwa ${Math.ceil(left)} Minuten`, `, about ${Math.ceil(left)} minutes left`));
 }
 function showScenery({ ready, mb, share, problem, stored }) {
   const key = [ready, share, problem, scenery.wanted, stored].join(); if (key === scenery.seen) return;
@@ -2730,14 +2750,15 @@ function showScenery({ ready, mb, share, problem, stored }) {
   box.hidden = share === null && !trouble && !stored; bar.hidden = share === null; bar.value = share ?? 0;
   if (share !== null) { text.textContent = tr(`Bildpaket: ${Math.round(share * mb)} von ${mb} MB`, `Picture pack: ${Math.round(share * mb)} of ${mb} MB`); button.textContent = tr('Abbrechen', 'Cancel'); button.onclick = guard(async () => { scenery.wanted = false; await api('scenery', { wish: 'stop' }); }); }
   else if (trouble) {
-    text.textContent = problem === 'space' ? tr(`Zu wenig Platz auf der Festplatte. Gebraucht werden ${mb * 3} MB.`, `Not enough disk space. ${mb * 3} MB are needed.`) : problem === 'broken' ? tr('Das Bildpaket kam beschädigt an.', 'The picture pack arrived damaged.') : tr('Das Bildpaket ließ sich nicht laden. Bist du mit dem Internet verbunden?', 'The picture pack could not be downloaded. Are you connected to the internet?');
+    text.textContent = troubleWith(problem, mb);
     button.textContent = tr('Noch einmal', 'Try again'); button.onclick = guard(() => api('scenery', { wish: 'load' }));
   } else if (stored) { text.textContent = tr('Bildpaket für „Tiefsee“ ist geladen', 'Picture pack for “Deep Sea” is installed'); button.textContent = tr('Löschen', 'Delete'); button.onclick = guard(async () => {
     if (!await dialog({ title: tr('Bildpaket löschen?', 'Delete the picture pack?'), text: tr('Das gibt Platz auf der Festplatte frei. Du kannst es jederzeit wieder laden.', 'This frees disk space. You can download it again at any time.'), ok: tr('Löschen', 'Delete') })) return;
     if (store.get('quality', 'auto') === 'beyond') { $('#quality').value = 'ultra'; await pickQuality('ultra'); }
     await api('scenery', { wish: 'remove' }); }); }
-  if (ready && scenery.wanted === 'photo') { scenery.wanted = false; notify(tr('Fotomodus', 'Photo mode'), tr('Tiefsee', 'Deep Sea'), tr('Das Bildpaket ist da. Such dir eine schöne Stelle und belichte.', 'The picture pack has arrived. Find a beautiful spot and expose.')); }
-  if (ready && scenery.wanted) { $('#quality').value = 'beyond'; pickQuality('beyond'); notify(tr('Grafik', 'Graphics'), tr('Tiefsee', 'Deep Sea'), tr('Das Bildpaket ist da. Das Meer wird gerade neu aufgebaut, das dauert beim ersten Mal ein paar Minuten.', 'The picture pack has arrived. The sea is being rebuilt, which takes a few minutes the first time.')); }
+  if (ready && scenery.wanted === 'photo') { scenery.wanted = false; $('#supply').close(); notify(tr('Fotomodus', 'Photo mode'), tr('Tiefsee', 'Deep Sea'), tr('Das Bildpaket ist da. Such dir eine schöne Stelle und belichte.', 'The picture pack has arrived. Find a beautiful spot and expose.')); }
+  if (ready && scenery.wanted) { $('#quality').value = 'beyond'; pickQuality('beyond'); if (!$('#supply').open) notify(tr('Grafik', 'Graphics'), tr('Tiefsee', 'Deep Sea'), tr('Das Bildpaket ist da. Das Meer wird gerade neu aufgebaut, das dauert beim ersten Mal ein paar Minuten.', 'The picture pack has arrived. The sea is being rebuilt, which takes a few minutes the first time.')); }
+  supply({ ready, mb, share, problem });
 }
 
 /** Trennlinie zwischen Code und Ausgabe: ziehen, Pfeiltasten oder Doppelklick für die normale Größe. */
@@ -3228,7 +3249,7 @@ async function start() {
     await api('set_language', { language: e.target.value });
     restart();
   });
-  addEventListener('pointerdown', (e) => { if (!e.target.closest('#menu, #open-menu, #start-settings, #dialog')) $('#menu').hidden = true; });
+  addEventListener('pointerdown', (e) => { if (!e.target.closest('#menu, #open-menu, #start-settings, #dialog, #supply')) $('#menu').hidden = true; });
   addEventListener('resize', () => { if (!$('#upgrades').hidden) { drawLinks(); if (own) lookAt(aim); else homeBoard(); } });
   addEventListener('focus', guard(syncScripts));
   // Vor dem Schließen des Fensters soll kein gerade getippter Buchstabe verloren gehen

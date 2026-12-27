@@ -16,7 +16,7 @@ with tarfile.open(fileobj=out, mode='w:xz') as t:
 sys.stdout.buffer.write(out.getvalue())`], { maxBuffer: 1 << 24 });
 let mode = 'slow';
 const web = http.createServer(async (_, answer) => {
-  const body = mode === 'broken' ? Buffer.alloc(pack.length, 7) : pack, step = mode === 'slow' ? 20000 : 400000;
+  const body = mode === 'broken' ? Buffer.alloc(pack.length, 7) : pack, step = mode === 'slow' ? 9000 : 400000;
   for (let i = 0; i < body.length && !answer.destroyed; i += step) { answer.write(body.subarray(i, i + step)); await sleep(100); }
   answer.end();
 }).listen(0, '127.0.0.1');
@@ -51,6 +51,12 @@ T('Nein: Es bleibt alles, wie es war', await until(async () => !(await shown('#s
 await choose('beyond');
 await until(() => ev(`document.querySelector('#dialog').open`), 5000);
 await click('#dialog .primary');
+T('Der Ladebildschirm sagt, was fehlt', await until(async () => (await shown('#supply')) && /zusätzliche Ressourcen|additional resources/.test(await text('#supply')), 5000), await text('#supply'));
+T('Und wie weit es ist', await until(async () => /[012] (von|of) 2 MB/.test(await text('#supply .supply-note')) && (await ev(`document.querySelector('#supply progress').value`)) > 0.1, 20000), await text('#supply'));
+T('Der Ladebildschirm passt ins Fenster', await ev(`(() => { const s = document.querySelector('#supply'); return s.scrollWidth <= s.clientWidth && s.scrollHeight <= s.clientHeight; })()`));
+await sleep(300); await shot('ladebildschirm');
+await click('#supply .primary');
+T('Weiterspielen schließt ihn, es lädt weiter', await until(async () => !(await shown('#supply')) && (await shown('#scenery')), 3000));
 T('Es lädt, und man sieht wie weit', await until(async () => /[01] (von|of) 2 MB/.test(await text('#scenery')) && (await ev(`document.querySelector('#scenery progress').value`)) > 0.1, 20000), await text('#scenery'));
 T('Solange bleibt die alte Stufe', (await ev(`document.querySelector('#quality').value`)) !== 'beyond');
 await shot('laden');
@@ -60,12 +66,13 @@ mode = 'broken';
 await choose('beyond');
 await until(() => ev(`document.querySelector('#dialog').open`), 5000);
 await click('#dialog .primary');
-T('Kaputt angekommen: Es sagt Bescheid', await until(async () => /beschädigt|damaged/.test(await text('#scenery')), 20000), await text('#scenery'));
+T('Kaputt angekommen: Es sagt Bescheid', await until(async () => /beschädigt|damaged/.test(await text('#supply')), 20000), await text('#supply'));
 await shot('kaputt');
 mode = 'fast';
 await ev(`import('/js/scene.js').then(({ Scene }) => { Scene.prototype.setQuality = (name) => { window.picked = name; }; })`);   // das kleine Paket hat keine Bilder
-await click('#scenery button');
+await click('#supply .primary');
 T('Noch einmal: Danach ist die Stufe da', await until(() => ev(`window.picked === 'beyond' && document.querySelector('#quality').value === 'beyond'`), 20000), await text('#scenery'));
+T('Danach geht der Ladebildschirm von selbst zu', await until(async () => !(await shown('#supply')), 5000));
 T('Es lässt sich wieder löschen', await until(async () => /geladen|installed/.test(await text('#scenery')), 5000), await text('#scenery'));
 await shot('fertig');
 await click('#scenery button');
