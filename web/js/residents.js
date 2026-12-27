@@ -386,6 +386,12 @@ export class Residents {
     });
   }
 
+  /** Ultra Ultra: Seepferdchen in den Farben, die es im Meer wirklich gibt */
+  refine(on) {
+    const wild = ['#f6c670', '#d8a888', '#c9bba0', '#efe3b8', '#cf9276', '#bfb98e'];
+    for (const { mesh, count, name, colors } of this.kinds) if (name === 'Seepferdchen') { for (let i = 0; i < count; i++) mesh.setColorAt(i, tone.set((on ? wild : colors)[i % 6])); mesh.instanceColor.needsUpdate = true; }
+  }
+
   add(from, geometry, count, step, colors = ['#ffffff'], name = '') {
     const mesh = new T.InstancedMesh(geometry, this.material, count), life = new T.InstancedBufferAttribute(new Float32Array(count * 2), 2);
     life.setUsage(T.DynamicDrawUsage);
@@ -395,7 +401,7 @@ export class Residents {
     mesh.receiveShadow = true;
     mesh.visible = false;
     this.group.add(mesh);
-    this.kinds.push({ from: at(from), size: 0, mesh, life, step, count, name });
+    this.kinds.push({ from: at(from), size: 0, mesh, life, step, count, name, colors });
   }
 
   /** 0 bis 1: wie nah eine Drohne ist */
