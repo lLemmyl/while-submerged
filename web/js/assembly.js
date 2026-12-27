@@ -5,7 +5,7 @@ import * as T from '../vendor/three.js';
 import { createDiver } from './diver.js';
 import { ball, can, dark, ring, V } from './forms.js';
 import { createDrone, part, random, soften, weld } from './models.js';
-import { NEOPRENE, seaMaterial, uniforms } from './shaders.js';
+import { NEOPRENE, seaMaterial, TARP, uniforms } from './shaders.js';
 import { DOCK, GARDEN, LAB, PIECES, screw, screws } from './station.js';
 
 /** Acht Einstellungen: Blick nach oben, der große Raum setzt auf, alles hängt, verschrauben, Baum und Kuppel, abpumpen, Lichter, die ganze Station */
@@ -74,7 +74,7 @@ export class Assembly {
     // Ballons, Seile und ihre Lämpchen
     const rnd = random(12); this.lines = NAMES.flatMap((name) => { const [x, z, y, r, n] = PIECES[name]; return Array.from({ length: n }, (_, i) => { const a = i / n * TAU + 0.5 + NAMES.indexOf(name), out = n > 1 ? Math.max(r, 0.25 / Math.sin(Math.PI / n)) : 0; return { name, from: [x + Math.sin(a) * r, y, z + Math.cos(a) * r], to: [x + Math.sin(a) * out, y + FLOAT * (0.82 + rnd() * 0.42), z + Math.cos(a) * out], late: 0.35 + rnd() * 0.75, seed: rnd() * 9 }; }); });
     const count = this.lines.length, many = (g, material, n = count) => { const mesh = new T.InstancedMesh(g, material, n); mesh.frustumCulled = false; here.add(mesh); return mesh; };
-    this.bags = many(bag(), sea(0, new T.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.42, clearcoat: 0.25, clearcoatRoughness: 0.4, side: T.DoubleSide }), { caustics: '0.6', thin: '0.10' }));
+    this.bags = many(bag(), sea(0, new T.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.42, clearcoat: 0.25, clearcoatRoughness: 0.4, side: T.DoubleSide }), { caustics: '0.6', thin: '0.10', fine: '0.16', silt: '0.10', skin: TARP }));
     this.ropes = many(part(new T.CylinderGeometry(0.0055, 0.0055, 1, 6), '#c9bd94', { at: [0, 0.5, 0] }), sea(0, new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 })));
     this.lamps = many(new T.SphereGeometry(0.016, 10, 8), new T.MeshBasicMaterial({ color: new T.Color(5, 3.3, 1.5) }));
     this.bolts = many(weld(T.mergeGeometries(screw().map((g) => { g.deleteAttribute('uv'); return g.index ? g.toNonIndexed() : g; }))), sea(0, new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.28, metalness: 0.75, envMapIntensity: 1.6 })), 40); this.holes = screws();

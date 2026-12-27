@@ -63,7 +63,7 @@ export const QUARTERS = /* glsl */`
     vec3 v = normalize(vPaneV), n = normalize(vPaneN); float r = length(q), face = clamp(-dot(v, n), 0.0, 1.0), sheen = 0.035 + 0.965 * pow(1.0 - face, 5.0);
     vec2 w = q + seed * 3.7; float film = grain(w * 3.0) * 0.55 + grain(w * 9.0) * 0.30 + grain(w * 31.0) * 0.15, rot = atan(q.y, q.x), crust = smoothstep(0.66 + 0.16 * grain(vec2(rot * 3.0, seed)) + 0.10 * grain(vec2(rot * 11.0, seed)), 1.02, r + 0.05 * film);
     vec3 glow = c; c *= 1.0 - 0.30 * smoothstep(0.35, 0.85, film) - 0.10 * step(0.86, grain(w * 46.0));
-    vec3 up = reflect(v, n); c = mix(c, waterColor(up) * 1.6 * dim, sheen); c += vec3(0.5, 0.9, 0.9) * dim * 0.35 * smoothstep(0.985, 0.998, dot(up, normalize(vec3(-0.7, 2.4, -0.5))));
+    vec3 up = reflect(v, n); c = mix(c, waterColor(up) * 1.3 * dim, sheen); c += vec3(0.5, 0.9, 0.9) * dim * 0.35 * smoothstep(0.985, 0.998, dot(up, normalize(vec3(-0.7, 2.4, -0.5))));
     vec3 algae = mix(vec3(0.045, 0.060, 0.030), vec3(0.16, 0.15, 0.10), grain(w * 23.0)) * (waterColor(vec3(0.0, 1.0, 0.0)) * 1.2 * dim + vec3(0.30, 0.20, 0.10) * on * 0.6);
     c = mix(c, algae, crust * 0.92); return c * (1.0 - 0.55 * smoothstep(0.90, 1.0, r));
   }

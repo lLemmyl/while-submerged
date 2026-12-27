@@ -343,7 +343,7 @@ export class Station {
           vec3 c = diffuseColor.rgb; float l = dot(c, vec3(0.3, 0.6, 0.1));
           if (what != 3) { c = mix(c, vec3(l) * vec3(0.95, 1.05, 0.55), 0.35); c *= 0.55 + 0.75 * spots; c = mix(c, vec3(0.30, 0.26, 0.09), 0.55 * smoothstep(0.66, 0.80, fine_ * 0.6 + spots * 0.4 + 0.12 * e)); c = mix(c, c * 1.55 + vec3(0.03, 0.035, 0.008), max(rib * 0.8, side * 0.45)); c *= 1.0 - 0.20 * net; if (!gl_FrontFacing) c = mix(c, vec3(l) * vec3(1.0, 1.15, 0.80), 0.4) * 1.15; }
           else { c *= 0.80 + 0.35 * spots; c *= 1.0 - 0.25 * side; c = mix(c, vec3(0.75, 0.55, 0.12), smoothstep(0.22, 0.02, t) * 0.7); }
-          diffuseColor.rgb = c * 0.72; roughnessFactor = what == 3 ? 0.75 : mix(0.38, 0.62, spots);
+          c = mix(c, vec3(dot(c, vec3(0.3, 0.6, 0.1))) * vec3(1.02, 1.0, 0.86), 0.22); diffuseColor.rgb = c * 0.66; roughnessFactor = what == 3 ? 0.75 : mix(0.38, 0.62, spots);
           nw = normalize(nw + vec3(side - 0.3, rib * 0.4, net - 0.3) * 0.16);
           float through = pow(clamp(dot(-v, uSunDir) * 0.5 + 0.5, 0.0, 1.0), 2.0) * (1.0 - 0.6 * max(rib, side * 0.7));
           totalEmissiveRadiance += c * c * vec3(2.6, 3.2, 0.9) * (0.10 + 0.34 * through) + c * vec3(1.0, 0.80, 0.62) * uLit * 0.16 * (1.0 - 0.5 * rib);
@@ -365,9 +365,9 @@ export class Station {
       Object.assign(shader.uniforms, uniforms, this.look);
       shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${LAND.vertexHead}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${LAND.vertex}`);
       shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${LAND.fragmentHead}`)
-        .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= 0.05 + 1.25 * smoothstep(vOrder * 0.8, vOrder * 0.8 + 0.06, uLit);');
+        .replace('#include <color_fragment>', rich.on ? '#include <color_fragment>\n{ float on_ = smoothstep(vOrder * 0.8, vOrder * 0.8 + 0.06, uLit); diffuseColor.rgb = mix(vec3(0.050, 0.062, 0.058) + 0.02 * min(diffuseColor.rgb, vec3(1.0)), diffuseColor.rgb * 1.30, on_); }' : '#include <color_fragment>\ndiffuseColor.rgb *= 0.05 + 1.25 * smoothstep(vOrder * 0.8, vOrder * 0.8 + 0.06, uLit);');
     };
-    light.customProgramCacheKey = () => 'station light';
+    light.customProgramCacheKey = () => `station light${rich.on}`;
     this.meshes = [new T.Mesh(weld(T.mergeGeometries(all.steel)), hull), new T.Mesh(weld(T.mergeGeometries(all.leaf)), leaves), new T.Mesh(T.mergeGeometries(all.light), light), new T.Mesh(this.windows(rooms), this.rooms()), new T.Mesh(T.mergeGeometries(all.glass), glass)];
     this.meshes[1].geometry.userData.better = () => this.foliage(ground);
     this.meshes[0].receiveShadow = this.meshes[1].receiveShadow = true;
@@ -415,14 +415,14 @@ export class Station {
           float dice(float n) { return fract(sin(n * 78.233) * 43758.5453); }`).replace('#include <color_fragment>', /* glsl */`#include <color_fragment>
           { vec2 q = vRoom.xy; float seed = vRoom.z, start = vOrder * 0.8, on = smoothstep(start, start + 0.03, uLit), depth;
             on *= 1.0 - 0.75 * step(0.5, fract((uLit - start) * 60.0)) * step(uLit, start + 0.055) * step(uLit, 0.999);
-            vec3 way = bend(-vEye), c = lodge(q, way, int(vKind + 0.01), step(0.25, fract(vKind + 0.01)), depth) * mix(vec3(0.030, 0.085, 0.100), vec3(1.35), on);
+            vec3 way = bend(-vEye), c = lodge(q, way, int(vKind + 0.01), step(0.25, fract(vKind + 0.01)), depth) * mix(vec3(0.024, 0.042, 0.044), vec3(1.35), on);
             if (uCrew > 0.01 && dice(seed + 5.5) < 0.42 && depth > 0.9) {   // hier wohnt jemand und schaut hinaus, manche winken
               float tell = sin(uTime * 0.31 + seed * 3.0); vec2 m = q + way.xy / -way.z * 0.9 - vec2(0.22 * tell, 0.05 + 0.010 * sin(uTime * 1.5 + seed) - (1.0 - uCrew) * 1.6);
               float wave = step(0.60, dice(seed + 7.7)) > 0.5 ? 0.15 + 0.35 * sin(uTime * 4.2 + seed) * smoothstep(-0.2, 0.5, sin(uTime * 0.55 + seed)) : -9.0; c = guest(c, m / 1.25, dice(seed + 6.3), wave, fwidth(q.y)); }
             if (vRoomDry < 0.999) {   // die Zimmer werden leergepumpt
               float level = mix(1.35, -1.35, vRoomDry) + 0.022 * sin(q.x * 5.0 + uTime * 4.0) + 0.012 * sin(q.x * 13.0 - uTime * 6.3), under = smoothstep(0.012, -0.012, q.y - level);
-              c = mix(c, c * exp(-vec3(0.95, 0.20, 0.17) * (depth + 0.6)) + waterColor(vec3(way.x, 0.25, way.z)) * 0.8, under);
-              c += (vec3(0.10, 0.20, 0.20) + c * 0.8) * exp(-pow((q.y - level) / 0.020, 2.0)) * step(0.02, vRoomDry); }
+              c = mix(c, c * exp(-vec3(0.80, 0.24, 0.22) * (depth + 0.4)) + waterColor(vec3(way.x, 0.25, way.z)) * (0.055 + 0.10 * smoothstep(1.6, 0.0, length(q))) * (1.0 - exp(-0.7 * depth)) + vec3(0.10, 0.20, 0.17) * on * (1.0 - exp(-0.25 * depth)), under);   // drinnen ist das Wasser finster, nur vorn an der Scheibe fällt etwas Tageslicht hinein
+              c += (waterColor(vec3(0.0, 0.6, 0.0)) * 0.35 + c * 0.8) * exp(-pow((q.y - level) / 0.012, 2.0)) * step(0.02, vRoomDry); }
             diffuseColor.rgb = pane(c, q, on, 1.0, seed); }`);
         return;
       }

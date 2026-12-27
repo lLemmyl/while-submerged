@@ -265,5 +265,6 @@ def make_foot():
     b.store("foot")
 
 
-for job in JOBS or ["torso", "head", "visor", "arm", "hand", "thigh", "thigh_knife", "shin", "foot"]:
-    globals()["make_thigh"](True) if job == "thigh_knife" else globals()[f"make_{job}"]()
+if __name__ == "__main__":
+    for job in JOBS or ["torso", "head", "visor", "arm", "hand", "thigh", "thigh_knife", "shin", "foot"]:
+        globals()["make_thigh"](True) if job == "thigh_knife" else globals()[f"make_{job}"]()
