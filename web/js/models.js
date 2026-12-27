@@ -375,7 +375,15 @@ function droneParts() {
     mark: new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), inside: cluster(), lamp: new T.SphereGeometry(0.032, 14, 10), cone,
     detailMaterial: seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, metalness: 0.65, roughness: 0.36 }), { caustics: '0.4', silt: '0.10', skin: GEAR(2.4, 0.7), vertexHead: `${TURN.vertexHead} varying vec3 vPart;`, vertex: `vPart = position; ${TURN.vertex}`, fragmentHead: 'varying vec3 vPart;', fragment: /* glsl */`{
       float hot = max(vColor.r, max(vColor.g, vColor.b)); vec4 grit = texture2D(tRock, vPart.zx * 2.6 + vPart.y * vec2(1.3, 0.9));
-      if (hot > 1.0) { totalEmissiveRadiance += vColor.rgb * 0.42; diffuseColor.rgb /= hot; metalnessFactor = 0.0; roughnessFactor = 0.25; }   // leuchtende Teile
+      if (hot > 1.0) {   // leuchtende Teile
+        #ifdef RICH   // Glas und Kristall: innen Schlieren und Risse, jede Fläche fängt anderes Licht, am Fuß und an den Kanten trüb
+          float face_ = clamp(dot(nw, normalize(cameraPosition - vWorld)), 0.0, 1.0), vein_ = texture2D(tRock, vPart.xy * 9.0 + vPart.z * 7.0).a, milk_ = texture2D(tRock, vPart.zy * 23.0 + vPart.x * 17.0).a, crack_ = smoothstep(0.030, 0.0, abs(texture2D(tRock, vPart.zy * 14.0 + vPart.x * 5.0).a - 0.5)); vec3 pure_ = vColor.rgb / hot;
+          totalEmissiveRadiance += vColor.rgb * (0.05 + 0.30 * pow(face_, 1.6) * smoothstep(0.30, 0.70, vein_) + 0.10 * milk_) + (pure_ * 0.5 + 0.10) * crack_ * 0.55 + waterColor(reflect(-normalize(cameraPosition - vWorld), nw)) * (0.10 + 0.9 * pow(1.0 - face_, 3.0)) * uDim;
+          diffuseColor.rgb = pure_ * (0.25 + 0.5 * milk_) * (1.0 - 0.5 * vWear.x); metalnessFactor = 0.0; roughnessFactor = 0.16 + 0.25 * milk_;
+        #else
+          totalEmissiveRadiance += vColor.rgb * 0.42; diffuseColor.rgb /= hot; metalnessFactor = 0.0; roughnessFactor = 0.25;
+        #endif
+      }
       else { diffuseColor.rgb *= 0.82 + 0.36 * grit.b; roughnessFactor = clamp(roughnessFactor + 0.30 * (grit.a - 0.45), 0.2, 0.8); } }` }),
     domeMaterial: new T.MeshPhysicalMaterial({ color: '#0d4a63', metalness: 0.1, roughness: 0.04, clearcoat: 1,
       transparent: true, opacity: 0.62, envMapIntensity: 3 }),

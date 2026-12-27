@@ -93,8 +93,9 @@ function flipper(rich) {
 /** Fluke: breit, gekerbt, Hinterkante leicht ausgefranst */
 function flukes(rich) {
   const wide = 1.42;
-  return blade(rich ? 300 : 96, rich ? 24 : 8, (u) => {
-    const w = Math.abs(u * 2 - 1), tip = Math.sqrt(1 - clamp((w - 0.80) / 0.20, 0, 1) ** 2 * 0.995), front = 0.46 - 0.40 * w - 0.62 * w ** 2.4, rear = -0.34 - 0.24 * bell(w, 0.30, 0.24) - 0.34 * w ** 2.6 + 0.30 * bell(w, 0, 0.055) + 0.016 * Math.sin(w * 70) * smooth(w, 0.08, 0.2), mid = (front + rear) / 2;
+  return blade(rich ? 900 : 96, rich ? 30 : 8, (u) => {
+    const w = Math.abs(u * 2 - 1), tip = Math.sqrt(1 - clamp((w - 0.80) / 0.20, 0, 1) ** 2 * 0.995), front = 0.46 - 0.40 * w - 0.62 * w ** 2.4, ragged = rich ? smooth(w, 0.05, 0.16) * smooth(w, 1, 0.86) * (0.050 * (0.5 - Math.abs(Math.sin(u * 61 + 2.2 * Math.sin(u * 17 + 1))) ** 0.6) + 0.024 * (0.5 - Math.abs(Math.sin(u * 151 + 1.7 * Math.sin(u * 41)))) - 0.055 * bell(w, 0.52 + 0.05 * Math.sign(u - 0.5), 0.022) - 0.10 * bell(w, 0.62, 0.16)) : 0.016 * Math.sin(w * 70) * smooth(w, 0.08, 0.2),
+      rear = -0.34 - 0.24 * bell(w, 0.30, 0.24) - 0.34 * w ** 2.6 + 0.30 * bell(w, 0, 0.055) + ragged, mid = (front + rear) / 2;
     return [mid + (front - mid) * tip, mid + (rear - mid) * tip, (0.085 * (1 - w) ** 1.2 + 0.016) * (0.35 + 0.65 * tip), 0.10 * w * w];
   }, (u, v, under) => [under ? 0.66 - 0.30 * smooth(Math.abs(u * 2 - 1), 0.75, 1) - 0.3 * smooth(v, 0.75, 1) : 0.08, 0], (u, lift, z) => [(u * 2 - 1) * wide, 0.10 + lift, -3.62 + z]);
 }
@@ -162,6 +163,9 @@ const SKIN = /* glsl */`{
   vec4 broad = texture2D(tRock, lie * 0.13 + half_ * 0.21), mid = texture2D(tRock, lie * vec2(0.42, 0.60) + half_ * 0.13), fine = texture2D(tRock, lie * vec2(1.3, 2.0) + half_ * 0.37), skin = texture2D(tRock, lie * vec2(0.75, 3.6) + half_ * 0.11);
   // Weiß ist am Bauch, unter den Flossen und unter der Fluke, der Rand dazwischen ist wild gezackt und gesprenkelt
   float white = smoothstep(0.44, 0.56, vSkin.x + (mid.a - 0.5) * 0.62 + (broad.a - 0.5) * 0.35 + (fine.a - 0.5) * 0.22);
+  #ifdef RICH
+    white *= smoothstep(0.10, 0.27, vSkin.x);   // oben bleibt er dunkel, keine einzelnen hellen Inseln
+  #endif
   float freckle = smoothstep(0.66, 0.74, fine.a) * smoothstep(0.15, 0.5, vSkin.x) * 0.75;
   vec3 dark = mix(vec3(0.020, 0.027, 0.034), vec3(0.062, 0.074, 0.082), smoothstep(0.25, 0.8, mid.b) * 0.65 + 0.35 * broad.a), pale = mix(vec3(0.34, 0.37, 0.36), vec3(0.60, 0.63, 0.61), mid.a);
   // Kehlfurchen: von der Lippe bis hinter die Flossen, jede hört woanders auf

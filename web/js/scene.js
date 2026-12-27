@@ -23,6 +23,7 @@ import { joined } from './hero.js';
 import { loadModels, named, polish, shade } from './polish.js';
 import { loadGarden } from './garden.js';
 import { loadQuarters } from './quarters.js';
+import { loadSalons } from './salons.js';
 import { bakeTextures } from './textures.js';
 import { Visitors } from './visitors.js';
 import { DEEP, LOW, PEARL, pearlMaterial, shellBowl, shellLid, shellMaterial, shellTone } from './shell.js';
@@ -332,7 +333,7 @@ export class Scene {
    * nebenbei übersetzt hat. Die Stufe gilt dafür nur kurz, danach wird wieder mit der aktuellen gezeichnet.
    */
   async compile(level, scene = this.scene, camera = this.camera, calm = level !== this.level) {
-    if (QUALITY[level].rich) { const [forms] = await Promise.all([loadForms(), loadSkins(this.renderer), loadModels(), loadQuarters(this.renderer), loadGarden(this.renderer)]); this.forms = forms; for (const on of this.level !== level ? [true, false] : [true]) { this.environment.refine(forms, on); this.surroundings.refine(forms, on); this.residents.refine(on); } }
+    if (QUALITY[level].rich) { const [forms] = await Promise.all([loadForms(), loadSkins(this.renderer), loadModels(), loadQuarters(this.renderer), loadSalons(this.renderer), loadGarden(this.renderer)]); this.forms = forms; for (const on of this.level !== level ? [true, false] : [true]) { this.environment.refine(forms, on); this.surroundings.refine(forms, on); this.residents.refine(on); } }
     const r = this.renderer, q = QUALITY[level], programs = new Set(), objects = [], post = this.post.materials(q);
     const parallel = Boolean(r.extensions.get('KHR_parallel_shader_compile'));
     const sample = this.sample ??= createDrone(0).group;   // Drohnen kommen erst später dazu

@@ -6,6 +6,7 @@ import { cylinder, part, random, strut, toyDrone, weld } from './models.js';
 import { tube } from './nature.js';
 import { named } from './polish.js';
 import { furnished, PANE, PANE_HEAD, QUARTERS, quarters } from './quarters.js';
+import { furnish, INSIDE, inside } from './salons.js';
 import { bulbs, GEAR, rich, seaMaterial, TIMBER, uniforms } from './shaders.js';
 
 const V = (x, y, z) => new T.Vector3(x, y, z), TAU = Math.PI * 2, flat = [Math.PI / 2, 0, 0], smooth = T.MathUtils.smoothstep, clamp = T.MathUtils.clamp;
@@ -455,6 +456,10 @@ export class Station {
     };
     light.customProgramCacheKey = () => `station light${rich.on}`; bulbs(light);
     this.meshes = [new T.Mesh(weld(T.mergeGeometries(all.steel)), hull), new T.Mesh(weld(T.mergeGeometries(all.leaf)), leaves), new T.Mesh(T.mergeGeometries(all.light), light), new T.Mesh(this.windows(rooms), this.rooms()), new T.Mesh(T.mergeGeometries(all.glass), glass)];
+    { const { aKind, aStep } = this.meshes[3].geometry.attributes, { uMove, uHang } = this.look; furnish(this.meshes[3], Array.from({ length: aKind.count / 27 }, (_, i) => { const kind = aKind.getX(i * 27); return { from: i * 27, kind: Math.floor(kind + 0.01), turned: kind % 1 > 0.25 }; }), (i, at, side, out) => {   // dieselbe Rechnung wie LAND.vertex
+      const piece = Math.round(aStep.getX(i * 27)), go = uMove.value[piece], hang = uHang.value[piece], c = Math.cos(hang.w), s = Math.sin(hang.w), px = at.x - hang.x, pz = at.z - hang.y; if (go.w < 0.5) return false;
+      const y = at.y; at.set(hang.x + c * px + s * pz + hang.z * 0.8 * (y - 1.6), 0, hang.y + c * pz - s * px + hang.z * 0.6 * (y - 1.6)); at.y = y - hang.z * (0.8 * px + 0.6 * pz); at.x += go.x; at.y += go.y; at.z += go.z;
+      for (const v of [side, out]) v.set(c * v.x + s * v.z, v.y, c * v.z - s * v.x); return true; }); }
     this.meshes[0].geometry.userData.better = () => named('yard-station');
     this.meshes[1].geometry.userData.better = () => this.foliage(ground);
     this.meshes[0].receiveShadow = this.meshes[1].receiveShadow = true;
@@ -492,17 +497,17 @@ export class Station {
   rooms() {
     const material = new T.MeshBasicMaterial(), fine = () => rich.on && furnished(); material.userData.glows = true;
     material.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, uniforms, this.look, quarters);
+      Object.assign(shader.uniforms, uniforms, this.look, quarters, inside);
       shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${LAND.vertexHead}\nattribute vec3 aSide, aRoom; varying vec3 vRoom, vEye;`)
         .replace('#include <begin_vertex>', `#include <begin_vertex>\n${LAND.vertex}
           { vec3 eye = (inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz - transformed; vRoom = aRoom; vEye = vec3(dot(eye, aSide), eye.y, dot(eye, normal)); }`);
       if (fine()) {   // echte Zimmer, siehe quarters.js
         shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${PANE_HEAD}\nattribute float aKind; varying float vKind;`).replace('#include <project_vertex>', `#include <project_vertex>\n${PANE} vKind = aKind;`);
-        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${LAND.fragmentHead}\nuniform float uTime; varying float vKind; varying vec3 vRoom, vEye;\n${QUARTERS}
+        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${LAND.fragmentHead}\nuniform float uTime; varying float vKind; varying vec3 vRoom, vEye;\n${QUARTERS}${INSIDE}
           float dice(float n) { return fract(sin(n * 78.233) * 43758.5453); }`).replace('#include <color_fragment>', /* glsl */`#include <color_fragment>
           { vec2 q = vRoom.xy; float seed = vRoom.z, start = vOrder * 0.8, on = smoothstep(start, start + 0.03, uLit), depth;
             on *= 1.0 - 0.75 * step(0.5, fract((uLit - start) * 60.0)) * step(uLit, start + 0.055) * step(uLit, 0.999);
-            vec3 way = bend(-vEye), c = lodge(q, way, int(vKind + 0.01), step(0.25, fract(vKind + 0.01)), depth) * mix(vec3(0.024, 0.042, 0.044), vec3(1.35), on);
+            vec3 way = bend(-vEye), c = look(q, way, int(vKind + 0.01), step(0.25, fract(vKind + 0.01)), depth) * mix(vec3(0.024, 0.042, 0.044), vec3(1.35), on);
             if (uCrew > 0.01 && dice(seed + 5.5) < 0.42 && depth > 0.9) {   // hier wohnt jemand und schaut hinaus, manche winken
               float tell = sin(uTime * 0.31 + seed * 3.0); vec2 m = q + way.xy / -way.z * 0.9 - vec2(0.22 * tell, 0.05 + 0.010 * sin(uTime * 1.5 + seed) - (1.0 - uCrew) * 1.6);
               float wave = step(0.60, dice(seed + 7.7)) > 0.5 ? 0.15 + 0.35 * sin(uTime * 4.2 + seed) * smoothstep(-0.2, 0.5, sin(uTime * 0.55 + seed)) : -9.0; c = mix(c, guest(c, m / 1.25, dice(seed + 6.3), wave, fwidth(q.y)), on); }

@@ -211,10 +211,11 @@ class Crowd {
     this.fine = on; this.shown = -1; for (const t of this.near) { t.shown = -1; if (!on) t.mesh.visible = false; }
   }
 
-  update(frustum, eye) {
+  /** zoom: unter 1, wenn die Kamera näher heranholt als im Spiel */
+  update(frustum, eye, zoom = 1) {
     if (!this.fine) { if (!this.mesh.userData.lush) this.fill(this, this.mesh, frustum, () => true); else this.mesh.visible = false; return; }
     this.far ??= new Float32Array(this.count);
-    for (let i = 0; i < this.count; i++) this.far[i] = this.spheres[i].center.distanceTo(eye) - this.spheres[i].radius * 0.6;
+    for (let i = 0; i < this.count; i++) this.far[i] = (this.spheres[i].center.distanceTo(eye) - this.spheres[i].radius * 0.6) * zoom / (this.mesh.userData.large ? Math.max(1, this.spheres[i].radius * 0.55) : 1);
     const most = Math.max(...this.near.map((t) => t.to));
     for (const t of this.near) this.fill(t, t.mesh, frustum, (i) => i % this.kinds === t.kind && this.far[i] >= t.from && this.far[i] < t.to);
     if (this.mesh.userData.lush) this.mesh.visible = false; else this.fill(this, this.mesh, frustum, (i) => this.far[i] >= most);
@@ -313,7 +314,8 @@ export class Environment {
     this.skyMesh.position.copy(camera.position);
     frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(this.group.matrixWorld));
     const eye = this.eye ??= new T.Vector3(); this.group.worldToLocal(eye.copy(camera.position));
-    for (const c of this.crowds) c.update(frustum, eye);
+    const zoom = Math.min(1, 3.27 / camera.projectionMatrix.elements[5]);
+    for (const c of this.crowds) c.update(frustum, eye, zoom);
     this.flock?.step(uniforms.uTime.value, Math.min(0.1, Math.max(0, uniforms.uTime.value - (this.seen ?? 0))), eye, frustum); this.seen = uniforms.uTime.value;
   }
 
@@ -820,7 +822,9 @@ export class Environment {
       const a = lane.at(t / TWICE), b = lane.at((t + 0.02 * s) / TWICE), pulse = 1 + 0.25 * Math.sin(time * 0.5 + f.school * 2), w = Math.sin(time * 0.9 + f.wander) * 0.12;
       const solids = reefs[f.school], bob = Math.sin(time + i) * 0.08;
       dummy.position.set(...around([a[0] + f.dx * pulse + w, a[1] + f.dy * pulse + bob, a[2] + f.dz * pulse], solids, 0.15));
-      dummy.lookAt(...around([b[0] + f.dx * pulse + w * 1.4, b[1] + f.dy * pulse + bob, b[2] + f.dz * pulse], solids, 0.15));
+      const to = around([b[0] + f.dx * pulse + w * 1.4, b[1] + f.dy * pulse + bob, b[2] + f.dz * pulse], solids, 0.15), here_ = dummy.position;
+      const hx = to[0] - here_.x + (b[0] - a[0]) * 0.35, hz = to[2] - here_.z + (b[2] - a[2]) * 0.35, most = Math.hypot(hx, hz) * 0.45;   // sie steigen schräg und stellen sich nie senkrecht
+      dummy.lookAt(here_.x + hx, here_.y + Math.min(most, Math.max(-most, to[1] - here_.y)), here_.z + hz);
       dummy.scale.setScalar(f.size * this.life.fish[f.school] * here);
       dummy.updateMatrix();
       this.fishMesh.setMatrixAt(i, dummy.matrix);

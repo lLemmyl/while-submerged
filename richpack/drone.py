@@ -68,7 +68,7 @@ def make_hull():
     for side in (-1, 1):   # Wartungsklappe unten, Typenschild, Name mit der Schablone gesprüht
         a0, a1 = sorted((side * 1.68, side * 2.12)); belt(b, -0.045, 0.075, 0.0016, WHITE * 0.86, a0, a1, 60)
         for t in np.linspace(a0 + 0.05, a1 - 0.05, 4): [screw(b, on(-0.045 + k * 0.0315, t, 0.0014), up(-0.045, t), 0.0021) for k in (-1, 1)]
-        label(b, "MERIDIAN", -0.0370, side * 1.300, 0.0165, side)
+        label(b, "MERIDIAN", -0.0410, side * 1.300, 0.0114, side)
         a0, a1 = sorted((side * 1.42, side * 1.60)); belt(b, 0.128, 0.034, 0.0010, BRASS * 0.7, a0, a1, 24); [dome_nut(b, on(0.128 + k * 0.0135, t, 0.0006), up(0.128, t), 0.0013, STEEL_) for k in (-1, 1) for t in (a0 + 0.018, a1 - 0.018)]
     for s in (0.02, -0.19):   # Nietenreihen links und rechts der Blechfugen
         for side in (-0.0085, 0.0085):

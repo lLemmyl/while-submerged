@@ -186,7 +186,7 @@ const PARTS = {
     p.push(...around(10, (c, s, a) => [box(0.05, 0.24, 0.012, '#5f7f8c', [c * 0.128, 0.235, s * 0.128], [0, -a, 0], 0.003)]));
     for (let k = 0; k < 4; k++) p.push(can(0.034 - k * 0.003, 0.036 - k * 0.003, 0.014, '#b8623a', [0, 0.45 + k * 0.024, 0], [0, 0, 0], 14));
     p.push(ball(0.020, brass, [0, 0.553, 0]));
-    return { p, light: [ring(0.112, 0.008, '#ffb45a', [0, 0.40, 0], flat)], phase: 0.2 + i * 0.3 };
+    return { p, light: [ring(0.112, 0.008, '#ffb45a', [0, 0.40, 0], flat, 56)], phase: 0.2 + i * 0.3 };
   }]),
   size: [[0, 4.80, -4.26, flood(-0.95)], [1, -4.24, -4.22, flood(0.95)], [2, 4.20, 3.68, flood(-2.2)], [3, -4.22, 3.78, flood(2.2)], [4, -4.98, -0.30, flood(1.571)], [5, 5.74, 0.45, flood(-1.571)]],
   growth: [0, 1, 2].map((i) => [i, -0.88 + i * 0.34, -4.46, () => {   // Nährstoffe in Glaszylindern
@@ -259,6 +259,16 @@ const LOOK = (n) => ({ vertexHead: `attribute vec3 aHave, aRoot, aPush; uniform 
 
 // Tiefsee: woraus eine Stelle besteht, sagt vWear.z (richpack/stores.py). 0 = Stahl, 0,1 bis 0,3 = Holz (quer, längs, aufrecht), 0,4 = Stein, 0,5 = Sand, 0,6 = blankes Metall, 0,8 = Ton, Papier, Gummi, 1 = Perle und glatter Kunststoff
 export const GOODS = /* glsl */`else if (vWear.z > 0.25 && vWear.z < 0.35) ${TIMBER.replace('vWear.z', '0.5')} else if (vWear.z > 0.05 && vWear.z < 0.35) ${TIMBER}
+  else if (vWear.z > 0.92 && vWear.z < 0.97) {   // Nährlösung im Glas: Man sieht hinein. Wo der Zylinder dick ist, schluckt sie das Licht, am Rand scheint das Meer durch. Die hellen Stellen sind Gasblasen
+    vec3 n_ = normalize(vWorldNormal), ray_ = normalize(vWorld - cameraPosition); float c_ = clamp(-dot(ray_, n_), 0.0, 1.0), gas_ = smoothstep(0.35, 0.55, vColor.r), swirl_ = texture2D(tRock, vec2(vStick.x + vStick.z, vStick.y * 0.55) * 2.1 + vec2(0.0, -uTime * 0.012)).a, fine_ = texture2D(tRock, vec2(vStick.x - vStick.z, vStick.y * 0.7) * 6.7 + swirl_ + vec2(0.0, -uTime * 0.03)).a;
+    // Der Blick knickt an der Wand ab und geht einmal quer durch das Glas: Dahinter stehen die Stangen, unten liegt der Sockel, oben scheint das Meer herein
+    vec3 in_ = refract(ray_, n_, 0.75); float flat_2 = max(dot(in_.xz, in_.xz), 1e-3), long_ = max(-2.0 * dot(in_.xz, n_.xz) * 0.1055 / flat_2, 0.0), down_ = in_.y < 0.0 ? (vStick.y - 0.09) / -in_.y : 1e3; if (abs(n_.y) > 0.6) long_ = 0.16; bool floor_ = down_ < long_; long_ = min(long_, down_);
+    vec2 exit_ = n_.xz * 0.1055 + in_.xz * long_; float post_ = abs(mod(atan(exit_.y, exit_.x) - 0.1 + 0.5236, 1.0472) - 0.5236), bar_ = smoothstep(0.075, 0.055, post_), tall_ = clamp((vStick.y + in_.y * long_ - 0.09) / 0.30, 0.0, 1.0);
+    vec3 beyond_ = waterColor(ray_) * 0.55 + vec3(0.24, 0.27, 0.22) * smoothstep(0.10, -0.30, ray_.y); beyond_ *= 0.55 + 0.6 * tall_; beyond_ = mix(beyond_, vec3(0.035, 0.030, 0.018), bar_ * 0.85); if (floor_) beyond_ = vec3(0.045, 0.042, 0.022) * (0.5 + 1.2 * fine_);
+    float murk_ = (0.55 + 1.7 * swirl_ * swirl_) * (1.30 - 0.55 * smoothstep(0.06, 0.40, vStick.y)); vec3 gone_ = exp(-long_ * murk_ * vec3(9.5, 5.2, 14.0)), cloud_ = vec3(0.034, 0.044, 0.011) * (0.25 + 2.6 * swirl_ * fine_) * (0.40 + 0.90 * smoothstep(0.08, 0.42, vStick.y));
+    vec3 through_ = (beyond_ * gone_ + cloud_ * (1.0 - gone_.g)) * uDim, back_ = reflect(ray_, n_); float rim_ = pow(1.0 - c_, 2.5);
+    float film_ = smoothstep(0.50, 0.66, texture2D(tRock, vec2(atan(vStick.x, vStick.z) * 0.9, vStick.y * 1.3) * 1.9).a * 0.65 + fine_ * 0.45 + 0.22 * smoothstep(0.19, 0.09, vStick.y)) * (1.0 - gas_);   // Algenbelag innen am Glas, unten liegt Bodensatz
+    through_ *= 1.0 - 0.88 * film_; diffuseColor.rgb = mix(mix(vec3(0.015, 0.030, 0.010), vec3(0.085, 0.092, 0.030) * (0.4 + 1.2 * fine_), film_), vec3(0.05), gas_); totalEmissiveRadiance = mix(through_, through_ * (0.55 + 0.75 * smoothstep(0.6, -0.8, n_.y)) + waterColor(back_) * (0.10 + 1.5 * rim_) * uDim + vec3(0.55) * smoothstep(0.90, 0.98, dot(back_, normalize(vec3(-0.3, 1.0, 0.35)))) * uDim, gas_); roughnessFactor = 0.12; metalnessFactor = 0.0; }
   else if (vWear.z > 0.9) { vec3 n_ = normalize(vWorldNormal), look_ = normalize(cameraPosition - vWorld); float facing = clamp(dot(n_, look_), 0.0, 1.0), pearl = smoothstep(0.18, 0.34, min(vColor.r, vColor.b)); vec3 sheen = 0.5 + 0.5 * cos(6.283 * (facing * 0.8 + vec3(0.05, 0.36, 0.68)));
     nw = normalize(mix(nw, n_, 0.8)); float skin_ = texture2D(tRock, vStick.xy * 9.0 + vStick.z * 5.0).a, deep_ = vWear.x; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.12, 0.98, 0.82) * (0.93 + 0.10 * sheen) * (0.62 + 0.42 * facing) * (0.86 + 0.28 * skin_) * (1.0 - 0.62 * deep_), pearl); totalEmissiveRadiance += pearl * vColor.rgb * vec3(0.060, 0.050, 0.038) * pow(facing, 3.0) * (1.0 - deep_) * uDim; roughnessFactor = mix(0.34 + 0.25 * blot, 0.17 + 0.16 * skin_, pearl); nw = normalize(nw + pearl * vTurned * vec3(skin_ - 0.5, blot - 0.5, stain - 0.5) * 0.07); metalnessFactor = 0.0; }
   else if (vWear.z > 0.7) { roughnessFactor = 0.62 + 0.30 * blot; metalnessFactor = 0.0; diffuseColor.rgb *= 0.80 + 0.40 * blot; vec2 r = rockRelief(vStick * 2.6, nw, 0.16); high = r.x; }

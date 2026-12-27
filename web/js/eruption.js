@@ -2,7 +2,8 @@
 // dann rollt eine dunkle Wolke heraus, Lava läuft herab und Brocken fliegen mit einer Spur hinter sich. Danach glüht frischer, dunkler Stein
 // noch lange nach. Wege und Farben rechnet die Grafikkarte, der Prozessor schiebt nur die Uhr weiter.
 import * as T from '../vendor/three.js';
-import { random } from './models.js';
+import { random, weld } from './models.js';
+import { fbm } from './nature.js';
 import { seaMaterial, uniforms } from './shaders.js';
 
 const START = 5, END = 21, REST = 150, GONE = 30;   // Sekunden: ab wann er spuckt, bis wann, wie lange danach noch alles glüht und wie langsam es verschwindet
@@ -23,9 +24,28 @@ export const FLOW = { uniforms: () => ({ uNow: { value: -1 }, uShare: { value: 1
     cover *= gone; float fed = smoothstep(${(END + 6).toFixed(1)}, ${(END - 3).toFixed(1)}, uNow), young = exp(-age * 0.55), river = fed * mid * (0.55 + 0.45 * sin(vRock.y * 9.0 + uNow * 3.2 + stone.b * 9.0)), after = exp(-max(0.0, uNow - ${END.toFixed(1)}) * 0.021);
     float heat = clamp(max(young, river * 0.85), 0.0, 1.0), crack = smoothstep(0.42, 0.12, fine.b) * after;
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.012, 0.011, 0.012) * (0.6 + 0.9 * stone.b), cover);
+    #ifdef RICH
+      { vec2 run = vec2(a * 1.9, vRock.y * 0.75 + uNow * 0.055 * fed); vec4 skin_ = texture2D(tRock, run), tear_ = texture2D(tRock, run * 2.7 + 0.4);   // zähe Haut: dunkle Schollen treiben auf der Glut, dazwischen reißt sie auf
+        float open_ = smoothstep(0.62, 0.30, skin_.a * 0.6 + tear_.a * 0.4), hot_ = clamp(heat * (0.30 + 0.95 * open_) + crack * 0.22, 0.0, 1.0);
+        vec3 glow_ = vec3(0.16, 0.004, 0.0) * smoothstep(0.02, 0.22, hot_) + vec3(1.9, 0.17, 0.008) * smoothstep(0.18, 0.62, hot_) + vec3(3.2, 1.35, 0.16) * smoothstep(0.62, 0.98, hot_) + vec3(1.2, 1.3, 0.75) * smoothstep(0.90, 1.0, hot_);
+        totalEmissiveRadiance = mix(totalEmissiveRadiance, glow_, cover); roughnessFactor = mix(roughnessFactor, 0.62, cover * (1.0 - hot_)); }
+    #else
     totalEmissiveRadiance = mix(totalEmissiveRadiance, mix(vec3(0.55, 0.045, 0.006), vec3(3.4, 1.05, 0.17), heat) * smoothstep(0.02, 0.75, heat + (stone.b - 0.5) * 0.35) + vec3(1.5, 0.24, 0.03) * crack * 0.75, cover);
+    #endif
     roughnessFactor = mix(roughnessFactor, 0.45, cover * (1.0 - heat));
   }` };
+
+/** Tiefsee: ein Brocken frischer Basalt, eckig gebrochen, mit Blasenlöchern und Rissen */
+function basalt() {
+  const g = weld(new T.IcosahedronGeometry(1, 26).deleteAttribute('normal')), p = g.attributes.position, v = new T.Vector3(), cuts = [], next = random(9);
+  for (let i = 0; i < 13; i++) cuts.push([new T.Vector3(next() - 0.5, next() - 0.5, next() - 0.5).normalize(), 0.74 + 0.20 * next()]);
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i); let r = 1; for (const [n, d] of cuts) { const a = v.dot(n); if (a > 0) r = Math.min(r, d / a); }   // Bruchflächen
+    const hole = Math.max(0, fbm(v.x * 7 + 3, v.y * 7, v.z * 7, 2) - 0.12), split = Math.exp(-((fbm(v.x * 1.6, v.y * 1.6 + 5, v.z * 1.6, 3) / 0.022) ** 2));
+    v.multiplyScalar(r + 0.10 * fbm(v.x * 2.4, v.y * 2.4, v.z * 2.4 + 1, 4) + 0.035 * fbm(v.x * 11, v.y * 11, v.z * 11, 3) - 0.22 * hole - 0.07 * split); p.setXYZ(i, v.x, v.y, v.z);
+  }
+  g.computeVertexNormals(); g.setAttribute('aWear', new T.BufferAttribute(new Float32Array(p.count * 4), 4)); return g;
+}
 
 export class Eruption {
   /** vents: { at, top, s, uniforms } der großen Schlote, der erste ist der, den man im normalen Blick sieht */
@@ -39,17 +59,18 @@ export class Eruption {
 
   /** Rauch: ein Teil steigt auf und quillt oben auseinander, der andere stürzt am Schlot herab und rollt als dunkle Walze über den Boden */
   smoke() {
-    const next = random(41), count = 520, position = [], seed = [], low = [];
+    const next = random(41), count = 520 + 3600,   // die hinteren sind nur auf „Tiefsee“ zu sehen
+      position = [], seed = [], low = [], extra = [];
     for (let i = 0; i < count; i++) {
-      const v = this.vents[next() < 0.68 ? 0 : 1 + Math.floor(next() * (this.vents.length - 1))], roll = next() < 0.55 ? 1 : 0, dir = Math.PI / 2 + (0.62 + next() * 2.5) * (next() < 0.5 ? -1 : 1);   // nach vorn bleibt der Blick auf die Lava frei
-      position.push(v.top.x, v.top.y, v.top.z); seed.push(next(), next(), dir, v.wide * (roll ? 1 : -1));
+      const v = this.vents[next() < 0.68 ? 0 : 1 + Math.floor(next() * (this.vents.length - 1))], roll = next() < (i < 520 ? 0.55 : 0.36) ? 1 : 0, dir = Math.PI / 2 + (0.62 + next() * 2.5) * (next() < 0.5 ? -1 : 1);   // nach vorn bleibt der Blick auf die Lava frei
+      position.push(v.top.x, v.top.y, v.top.z); seed.push(next(), next(), dir, v.wide * (roll ? 1 : -1)); extra.push(i < 520 ? 0 : 1);
       low.push(...[1.4, 3.0, 4.8].map((r) => (this.height(v.top.x + Math.cos(dir) * r * v.wide, v.top.z + Math.sin(dir) * r * v.wide) - v.top.y) / v.wide));
     }
     const g = new T.BufferGeometry();
-    g.setAttribute('position', new T.Float32BufferAttribute(position, 3)).setAttribute('aSeed', new T.Float32BufferAttribute(seed, 4)).setAttribute('aLow', new T.Float32BufferAttribute(low, 3));
-    const mesh = new T.Points(g, new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uNow: this.now, uScale: this.scale = { value: 800 }, tSand: uniforms.tSand, uWater: this.water = { value: new T.Vector3(1, 1, 1) } },
+    g.setAttribute('position', new T.Float32BufferAttribute(position, 3)).setAttribute('aSeed', new T.Float32BufferAttribute(seed, 4)).setAttribute('aLow', new T.Float32BufferAttribute(low, 3)).setAttribute('aExtra', new T.Float32BufferAttribute(extra, 1));
+    const mesh = new T.Points(g, new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uNow: this.now, uScale: this.scale = { value: 800 }, uRich: uniforms.uRich, tSand: uniforms.tSand, uWater: this.water = { value: new T.Vector3(1, 1, 1) } },
       vertexShader: /* glsl */`
-        attribute vec4 aSeed; attribute vec3 aLow; uniform float uScale; varying vec4 vLook; varying float vNear, vSpin; ${PULSE}
+        attribute vec4 aSeed; attribute vec3 aLow; attribute float aExtra; uniform float uScale, uRich; varying vec4 vLook; varying float vNear, vSpin; ${PULSE}
         void main() {
           float roll = step(0.0, aSeed.w), s = abs(aSeed.w), life = mix(7.0 + 3.0 * aSeed.y, 9.0 + 4.0 * aSeed.y, roll), age = mod(uNow + aSeed.x * life, life), born = uNow - age, part = age / life;
           float from = ${START.toFixed(1)} + roll * 1.6, on = smoothstep(from - 0.4, from + 2.5 * aSeed.y, born) * step(born, ${END.toFixed(1)}), force = smoothstep(from, from + 3.0, born) * smoothstep(${(END + 0.5).toFixed(1)}, ${(END - 5).toFixed(1)}, born) * 0.45 + 0.55;
@@ -64,12 +85,16 @@ export class Eruption {
             p += vec3(cos(a) * wide - 0.12 * age * bloom, rise + 0.12 * sin(age * 1.6 + aSeed.x * 40.0), sin(a) * wide) * s;
             width = (0.26 + 0.17 * age + 0.80 * bloom) * s; lit = exp(-rise * 1.5) * throb(born); vSpin = 0.16;
           }
-          vec4 mv = modelViewMatrix * vec4(p, 1.0);
+          if (uRich > 0.5) {   // viele kleine Ballen statt weniger großer, dazu Wirbel, die durch die Wolke wandern
+            float h = p.y - position.y, wild = fract(aSeed.x * 53.7 + aSeed.y * 17.3); width *= 0.30 + 0.55 * wild * wild; if (roll < 0.5) lit = 0.62 * exp(-h / s * 2.1) * (0.35 + 0.65 * throb(uNow)); vec3 k = p / s * 1.7 + vec3(0.0, -uNow * 0.5, aSeed.x * 0.6);
+            p += (vec3(sin(k.y * 2.3 + k.z), sin(k.x * 1.9 + k.z * 1.3), cos(k.y * 2.1 + k.x)) * 0.16 + vec3(sin(k.y * 6.1 + k.x * 3.0), sin(k.z * 5.3 + 1.0), cos(k.x * 5.7 + k.y * 2.0)) * 0.06) * s * smoothstep(0.1, 1.2, age);
+          }
+          vec4 mv = modelViewMatrix * vec4(p, 1.0); if (aExtra > uRich) on = 0.0;
           vLook = vec4(on * smoothstep(0.0, 0.08, part) * pow(1.0 - part, 1.2), lit, aSeed.x, fract(aSeed.y * 7.7)); vNear = smoothstep(1.0, 3.0, -mv.z);
           gl_PointSize = on > 0.0 ? width * 2.0 * length(modelMatrix[0].xyz) * uScale / -mv.z : 0.0; gl_Position = projectionMatrix * mv;
         }`,
       fragmentShader: /* glsl */`
-        varying vec4 vLook; varying float vNear, vSpin; uniform sampler2D tSand; uniform vec3 uWater; uniform float uNow;
+        varying vec4 vLook; varying float vNear, vSpin; uniform sampler2D tSand; uniform vec3 uWater; uniform float uNow, uRich;
         void main() {
           vec2 p = gl_PointCoord * 2.0 - 1.0; float d = length(p); if (d > 1.0) discard;
           float turn = vLook.z * 40.0 + uNow * vSpin * (vLook.w > 0.5 ? 1.0 : -1.0); vec2 q = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * p;
@@ -77,9 +102,13 @@ export class Eruption {
           float n = big.a * 0.52 + mid.a * 0.32 + fine.a * 0.16, ball = sqrt(max(0.0, 1.0 - d * d)), body = smoothstep(0.20, 0.66, ball * 0.92 + (n - 0.5) * 1.35);
           // Jeder Ballen ist eine Kugel mit Knollen: oben trifft ihn das Licht aus dem Wasser, unten glüht die Lava durch, die Falten sind dunkel
           vec3 bulge = normalize(vec3(p.x, -p.y, ball + 0.25) + vec3(mid.xy - 0.5, 0.0) * 1.1); float up = bulge.y * 0.5 + 0.5, fold = smoothstep(0.30, 0.62, n);
+          if (uRich > 0.5) {   // fransiger Rand, tiefe Falten, und das Licht bleibt oben, auch wenn sich der Ballen dreht
+            vec4 tiny = texture2D(tSand, q * 2.1 + vLook.z * 7.0); n = big.a * 0.40 + mid.a * 0.30 + fine.a * 0.19 + tiny.a * 0.11; body = smoothstep(0.34, 0.78, ball * 0.95 + (n - 0.5) * 2.4) * smoothstep(1.0, 0.45, d);
+            vec2 back = transpose(mat2(cos(turn), sin(turn), -sin(turn), cos(turn))) * (mid.xy - 0.5 + (fine.xy - 0.5) * 0.8 + (tiny.xy - 0.5) * 0.5); bulge = normalize(vec3(p.x, -p.y, ball + 0.22) + vec3(back.x, -back.y, 0.0) * 1.5); up = bulge.y * 0.5 + 0.5; fold = smoothstep(0.32, 0.60, n);
+          }
           vec3 c = mix(vec3(0.006, 0.008, 0.010), vec3(0.150, 0.172, 0.170), up * up * fold) * (0.75 + 0.5 * vLook.w);
           c = mix(c, vec3(0.004, 0.040, 0.050) * uWater, 0.20) + vec3(2.0, 0.40, 0.05) * vLook.y * (1.0 - 0.85 * up) * smoothstep(0.36, 0.72, n);
-          gl_FragColor = vec4(c, body * vLook.x * vNear * 0.66);
+          gl_FragColor = vec4(c, body * vLook.x * vNear * mix(0.66, 0.78, uRich));
         }` }));
     mesh.renderOrder = 4;
     return mesh;
@@ -90,6 +119,7 @@ export class Eruption {
     const g = new T.InstancedBufferGeometry().copy(new T.IcosahedronGeometry(1, 2)); g.instanceCount = STONES + LOBES * this.vents.length;
     this.stones = { from: new Float32Array(g.instanceCount * 3), speed: new Float32Array(g.instanceCount * 3), fate: new Float32Array(g.instanceCount * 4) };
     g.setAttribute('aFrom', new T.InstancedBufferAttribute(this.stones.from, 3)); g.setAttribute('aSpeed', new T.InstancedBufferAttribute(this.stones.speed, 3)); g.setAttribute('aFate', new T.InstancedBufferAttribute(this.stones.fate, 4));
+    g.userData.better = () => { const b = new T.InstancedBufferGeometry().copy(basalt()); b.instanceCount = g.instanceCount; for (const k of ['aFrom', 'aSpeed', 'aFate']) b.setAttribute(k, g.attributes[k]); return b; };
     return this.rubble = new T.Mesh(g, seaMaterial(new T.MeshStandardMaterial({ color: '#2a2627', roughness: 0.95 }), { relief: true, uniforms: { uNow: this.now },
       vertexHead: `attribute vec3 aFrom, aSpeed; attribute vec4 aFate; varying float vHeat; varying vec3 vRock; ${PULSE}`, vertex: /* glsl */`
       { float age = uNow - aFate.y, lobe = aFate.w, fly = clamp(age, 0.0, aFate.x), spin = fly * (3.0 + 7.0 * fract(aFate.y * 3.7)) + aFate.y, c = cos(spin), s = sin(spin), gone = smoothstep(${REST.toFixed(1)}, ${(REST + GONE).toFixed(1)}, uNow);
@@ -102,7 +132,11 @@ export class Eruption {
       { vec3 far = abs(nw); float crack = (texture2D(tRock, vRock.zy * 0.33).b * far.x + texture2D(tRock, vRock.xz * 0.33).b * far.y + texture2D(tRock, vRock.xy * 0.33).b * far.z) / (far.x + far.y + far.z);
         rockRelief(vRock * 0.4, nw, 1.1); diffuseColor.rgb *= 0.45 + 0.9 * crack;
         float hot = smoothstep(0.78 - vHeat * 0.95, 1.05 - vHeat * 0.75, (1.0 - crack) + 0.25), after = 0.45 * smoothstep(0.36, 0.14, crack) * exp(-max(0.0, uNow - ${END.toFixed(1)}) * 0.022);   // außen schwarz, in den Rissen glüht er länger
-        totalEmissiveRadiance += mix(vec3(0.9, 0.06, 0.01), vec3(3.2, 1.0, 0.16), vHeat) * hot * smoothstep(0.02, 0.30, vHeat) + vec3(1.3, 0.20, 0.02) * after; }` }));
+        totalEmissiveRadiance += mix(vec3(0.9, 0.06, 0.01), vec3(3.2, 1.0, 0.16), vHeat) * hot * smoothstep(0.02, 0.30, vHeat) + vec3(1.3, 0.20, 0.02) * after;
+        #ifdef RICH
+          totalEmissiveRadiance = vec3(0.9, 0.05, 0.002) * after + (vec3(0.7, 0.025, 0.0) + vec3(2.3, 0.42, 0.02) * vHeat + vec3(1.6, 1.3, 0.35) * smoothstep(0.75, 1.0, vHeat)) * hot * hot * smoothstep(0.02, 0.30, vHeat);
+        #endif
+      }` }));
   }
 
   /** Spuren der größeren Brocken: Blasen und feine Asche, vorn noch glühend. Sie fliegen dieselbe Bahn, nur etwas später */

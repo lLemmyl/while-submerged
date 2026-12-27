@@ -14,7 +14,10 @@ export const SKIN = /* glsl */`{ float u = vShell.x, t = vShell.y, kind = vShell
     } else if (kind < 1.5) {   // innen: Porzellan mit zartem Schimmer, am Rand der Ton der Schale
       vec3 sheen = 0.5 + 0.5 * cos(6.28318 * (vec3(0.02, 0.36, 0.70) + facing * 0.7 + big_.b * 0.9 + 0.35 * small_.b));
       vec3 c = mix(vec3(0.56, 0.52, 0.44), vec3(0.68, 0.65, 0.60), 0.4 + 0.6 * small_.b) * (0.90 + 0.16 * sheen); c = mix(c, vec3(0.45, 0.36, 0.22), 0.45 * smoothstep(0.42, 0.10, t)); c = mix(c, tint * 0.55 + 0.05, 0.75 * smoothstep(0.84, 0.97, t + 0.05 * (big_.b - 0.5)));
-      diffuseColor.rgb = c * (0.90 + 0.10 * texture2D(tRock, vec2(u * 2.3, t * 9.0 + 0.5 * big_.a)).a + 0.10 * texture2D(tRock, vec2(u * 21.0, t * 0.7)).a) * (1.0 - 0.45 * vWear.x); roughnessFactor = 0.34 + 0.22 * small_.a;
+      // Wo der Mantel ansaß, glänzt sie, davor ist sie matt. Dazu die Linien von jedem Jahr, zwei Muskelabdrücke und ein paar gelbliche Flecken
+      float wave_ = 0.5 + 0.5 * cos(u * 15.708), line_ = 0.80 + 0.035 * wave_ + 0.015 * (big_.a - 0.5), satin_ = smoothstep(line_ + 0.012, line_ - 0.012, t), year_ = texture2D(tRock, vec2(u * 0.35, t * 5.5 + 0.06 * wave_)).a, fine_ = texture2D(tRock, vec2(u * 0.8 + 3.1, t * 19.0 + 0.10 * wave_)).a, scar_ = distance(vec2(u * 0.50, t), vec2(0.09, 0.47)), print_ = smoothstep(0.115, 0.100, scar_), brim_ = smoothstep(0.014, 0.004, abs(scar_ - 0.108));
+      c *= (0.72 + 0.34 * year_ + 0.22 * fine_) * mix(0.80, 1.0, satin_) * (1.0 - 0.13 * smoothstep(0.016, 0.0, abs(t - line_))) * (1.0 - 0.10 * print_ - 0.16 * brim_); c = mix(c, c * vec3(1.02, 0.86, 0.58), 0.7 * smoothstep(0.52, 0.68, big_.b * 0.6 + small_.a * 0.4));
+      diffuseColor.rgb = c * (0.90 + 0.10 * texture2D(tRock, vec2(u * 2.3, t * 9.0 + 0.5 * big_.a)).a + 0.10 * texture2D(tRock, vec2(u * 21.0, t * 0.7)).a) * (1.0 - 0.45 * vWear.x); roughnessFactor = mix(0.62, 0.20, satin_) + 0.20 * small_.a + 0.14 * print_; nw = normalize(nw + vTurned * vec3(0.0, 0.0, (year_ - 0.5) * 0.45 + (fine_ - 0.5) * 0.30));
       vec3 look_ = normalize(cameraPosition - vWorld), up_ = reflect(-look_, nw); totalEmissiveRadiance = diffuseColor.rgb * vec3(0.13, 0.115, 0.09) * (0.6 - 0.4 * nw.y) + waterColor(up_) * (0.06 + 0.60 * pow(1.0 - facing, 4.0)) * uDim; nw = normalize(nw + vTurned * (vec3(small_.x, 0.5, small_.y) - 0.5) * 0.16);
     } else if (kind < 2.5) {   // Mantel: samtiges Gewebe voller Algen, darin schillernde Flecken. Die Mitte ist blasses, feuchtes Fleisch
       float hem = smoothstep(0.50, 0.60, t + 0.05 * (big_.b - 0.5)), field = texture2D(tRock, vec2(u * 3.1, t * 1.5) + tint.gb).a, vein = texture2D(tRock, vec2(u * 9.0, t * 1.1)).a;
@@ -27,6 +30,8 @@ export const SKIN = /* glsl */`{ float u = vShell.x, t = vShell.y, kind = vShell
       vec3 flesh = mix(vec3(0.33, 0.25, 0.18), vec3(0.46, 0.38, 0.29), small_.b) * mix(vec3(1.0), tint / max(0.08, low_), 0.22) * (0.80 + 0.35 * vein);
       diffuseColor.rgb = mix(flesh, cloth, hem) * (1.0 - 0.5 * vWear.x); roughnessFactor = mix(0.30, 0.46, hem) + 0.15 * (small_.a - 0.5); nw = normalize(nw + vTurned * (vec3(small_.x, small_.a, small_.y) - 0.5) * 0.55 + vTurned * vec3((vein - 0.5) * 0.7, 0.0, (net_ - 0.5) * 0.3) * (0.4 + 0.6 * hem));
       totalEmissiveRadiance = diffuseColor.rgb * 0.07 + waterColor(reflect(-normalize(cameraPosition - vWorld), nw)) * (0.03 + 0.35 * pow(1.0 - facing, 4.0)) * uDim + vivid * 0.14 * pow(1.0 - facing, 3.0) * hem;
+    } else if (kind > 3.5) {   // der Brocken Riffgestein, auf dem sie festgewachsen ist
+      diffuseColor.rgb = mix(vec3(0.20, 0.18, 0.14), vec3(0.36, 0.33, 0.27), big_.b); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.30, 0.12, 0.16), 0.7 * smoothstep(0.54, 0.66, small_.b)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.09, 0.10, 0.045), 0.7 * smoothstep(0.50, 0.62, big_.a)); roughnessFactor = 0.95; dress(REEF, 1.8, 0.14, 1.2, diffuseColor, nw, roughnessFactor, high); diffuseColor.rgb *= 1.0 - 0.75 * vWear.x; roughnessFactor = max(roughnessFactor, 0.85);
     } else { diffuseColor.rgb = vec3(0.075, 0.045, 0.028) * (0.7 + 0.6 * big_.b); roughnessFactor = 0.60; } }`;
 
 /** Fläche aus Reihen: row.at(u, out) setzt den Punkt, row.t und row.kind sind für den Shader, row.dim die Verdeckung */
@@ -42,7 +47,7 @@ function sheet(rows, n, flip) {
 
 /** point: Punkt auf der Grundform, siehe shell.js. FOLDS: Zahl der Wellen am Rand */
 export function valve(point, FOLDS, side, fine = 1) {
-  const rows = [], seed = side * 3.7, rib = (u) => Math.max(0, Math.cos(u * PI * FOLDS) * -side) * (1 - u ** 6), rag = (u) => 0.045 * fbm(u * 4 + seed, 1.7, seed) + 0.018 * fbm(u * 19, 3.1, seed);
+  const rows = [], seed = side * 3.7, wildly = (u) => fbm(u * 6, 2.2, side, 2), rib = (u) => Math.max(0, Math.cos(u * PI * FOLDS) * -side) * (1 - u ** 6), rag = (u) => 0.045 * fbm(u * 4 + seed, 1.7, seed) + 0.018 * fbm(u * 19, 3.1, seed);
   for (let k = 0; k < RINGS; k++) for (const part of fine > 1 ? [0, 0.09, 0.18, 0.28, 0.38, 0.48, 0.58, 0.67, 0.75, 0.82, 0.88, 0.93, 0.97, 0.99] : [0, 0.22, 0.48, 0.72, 0.90, 0.985]) {
     const t = Math.max(0.03, ((k + part) / RINGS) ** (1 / 1.35)), wild = (u) => fbm(u * 11 + k * 5.3, k * 2.1 + seed, 0.5, 3);
     rows.push({ t, kind: 0, dim: 0.55 * (1 - smooth(part, 0, 0.45)) * (k ? 1 : 0), at: (u, out) => {
@@ -52,8 +57,24 @@ export function valve(point, FOLDS, side, fine = 1) {
   }
   const end = (t, grow, sink, kind, dim = 0) => rows.push({ t, kind, dim, at: (u, out) => { const flat = 1 - u ** 6; return point(u, t + rag(u) * t ** 3 * flat + (grow + (grow > 0 ? 0.030 * rib(u) ** 1.6 : 0)) * flat, side, sink, out); } });
   end(1, 0.012, 0.006, 0); end(1, 0.010, 0.022, 0); end(1, 0.001, 0.036, 1); end(1, -0.014, 0.044, 1);
-  for (const t of [0.95, 0.90, 0.83, 0.74, 0.63, 0.50, 0.36, 0.22, 0.08]) end(t, 0, 0.046 * smooth(t, 0, 0.3) + 0.010, 1, 0.35 * (1 - t));
+  for (const t of [0.97, 0.94, 0.91, 0.87, 0.83, 0.79, 0.74, 0.69, 0.63, 0.57, 0.50, 0.43, 0.36, 0.29, 0.22, 0.15, 0.08]) {   // innen laufen die Falten der Schale weich aus, der Rand ist fein gerillt
+    const base = 0.046 * smooth(t, 0, 0.3) + 0.010; rows.push({ t, kind: 1, dim: 0.35 * (1 - t), at: (u, out) => { const flat = 1 - u ** 6; return point(u, t + rag(u) * t ** 3 * flat, side, base + (0.0040 * Math.cos(u * 88 + 2 * wildly(u)) * smooth(t, 0.80, 0.97) + 0.009 * Math.cos(u * PI * FOLDS) * -side * smooth(t, 0.2, 0.7) + 0.006 * fbm(u * 5, t * 7, seed + 6, 2)) * flat, out); } });
+  }
   return sheet(rows, 150 * fine, side < 0);
+}
+
+/** Ein Brocken Riffgestein unter der Schale. Riesenmuscheln sitzen darauf fest, sie stehen nie frei auf dem Boden. low: so tief liegt sein Fuß */
+export function perch(low, fine = 1) {
+  const rows = [], n = 110 * fine, edge = (a) => 1 + 0.16 * fbm(Math.cos(a) * 1.7 + 4, Math.sin(a) * 1.7, 1.5, 3) * 2 + 0.05 * Math.sin(a * 5 + 1);
+  for (let j = 0; j <= 22; j++) {
+    const k = j / 22, r = 0.375 - 0.13 * k ** 1.5, y = low - 0.012 + 0.115 * Math.sin(Math.min(1, k * 1.25) * PI / 2);
+    rows.push({ t: k, kind: 4, dim: 0.75 * (1 - smooth(k, 0, 0.20)) + 0.55 * smooth(k, 0.55, 0.95), at: (u, out) => {
+      const a = u * PI, c = Math.cos(a), s = Math.sin(a), lump = 0.055 * fbm(c * 3.1 + 7, y * 9, s * 3.1, 4) + 0.020 * fbm(c * 11, y * 34, s * 11 + 3, 3), q = r * edge(a) + lump;
+      return out.set(s * q, y + (j ? 0.035 * fbm(c * 5, s * 5, k * 3 + 2, 3) * k : 0), 0.45 + c * q * 0.96);
+    } });
+  }
+  const g = sheet(rows, n, false), m = g.attributes.normal, w = n + 1; for (let j = 0; j < rows.length; j++) { const p = j * w, q = p + n, v = new T.Vector3().fromBufferAttribute(m, p).add(new T.Vector3().fromBufferAttribute(m, q)).normalize(); m.setXYZ(p, v.x, v.y, v.z); m.setXYZ(q, v.x, v.y, v.z); }
+  return g;
 }
 
 export function mantle(point, PEARL, fine = 1) {

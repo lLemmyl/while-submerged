@@ -3,6 +3,7 @@
 import * as T from '../vendor/three.js';
 import { rich, uniforms } from './shaders.js';
 import { furnished, PANE, PANE_HEAD, QUARTERS, quarters } from './quarters.js';
+import { INSIDE, inside } from './salons.js';
 
 /** Mitte, Größe und Abstand der Bullaugen am Rumpf, siehe submarine() in nature.js */
 export const PORTS = { x: -0.95, gap: 0.62, y: 0.3, z: 0.775, r: 0.158, lean: 0.35 };
@@ -138,15 +139,15 @@ export function panes() {
 export function cabins(look) {
   const material = new T.MeshBasicMaterial(), fine = () => rich.on && furnished(); material.userData.glows = true;
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, uniforms, look, quarters);
+    Object.assign(shader.uniforms, uniforms, look, quarters, inside);
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aSide, aRoom; varying vec3 vRoom, vEye;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         { vec3 eye = (inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz - position; vRoom = aRoom; vEye = vec3(dot(eye, aSide), dot(eye, cross(normal, aSide)), dot(eye, normal)); }`);
     if (fine()) {   // echte Zimmer, siehe quarters.js
       shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${PANE_HEAD}`).replace('#include <project_vertex>', `#include <project_vertex>\n${PANE}`);
-      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nuniform float uTime, uDim, uTone[5], uCrew; varying vec3 vRoom, vEye;\n${QUARTERS}`).replace('#include <color_fragment>', /* glsl */`#include <color_fragment>
+      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nuniform float uTime, uDim, uTone[5], uCrew; varying vec3 vRoom, vEye;\n${QUARTERS}${INSIDE}`).replace('#include <color_fragment>', /* glsl */`#include <color_fragment>
         { vec2 q = vRoom.xy; float tone = 0.0, depth; int id = int(vRoom.z + 0.5); for (int i = 0; i < 5; i++) if (i == id) tone = uTone[i];
-          vec3 way = bend(-vEye), room = lodge(q, way, id, 0.0, depth);
+          vec3 way = bend(-vEye), room = look(q, way, id, 0.0, depth);
           // Ab und zu geht jemand durch das Boot und verdeckt kurz das Licht
           float walk = mod(uTime, 46.0) * 1.05 - 8.0, x = q.x + way.x / -way.z * 1.5 + (float(id) - 2.0) * 3.9 - walk, y = q.y + way.y / -way.z * 1.5;
           if (uCrew > 0.5 && abs(x) < 0.8 && depth > 1.5) room = guest(room, vec2(-x, y - 0.42 - 0.022 * abs(sin(uTime * 3.7))) / 1.35, 0.1, -9.0, fwidth(q.y));

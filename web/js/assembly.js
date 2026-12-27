@@ -5,6 +5,7 @@ import * as T from '../vendor/three.js';
 import { createDiver } from './diver.js';
 import { ball, can, dark, ring, V } from './forms.js';
 import { createDrone, part, random, soften, weld } from './models.js';
+import { named } from './polish.js';
 import { seaMaterial, SUITED, TARP, uniforms } from './shaders.js';
 import { DOCK, GARDEN, LAB, PIECES, screw, screws } from './station.js';
 
@@ -40,7 +41,7 @@ function bag() {
   soften(g);
   const more = [ring(0.058, 0.010, dark, [0, 0.10, 0], [Math.PI / 2, 0, 0]), can(0.022, 0.014, 0.05, dark, [0, 0.0, 0], [0, 0, 0], 10), ...Array.from({ length: 6 }, (_, i) => { const a = i / 6 * TAU; return can(0.004, 0.004, 0.11, dark, [Math.cos(a) * 0.028, 0.052, Math.sin(a) * 0.028], [-Math.sin(a) * -0.45, 0, -Math.cos(a) * 0.45], 5); })];
   for (const x of [g, ...more]) x.deleteAttribute('uv');
-  return T.mergeGeometries([g, ...more.map((x) => x.toNonIndexed())]);
+  const all = T.mergeGeometries([g, ...more.map((x) => x.toNonIndexed())]); all.userData.better = () => named('yard-liftbag'); return all;   // Tiefsee: richpack/liftbag.py
 }
 
 // Wer wann was tut. Drohne: [von, bis, 'guide', Stück, Winkel, Abstand, Höhe] oder [von, bis, 'path', Punkte, wohin sie schaut]

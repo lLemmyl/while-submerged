@@ -114,14 +114,22 @@ const paddle = (s) => weld(skin(wing(24, 16, (t) => [s * 0.17 * t, 0.045 - 0.10 
 
 const PACE = 1.55, STROKE = `
 #ifdef RICH
-{ float t = uTime * ${PACE.toFixed(2)}, beat = t + 0.45 * sin(t), k = 0.62 + 0.38 * sin(uTime * 0.31), far = min(1.0, abs(position.x) / 0.47); transformed.y -= far * far * 0.17 * cos(beat - 0.35) * k; transformed.z -= far * far * 0.05 * (0.6 + 0.4 * abs(cos(beat))) * k; }
+{ float t = uTime * ${PACE.toFixed(2)}, beat = t + 0.45 * sin(t), k = 0.62 + 0.38 * sin(uTime * 0.31), u = position.x / 0.47, au = min(abs(u), 1.2);   // Die Flosse biegt sich vom Ellbogen an wie ein Flügel, die Spitze kommt später und verdreht sich
+  float A = k * 0.92 * sin(beat - 0.55) - 0.10; A = abs(A) < 1e-3 ? 1e-3 : A; float th = A * au, tw = -k * 0.55 * cos(beat - 0.35) * au, axis = -0.165 * au * au, side = position.x < 0.0 ? -1.0 : 1.0;
+  float ct = cos(tw), st = sin(tw), cb = cos(th), sb = sin(th); vec2 q = vec2(transformed.y * ct - (transformed.z - axis) * st, transformed.y * st + (transformed.z - axis) * ct);
+  transformed = vec3(side * (0.47 * sb / A - q.x * sb), 0.47 * (1.0 - cb) / A + q.x * cb, q.y + axis);
+  vec2 m = vec2(objectNormal.y * ct - objectNormal.z * st, objectNormal.y * st + objectNormal.z * ct); float nx = objectNormal.x * side; objectNormal = vec3(side * (nx * cb - m.x * sb), nx * sb + m.x * cb, m.y);
+  #ifndef FLAT_SHADED
+    vNormal = normalize(normalMatrix * objectNormal);
+  #endif
+}
 #endif
 `;
 /** Flügelschlag: beim Abschlag dreht sich die Vorderkante nach unten, die Paddel hinten steuern nur */
 export function paddling(flippers, paddles, time) {
   if (rich.on) {   // ein Zug aus der Schulter, dann gleiten: Der Abschlag ist kräftig, die Spitze hängt hinterher (Shader, siehe STROKE)
     const t = uniforms.uTime.value, beat = t * PACE + 0.45 * Math.sin(t * PACE), k = 0.62 + 0.38 * Math.sin(t * 0.31), high = Math.sin(beat), way = Math.cos(beat);
-    flippers.forEach((m, i) => { const s = i ? 1 : -1; m.rotation.set(way * 0.42 * k, s * (0.16 + 0.24 * Math.cos(beat - 0.7) * k), s * (0.06 + high * 0.56 * k), 'YZX'); });
+    flippers.forEach((m, i) => { const s = i ? 1 : -1; m.position.set(s * 0.180, 0.014, 0.166); m.rotation.set(way * -0.16 * k, s * (0.10 + 0.20 * Math.cos(beat - 0.7) * k), s * (-0.05 + high * 0.17 * k), 'YZX'); });   // die Schulter dreht wenig, den Rest macht die Biegung
     paddles.forEach((m, i) => { const s = i ? 1 : -1; m.rotation.set(0.10 * way * k, s * (0.30 + 0.16 * Math.sin(t * 0.7)), -s * (0.10 + 0.12 * high * k)); });
     return;
   }
@@ -136,12 +144,15 @@ export class Visitors {
     const material = seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, metalness: 0.25, roughness: 0.42, side: T.DoubleSide }), { caustics: '0.4', relief: true, silt: '(vWear.z > 0.55 ? 0.0 : 0.25)', skin: `if (false) { } ${GOODS} else { ${GEAR(2.2, 1.0)} }` });
     this.chest = new T.Group();
     this.turtle = new T.Group();
-    const hide = seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, metalness: 0, roughness: 0.58, envMapIntensity: 0.6, side: T.DoubleSide }), { caustics: '0.45', relief: true, skin: FLESH(2.4, 0.8), silt: '0.06', fragment: '{ vec2 r = rockRelief(vWorld * 1.6, nw, 0.35); diffuseColor.rgb *= 0.7 + 0.6 * r.x; }' }), fins = seaMaterial(hide.clone(), { caustics: '0.45', relief: true, skin: FLESH(2.4, 0.8), silt: '0.06', vertex: STROKE });
-    const limb = (make, x, z) => [-1, 1].map((s) => { const m = new T.Mesh(make(s), fins); m.position.set(s * x, 0.02, z); return m; });
+    const reptile = `if (vWear.z > 0.8) { roughnessFactor = 0.06; metalnessFactor = 0.0; totalEmissiveRadiance = waterColor(reflect(-normalize(cameraPosition - vWorld), nw)) * 0.10 * uDim; }   // Auge, feucht
+      else if (vWear.z > 0.3) { vec3 q_ = stuck * 3.0; vec4 a_ = texture2D(tRock, q_.xz * 1.7 + q_.y), b_ = texture2D(tRock, q_.xz * 6.3 + q_.yy * 3.0); diffuseColor.rgb *= (0.80 + 0.40 * a_.b) * (0.88 + 0.24 * b_.a) * (1.0 - 0.45 * vWear.x); roughnessFactor = 0.40 + 0.34 * a_.a + 0.10 * b_.b; metalnessFactor = 0.0; nw = normalize(nw + vTurned * (vec3(b_.x, 0.5, b_.y) - 0.5) * 0.22); totalEmissiveRadiance += (diffuseColor.rgb * vec3(0.10, 0.12, 0.11) + waterColor(reflect(-normalize(cameraPosition - vWorld), nw)) * 0.05) * uDim; high = b_.a; }   // Horn
+      else { ${FLESH(5.2, 0.55)} diffuseColor.rgb *= 1.0 - 0.35 * vWear.x; totalEmissiveRadiance += diffuseColor.rgb * vec3(0.26, 0.31, 0.27) * smoothstep(0.35, -0.8, nw.y) * uDim; }`;
+    const hide = seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, metalness: 0, roughness: 0.58, envMapIntensity: 0.6, side: T.DoubleSide }), { caustics: '0.45', relief: true, skin: reptile, silt: '0.06', fragment: '{ vec2 r = rockRelief(vWorld * 1.6, nw, 0.35); diffuseColor.rgb *= 0.7 + 0.6 * r.x; }' }), fins = seaMaterial(hide.clone(), { caustics: '0.45', relief: true, skin: reptile, silt: '0.06', vertex: STROKE });
+    const limb = (make, x, z) => [-1, 1].map((s) => { const m = new T.Mesh(make(s), fins); m.geometry.userData.better = () => named(`yard-turtle_${make === flipper ? 'flipper' : 'paddle'}_${s < 0 ? 'l' : 'r'}`); m.position.set(s * x, 0.02, z); return m; });
     this.flippers = limb(flipper, 0.185, 0.17);
     this.paddles = limb(paddle, 0.13, -0.27);
     this.chest.add(new T.Mesh(chest(), material));
-    const body = turtle(); body.userData.better = () => shelled(body);
+    const body = turtle(); body.userData.better = () => named('yard-turtle') ?? shelled(body);
     this.turtle.add(new T.Mesh(body, hide), ...this.flippers, ...this.paddles);
     for (const g of [this.chest, this.turtle]) { g.visible = false; g.traverse((o) => { o.castShadow = o.isMesh; }); scene.scene.add(g); }
     this.size = { chest: 0, turtle: 0 };

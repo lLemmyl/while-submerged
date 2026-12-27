@@ -287,7 +287,7 @@ def rest(b):
         for t, s in ((a.r * 0.96 + 0.05, 1), (long - c.r * 0.96 - 0.05, -1)): b.bolts([V(a.x, 0.52, a.z) + u * (t + s * 0.0125) + (side * math.cos(q) + V(0, 1, 0) * math.sin(q)) * 0.274 for q in np.arange(10) / 10 * TAU + 0.3], u * s, 0.0125, BRASS * 0.8)
     kx, kz = -1.15, 1.55; ky = ground(kx, kz); m = Room(kx, kz, 0.25, 0); b.piece("power")   # Kristallspeicher: Panzerglas ohne Glas, Stäbe zwischen zwei Gussringen
     b.put(lathe([(0, -0.04), (0.340, -0.04), (0.340, 0.006), (0.330, 0.018), (0.300, 0.022), (0.292, 0.050), (0.270, 0.058), (0.266, 0.108), (0.256, 0.120), (0.215, 0.122), (0.206, 0.112), (0, 0.108)], 96, (kx, ky, kz)), DARK * 1.35, 0.0014, 0.25, 0.06); b.bolts(m.at(bumped(12), 0.317, ky + 0.0195), [0, 1, 0], 0.0095)
-    b.put(lathe([(0.205, 0.560), (0.212, 0.552), (0.256, 0.552), (0.266, 0.562), (0.266, 0.606), (0.256, 0.618), (0.222, 0.624), (0.200, 0.650), (0.140, 0.684), (0.110, 0.690), (0.105, 0.712), (0.060, 0.720), (0, 0.722)], 96, (kx, ky, kz)), ORANGE * 0.85, 0.0012, 0.35, 0.05); b.put(tri(tube(np.array([V(kx + math.cos(t) * 0.040, ky + 0.752 + math.sin(t) * 0.036, kz) for t in np.linspace(0, TAU, 40)]), np.full(40, 0.0085), 10)), GREY * 0.7)
+    b.put(lathe([(0.205, 0.560), (0.212, 0.552), (0.256, 0.552), (0.266, 0.562), (0.266, 0.606), (0.256, 0.618), (0.222, 0.624), (0.200, 0.650), (0.140, 0.684), (0.110, 0.690), (0.105, 0.712), (0.060, 0.720), (0, 0.722)], 96, (kx, ky, kz)), ORANGE * 0.85, 0.0030, 0.45, 0.05); hood(b, m, ky); b.put(tri(tube(np.array([V(kx + math.cos(t) * 0.040, ky + 0.752 + math.sin(t) * 0.036, kz) for t in np.linspace(0, TAU, 40)]), np.full(40, 0.0085), 10)), GREY * 0.7)
     for i, v in enumerate(bumped(12)): p = m.at(v, 0.236, ky); b.rod(p + V(0, 0.110, 0), p + V(0, 0.560, 0), 0.0085, GREY * 0.75, sides=14); [b.turn(p + V(0, h, 0), p + V(0, h + s * 0.022, 0), [(0.0, 0), (0.0165, 0), (0.0165, 0.6), (0.012, 0.75), (0.009, 1)], GREY * 0.55, 6) for h, s in ((0.118, 1), (0.556, -1))]
     for h in (0.255, 0.42): b.ring(m, 0.236, ky + h, 0.020, 0.006, BRASS * 0.65, 0.1, 90)
     for v in bumped(5, 0.3): b.put(lathe([(0.0, 0.100), (0.052, 0.104), (0.050, 0.120), (0.036, 0.130), (0, 0.132)], 24, m.at(v, 0.10 if v > 0.4 else 0.0, ky)), BRASS * 0.6)
@@ -301,6 +301,22 @@ def rest(b):
         for k in range(5): b.turn(mid - aim * (0.070 - k * 0.013), mid - aim * (0.066 - k * 0.013), [(0.03, 0), (0.062 + k * 0.003, 0), (0.062 + k * 0.003, 1), (0.03, 1)], ORANGE * 0.7, 36)
         for q in (-0.045, -0.015, 0.015, 0.045): h = math.sqrt(0.086 ** 2 - q * q); b.rod(mid + aim * 0.072 + side * q - n1 * h, mid + aim * 0.072 + side * q + n1 * h, 0.0026, DARK * 1.4, sides=7)
         b.pipe([mid - aim * 0.085, mid - aim * 0.12 - up * 0.03, V(x, y + 0.20, z) - o * 0.05, V(x, y + 0.05, z) - o * 0.09, V(x, ground(x - o[0] * 0.22, z - o[2] * 0.22) - 0.004, z) - o * 0.26], 0.0075, DARK * 0.6, 40, 10)
+
+
+def hood(b, m, y):
+    """Haube des Kristallspeichers: Laschen über den Blechstößen, Nieten, Schraubkranz, Spannhebel und Typenschild"""
+    r, h = np.array([0.246, 0.222, 0.212, 0.200, 0.172, 0.140, 0.118]), np.array([0.6205, 0.6250, 0.6370, 0.6515, 0.6690, 0.6855, 0.6905])
+    for k, a in enumerate(bumped(6, 0.22)):
+        path = m.at(a, r, y + h); side = V(math.cos(a), 0, -math.sin(a)); way = np.gradient(path, axis=0); out = np.cross(way, side); out = out / np.linalg.norm(out, axis=1, keepdims=True); out *= np.sign(out[:, 1:2]); b.bar(path + out * 0.0012, out, 0.026, 0.0045, ORANGE * 0.74, 0.55)
+        t = np.linspace(0.12, 0.96, 7) * 6; i = np.minimum(t.astype(int), 5); f = (t - i)[:, None]; at = path[i] + (path[i + 1] - path[i]) * f; up = out[i]
+        for s in (-1, 1): b.bolts(at + up * 0.0030 + side * s * 0.0085, up, 0.0036, ORANGE * 0.62)
+    b.bolts(m.at(bumped(24, 0.05), 0.2585, y + 0.6165), [0, 1, 0], 0.0062, GREY * 0.55); b.ring(m, 0.2665, y + 0.584, 0.016, 0.005, DARK * 1.5, 0.3, 120); b.ring(m, 0.262, y + 0.5495, 0.010, 0.006, DARK * 0.5, 0.1, 120)
+    for a in bumped(4, 0.65):   # Spannhebel halten die Haube auf dem Ring
+        o, s = m.at(a, 1, 0) - m.at(a, 0, 0), V(math.cos(a), 0, -math.sin(a)); p = m.at(a, 0.270, y + 0.584); b.bar(np.array([p + V(0, 0.030, 0) - o * 0.008, p + V(0, 0.024, 0) + o * 0.010, p + o * 0.014, p + V(0, -0.030, 0) + o * 0.013, p + V(0, -0.050, 0) + o * 0.022]), np.array([o * 0.5 + V(0, 0.8, 0), o, o, o, o]), 0.017, 0.005, BRASS * 0.55, 0.3)
+        b.turn(p + o * 0.012 - s * 0.016, p + o * 0.012 + s * 0.016, [(0, 0), (0.0062, 0), (0.0062, 1), (0, 1)], GREY * 0.6, 14)
+    a = 0.05; o, s = m.at(a, 1, 0) - m.at(a, 0, 0), V(math.cos(a), 0, -math.sin(a)); arc = m.at(np.linspace(a - 0.19, a + 0.19, 14), 0.2705, y + 0.584); b.bar(arc, arc - m.at(0, 0, y + 0.584), 0.030, 0.003, BRASS * 0.62, 0.25); b.bolts(m.at(np.array([a - 0.165, a + 0.165]), 0.2725, y + 0.584), o, 0.0034, BRASS * 0.8)
+    for z in (-0.007, 0.0, 0.007): q = m.at(np.linspace(a - 0.12, a + 0.12 - 0.05 * (z < 0), 24), 0.2725, y + 0.584 + z); b.bar(q, q - m.at(0, 0, y + 0.584 + z), 0.0028, 0.0010, DARK * 0.8)
+    for a, u in ((1.05, 0.628), (1.35, 0.618), (3.7, 0.630), (5.3, 0.640)): p = m.at(a, 0.226 if u < 0.635 else 0.206, y + u); b.put(lathe([(0.0125, -0.003), (0.0110, 0.003), (0.0065, 0.0095), (0.0035, 0.0115), (0.0028, 0.0085), (0, 0.0070)], 22, p), np.array([0.23, 0.20, 0.145]), 0.0012, 0.3)
 
 
 def guest(b):

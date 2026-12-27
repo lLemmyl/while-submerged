@@ -3,6 +3,7 @@
 import * as T from '../vendor/three.js';
 import { cylinder, part, random, strut, toyDrone, toys, weld } from './models.js';
 import { cabins, panes } from './cabins.js';
+import { furnish } from './salons.js';
 import { cleft, crevice, gemstone } from './crevice.js';
 import { DISH, dishHead, dishMount, lampBeam, lampBulb, lampGlass, lampHead, lampMirror, lampMounts, LAMPS, patch, sweep } from './fixtures.js';
 import { bare, Finery, bunting, fitting, gathered, screw, settlers, towerFittings, whole } from './finery.js';
@@ -497,7 +498,7 @@ export class Meridian {
     this.moor(BERTHS[0]);
     const ship = this.ship = new T.Mesh(weld(submarine()), this.hull);
     this.lamps = { uTone: { value: [0, 0, 0, 0, 0] }, uCrew: { value: 0 } };
-    this.glass = new T.Mesh(panes(), cabins(this.lamps));
+    this.glass = new T.Mesh(panes(), cabins(this.lamps)); furnish(this.glass, Array.from({ length: 10 }, (_, i) => ({ from: i * 33, kind: i % 5, turned: false })));
     this.tones = Array.from({ length: 5 }, () => ({ now: 0, goal: 0 }));
     ship.receiveShadow = true;
     boat.add(ship, this.glass);
@@ -578,7 +579,7 @@ export class Meridian {
       const p = g.attributes.position, [o, x, y, z] = [0, 1, 2, 3].map((i) => new T.Vector3().fromBufferAttribute(p, i)); thing.toys.push([g.userData.toy, new T.Matrix4().makeBasis(x.sub(o), y.sub(o), z.sub(o)).setPosition(o)]); parts.splice(parts.indexOf(g), 1);
     }
     thing.lamps = thing.paper || !thing.at && !thing.station || ['hoist', 'site'].includes(thing.fine) ? [] : (made.light ?? []).flatMap((g) => {   // nackte Leuchtkugeln bekommen Fassung und Schutzgitter, siehe Finery
-      g.computeBoundingBox(); const { min, max } = g.boundingBox, [a, b, c] = [max.x - min.x, max.y - min.y, max.z - min.z]; return a > 0.066 && a < 0.13 && Math.abs(a - b) < 0.004 && Math.abs(a - c) < 0.004 && g.attributes.position.count > 200 ? [[(min.x + max.x) / 2, (min.y + max.y) / 2, (min.z + max.z) / 2, a / 2]] : []; });
+      g.computeBoundingBox(); const { min, max } = g.boundingBox, [a, b, c] = [max.x - min.x, max.y - min.y, max.z - min.z]; return a > 0.058 && a < 0.13 && Math.abs(a - b) < 0.004 && Math.abs(a - c) < 0.004 && g.attributes.position.count > 200 ? [[(min.x + max.x) / 2, (min.y + max.y) / 2, (min.z + max.z) / 2, a / 2]] : []; });
     return thing.raw = Object.fromEntries(Object.entries(made).filter(([, parts]) => parts.length).map(([name, parts]) => [name, weld(bare(thing, name, weld(T.mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)).map((g) => { g.deleteAttribute('uv'); return g; })))))]));
   }
 

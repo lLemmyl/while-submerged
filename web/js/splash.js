@@ -11,10 +11,10 @@ export function splash({ pose, onHull, along, SLAM, POP, DRONE }) {
   const out = (side, forward) => [along[0] * forward - along[1] * side, along[1] * forward + along[0] * side];
   /** Ein Strahl: Vorn schnelle Tropfen, hinten träge Fetzen, die später losfliegen. push in Bootsrichtung: quer, vor; up nach oben */
   const jet = (at, side, forward, up, time, many, wide) => {
-    const light = next(), curl = either() * 0.5;
+    const light = next(), curl = either() * 0.5; many *= 1.9;
     for (let i = 0; i < many; i++) {
       const u = next(), k = 0.16 + 0.84 * u ** 0.75, loose = wide * (0.35 + 0.65 * u), clump = next() > u * 0.85 + 0.08, [dx, dz] = out(side * k + either() * loose + curl * (1 - u) * 0.4, forward * k + either() * loose);
-      add([at[0] + either() * 0.07, at[1], at[2] + either() * 0.07], [dx, up * k * (1 + either() * 0.10), dz], time + (1 - u) * 0.22 * next() + 0.05 * next(), 2.4, clump ? 0.035 + next() ** 2.0 * 0.17 * (1.25 - u) : 0.007 + next() ** 4 * 0.036, clump ? 0.5 : 0, light, u);
+      add([at[0] + either() * 0.07, at[1], at[2] + either() * 0.07], [dx, up * k * (1 + either() * 0.10), dz], time + (1 - u) * 0.22 * next() + 0.05 * next(), 2.4, clump ? 0.020 + next() ** 2.4 * 0.125 * (1.25 - u) : 0.004 + next() ** 5 * 0.026, clump ? 0.5 : 0, light, u);
     }
   };
   const veil = (at, side, forward, up, time, size) => { const [dx, dz] = out(side, forward); add(at, [dx, up, dz], time, 1.7 + next() * 1.3, size, 1, next(), next()); };
@@ -22,12 +22,12 @@ export function splash({ pose, onHull, along, SLAM, POP, DRONE }) {
     const t = 0.50 + next() ** 1.5 * 1.35, [height, pitch] = pose(t), x = Math.min(3.1, -height / Math.sin(Math.max(0.2, pitch))), a = next() * Math.PI * 2, r = 0.55 + 0.35 * next(), at = onHull(t, x, 0, 0), first = Math.exp(-((t - 0.62) ** 2) * 14), s = next() ** 1.6, push = 0.7 + 2.0 * next() * (0.5 + first);
     const base = [at[0] + Math.cos(a) * r, 0, at[2] + Math.sin(a) * r], side = Math.sin(a) * push, forward = Math.cos(a) * push + 0.6;
     jet(base, side, forward, 1.1 + 2.2 * next() + 4.6 * s * (0.35 + 0.65 * first), t, 190 + 300 * s, 0.13 + 0.22 * next());
-    if (i % 2) veil(base, side * 0.8, forward * 0.8, 0.9 + 1.6 * next(), t + 0.05, 0.35 + next() * 0.65);
+    for (let k = 0; k < 2; k++) veil(base, side * (0.6 + 0.5 * next()), forward * (0.6 + 0.5 * next()), 0.7 + 2.2 * next(), t + 0.05 + 0.2 * next(), 0.18 + next() * 0.62);
   }
   for (let i = 0; i < 170; i++) {   // Dann schlägt der Rumpf auf und wirft links und rechts eine zerrissene Wand hoch
     const x = -2.7 + next() * 5.8, t = SLAM - 0.20 + 0.07 * (x + 2.7) + next() ** 2 * 0.32, side = i % 2 ? 1 : -1, at = onHull(SLAM, x, 0, side * (0.74 + 0.22 * next())), s = next() ** 1.5, push = 0.9 + next() * 2.6, forward = either() * 0.6 + (x > 2 ? 1.5 : 0);
     jet([at[0], 0.02, at[2]], side * push, forward, 0.9 + 1.2 * next() + 3.6 * s, t, 170 + 280 * s, 0.12 + 0.24 * next());
-    if (i % 2) veil([at[0], 0.05, at[2]], side * push * 0.8, forward, 0.7 + next() * 1.4, t + 0.04, 0.4 + next() * 0.7);
+    for (let k = 0; k < 2; k++) veil([at[0], 0.05, at[2]], side * push * (0.5 + 0.6 * next()), forward, 0.5 + next() * 1.9, t + 0.04 + 0.25 * next(), 0.20 + next() * 0.68);
   }
   for (let i = 0; i < 26000; i++) {   // Das Wasser läuft in Bahnen von ihr herunter, erst viel, dann tropft es nur noch
     const t = 0.95 + next() ** 2.4 * 6.5, tower = next() < 0.2, lane = Math.floor(next() * 34) / 34 + 0.012 * either(), a = (next() < 0.5 ? -1 : 1) * (1.15 + 0.75 * next()), x = tower ? 0.45 + either() * 0.6 : -2.4 + lane * 5.2, at = onHull(t, x, tower ? 1.5 * next() + 0.3 : Math.cos(a) * 0.84, tower ? either() * 0.36 : Math.sin(a) * 0.86), [dx, dz] = out(Math.sign(a) * (0.12 + next() * 0.35), either() * 0.12);
@@ -65,7 +65,7 @@ export const SPLASH = /* glsl */`
       gl_FragColor = vec4(mix(shade * 1.15, bright, 0.35 + 0.45 * vLook.z + 0.4 * (n - 0.5)), vLook.y * a); return;
     }
     if (vLook.x > 0.25) {
-      vec2 at = p * vec2(0.045, 0.085) + vec2(vLook.w * 7.0, vLook.w * 13.7); float n = texture2D(tFoam, at).r * 0.55 + texture2D(tFoam, at * 2.9).r * 0.45, up = texture2D(tFoam, at + vec2(0.0, -0.012)).r, a = smoothstep(0.40, 0.78, n + 0.40 - d * 0.78);
+      vec2 at = p * vec2(0.060, 0.120) + vec2(vLook.w * 7.0, vLook.w * 13.7); float n = texture2D(tFoam, at).r * 0.40 + texture2D(tFoam, at * 2.9).r * 0.34 + texture2D(tFoam, at * 7.3 + 0.2).r * 0.26, up = texture2D(tFoam, at + vec2(0.0, -0.012)).r, a = smoothstep(0.42, 0.66, n + 0.40 - d * 0.74 - 0.10 * vPart.y);   // reißt erst innen auf, dann in lauter kleine Tropfen
       float thin = clamp(0.20 + 0.55 * vPart.x + 0.35 * vLook.z + 0.55 * d - 0.30 * a + (n - up) * 0.8, 0.0, 1.0); gl_FragColor = vec4(mix(shade * 0.85, bright * 1.05, thin), vLook.y * a); return;
     }
     float rim = smoothstep(0.35, 0.95, d), core = smoothstep(0.55, 0.0, length(p + vec2(0.25, 0.25)));   // die Kugel dreht das Bild um: oben dunkles Wasser, unten heller Himmel
