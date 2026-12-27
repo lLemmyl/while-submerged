@@ -296,13 +296,13 @@ export class Environment {
   }
 
   ground() {
-    const n = 176, g = new T.PlaneGeometry(2, 2, n, n).rotateX(-Math.PI / 2), p = g.attributes.position;
     const spread = (v) => Math.sign(v) * (Math.abs(v) * 22 + Math.abs(v) ** 3 * 63);   // innen feiner als außen
-    for (let i = 0; i < p.count; i++) {
-      const x = spread(p.getX(i)), z = spread(p.getZ(i));
-      p.setXYZ(i, x, height(x, z), z);
-    }
-    g.computeVertexNormals();
+    const dunes = (n) => {
+      const g = new T.PlaneGeometry(2, 2, n, n).rotateX(-Math.PI / 2), p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) { const x = spread(p.getX(i)), z = spread(p.getZ(i)); p.setXYZ(i, x, height(x, z), z); }
+      g.computeVertexNormals(); return g;
+    }, g = dunes(176);
+    g.userData.better = () => dunes(560);   // auf der höchsten Stufe liegt alles auf den Zentimeter genau auf
     const mesh = new T.Mesh(g, seaMaterial(new T.MeshStandardMaterial({ roughness: 0.92 }), { relief: true, caustics: '1.15', skin: GROUND, uniforms: { uHollow: this.hollow = { value: 0 } }, vertexHead: 'varying vec3 vPart;', vertex: 'vPart = position;', fragmentHead: 'varying vec3 vPart; uniform float uHollow;', fragment: /* glsl */`
       {
         vec2 p = vWorld.xz; const mat2 R = mat2(0.6, 0.8, -0.8, 0.6);

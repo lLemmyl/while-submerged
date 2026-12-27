@@ -40,17 +40,22 @@ function skinAt(z, a) {
 const KNOBS = [[3.02, 1.05, 0.034], [2.78, 0.95, 0.040], [2.52, 0.86, 0.042], [2.24, 0.80, 0.040], [1.96, 0.76, 0.034], [2.90, 0.42, 0.034], [2.66, 0.36, 0.040], [2.40, 0.32, 0.042], [2.12, 0.30, 0.040], [1.84, 0.30, 0.032], [3.10, -0.42, 0.036], [2.92, -0.60, 0.042], [2.74, -0.38, 0.040], [2.50, -0.34, 0.040], [2.22, -0.30, 0.036], [3.12, -0.85, 0.036], ...[2.98, 2.72, 2.46, 2.20, 1.94].map((z) => [z, Math.PI / 2, 0.040])].map(([z, a, r]) => [skinAt(z, a), r]);
 
 /** Rumpf. skin: [wie weiß, Lage rundherum: −0,5 Rücken, 0 Lippe, 0,5 Bauch, Stoff, Flosse] */
-function trunk() {
+function trunk(rich) {
   const at = [], position = [], skin = [], index = [], a0 = [];
-  for (let z = NOSE; z > -3.92; z -= z > 1.75 ? 0.022 : z > 1.1 ? 0.040 : 0.075) at.push(z); at.push(-3.92);
-  for (let k = 0; k < AROUND; k++) { const t = k / AROUND * Math.PI * 2; a0.push(t - 0.16 * Math.sin(2 * t)); }   // an den Seiten enger: dort sitzen Lippe und Auge
+  for (let z = NOSE; z > -3.92; z -= (z > 1.75 ? 0.022 : z > 1.1 ? 0.040 : 0.075) / (rich ? 3 : 1)) at.push(z); at.push(-3.92);
+  const around = rich ? 336 : AROUND;
+  for (let k = 0; k < around; k++) { const t = k / around * Math.PI * 2; a0.push(rich ? t + 0.42 * Math.cos(t) : t - 0.16 * Math.sin(2 * t)); }   // an den Seiten enger: dort sitzen Lippe und Auge. In der höchsten Stufe unten: dort sind die Kehlfurchen wirklich tief
   at.forEach((z, i) => a0.forEach((a, k) => {
     const p = skinAt(z, a), s = Math.sin(a), down = Math.atan2(-s, Math.abs(Math.cos(a))) / Math.PI;
     if (z > 1.7) { let high = 0; for (const [q, r] of KNOBS) { const far = Math.hypot(Math.abs(p.x) - q.x, p.y - q.y, p.z - q.z) / (r * 1.25); if (far < 3) high += r * 0.95 * Math.exp(-(far ** 2.6)); } const flat = Math.hypot(p.x, p.y) || 1; p.x += p.x / flat * high; p.y += p.y / flat * high; }
+    if (rich) {   // Kehlfurchen, Lippe und Speckfalten als echte Form, genau dort, wo der Shader sie zeichnet
+      const lane = down * GROOVES, id = Math.floor(lane), h = Math.sin(id * 12.99) * 43758.55, wild = h - Math.floor(h), off = Math.abs(lane - id - 0.5), pleat = smooth(down, 0.03, 0.09) * smooth(z, -0.75 + 0.7 * wild, -0.25 + 0.7 * wild) * (1 - smooth(z, 3.02, 3.22));
+      const flat = Math.hypot(p.x, p.y) || 1, slack = 0.010 * Math.abs(fbm(z * 5 + 3, down * 9, 2, 3)) * smooth(z, 1.0, 0.2) + 0.006 * fbm(p.x * 9, p.y * 9, z * 9, 3), high = pleat * (0.012 - 0.040 * (1 - smooth(off, 0.03, 0.24))) + slack - 0.022 * smooth(z, 1.58, 1.80) * Math.exp(-(((down - 0.004) / 0.0045) ** 2)); p.x += p.x / flat * high; p.y += p.y / flat * high;
+    }
     position.push(p.x, p.y, p.z);
     const belly = smooth(-s, 0.02, 0.55) * (0.30 + 0.50 * smooth(z, -2.6, -0.4)) + 0.25 * smooth(-s, 0.4, 0.95) * smooth(z, 0.2, 1.8);
     skin.push(belly, down, 0, 0);
-    if (i) { const p0 = (i - 1) * AROUND, n = (k + 1) % AROUND; index.push(p0 + k, i * AROUND + k, p0 + n, p0 + n, i * AROUND + k, i * AROUND + n); }
+    if (i) { const p0 = (i - 1) * around, n = (k + 1) % around; index.push(p0 + k, i * around + k, p0 + n, p0 + n, i * around + k, i * around + n); }
   }));
   return finish(position, skin, index);
 }
@@ -81,33 +86,36 @@ const flip = (g) => { for (const n of ['position', 'normal']) { const p = g.attr
 /** Vorderkante der Brustflosse mit ihren Buckeln, u = 0 Schulter, 1 Spitze */
 const FLIPPER = 2.35, fore = (u) => 0.30 - 0.10 * u - 0.62 * u ** 2.2 + 0.034 * Math.max(0, Math.cos(u * 60)) * smooth(u, 0.10, 0.2) * smooth(1 - u, 0, 0.12), aft = (u) => -0.30 + 0.10 * u - 0.36 * u ** 1.6 + 0.012 * Math.sin(u * 47);
 const reach = (u, lift, z) => { const q = V(u * FLIPPER, lift - 0.16 * u * u, z), tilt = -0.42, sweep = 0.34; q.applyAxisAngle(V(0, 0, 1), tilt).applyAxisAngle(V(0, 1, 0), sweep); return q.add(SHOULDER).toArray(); };
-function flipper() {
+function flipper(rich) {
   const tip = (u) => Math.sqrt(1 - clamp((u - 0.84) / 0.16, 0, 1) ** 2 * 0.995);
-  return blade(64, 9, (u) => { const mid = (fore(u) + aft(u)) / 2, t = tip(u); return [mid + (fore(u) - mid) * t, mid + (aft(u) - mid) * t, (0.085 * (1 - u) ** 0.8 + 0.022) * (0.3 + 0.7 * t), 0]; }, (u, v, under) => [under ? 0.86 : 0.18 + 0.34 * u + 0.30 * smooth(v, 0.8, 1), Math.max(0.001, u)], reach);
+  return blade(rich ? 260 : 64, rich ? 26 : 9, (u) => { const mid = (fore(u) + aft(u)) / 2, t = tip(u); return [mid + (fore(u) - mid) * t, mid + (aft(u) - mid) * t, (0.085 * (1 - u) ** 0.8 + 0.022) * (0.3 + 0.7 * t), 0]; }, (u, v, under) => [under ? 0.86 : 0.18 + 0.34 * u + 0.30 * smooth(v, 0.8, 1), Math.max(0.001, u)], reach);
 }
 /** Fluke: breit, gekerbt, Hinterkante leicht ausgefranst */
-function flukes() {
+function flukes(rich) {
   const wide = 1.42;
-  return blade(96, 8, (u) => {
+  return blade(rich ? 300 : 96, rich ? 24 : 8, (u) => {
     const w = Math.abs(u * 2 - 1), tip = Math.sqrt(1 - clamp((w - 0.80) / 0.20, 0, 1) ** 2 * 0.995), front = 0.46 - 0.40 * w - 0.62 * w ** 2.4, rear = -0.34 - 0.24 * bell(w, 0.30, 0.24) - 0.34 * w ** 2.6 + 0.30 * bell(w, 0, 0.055) + 0.016 * Math.sin(w * 70) * smooth(w, 0.08, 0.2), mid = (front + rear) / 2;
     return [mid + (front - mid) * tip, mid + (rear - mid) * tip, (0.085 * (1 - w) ** 1.2 + 0.016) * (0.35 + 0.65 * tip), 0.10 * w * w];
   }, (u, v, under) => [under ? 0.66 - 0.30 * smooth(Math.abs(u * 2 - 1), 0.75, 1) - 0.3 * smooth(v, 0.75, 1) : 0.08, 0], (u, lift, z) => [(u * 2 - 1) * wide, 0.10 + lift, -3.62 + z]);
 }
 /** Kleine Rückenfinne auf ihrem Höcker, nach hinten gebogen */
-function dorsal() {
-  return blade(16, 7, (u) => { const tip = Math.sqrt(1 - clamp((u - 0.6) / 0.4, 0, 1) ** 2 * 0.99), front = 0.34 - 0.60 * u ** 0.85, rear = -0.24 - 0.12 * u + 0.09 * Math.sin(u * Math.PI), mid = (front + rear) / 2; return [mid + (front - mid) * tip, mid + (rear - mid) * tip, 0.075 * (1 - u) + 0.012, 0]; }, () => [0.05, 0], (u, lift, z) => [-lift, 0.70 + u * 0.36, -1.22 + z]);
+function dorsal(rich) {
+  return blade(rich ? 60 : 16, rich ? 22 : 7, (u) => { const tip = Math.sqrt(1 - clamp((u - 0.6) / 0.4, 0, 1) ** 2 * 0.99), front = 0.34 - 0.60 * u ** 0.85, rear = -0.24 - 0.12 * u + 0.09 * Math.sin(u * Math.PI), mid = (front + rear) / 2; return [mid + (front - mid) * tip, mid + (rear - mid) * tip, 0.075 * (1 - u) + 0.012, 0]; }, () => [0.05, 0], (u, lift, z) => [-lift, 0.70 + u * 0.36, -1.22 + z]);
 }
 
 let shape = null;
 /** Die ganze Form, einmal gebaut und von beiden Walen benutzt */
 export function whale() {
-  if (shape) return shape;
-  const parts = [trunk(), flukes(), dorsal()], add = (g, white, kind, fin = 0, both = true) => {
+  if (!shape) { shape = grown(false); shape.userData.better = () => grown(true); }
+  return shape;
+}
+function grown(rich) {
+  const parts = [trunk(rich), flukes(rich), dorsal(rich)], add = (g, white, kind, fin = 0, both = true) => {
     g.deleteAttribute('uv'); g.deleteAttribute('color'); const n = g.attributes.position.count, s = new Float32Array(n * 4); for (let i = 0; i < n; i++) s.set([typeof white === 'number' ? white : white(i), -9, kind, fin], i * 4);
     g.setAttribute('aSkin', new T.BufferAttribute(s, 4)); tone(g); parts.push(g); if (both) parts.push(flip(g.clone()));
   };
   const out = (z, a) => { const e = 0.02, p = skinAt(z, a), n = skinAt(z, a + e).sub(p).cross(skinAt(z + e, a).sub(p)).normalize(); return [p, n.dot(V(p.x, p.y, 0)) < 0 ? n.negate() : n]; }, up = V(0, 1, 0), stand = (g, p, n) => g.applyQuaternion(new T.Quaternion().setFromUnitVectors(up, n)).translate(p.x, p.y, p.z);
-  const fins = flipper(); parts.push(fins, flip(fins.clone()));
+  const fins = flipper(rich); parts.push(fins, flip(fins.clone()));
   // Auge: klein, dunkel, in einer Falte. Die Lider sind Haut
   const [eye, look] = out(EYE_Z, EYE_A), lid = (y, turn, thick) => new T.TorusGeometry(0.050, thick, 8, 26, Math.PI).scale(1.45, 0.72, 1).rotateZ(turn).applyQuaternion(new T.Quaternion().setFromUnitVectors(V(0, 0, 1), look)).translate(eye.x - look.x * 0.004, eye.y + y, eye.z);
   add(new T.SphereGeometry(0.052, 26, 18).translate(eye.x - look.x * 0.022, eye.y - 0.002, eye.z), 0, 2);
@@ -116,7 +124,12 @@ export function whale() {
   const cone = (r, p, n, tone_, fin = 0, both = true) => add(stand(new T.LatheGeometry([[r, -0.5 * r], [r * 0.90, r * 0.25], [r * 0.56, r * 0.80], [r * 0.40, r * 0.72], [0.001, r * 0.30]].map(([x, y]) => new T.Vector2(x, y)), 10), p, n), (i) => tone_ * [0.35, 0.75, 1.25, 0.10, 0][i % 5] * (Math.floor(i / 5) % 2 ? 0.72 : 1.1), 1, fin, both);
   for (const [z, a, count, wide] of [[3.06, -1.02, 15, 0.13], [2.80, -0.72, 9, 0.10], [2.62, 1.22, 8, 0.09], [1.62, 0.95, 6, 0.09], [2.30, -0.52, 6, 0.07]]) for (let i = 0; i < count; i++) { const t = i * 2.4 + a, far = Math.sqrt(i / count) * wide, [p, n] = out(z + Math.cos(t) * far, a + Math.sin(t) * far * 2.1); cone(0.030 * (1 - 0.5 * far / wide) + 0.007 * Math.sin(i * 5), p, n, i % 3 ? 0.75 : 0.45); }
   for (let i = 0; i < 22; i++) { const u = 0.18 + 0.80 * ((i * 0.618) % 1), p = V(...reach(u, 0.012 * Math.sin(i * 3), fore(u) * Math.sqrt(1 - clamp((u - 0.84) / 0.16, 0, 1) ** 2) - 0.012)); cone(0.020 + 0.008 * Math.sin(i * 7), p, V(0.30, 0.35 * Math.sin(i * 2.3), 1).normalize(), i % 2 ? 0.7 : 0.5, u); }
-  shape = T.mergeGeometries(parts); return shape;
+  if (rich) {   // viel mehr Seepocken, dicht an dicht wie am echten Tier, dazwischen kleine
+    let seed = 7; const dice = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    for (const [z, a, count, wide] of [[3.02, -1.05, 60, 0.20], [2.78, -0.70, 40, 0.16], [2.62, 1.22, 34, 0.15], [1.64, 0.95, 26, 0.14], [2.30, -0.50, 26, 0.13], [3.12, 0.55, 22, 0.10]]) for (let i = 0; i < count; i++) { const t = dice() * 6.283, far = Math.sqrt(dice()) * wide, [p, n] = out(z + Math.cos(t) * far, a + Math.sin(t) * far * 2.1); cone((0.009 + 0.018 * dice() ** 2) * (1.2 - 0.6 * far / wide), p, n, 0.4 + 0.4 * dice()); }
+    for (let i = 0; i < 46; i++) { const w = 0.86 + 0.13 * dice(), s = dice() < 0.5 ? -1 : 1, front = 0.46 - 0.40 * w - 0.62 * w ** 2.4, rear = -0.34 - 0.34 * w ** 2.6, tip = Math.sqrt(1 - clamp((w - 0.80) / 0.20, 0, 1) ** 2 * 0.995), m = (front + rear) / 2; cone(0.008 + 0.010 * dice(), V(s * w * 1.42, 0.10 + 0.10 * w * w + 0.012, -3.62 + m + (front - m) * tip * (0.75 + 0.22 * dice())), V(0, 0.8, 0.4).normalize(), 0.4 + 0.4 * dice(), 0, false); }
+  }
+  return T.mergeGeometries(parts);
 }
 
 const POSE = /* glsl */`
@@ -139,6 +152,11 @@ vec3 pose(inout vec3 p, inout vec3 n) {
   p = at.xyz + (side * p.x + up * p.y) * uBulk; n = normalize(side * n.x + up * n.y + dir * n.z); return dir;
 }`;
 const SKIN = /* glsl */`{
+  #ifdef RICH
+  #define GLINT 1.5
+  #else
+  #define GLINT 4.5
+  #endif
   vec3 q = vPart; float kind = vSkin.z, z = q.z, near = 1.0 - smoothstep(0.012, 0.045, length(fwidth(q)));
   bool hull = vSkin.y > -2.0; float half_ = sign(q.x), arc = hull ? vSkin.y * 2.5 : -q.x * 0.9; vec2 lie = vec2(z, arc);   // Haut abgerollt: längs und rundherum, nichts verzerrt
   vec4 broad = texture2D(tRock, lie * 0.13 + half_ * 0.21), mid = texture2D(tRock, lie * vec2(0.42, 0.60) + half_ * 0.13), fine = texture2D(tRock, lie * vec2(1.3, 2.0) + half_ * 0.37), skin = texture2D(tRock, lie * vec2(0.75, 3.6) + half_ * 0.11);
@@ -175,7 +193,7 @@ const SKIN = /* glsl */`{
   // Licht, das Wasser und heller Sand von allen Seiten zurückwerfen, unten mit wandernden Kringeln
   vec2 drift = q.zx * 0.30 + vec2(uTime * 0.020, -uTime * 0.016); float net = min(texture2D(tCaustic, drift).r, texture2D(tCaustic, drift.yx * 1.21 + 0.3).r), under = smoothstep(0.25, -0.6, nw.y);
   float rim = pow(1.0 - max(dot(nw, normalize(cameraPosition - vWorld)), 0.0), 3.0);
-  totalEmissiveRadiance += c * vec3(0.16, 0.30, 0.33) * (0.55 + under * (0.7 + 2.2 * net)) * uFill + c * vec3(0.55, 1.05, 1.10) * smoothstep(0.05, 0.75, nw.y) * pow(net, 1.4) * 4.5 * uFill + vec3(0.006, 0.026, 0.034) * rim * uFill;
+  totalEmissiveRadiance += c * vec3(0.16, 0.30, 0.33) * (0.55 + under * (0.7 + 2.2 * net)) * uFill + c * vec3(0.55, 1.05, 1.10) * smoothstep(0.05, 0.75, nw.y) * pow(net, 1.4) * GLINT * uFill + vec3(0.006, 0.026, 0.034) * rim * uFill;
 }`;
 
 /** Ein Wal. fill: wie stark ihn das Wasser aufhellt, 1 = ganz nah am Feld */

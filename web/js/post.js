@@ -55,6 +55,14 @@ const LIGHT = /* glsl */`
         sum += max(0.0, dot(v, n) - 0.012 - far * 0.0012) / (q + 0.015) * max(0.0, 1.0 - q / (radius * radius)) * sqrt(q + 0.02);
       }
       ao = pow(clamp(1.0 - sum * 2.6 / float(SAMPLES), 0.0, 1.0), 1.35);
+      #ifdef RICH   // dort, wo etwas aufliegt, wird es noch einmal enger und dunkler
+      float tight = 0.055 + far * 0.007, hold = 0.0; vec2 span = tight * uReach / far * vec2(uTexel.x / uTexel.y, 1.0);
+      for (int i = 0; i < 14; i++) {
+        float k = (float(i) + noise) / 14.0, a = float(i) * 2.39996 + noise * 6.28318 + 1.0; vec3 v = viewAt(vUv + vec2(cos(a), sin(a)) * span * (0.10 + 0.90 * k)) - p; float q = dot(v, v);
+        hold += max(0.0, dot(v, n) - 0.0025 - far * 0.0007) / sqrt(q + 1e-5) * max(0.0, 1.0 - q / (tight * tight * 1.6));
+      }
+      ao *= pow(clamp(1.0 - hold * 1.75 / 14.0, 0.0, 1.0), 1.2);
+      #endif
       ao = mix(ao, 1.0, smoothstep(30.0, 60.0, far));
     }
     vec3 eye = uWorld[3].xyz, ray = (uWorld * vec4(p, 1.0)).xyz - eye;
