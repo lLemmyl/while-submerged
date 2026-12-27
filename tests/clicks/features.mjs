@@ -307,8 +307,7 @@ if (PART === 3) {
   await shot('ask');
   await c('Input.insertText', { text: 'Änne <b>' });
   await key('Enter');
-  await sleep(800);
-  T('input()', /Moin Änne <b>/.test(await con()), await con());
+  T('input()', await until(async () => /Moin Änne <b>/.test((await con()) || ''), 15000), await con());
   await type('for i in range(400):\n    print(i)');
   await sleep(700);
   await click('#run');
