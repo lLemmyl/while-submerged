@@ -36,12 +36,12 @@ export function plume(vents) {
         vec2 p = gl_PointCoord * 2.0 - 1.0; float d = length(p); if (d > 1.0) discard;
         float turn = vLook.z * 40.0 + uTime * 0.35 * (vLook.w > 0.5 ? 1.0 : -1.0); vec2 q = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * p;
         vec4 big = texture2D(tSand, q * 0.11 + vLook.z * 5.0), mid = texture2D(tSand, q * 0.33 - vLook.z * 3.0), fine = texture2D(tSand, q * 0.95 + vLook.w);
-        float n = big.a * 0.48 + mid.a * 0.34 + fine.a * 0.18, ball = sqrt(max(0.0, 1.0 - d * d)), body = smoothstep(0.30, 0.80, ball * 0.95 + (n - 0.5) * 2.1);
+        float n = big.a * 0.48 + mid.a * 0.34 + fine.a * 0.18, ball = sqrt(max(0.0, 1.0 - d * d)), body = smoothstep(0.30, 0.80, ball * 0.95 + (n - 0.5) * 2.1) * smoothstep(1.0, 0.42, d);
         vec2 back = transpose(mat2(cos(turn), sin(turn), -sin(turn), cos(turn))) * (mid.xy - 0.5 + (fine.xy - 0.5) * 0.6);   // die Knollen drehen sich, das Licht bleibt oben
         vec3 bulge = normalize(vec3(p.x, -p.y, ball + 0.25) + vec3(back.x, -back.y, 0.0) * 1.25); float up = bulge.y * 0.5 + 0.5, fold = smoothstep(0.28, 0.64, n);
         vec3 c = mix(vec3(0.004, 0.005, 0.006), vec3(0.115, 0.118, 0.108), up * up * (0.25 + 0.75 * fold)) * (0.70 + 0.6 * vLook.w) * uDim;
         c += vec3(1.5, 0.22, 0.02) * vLook.y * (1.0 - 0.8 * up) * smoothstep(0.40, 0.70, n) * 0.55;
-        gl_FragColor = vec4(c, body * vLook.x * vNear * 0.62);
+        gl_FragColor = vec4(c, body * vLook.x * vNear * 0.80);
         #include <fog_fragment>
       }` }));
   mesh.renderOrder = 4; mesh.frustumCulled = false;

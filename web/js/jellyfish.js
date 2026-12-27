@@ -121,7 +121,8 @@ const GEL = /* glsl */`{
     c = mix(uInner * 0.80, mix(uInner, vec3(0.92, 0.88, 0.82), 0.62), frill) * (0.72 + 0.55 * vein); alpha = (1.0 - exp(-mix(0.95, 0.27, frill) * (0.7 + 0.7 * vein) / ndv)) * end_; alpha *= 1.0 - 0.80 * smoothstep(0.62 + 0.25 * vein, 1.0, vPart.w); }
   else { c = mix(uThread, vec3(0.85, 0.80, 0.74), 0.25) * (0.75 + 0.5 * fine_.a); alpha = 0.72 * (1.0 - 0.75 * smoothstep(0.35, 1.0, t)) * (0.65 + 0.35 * sin(t * vPart.w * 88.0)); glow = 0.08; }
   diffuseColor = vec4(c * 0.52, clamp(alpha, 0.0, 0.96) * uFade); roughnessFactor = vPart.x > 2.6 ? 0.20 : 0.45;
-  vec3 through = vec3(0.30, 0.62, 0.62) * (0.30 + 0.40 * max(0.0, nw.y)) + vec3(1.0, 0.95, 0.80) * (0.22 * rim_ + 0.85 * sunny) * (0.5 + caustic(vWorld) * 1.6);   // das Himmelslicht steckt in der Gallerte, zur Sonne hin glüht sie auf
+  float below = smoothstep(-0.15, 0.75, eye.y); alpha = 1.0 - (1.0 - alpha) * (1.0 - below * 0.10); diffuseColor.a = clamp(alpha, 0.0, 0.96) * uFade;   // von unten steht sie vor der hellen Oberfläche: dort sammelt sich das Licht in ihr
+  vec3 through = vec3(0.30, 0.62, 0.62) * (0.30 + 0.40 * max(0.0, nw.y) + 0.75 * below) + vec3(1.0, 0.95, 0.80) * (0.22 * rim_ + 0.85 * sunny) * (0.5 + caustic(vWorld) * 1.6);   // das Himmelslicht steckt in der Gallerte, zur Sonne hin glüht sie auf
   totalEmissiveRadiance += c * through * uDim * 0.62 + c * (0.35 + glow) * uDeep * (uGlow - 0.7) * (0.16 + 0.10 * k); }`;
 const LOOK = /* glsl */`{
   float t = vPart.y, a = vPart.z, k = squeeze(uTime * uRate + uSeed), alpha, glow = 0.0; vec3 c; vec3 eye = normalize(vWorld - cameraPosition);
