@@ -1,0 +1,87 @@
+// Stufe „Ultra Ultra“: Was im Hof der Meridian auf den anderen Stufen nur angedeutet ist, bekommt hier eine eigene Form.
+// Adas Muscheln sind dieselben wie auf dem Feld, mit Perlmutt und Mantel, und über der Werkbank hängt richtiges Segeltuch.
+import * as T from '../vendor/three.js';
+import { brass, ring, rope } from './forms.js';
+import { strut } from './models.js';
+import { refined } from './polish.js';
+import { DEEP, LOW, PEARL, pearlMaterial, shellBowl, shellLid, shellMaterial, shellTone } from './shell.js';
+
+const smooth = T.MathUtils.smoothstep, CANVAS = '#8f5215', V = (x, y, z) => new T.Vector3(x, y, z);
+
+/** Platz einer Sache im Hof als Matrix, genau wie shapes() in meridian.js sie hinstellt */
+function placed(thing) {
+  const size = thing.size ?? 1;
+  return new T.Matrix4().compose(V(...thing.root), new T.Quaternion().setFromAxisAngle(V(0, 1, 0), thing.turn ?? 0), V(size, size, size));
+}
+
+/** Dieselbe Form ohne die Dreiecke, für die es hier etwas Besseres gibt */
+function without(g, gone) {
+  const p = g.attributes.position, c = g.attributes.color, old = g.index.array, kept = [];
+  for (let i = 0; i < old.length; i += 3) {
+    const [a, b, d] = [old[i], old[i + 1], old[i + 2]], mid = [0, 1, 2].map((k) => (p.getComponent(a, k) + p.getComponent(b, k) + p.getComponent(d, k)) / 3);
+    if (!gone(...mid, c.getX(a), c.getY(a), c.getZ(a))) kept.push(a, b, d);
+  }
+  g.setIndex(kept); return g;
+}
+
+/** Die Plane: an vier Stangen festgebunden, dazwischen hängt sie durch, wirft Falten zu den Ecken hin, und der Saum fällt locker herunter. Maße wie in workbench() */
+function awning() {
+  const N = 150, M = 90, HALF = [1.09, 0.68], position = [], index = [], hash = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
+  const noise = (x, y) => { const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j, a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v); return T.MathUtils.lerp(T.MathUtils.lerp(hash(i, j), hash(i + 1, j), a), T.MathUtils.lerp(hash(i, j + 1), hash(i + 1, j + 1), a), b); };
+  const ties = [[-0.95, -0.53], [0.95, -0.53], [-0.95, 0.54], [0.95, 0.54]];
+  const at = (u, v) => {
+    const x = u * HALF[0], z = v * HALF[1], edge = Math.max(smooth(Math.abs(u), 0.90, 1), smooth(Math.abs(v), 0.88, 1)), round = (Math.abs(u) > 0.90 ? z : x);
+    let y = 1.655 - 0.235 * (z + 0.0) - 0.105 * (1 - (x / 0.95) ** 2) * (0.75 + 0.25 * (z / 0.54) ** 2) - 0.045 * (1 - (z / 0.54) ** 2) * (1 - 0.4 * (x / 0.95) ** 2);
+    for (const [k, [tx, tz]] of ties.entries()) {   // Falten laufen von jeder Öse weg und werden breiter und flacher
+      const dx = x - tx, dz = z - tz, d = Math.hypot(dx, dz), a = Math.atan2(dz, dx);
+      y += 0.017 * Math.sin(a * 15 + k * 1.7 + 1.5 * noise(d * 4 + k * 9, a * 2)) * smooth(d, 0.03, 0.22) * Math.exp(-d * 2.1);
+    }
+    y += 0.022 * (noise(x * 2.3 + 5, z * 3.1) - 0.5) + 0.010 * (noise(x * 7 + 1, z * 8 + 4) - 0.5) + 0.004 * (noise(x * 21, z * 19) - 0.5);
+    y -= edge * (0.055 + 0.022 * Math.sin(round * 17 + 2 * noise(round * 3, 7)) + 0.020 * noise(round * 5, 3));   // der Saum hängt über
+    return [x * (1 - 0.012 * edge), y, z * (1 - 0.018 * edge) + 0.08];
+  };
+  for (let s = 0; s < 2; s++) for (let j = 0; j <= M; j++) for (let i = 0; i <= N; i++) { const p = at(i / N * 2 - 1, j / M * 2 - 1); position.push(p[0], p[1] - s * 0.007, p[2]); }
+  const row = N + 1, back = row * (M + 1), quad = (a, b, c, d) => index.push(a, b, c, b, d, c);
+  for (let j = 0; j < M; j++) for (let i = 0; i < N; i++) { const a = j * row + i; quad(a, a + row, a + 1, a + row + 1); quad(back + a, back + a + 1, back + a + row, back + a + row + 1); }
+  for (let i = 0; i < N; i++) { const a = i, b = M * row + i; quad(a, a + 1, back + a, back + a + 1); quad(b, b + 1, back + b, back + b + 1); }
+  for (let j = 0; j < M; j++) { const a = j * row, b = a + N; quad(a, a + row, back + a, back + a + row); quad(b, back + b, b + row, back + b + row); }
+  const cloth = new T.BufferGeometry(), tone = new T.Color(CANVAS), color = new Float32Array(position.length); for (let i = 0; i < color.length; i += 3) tone.toArray(color, i);
+  cloth.setAttribute('position', new T.Float32BufferAttribute(position, 3)).setAttribute('color', new T.BufferAttribute(color, 3)).setIndex(index); cloth.computeVertexNormals();
+  const parts = [cloth.toNonIndexed()];
+  for (const [tx, tz] of ties) {   // Öse, Knoten und ein Ende Seil
+    const [x, y, z] = at(tx / HALF[0], tz / HALF[1]), pole = V(Math.sign(tx) * 0.95, tz < 0 ? 1.755 : 1.505, tz < 0 ? -0.45 : 0.62);
+    parts.push(ring(0.020, 0.006, brass, [x, y + 0.005, z], [Math.PI / 2 - 0.2, 0, 0]), strut([x, y + 0.004, z], pole.toArray(), 0.007, rope, 7), ring(0.034, 0.008, rope, [pole.x, pole.y - 0.03, pole.z], [Math.PI / 2, 0, 0]), ring(0.034, 0.008, rope, [pole.x, pole.y - 0.045, pole.z], [Math.PI / 2 + 0.15, 0, 0]), strut([pole.x + 0.03, pole.y - 0.04, pole.z + 0.01], [pole.x + 0.05, pole.y - 0.19, pole.z + 0.03], 0.006, rope, 6, 0.004));
+  }
+  const low = at(0, -0.045)[1]; parts.push(strut([0, 1.44, 0.05], [0, low, 0.05], 0.005, rope, 6));   // daran hängt die Lampe
+  return T.mergeGeometries(parts.map((g) => { const q = g.index ? g.toNonIndexed() : g; q.deleteAttribute('uv'); return q; }));
+}
+
+export class Finery {
+  constructor(yard, steel) { this.group = new T.Group(); this.steel = steel; yard.add(this.group); }
+
+  /** things: was gerade im Hof steht. mesh: das Netz, in dem die einfachen Formen stecken */
+  set(things, mesh) {
+    for (const m of [...this.group.children]) { m.removeFromParent(); m.dispose?.(); }
+    const beds = things.filter((t) => t.make.name === 'mussels'), bench = things.find((t) => t.sight === 'bench'), size = new T.Vector3(), cuts = [];
+    for (const thing of beds) { this.shells(placed(thing)); const back = placed(thing).invert(), p = size.clone(); cuts.push((x, y, z) => { p.set(x, y, z).applyMatrix4(back); return p.y > 0.375 && p.y < 1.2 && Math.abs(p.x) < 1.3 && p.z > -0.4 && p.z < 1.15; }); }
+    if (bench) {
+      this.cloth ??= awning(); const roof = new T.Mesh(this.cloth, this.steel); roof.applyMatrix4(placed(bench)); roof.castShadow = roof.receiveShadow = true; this.group.add(roof);
+      const tone = new T.Color(CANVAS), back = placed(bench).invert(), p = size; cuts.push((x, y, z, r, g, b) => Math.abs(r - tone.r) + Math.abs(g - tone.g) + Math.abs(b - tone.b) < 0.03, (x, y, z) => { p.set(x, y, z).applyMatrix4(back); return Math.hypot(p.x, p.z - 0.05) < 0.03 && p.y > 1.44 && p.y < 1.8; });
+    }
+    if (cuts.length) mesh.geometry.userData.better = () => { const g = refined(mesh.geometry) ?? mesh.geometry.clone(); return without(g, (...at) => cuts.some((cut) => cut(...at))); };
+  }
+
+  shells(root) {
+    this.make ??= [[shellBowl(), shellMaterial()], [shellLid(), null], [new T.SphereGeometry(0.092, 40, 28), pearlMaterial()]]; this.make[1][1] = this.make[0][1];
+    const [bowls, lids, pearls] = this.make.map(([g, m]) => { const mesh = new T.InstancedMesh(g, m, 10); mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; this.group.add(mesh); return mesh; });
+    const m = new T.Matrix4(), one = new T.Matrix4(), tint = new T.Color(); let n = 0, k = 0;
+    for (let r = 0; r < 2; r++) for (let i = 0; i < 5; i++, n++) {   // dieselbe Reihe wie in mussels()
+      const large = ((i * 3 + r) % 5) / 4, s = 0.33 + 0.15 * large, gape = 0.42 + 0.17 * ((i + r) % 3) + 0.05 * Math.sin(n * 2.4);
+      m.copy(root).multiply(one.makeTranslation(-0.90 + i * 0.45, 0.372, r * 0.72 + 0.01)).multiply(one.makeRotationY(0.3 - i * 0.15 + 0.25 * Math.sin(n * 5.1))).multiply(one.makeScale(s, s, s)).multiply(one.makeTranslation(0, LOW, -DEEP / 2));
+      shellTone(large, tint).lerp(new T.Color('#6f5f48'), 0.45).multiplyScalar(0.80); bowls.setMatrixAt(n, m); bowls.setColorAt(n, tint); lids.setColorAt(n, tint);
+      if ((i + r) % 3) { pearls.setColorAt(k, tint.set('#fff')); pearls.setMatrixAt(k++, one.copy(m).multiply(new T.Matrix4().makeTranslation(PEARL[0], PEARL[1], PEARL[2]))); }
+      lids.setMatrixAt(n, m.multiply(one.makeRotationX(-gape)));
+    }
+    pearls.count = k;
+  }
+}

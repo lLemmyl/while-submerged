@@ -5,6 +5,7 @@ import { cylinder, part, random, strut, toyDrone, weld } from './models.js';
 import { cabins, panes } from './cabins.js';
 import { cleft, crevice, gemstone } from './crevice.js';
 import { DISH, dishHead, dishMount, lampBeam, lampGlass, lampHead, lampMounts, LAMPS, patch, sweep } from './fixtures.js';
+import { Finery } from './finery.js';
 import { ball, box, brass, can, cream, dark, flat, orange, red, ring, rope, side, steel, V, wood } from './forms.js';
 import { shellModel } from './shell.js';
 import { anemone, barnacles, branching, grass, rock, sponge, submarine, tube } from './nature.js';
@@ -551,6 +552,14 @@ export class Meridian {
       mesh.visible = parts.length > 0;
       mesh.geometry = parts.length ? T.mergeGeometries(parts) : new T.BufferGeometry();
     }
+    this.things = things;
+    if (this.finery) this.finery.set(things, this.fixed.yard.steel);
+  }
+
+  /** Ultra Ultra: Muscheln und Segeltuch in echt, siehe finery.js */
+  refine(on) {
+    if (on && !this.finery) { this.finery = new Finery(this.yard, this.env.steel); if (this.things) this.finery.set(this.things, this.fixed.yard.steel); }
+    if (this.finery) this.finery.group.visible = on;
   }
 
   /** Beim ersten Mal steht gleich alles, danach wächst das Neue heran. Gibt true zurück, wenn es etwas zu sehen gibt. */

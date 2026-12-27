@@ -80,6 +80,9 @@ export const shellMaterial = () => seaMaterial(new T.MeshStandardMaterial({ roug
       nw = normalize(nw + normalize(vAlong) * (0.60 * smoothstep(0.90, 1.0, part) - 0.25 * (1.0 - part)) * clear_ + vec3(fine.x - 0.5, 0.0, fine.y - 0.5) * 0.5);
     } else if (kind < 1.5) {   // innen: Perlmutt, das je nach Blick die Farbe wechselt, am Rand der Ton der Schale
       vec3 sheen = 0.5 + 0.5 * cos(6.28318 * (vec3(0.02, 0.36, 0.70) + facing * 1.05 + t * 0.70 + 0.12 * sin(u * 7.0) + grit.b * 0.20));
+      #ifdef RICH
+        sheen = mix(vec3(0.62, 0.60, 0.58), sheen, 0.42);   // echtes Perlmutt schimmert nur zart
+      #endif
       vec3 c = mix(vec3(0.50, 0.48, 0.45), vec3(0.62, 0.57, 0.58) * (0.50 + 0.80 * sheen), 0.80);
       c = mix(c, tint * 0.55, 0.10 + 0.90 * smoothstep(0.80, 0.95, t + 0.06 * (grit.b - 0.5)));
       c *= 0.72 + 0.28 * smoothstep(0.09, 0.16, distance(vec2(u * 0.42, t), vec2(0.0, 0.44))) + 0.05 * sin(t * 70.0);   // der Abdruck des Schließmuskels und feine Wachstumslinien

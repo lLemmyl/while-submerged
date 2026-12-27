@@ -15,6 +15,7 @@ export function nameOf(g) {
 /** Alle Ecken stehen fest, sie ist ganz zu sehen und besteht aus einem Stück? */
 const fits = (g) => g.attributes.position && g.drawRange.count === Infinity && g.groups.length < 2 && !g.morphAttributes.position && Object.values(g.attributes).every((a) => a.isInstancedBufferAttribute || a.usage === T.StaticDrawUsage && !a.isInterleavedBufferAttribute);
 
+export const refined = (g) => unpack(g);
 function unpack(old, e) {
   if (!fits(old)) return null;
   e ??= index[nameOf(old)]; if (!e || Object.entries(old.attributes).some(([k, a]) => !a.isInstancedBufferAttribute && !['position', 'normal', 'uv'].includes(k) && !e.a[k])) return null;

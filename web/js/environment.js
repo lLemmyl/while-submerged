@@ -242,6 +242,7 @@ export class Environment {
       this.crisp = this.vents.map((v) => ({ mesh: v.mesh, old: v.mesh.geometry, form: 'chimney' }));
     }
     for (const c of this.crowds) c.refine(forms, on);
+    this.meridian.refine(on);
     this.species(on);
     for (const { mesh, old, form } of this.crisp ?? []) mesh.geometry = on ? forms[form] : old;
   }
