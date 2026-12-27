@@ -62,6 +62,14 @@ await click('#open-handbook');   // noch bevor der Einband ganz zu ist
 T('Gleich wieder auf', await until(() => ev(`(() => { const b = document.querySelector('#handbook'), s = getComputedStyle(b); return !b.hidden && !b.classList.contains('closing') && s.opacity === '1' && s.transform === 'none' && !document.querySelector('.cover'); })()`), 6000));
 await click('#handbook .close');
 T('Zugeklappt ist es weg', await until(() => ev(`getComputedStyle(document.querySelector('#handbook')).display === 'none' && !document.querySelector('.cover')`), 4000));
+// Meldet sich das Ende des Aufschlagens verspätet, klappt das Buch trotzdem ordentlich zu
+T('Verspätetes Ende stört nicht', await ev(`(async () => {
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms)), animate = Element.prototype.animate; let late = null;
+  Element.prototype.animate = function (...a) { const m = animate.apply(this, a); if (this.matches('.cover')) Object.defineProperty(m, 'onfinish', { set: (f) => { late = f; } }); return m; };
+  document.querySelector('#open-handbook').click(); await wait(1400); Element.prototype.animate = animate; if (!late) return 'nichts';
+  document.querySelector('#handbook .close').click(); late(); const during = document.querySelector('#handbook').classList.contains('closing');
+  await wait(1500); return during && !document.querySelector('.cover') && getComputedStyle(document.querySelector('#handbook')).display === 'none' || 'hängt';
+})()`) === true);
 // --- Rätsel
 await ev(`document.querySelector('#open-riddles').click()`);
 if (await until(() => ev(`document.querySelector('#riddles').open`), 5000)) {
