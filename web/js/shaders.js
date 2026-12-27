@@ -483,7 +483,7 @@ export const PARTICLE_FRAGMENT = /* glsl */`
   }`;
 
 export const SNOW_VERTEX = /* glsl */`
-  attribute float aSeed; uniform float uTime, uScale; uniform vec3 uBox;
+  attribute float aSeed; uniform float uTime, uScale, uRich; uniform vec3 uBox;
   varying float vAlpha;
   void main() {
     vec3 p = position;
@@ -493,8 +493,8 @@ export const SNOW_VERTEX = /* glsl */`
     vec4 mv = modelViewMatrix * vec4(p, 1.0);
     float twinkle = 0.6 + 0.4 * sin(uTime * 0.8 + aSeed * 100.0);
     vAlpha = (0.12 + 0.4 * fract(aSeed * 7.3)) * twinkle * smoothstep(uBox.y, uBox.y * 0.7, p.y)
-      * smoothstep(1.0, 4.0, -mv.z);
-    gl_PointSize = (0.025 + 0.05 * fract(aSeed * 13.7)) * uScale / -mv.z;
+      * mix(smoothstep(1.0, 4.0, -mv.z), 0.62 * smoothstep(1.2, 7.0, -mv.z), uRich);
+    gl_PointSize = (0.025 + 0.05 * fract(aSeed * 13.7)) * mix(1.0, 0.72, uRich) * uScale / -mv.z;
     gl_Position = projectionMatrix * mv;
   }`;
 export const SNOW_FRAGMENT = /* glsl */`

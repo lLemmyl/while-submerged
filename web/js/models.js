@@ -265,7 +265,7 @@ export function dress(look, levels) {
   if (p.dressed === key) return false;
   const parts = [...gear(levels), ...stickerParts(look.sticker).map((g) => turning(g))], old = p.details;
   p.details = parts.length ? T.mergeGeometries([p.bare, weld(T.mergeGeometries(parts))]) : p.bare;
-  p.details.userData.better = () => heroGear([weld(T.mergeGeometries([...gear(levels, 3), ...stickerParts(look.sticker).map((g) => turning(g))])), ...holder()].filter((g) => g.attributes.position?.count));
+  p.details.userData.better = () => { const more = [...gear(levels, 3), ...stickerParts(look.sticker).map((g) => turning(g))]; return heroGear([...(more.length ? [weld(T.mergeGeometries(more))] : []), ...holder()].filter((g) => g.attributes.position?.count)); };   // ganz am Anfang hat sie noch gar nichts
   if (old !== p.bare) old.dispose();
   p.dressed = key;
   return true;

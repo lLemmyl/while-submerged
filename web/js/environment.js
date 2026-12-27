@@ -680,7 +680,7 @@ export class Environment {
     const g = new T.BufferGeometry();
     g.setAttribute('position', new T.BufferAttribute(position, 3));
     g.setAttribute('aSeed', new T.BufferAttribute(seed, 1));
-    this.snowMaterial = new T.ShaderMaterial({ uniforms: { uTime: uniforms.uTime, uScale: { value: 800 }, uTint: { value: new T.Vector3() },
+    this.snowMaterial = new T.ShaderMaterial({ uniforms: { uTime: uniforms.uTime, uRich: uniforms.uRich, uScale: { value: 800 }, uTint: { value: new T.Vector3() },
       uBox: { value: box } }, vertexShader: SNOW_VERTEX, fragmentShader: SNOW_FRAGMENT, transparent: true,
     depthWrite: false, blending: T.AdditiveBlending });
     const points = new T.Points(this.flakes = g, this.snowMaterial);

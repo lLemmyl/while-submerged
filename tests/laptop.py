@@ -87,8 +87,9 @@ def main():
     okay, gpu, errors = node(os.path.join(CLICKS, "story.mjs"), "de", "1")
     check("Logbuch, Auftauchen und Urkunde mit 3D", okay, errors)
     if os.path.isfile(os.path.join(ROOT, "web", "rich", "models.json")):   # das große Bildpaket liegt nur auf dem Rechner, der es baut
-        okay, gpu, errors = node(os.path.join(CLICKS, "exposure.mjs"), "de")
-        check("Langzeitbelichtung in Ultra Ultra", okay, errors)
+        for mission in ("first_run", "part_make"):   # ganz am Anfang hat die Drohne noch kein einziges Upgrade, am Ende alle
+            okay, gpu, errors = node(os.path.join(CLICKS, "exposure.mjs"), "de", "1100x700", mission)
+            check(f"Langzeitbelichtung in Ultra Ultra, {mission}", okay, errors)
     app()
     print(f"\n{len(problems)} FEHLER (Bilder und Protokolle in tests/results/)" if problems else "\nALLES OK")
     sys.exit(bool(problems))

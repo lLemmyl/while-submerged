@@ -7,6 +7,9 @@ import { CHAPTERS } from './meridian.js';
 import { rich, seaMaterial, uniforms } from './shaders.js';
 
 const SECONDS = 8, RISE = 3.2;   // so lange dauern der Wechsel und das Auftauchen eines Wahrzeichens
+/** Echtes Wasser ist nie bunt wie gemalt: Auf „Ultra Ultra“ rückt jede Färbung ein Stück zum eigenen Grau */
+const muted = (list, much) => { const l = 0.3 * list[0] + 0.55 * list[1] + 0.15 * list[2]; return list.map((v) => v + (l - v) * much); };
+const MUTE = { water: 0.46, sun: 0.30, sky: 0.36, beam: 0.30, snow: 0.45, tint: 0.45 };
 const clamp = T.MathUtils.clamp, DARK = new T.Vector3(0.44, 0.60, 0.60), BRIGHT = new T.Vector3(1.3, 1.1, 1.08);   // auch nachts in der Tiefe bleibt das Feld gut zu sehen
 const c = (hex, k = 1) => new T.Color(hex).multiplyScalar(k).toArray();
 /** water: Färbung des Wassers, sun/sky: Licht von oben und von allen Seiten, beam: Lichtschächte, snow: Schwebeteilchen,
@@ -89,7 +92,8 @@ export class Surroundings {
 
   /** light: Faktoren aus Tageszeit und großen Momenten, siehe wonders.js */
   apply() {
-    const { environment } = this, light = this.light, now = light ? { ...this.now, ...Object.fromEntries(COLORS.filter((key) => light[key]).map((key) => [key, this.now[key].map((v, i) => v * light[key][i])])) } : this.now;
+    const { environment } = this, light = this.light, now = { ...(light ? { ...this.now, ...Object.fromEntries(COLORS.filter((key) => light[key]).map((key) => [key, this.now[key].map((v, i) => v * light[key][i])])) } : this.now) };
+    if (rich.on) for (const [key, much] of Object.entries(MUTE)) now[key] = muted(now[key], much);
     this.scene.fog.color.fromArray(now.water);
     uniforms.uGlow.value = now.glow[0];
     environment.skyMesh.material.uniforms.uWater.value.fromArray(now.water);

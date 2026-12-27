@@ -1,8 +1,8 @@
 // Langzeitbelichtung in „Ultra Ultra“ im Fotomodus: abbrechen, belichten, zurück zur alten Stufe. Braucht das echte Bildpaket (web/rich) und eine Grafikkarte.
-// node tests/clicks/exposure.mjs de [Größe]
+// node tests/clicks/exposure.mjs de [Größe] [Mission]
 import { open, sleep, until } from './browser.mjs';
-const [, , lang = 'de', size = '1100x700'] = process.argv;
-const { ev, click, shot, say, bad, close } = await open({ name: `exposure_${lang}`, lang, mission: 'part_make', speed: '1', size, minutes: 14, before: `try { localStorage.setItem('quality', 'medium'); } catch {}` });
+const [, , lang = 'de', size = '1100x700', mission = 'part_make'] = process.argv;
+const { ev, click, shot, say, bad, close } = await open({ name: `exposure_${lang}`, lang, mission, speed: '1', size, minutes: 14, before: `try { localStorage.setItem('quality', 'medium'); } catch {}` });
 const T = (name, okay, info = '') => (okay ? say('ok', name) : bad(name, '>>', JSON.stringify(info)));
 await ev(`import('/js/scene.js').then(({ Scene }) => { const { frame } = Scene.prototype; Scene.prototype.frame = function (...a) { window.S = this; return frame.apply(this, a); }; })`);
 await until(() => ev(`Boolean(window.S?.ready)`), 60000);
