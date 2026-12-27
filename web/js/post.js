@@ -164,6 +164,16 @@ const FINAL = /* glsl */`
     c = pow(max(c, vec3(0.0)), vec3(1.38)); c = max(vec3(0.0), mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, 1.28));
     return clamp(mat3(1.19687900512017, -0.0528968517574562, -0.0529716355144438, -0.0980208811401368, 1.15190312990417, -0.0980434501171241, -0.0990297440797205, -0.0989611768448433, 1.15107367264116) * c, 0.0, 1.0);
   }
+  /** Licht und Verdeckung für einen Bildpunkt mit Entfernung z: nur aus den Nachbarn, die gleich weit weg sind. Passt keiner, zählt der ähnlichste */
+  vec2 lightAt(vec2 uv, float z) {
+    vec2 at = uv / uLightTexel - 0.5, f = fract(at); ivec2 o = ivec2(floor(at)), most = textureSize(tLight, 0) - 1; vec2 sum = vec2(0.0), near = vec2(0.0, 1.0); float total = 0.0, best = 1e9;
+    for (int y = -1; y <= 2; y++) for (int x = -1; x <= 2; x++) {
+      vec3 s = texelFetch(tLight, clamp(o + ivec2(x, y), ivec2(0), most), 0).rgb; float off = abs(s.b - z); vec2 q = vec2(x, y) - f;
+      float w = max(0.0, 1.0 - off / (0.06 + z * 0.025)) * exp(-dot(q, q) * 0.9);
+      sum += s.rg * w; total += w; if (off < best) { best = off; near = s.rg; }
+    }
+    return total > 0.02 ? sum / total : near;
+  }
   void main() {
     vec2 uv = vUv, d = vUv - 0.5;
     if (uHaze.w > 0.0) {   // heißes Wasser über dem Ausbruch flimmert
@@ -183,7 +193,11 @@ const FINAL = /* glsl */`
     c = max(c, vec3(0.0));
     // Halbe Auflösung kantenscharf hochrechnen
     vec2 light = vec2(0.0); float total = 1e-4;
-    for (int i = 0; i < 4; i++) {
+    if (uFilm > 0.5) {   // An Umrissen wird das Licht beider Seiten gemischt wie die Farbe auch, sonst zeigen sich Treppen
+      float a = depthAt(uv + vec2(uTexel.x, 0.0)), b = depthAt(uv - vec2(uTexel.x, 0.0)), e = depthAt(uv + vec2(0.0, uTexel.y)), g = depthAt(uv - vec2(0.0, uTexel.y));
+      light = lightAt(uv, depth); total = 1.0;
+      if (max(max(a, b), max(e, g)) - min(min(a, b), min(e, g)) > 0.10 + depth * 0.06) light = light * 0.34 + (lightAt(uv, a) + lightAt(uv, b) + lightAt(uv, e) + lightAt(uv, g)) * 0.165;
+    } else for (int i = 0; i < 4; i++) {
       vec3 s = texture2D(tLight, uv + (vec2(i & 1, i >> 1) - 0.5) * uLightTexel).rgb;
       float w = 1e-3 + max(0.0, 1.0 - abs(s.b - depth) / (0.1 + depth * 0.03));
       light += s.rg * w; total += w;
