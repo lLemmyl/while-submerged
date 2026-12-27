@@ -32,7 +32,9 @@ export const SKIN = /* glsl */`{ float u = vShell.x, t = vShell.y, kind = vShell
       totalEmissiveRadiance = diffuseColor.rgb * 0.07 + waterColor(reflect(-normalize(cameraPosition - vWorld), nw)) * (0.03 + 0.35 * pow(1.0 - facing, 4.0)) * uDim + vivid * 0.14 * pow(1.0 - facing, 3.0) * hem;
     } else if (kind > 3.5) {   // der Brocken Riffgestein, auf dem sie festgewachsen ist
       diffuseColor.rgb = mix(vec3(0.20, 0.18, 0.14), vec3(0.36, 0.33, 0.27), big_.b); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.30, 0.12, 0.16), 0.7 * smoothstep(0.54, 0.66, small_.b)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.09, 0.10, 0.045), 0.7 * smoothstep(0.50, 0.62, big_.a)); roughnessFactor = 0.95; dress(REEF, 1.8, 0.14, 1.2, diffuseColor, nw, roughnessFactor, high); diffuseColor.rgb *= 1.0 - 0.75 * vWear.x; roughnessFactor = max(roughnessFactor, 0.85);
-    } else { diffuseColor.rgb = vec3(0.075, 0.045, 0.028) * (0.7 + 0.6 * big_.b); roughnessFactor = 0.60; } }`;
+    } else {   // Schlossband: hornig braun, der Länge nach gefasert, stellenweise von Kalk überzogen
+      float thread_ = texture2D(tRock, vec2(t * 1.6, u * 4.7)).a, crack_ = smoothstep(0.60, 0.72, texture2D(tRock, vec2(t * 9.0, u * 0.9)).b), chalk_ = smoothstep(0.50, 0.64, big_.b * 0.6 + small_.a * 0.4);
+      diffuseColor.rgb = mix(vec3(0.055, 0.030, 0.016), vec3(0.240, 0.135, 0.062), thread_) * (1.0 - 0.45 * crack_); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.30, 0.25, 0.18), 0.35 * chalk_); roughnessFactor = 0.62 + 0.2 * chalk_; nw = normalize(nw + vTurned * vec3(0.0, thread_ - 0.5, 0.0) * 0.8); } }`;
 
 /** Fläche aus Reihen: row.at(u, out) setzt den Punkt, row.t und row.kind sind für den Shader, row.dim die Verdeckung */
 function sheet(rows, n, flip) {
@@ -77,11 +79,21 @@ export function perch(low, fine = 1) {
   return g;
 }
 
+/** Das Schlossband: ein zäher, faseriger Wulst auf der ganzen Länge des Scharniers. Er verdeckt die geraden Kanten von Fleisch und Schale */
+export function band(fine = 1) {
+  const rows = [], n = 26 * fine, long = 60 * fine;
+  for (let j = 0; j <= long; j++) {
+    const s = j / long * 2 - 1, far = Math.abs(s), x = s * 0.312, z = 0.332 * (Math.sqrt(x * x + 0.0016) - 0.04) - 0.004, end = Math.sqrt(Math.max(0, 1 - far ** 9)), thick = (0.038 - 0.017 * far ** 1.4) * (1 + 0.16 * fbm(s * 9, 1.3, 4.4, 3)) * end;
+    rows.push({ t: 0.5 + 0.5 * s, kind: 3, dim: 0.25, at: (u, out) => { const a = u * PI, k = thick * (1 + 0.07 * fbm(Math.cos(a) * 3, Math.sin(a) * 3, s * 3, 3) + 0.05 * Math.sin(a * 9 + 2 * fbm(s * 4, 2, 2, 2))); return out.set(x, 0.050 - 0.003 * far + Math.sin(a) * k * 0.95, z + Math.cos(a) * k * 0.95); } });
+  }
+  return sheet(rows, n, false);
+}
+
 export function mantle(point, PEARL, fine = 1) {
   const rows = [], curl = (u) => { const w = u + 0.05 * fbm(u * 3, 8.1, 2.5, 2); return 0.85 * Math.cos(w * PI * 5) + 0.45 * Math.sin(w * PI * 11 + 2) + 0.26 * Math.sin(w * PI * 23 + 4) + 0.14 * Math.sin(w * PI * 41 + 1); };
   const body = (u, t, out) => {
     const flat = 1 - u ** 8; point(u, t, -1, 0.063, out); const dip = Math.hypot(out.x / 0.13, (out.z - PEARL[2]) / 0.13), lump = 0.012 * fbm(u * 5, t * 6, 1.3, 3) + 0.004 * fbm(u * 30, t * 22, 4.1, 2);
-    out.y += (0.050 * smooth(t, 0.02, 0.25) * (1 - smooth(t, 0.48, 0.66)) - 0.040 * Math.exp(-dip * dip) + 0.036 * Math.exp(-(((t - 0.63) / 0.045) ** 2)) * (1 + 0.30 * curl(u * 1.3)) + 0.030 * smooth(t, 0.66, 0.80) + lump) * flat; return out;
+    out.y += (0.050 * smooth(t, 0.02, 0.25) * (1 - smooth(t, 0.48, 0.66)) - 0.040 * Math.exp(-dip * dip) + 0.036 * Math.exp(-(((t - 0.63) / 0.045) ** 2)) * (1 + 0.30 * curl(u * 1.3)) + 0.030 * smooth(t, 0.66, 0.80) + lump) * flat - 0.016 * u ** 24; return out;
   };
   for (const t of [0.05, 0.12, 0.20, 0.28, 0.35, 0.41, 0.47, 0.52, 0.56, 0.59, 0.61, 0.63, 0.65, 0.67, 0.70, 0.73, 0.76, 0.79]) rows.push({ t, kind: 2, dim: t > 0.65 && t < 0.72 ? 0.5 : 0.1, at: (u, out) => body(u, t, out) });
   const low = new T.Vector3();

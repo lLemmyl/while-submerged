@@ -518,8 +518,10 @@ export class Environment {
       const count = first + Math.ceil(first * 0.6 / 4) * 4, since = new Float32Array(count);
       const look = { relief: true, silt: '0.12', skin: dress('CRUST', '1.6', '0.0', '0.8'), fragment: porous, ...extra }; if (polyps) look.skin += POLYPS(polyps, extra.vertex === 'vTip = color.r;'); if (form?.[0] === 'table') look.skin += ' { float l_ = dot(diffuseColor.rgb, vec3(0.30, 0.55, 0.15)), up_ = smoothstep(-0.1, 0.8, vWorldNormal.y), patch_ = smoothstep(0.40, 0.62, stain); vec3 live_ = l_ * mix(vec3(2.05, 1.12, 0.46), vec3(1.62, 1.18, 0.50), patch_); diffuseColor.rgb = mix(diffuseColor.rgb, live_, 0.86) * (0.85 + 0.55 * up_); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.50, 0.46, 0.52) * (0.35 + 1.2 * l_), 0.55 * smoothstep(0.72, 0.98, vColor.r) * up_); }'; look.skin += form?.[0] === 'starfish' ? STARRY : rooted;
       const mesh = new T.InstancedMesh(weld(geometry), seaMaterial(standard({ roughness: 0.72, ...material }), look), count);
+      const lying = form?.[0] === 'starfish' ? [] : null;
       const place = (rnd) => (o, i) => {
         const s = scale[0] + (scale[1] - scale[0]) * rnd() ** 1.6;
+        if (lying) { const p = o.position; for (let k = 0; k < 8; k++) { const q = lying.find((l) => Math.hypot(l.x - p.x, l.z - p.z) < 0.62); if (!q) break; const a = Math.atan2(p.z - q.z, p.x - q.x) + 0.7 * k; p.set(q.x + Math.cos(a) * 0.7, 0, q.z + Math.sin(a) * 0.7); p.y = height(p.x, p.z); } lying.push(p.clone()); }   // kein Seestern liegt auf dem anderen
         o.scale.set(s, s * (0.85 + rnd() * 0.35), s);
         o.position.y -= sink * s;
         mesh.setColorAt(i, tint.set(colors[Math.floor(rnd() * colors.length)]).multiplyScalar(0.75 + rnd() * 0.5));

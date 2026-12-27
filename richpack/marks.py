@@ -414,7 +414,7 @@ def crate_(b, tone, open_, place=lambda m: m):
         put(hose([(s * 0.300, 0.285, -0.07), (s * 0.325, 0.272, -0.06), (s * 0.336, 0.225, -0.02), (s * 0.336, 0.225, 0.02), (s * 0.325, 0.272, 0.06), (s * 0.300, 0.285, 0.07)], 0.0085, 60, 26, 10), aged(paint("#7d6a48"), 0.3, 0, 5.0), None, 9)
     for i in range(4): put(block((-0.219 + i * 0.146, 0.022, 0), (0.0705, 0.0095, 0.190), 0.003), woody(tone * 0.7, i), None, 0.03, 0.0014, 12.0, 0.75)
     for i in range(3):   # Deckel, offen lehnt er hinten
-        m = block((0, 0, -0.137 + i * 0.137), (0.310, 0.0095, 0.0665), 0.003); a = -1.15 if open_ else 0; c, s = math.cos(a), math.sin(a); R = V([[1, 0, 0], [0, c, -s], [0, s, c]]); at = V([0, 0.36, -0.36]) if open_ else V([0, 0.436, 0]); put(Mesh(m.p @ R.T + at, m.f), woody(tone * (0.9 + 0.1 * i), i + 30), None, 0.03, 0.0014, 12.0, 0.25)
+        m = block((0, 0, -0.137 + i * 0.137), (0.310, 0.0095, 0.0665), 0.003); a = -1.28 if open_ else 0; c, s = math.cos(a), math.sin(a); R = V([[1, 0, 0], [0, c, -s], [0, s, c]]); at = V([0, 0.196, -0.284]) if open_ else V([0, 0.436, 0]); put(Mesh(m.p @ R.T + at, m.f), woody(tone * (0.9 + 0.1 * i), i + 30), None, 0.03, 0.0014, 12.0, 0.25)
         if i < 2:
             m = block((-0.2 + i * 0.4, 0.0165, 0), (0.024, 0.0075, 0.195), 0.003); put(Mesh(m.p @ R.T + at, m.f), woody(tone * 0.8, i + 40), None, 0.03, 0.0014, 12.0, 0.75)
 

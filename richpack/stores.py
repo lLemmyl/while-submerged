@@ -243,7 +243,8 @@ def make_alloy(b):
 def make_glass(b):
     rust, dark = old(ORANGE, 0.75), old(DARK * 1.4); b.add(block((0, 0.055, 0.03), (0.300, 0.014, 0.245), 0.005), dark, None, 0.04, 0.001)
     for s in (-1, 1):
-        a, c, e = V([s * 0.268, 0.066, -0.205]), V([s * 0.268, 0.640, -0.150]), V([s * 0.268, 0.066, 0.235]); b.rod(a, c, 0.0130, rust, 14); b.rod(e, c - [0, 0.03, 0], 0.0110, rust, 14); b.rod(a * 0.55 + c * 0.45, e * 0.55 + (c - [0, 0.03, 0]) * 0.45, 0.0070, rust, 10); [b.add(block(tuple(q + [0, 0.004, 0]), (0.022, 0.006, 0.026), 0.003), rust, None, 9) for q in (a, e)]; [b.turn(q + [z, 0.008, 0], q + [z, 0.016, 0], [(0, 0), (0.0065, 0), (0.0065, 1), (0, 1)], old(IRON), 6) for q in (a, e) for z in (-0.012, 0.012)]
+        a, c, e, g = V([s * 0.268, 0.066, -0.205]), V([s * 0.268, 0.640, -0.150]), V([s * 0.268, 0.066, 0.235]), V([s * 0.268, 0.480, 0.215]); b.rod(a, c, 0.0130, rust, 14); b.rod(e, g, 0.0120, rust, 14); b.rod(g + [0, 0.004, 0.006], c, 0.0120, rust, 14); b.rod((s * 0.268, 0.285, -0.184), (s * 0.268, 0.285, 0.224), 0.0085, rust, 12); [b.add(block((s * 0.242, 0.290, -0.133 + i * 0.038 - 0.019), (0.027, 0.011, 0.0146), 0.003), V([0.016, 0.017, 0.018]), None, 9, mat=CLAY) for i in range(9)];   # vorn ein Pfosten, daneben Gummikämme, in denen die Scheiben oben stehen
+        [b.add(block(tuple(q + [0, 0.004, 0]), (0.022, 0.006, 0.026), 0.003), rust, None, 9) for q in (a, e)]; [b.turn(q + [z, 0.008, 0], q + [z, 0.016, 0], [(0, 0), (0.0065, 0), (0.0065, 1), (0, 1)], old(IRON), 6) for q in (a, e) for z in (-0.012, 0.012)]
         b.add(block((s * 0.16, 0.078, 0.035), (0.022, 0.011, 0.215), 0.004), V([0.016, 0.017, 0.018]), None, 0.03, mat=CLAY); [b.add(block((s * 0.16, 0.090, -0.108 + i * 0.038 + 0.019), (0.022, 0.007, 0.0040), 0.002), V([0.016, 0.017, 0.018]), None, 9, mat=CLAY) for i in range(9)]
     b.rod((-0.275, 0.640, -0.150), (0.275, 0.640, -0.150), 0.0130, rust, 14); b.rod((-0.268, 0.36, -0.175), (0.268, 0.36, -0.175), 0.0095, rust, 12); [b.add(block((x, 0.36, -0.163), (0.018, 0.016, 0.006), 0.004), V([0.016, 0.017, 0.018]), None, 9, mat=CLAY) for x in (-0.17, 0.17)]
     b.sheet = True
@@ -261,14 +262,14 @@ def make_circuit(b):
     b.most = 7500
     for i in range(10):
         x = -0.205 + i * 0.0455; b.order = i + 1; g = np.random.default_rng(i % 4 + 3); f_ = x + 0.0032; Y, Z = lambda v: 0.165 + (v + 0.5) * 0.25, lambda u: u * 0.33
-        b.add(block((x, 0.290, 0), (0.0022, 0.130, 0.170), 0.0008), lambda p, n: lerp(paint("#12382a"), paint("#1f5138"), np.clip(fbm(p * 20, 2, 3) + 0.4, 0, 1)), None, 0.05, mat=SMOOTH)
+        b.add(block((x, 0.279, 0), (0.0022, 0.141, 0.170), 0.0008), lambda p, n: lerp(paint("#12382a"), paint("#1f5138"), np.clip(fbm(p * 20, 2, 3) + 0.4, 0, 1)), None, 0.05, mat=SMOOTH)
         for side in (1, -1):
             e = x + side * 0.0024
             for q in range(34):   # Leiterbahnen: laufen gerade, dann schräg, dann gerade
                 y0, z0, a = Y(g.uniform(-0.46, 0.44)), Z(g.uniform(-0.47, 0.2)), g.uniform(0.02, 0.09); c = g.choice([-1, 1]) * g.uniform(0.008, 0.03); pts = V([(e, y0, z0), (e, y0, z0 + a), (e, y0 + c, z0 + a + abs(c)), (e, y0 + c, min(0.166, z0 + a * 2 + abs(c)))]); 
                 for h0, h1 in zip(pts[:-1], pts[1:]):
                     if np.linalg.norm(h1 - h0) > 1e-4 and 0.165 < min(h0[1], h1[1]) and max(h0[1], h1[1]) < 0.415: v = (h1 - h0) / np.linalg.norm(h1 - h0); n_ = V([0, -v[2], v[1]]) * 0.0009; P = V([h0 - n_, h0 + n_, h1 + n_, h1 - n_]) + [side * 0.0003, 0, 0]; F = V([(0, 1, 2), (0, 2, 3)]); F = F if np.cross(P[1] - P[0], P[2] - P[0])[0] * side > 0 else F[:, ::-1]; b.add(Mesh(P, F), paint("#4f9a5a"), None, 9, mat=SMOOTH)
-            for q in range(18): z = -0.150 + q * 0.0176; b.add(block((e, 0.171, z), (0.0004, 0.009, 0.0055), 0.0002), GOLD, None, 9, mat=METAL)
+            for q in range(18): z = -0.150 + q * 0.0176; b.add(block((e, 0.152, z), (0.0004, 0.009, 0.0055), 0.0002), GOLD, None, 9, mat=METAL)
         def chip(y, z, hy, hz, high=0.0045, legs=9, tone=black):
             b.add(block((f_ + high / 2, y, z), (high / 2 + 0.0004, hy, hz), 0.0008), tone, None, 9, mat=SMOOTH); [b.add(block((f_ + 0.0010, y + s * (hy + 0.0024), z + (q - (legs - 1) / 2) * hz * 1.8 / legs), (0.0010, 0.0030, hz * 0.42 / legs * 1.5), 0.0002), IRON, None, 9, mat=METAL) for s in (-1, 1) for q in range(legs)]
         chip(0.300, 0.035, 0.030, 0.034, 0.006, 11); chip(0.365, -0.075, 0.011, 0.030); chip(0.250, -0.090, 0.011, 0.030); chip(0.365, 0.110, 0.012, 0.020, legs=6); chip(0.215, 0.095, 0.012, 0.026, legs=8)

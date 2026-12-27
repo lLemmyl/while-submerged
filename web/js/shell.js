@@ -1,7 +1,7 @@
 // Die Muscheln: zwei dicke, gerippte Schalen mit Zuwachsstreifen, innen Perlmutt und ein weicher, gekräuselter Mantel, in dem die Perle liegt.
 // Maße: Die Schale ist 1 breit und knapp 1 tief. Der Nullpunkt liegt am Schloss, dort dreht sich der Deckel. Nach vorn (+z) geht sie auf.
 import * as T from '../vendor/three.js';
-import { mantle as flesh, perch, SKIN, valve as crusty } from './clam.js';
+import { band, mantle as flesh, perch, SKIN, valve as crusty } from './clam.js';
 import { seaMaterial } from './shaders.js';
 
 export const DEEP = 0.92, LOW = 0.155, PEARL = [0, 0.012, 0.49];   // Tiefe, wie weit sie unter das Schloss reicht, Platz der Perle
@@ -49,9 +49,8 @@ function ligament() {
   return g;
 }
 /** Auf „Tiefsee“ steht dort die Riesenmuschel aus clam.js */
-const worn = (g) => g.setAttribute('aWear', new T.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 4), 4));
 /** fine: wie viel feiner, für die riesige aus landmarks.js */
-export const fineBowl = (fine = 1) => T.mergeGeometries([crusty(point, FOLDS, -1, fine), flesh(point, PEARL, fine), worn(ligament()), perch(-LOW, fine)]), fineLid = (fine = 1) => crusty(point, FOLDS, 1, fine);
+export const fineBowl = (fine = 1) => T.mergeGeometries([crusty(point, FOLDS, -1, fine), flesh(point, PEARL, fine), band(fine), perch(-LOW, fine)]), fineLid = (fine = 1) => crusty(point, FOLDS, 1, fine);
 const known = (g, better) => { g.userData.better = better; return g; };
 export const shellBowl = () => known(T.mergeGeometries([valve(-1), mantle(), ligament()]), () => fineBowl()), shellLid = () => known(valve(1), () => fineLid());
 

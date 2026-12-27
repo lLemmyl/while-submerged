@@ -36,7 +36,7 @@ function crate(color = wood, open = false) {
   const p = [];
   for (const s of [-1, 1]) for (let i = 0; i < 3; i++) p.push(box(0.6, 0.12, 0.03, color, [0, 0.08 + i * 0.135, s * 0.2]), box(0.03, 0.12, 0.37, color, [s * 0.285, 0.08 + i * 0.135, 0]));
   for (const x of [-1, 1]) for (const z of [-1, 1]) p.push(box(0.05, 0.42, 0.05, dark, [x * 0.285, 0.2, z * 0.2]));
-  p.push(box(0.58, 0.03, 0.38, color, [0, 0.03, 0]), open ? box(0.62, 0.035, 0.42, color, [0, 0.36, -0.36], [-1.15, 0, 0]) : box(0.62, 0.035, 0.42, color, [0, 0.43, 0]));
+  p.push(box(0.58, 0.03, 0.38, color, [0, 0.03, 0]), open ? box(0.62, 0.035, 0.42, color, [0, 0.20, -0.296], [-1.28, 0, 0]) : box(0.62, 0.035, 0.42, color, [0, 0.43, 0]));
   return p;
 }
 function plans() {   // offene Kiste mit gerollten Bauplänen
@@ -52,7 +52,7 @@ function floodlight() {
   const light = [];
   for (const s of [-1, 1]) {
     p.push(can(0.15, 0.09, 0.17, orange, [s * 0.2, 1.42, -0.05], [-1.25, 0, 0]), ring(0.15, 0.016, dark, [s * 0.2, 1.445, -0.13], [0.32, 0, 0]));
-    light.push(can(0.13, 0.13, 0.012, '#fff0cc', [s * 0.2, 1.447, -0.135], [-1.25, 0, 0]));
+    light.push(part(new T.SphereGeometry(0.262, 40, 12, 0, Math.PI * 2, 0, 0.52), '#fff0cc', { at: [s * 0.2, 1.447 - 0.226 * Math.cos(1.25), -0.135 + 0.226 * Math.sin(1.25)], turn: [-1.25, 0, 0] }));   // gewölbte Streuscheibe
   }
   return { steel: p, light };
 }
@@ -793,8 +793,9 @@ export class Meridian {
     if (!this.sparks || this.t < 1 || Math.sin(time * 0.55) + Math.sin(time * 1.3) < 0.5 || Math.random() > dt * 60) return;
     const { sparks, root, turn } = this.sparks, v = this.spot ??= this.yard.localToWorld(V(root[0] + sparks[0] * Math.cos(turn) + sparks[2] * Math.sin(turn), root[1] + sparks[1], root[2] - sparks[0] * Math.sin(turn) + sparks[2] * Math.cos(turn))).divideScalar(scale);
     const r = () => Math.random() - 0.5;
+    if (rich.on) { for (let i = 0; i < 5; i++) particles.spawn(v.x * scale, v.y * scale, v.z * scale, r() * 2.6, 0.3 + Math.random() * 1.6, r() * 2.6, 0.12 + Math.random() * 0.38, (0.010 + 0.012 * Math.random()) * scale, hot, 1, -2.4); return; }   // feine Spritzer, die im Wasser schnell verglühen
     particles.spawn(v.x * scale, v.y * scale, v.z * scale, r() * 2.2, 0.5 + Math.random() * 1.1, r() * 2.2, 0.35 + Math.random() * 0.4, 0.07 * scale, spark, 1, -1.6);
   }
 
 }
-const spark = new T.Color(4, 2.4, 0.8);
+const spark = new T.Color(4, 2.4, 0.8), hot = new T.Color(14, 8.5, 3.2);
