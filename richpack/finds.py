@@ -113,7 +113,9 @@ def eyes(out, place, r, iris, ring="#d9c48a", pupil=0.52, bulge=0.55, level=4):
 
 
 def fish(key, outline, look, gill, mouth, eye, iris, fins, rings=64, sides=44, nose=None, end=None, reach=0.05, **more):
-    out = Paint(); nose = max(r[0] for r in outline) if nose is None else nose; end = min(r[0] for r in outline) if end is None else end; m, w = body(outline, rings, sides, nose, end, gill, mouth, eye, **more); c = look(w); c = c * (1 - 0.55 * w["slot"] - 0.60 * np.clip(w["lip"], 0, 1))[:, None]
+    out = Paint(); nose = max(r[0] for r in outline) if nose is None else nose; end = min(r[0] for r in outline) if end is None else end; m, w = body(outline, int(rings * 1.6), int(sides * 1.6), nose, end, gill, mouth, eye, **more); c = look(w); q_ = m.p; big = noise(q_ * 21, 3)[:, None]; mid = noise(q_ * 58 + 5, 3)[:, None]; tiny = noise(q_ * 170 + 9, 2)[:, None]   # lebendige Haut: Flecken, Farbpunkte, dunkler Rücken, blasser Bauch, Blut an den Kiemen
+    grey = (c @ [0.3, 0.55, 0.15])[:, None]; c = c + (grey * [[0.90, 1.0, 1.02]] - c) * (0.12 + 0.34 * np.clip(big + 0.1, 0, 1)); c = c * (0.92 + 0.24 * mid + 0.16 * tiny) * (1 - 0.46 * smooth(w["up"], 0.45, 1.0))[:, None]; c = c + (grey * 1.15 + 0.05 - c) * (0.38 * smooth(w["up"], -0.35, -1.0))[:, None]; c = c * lerp(np.ones(3), np.array([1.05, 0.72, 0.66]), 0.5 * w["slot"])
+    c = c * (1 - 0.55 * w["slot"] - 0.60 * np.clip(w["lip"], 0, 1))[:, None]
     out.add(m, c, smooth(w["gill"], 0.002, -0.006) * 0.9 + 0.25 * (w["gill"] > 0) * smooth(w["eye"], 1.5, 2.2)); at = spline(outline, np.array([eye[0]]))[0]; x = at[0] * (1 - ((eye[1] - (at[1] + at[2]) / 2) / ((at[1] - at[2]) / 2)) ** 2) ** 0.5; eyes(out, (x * 0.93, eye[1], eye[0]), eye[2], iris, level=4 if rings < 70 else 5); edge = lambda z, side: spline(outline, np.array([z]))[0][1 if side > 0 else 2] * 0.965
     fins(out, edge, lambda z: spline(outline, np.array([z]))[0][0]); m, c, s = out.done(); m.f = np.array([t for g in m.f for t in ([(g[0], g[i], g[i + 1]) for i in range(1, len(g) - 1)])]); store(key, m, c, reach=reach, scaly=s)
 

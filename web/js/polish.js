@@ -62,6 +62,8 @@ export function polish(root, on, full = (o) => o.geometry) {
   if (on && !index) return 0;
   let fresh = 0;
   root?.traverse((o) => {
+    const own_ = o.userData.fine;   // manches bekommt hier nicht nur eine feinere Form, sondern auch ein anderes Material
+    if (own_) { o.userData.coarse ??= [o.geometry, o.material]; [o.geometry, o.material] = on ? own_() : o.userData.coarse; return; }
     if (!o.isMesh || o.isSkinnedMesh || !o.material?.isMeshStandardMaterial || o.material.map) return;
     const g = full(o);
     if (!on) { const old = plain.get(o.geometry); if (old) o.geometry = old; return; }

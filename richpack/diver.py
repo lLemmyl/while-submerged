@@ -36,9 +36,12 @@ def many(parts, k):
     return out
 
 
+FINE = 0.52 if __name__ == "__main__" else 1.0   # so viel feiner als beim ersten Bau: Sonst fransen die Farbgrenzen des Anzugs aus
+
+
 def net(field, low, high, step, triangles):
     """Aus einem Feld von Abständen ein glattes Netz: ein Punkt je Zelle, durch die die Oberfläche geht"""
-    low, high = np.asarray(low, float), np.asarray(high, float); n = np.ceil((high - low) / step).astype(int) + 1; axes = [low[k] + np.arange(n[k]) * step for k in range(3)]
+    step *= FINE; triangles = int(triangles / FINE ** 2 * 1.1); low, high = np.asarray(low, float), np.asarray(high, float); n = np.ceil((high - low) / step).astype(int) + 1; axes = [low[k] + np.arange(n[k]) * step for k in range(3)]
     v = np.empty(tuple(n), np.float32)
     for i, x in enumerate(axes[0]): y, z = np.meshgrid(axes[1], axes[2], indexing="ij"); v[i] = field(np.stack([np.full_like(y, x), y, z], -1).reshape(-1, 3)).reshape(y.shape)
     s = v < 0; corner = [(i, j, k) for i in (0, 1) for j in (0, 1) for k in (0, 1)]; cut = lambda a, o: a[o[0]:a.shape[0] - 1 + o[0], o[1]:a.shape[1] - 1 + o[1], o[2]:a.shape[2] - 1 + o[2]]
@@ -101,13 +104,25 @@ def block(at, half, soft=0.0015, turn=(0, 0, 0)):
 def hose(points, r, n=60, ribs=0, sides=12): c = curve(points, n); t = np.linspace(0, 1, n); return tri(tube(c, r * (1 + (0.16 * np.sign(np.sin(t * ribs * TAU)) if ribs else 0 * t)), sides))
 
 
+def tagged(make, kind):
+    def out(*a, **k): m = make(*a, **k); m.kind = kind; return m
+    return out
+
+
+# Woraus etwas ist, steht in scaly: 0 Neopren, 0,15 Gurtband, 0,3 Gummi und Kunststoff, 0,45 Haut, 0,6 blankes Metall, 0,9 lackierter Stahl
+strap, block, lathe, hose = tagged(strap, 0.15), tagged(block, 0.3), tagged(lathe, 0.3), tagged(hose, 0.3)
+ridge = lambda v, wide=0.0011: np.exp(-(v / wide) ** 2)   # eine Naht: aufgeklebtes Band, das etwas dicker ist
+
+
 class Build:
-    def __init__(self): self.parts, self.colors, self.glow = [], [], []
-    def add(self, mesh, color):
-        c = np.asarray(color, float); self.parts.append(mesh); self.colors.append(np.broadcast_to(c, (len(mesh.p), 3)) if c.ndim == 1 else c); return mesh
+    def __init__(self): self.parts, self.colors, self.glow, self.kinds = [], [], [], []
+    def add(self, mesh, color, kind=None):
+        c = np.asarray(color, float); k = getattr(mesh, "kind", 0.0) if kind is None else kind; full = np.broadcast_to(c, (len(mesh.p), 3)) if c.ndim == 1 else c; light = full.mean(1); k = np.full(len(mesh.p), k, float)
+        if kind is None and k[0] >= 0.3: k = np.where((light > 0.08) & (full[:, 0] < full[:, 2] * 1.5), 0.6, np.where((light > 0.15) & (full[:, 0] > full[:, 2] * 4), 0.9, k))
+        self.kinds.append(k); self.parts.append(mesh); self.colors.append(np.broadcast_to(c, (len(mesh.p), 3)) if c.ndim == 1 else c); return mesh
     def store(self, name, reach=0.05):
-        m = join([tri(q) if not isinstance(q.f, np.ndarray) else q for q in self.parts]); m.f = np.asarray(m.f, np.uint32); c = np.concatenate(self.colors); ao = shade(m, reach=reach, floor=False, samples=64); key = KEYS[name]
-        np.savez(f"{TARGET}/{key}.npz", p=m.p, n=normals(m), f=m.f, ao=ao.astype(np.float32), worn=np.zeros(len(m.p), np.float32), a_color=np.clip(c, 0, None).astype(np.float32)); print("NEU", name, key, len(m.f), "Dreiecke", np.round(m.p.min(0), 3), np.round(m.p.max(0), 3), flush=True)
+        m = join([tri(q) if not isinstance(q.f, np.ndarray) else q for q in self.parts]); m.f = np.asarray(m.f, np.uint32); c = np.concatenate(self.colors); ao = shade(m, reach=reach, floor=False, samples=64); key = KEYS.get(name, f"yard-{name}")
+        np.savez(f"{TARGET}/{key}.npz", p=m.p, n=normals(m), f=m.f, ao=ao.astype(np.float32), worn=np.zeros(len(m.p), np.float32), scaly=np.concatenate(self.kinds).astype(np.float32), a_color=np.clip(c, 0, None).astype(np.float32)); print("NEU", name, key, len(m.f), "Dreiecke", np.round(m.p.min(0), 3), np.round(m.p.max(0), 3), flush=True)
 
 
 def folds(p, along, turns, deep, seed, where):
@@ -125,7 +140,7 @@ def trunk(p):
 
 def make_torso():
     b = Build(); y = lambda p: p[..., 1]
-    body = lambda p: trunk(p) - folds(p, 22, 16, 0.0016, 3, smooth(y(p), 0.12, 0.06) * smooth(y(p), 0.0, 0.05)) - 0.0012 * fbm(p * 34, 3, 7)
+    body = lambda p: trunk(p) - folds(p, 22, 16, 0.0016, 3, smooth(y(p), 0.12, 0.06) * smooth(y(p), 0.0, 0.05)) - 0.0012 * fbm(p * 34, 3, 7) - 0.0009 * ridge(np.abs(p[..., 0]) + 0.10 * np.maximum(0, 0.08 - y(p)) - 0.0515, 0.0016) * (y(p) < 0.205)
     m = net(body, (-0.14, -0.06, -0.09), (0.14, 0.30, 0.09), 0.0026, 26000); x, h, z = np.abs(m.p[:, 0]), m.p[:, 1], m.p[:, 2]
     side = smooth(x + 0.10 * np.maximum(0, 0.08 - h), 0.050, 0.053) * smooth(h, 0.205, 0.200); c = SUIT * (1 - side[:, None]) + COAL * side[:, None]; low = smooth(h, -0.012, -0.016)[:, None]; c = c * (1 - low) + COAL * low; seam = (np.exp(-((x + 0.10 * np.maximum(0, 0.08 - h) - 0.0515) / 0.0012) ** 2) * (h < 0.205))[:, None]; c = c * (1 - seam) + DEEP * seam; b.add(m, c)
     # Weste: liegt dick auf, vorn offen, Taschen an den Seiten
@@ -133,7 +148,7 @@ def make_torso():
         x, h, z = np.abs(p[..., 0]), p[..., 1], p[..., 2]; d = trunk(p); puff = 0.0095 + 0.0065 * smooth(x, 0.02, 0.055) * smooth(h, 0.17, 0.10) * smooth(h, 0.045, 0.07) + 0.004 * smooth(z, 0.0, -0.03); quilt = 0.0014 * np.abs(np.sin(h * 95)) * smooth(z, 0.02, -0.02); shell = both(d - puff - quilt, -(d - 0.0005), 0.003)
         opening = np.where(z > 0, 0.016 + 0.13 * np.maximum(0, h - 0.165) ** 1.05 + 0.10 * np.maximum(0, 0.075 - h), -1); cut = np.maximum.reduce([0.040 - h, h - 0.236 + 0.35 * np.maximum(0, x - 0.060), np.where(z > 0, opening - x, -1), 0.049 - np.hypot(np.maximum(0, 0.108 - x) * 1.05 + 1e-4, (h - 0.196) * 0.95) - 0.9 * np.maximum(0, 0.098 - x)])
         return both(shell, cut, 0.005)
-    v = net(vest, (-0.12, 0.03, -0.10), (0.12, 0.25, 0.10), 0.0021, 24000); hx, hh, hz = np.abs(v.p[:, 0]), v.p[:, 1], v.p[:, 2]; pocket = smooth(hx, 0.030, 0.032) * smooth(hh, 0.112, 0.110) * smooth(hh, 0.052, 0.054) * (hz > -0.005); b.add(v, COAL * (0.9 + 0.5 * pocket[:, None]))
+    v = net(vest, (-0.12, 0.03, -0.10), (0.12, 0.25, 0.10), 0.0021, 24000); hx, hh, hz = np.abs(v.p[:, 0]), v.p[:, 1], v.p[:, 2]; pocket = smooth(hx, 0.030, 0.032) * smooth(hh, 0.112, 0.110) * smooth(hh, 0.052, 0.054) * (hz > -0.005); b.add(v, COAL * (0.9 + 0.5 * pocket[:, None]), 0.15)
     on = lambda p: np.minimum(trunk(p), vest(p))
     for s in (-1, 1):
         b.add(strap(on, [(s * 0.050, 0.236, -0.030), (s * 0.052, 0.252, 0.002), (s * 0.050, 0.225, 0.045), (s * 0.046, 0.180, 0.060), (s * 0.047, 0.130, 0.060)], 0.0085, 0.0018, 0.0006), COAL * 1.7); b.add(block((s * 0.047, 0.158, 0.0705), (0.0105, 0.0065, 0.0028), 0.0015, (-0.05, s * 0.45, 0)), COAL * 0.7)
@@ -141,7 +156,7 @@ def make_torso():
     b.add(strap(on, [(-0.050, 0.150, 0.06), (0, 0.150, 0.07), (0.050, 0.150, 0.06)], 0.0060, 0.0016, 0.0012, 60), COAL * 1.5); b.add(block((0.004, 0.150, 0.0665), (0.0110, 0.0080, 0.0035), 0.0020), COAL * 0.6)
     b.add(strap(on, [(math.sin(a) * 0.075, 0.052, math.cos(a) * 0.056) for a in np.linspace(0, TAU, 17)[:-1]], 0.0095, 0.0022, 0.0010, 120, True), COAL * 1.6); b.add(block((0, 0.052, 0.0575), (0.0150, 0.0115, 0.0032), 0.0020), STEEL)
     for s in (-1, 1):   # Bleitaschen am Gurt
-        m = net(lambda p: slab(p, (s * 0.062, 0.046, 0.036), (0.013, 0.017, 0.010), 0.006), (s * 0.062 - 0.02, 0.022, 0.018), (s * 0.062 + 0.02, 0.07, 0.054), 0.002, 1500); b.add(m, COAL * 1.2)
+        m = net(lambda p: slab(p, (s * 0.062, 0.046, 0.036), (0.013, 0.017, 0.010), 0.006), (s * 0.062 - 0.02, 0.022, 0.018), (s * 0.062 + 0.02, 0.07, 0.054), 0.002, 1500); b.add(m, COAL * 1.2, 0.15)
     zip_ = solve(trunk, curve([(0, 0.075, 0.05), (0, 0.15, 0.06), (0, 0.232, 0.045), (0, 0.262, 0.040)], 110), 0.0008)[0]; b.add(tri(tube(zip_, np.full(110, 0.0022) * (1 + 0.22 * np.sign(np.sin(np.arange(110) * 1.9))), 8)), COAL * 0.8); b.add(block((0, 0.236, 0.0480), (0.0026, 0.0070, 0.0010), 0.0008, (-0.5, 0, 0)), STEEL)
     b.add(strap(trunk, [(math.sin(a) * 0.036, 0.266, math.cos(a) * 0.036) for a in np.linspace(0, TAU, 13)[:-1]], 0.0060, 0.0030, 0.0005, 80, True), HOOD)
     # Flasche mit Fuß, Netz aus Kratzern, Ventil und erster Stufe
@@ -173,19 +188,19 @@ def make_head():
     m = net(hood, (-0.07, -0.045, -0.08), (0.07, 0.135, 0.075), 0.0018, 15000); b.add(m, HOOD)
     def flesh(p):
         x = np.abs(p[..., 0]); q = np.stack([x, p[..., 1], p[..., 2]], -1); d = many([egg(q, (0, 0.050, 0.006), (0.0385, 0.0480, 0.0460)), egg(q, (0.018, 0.034, 0.036), (0.0150, 0.0130, 0.0130)), egg(q, (0, 0.014, 0.044), (0.0125, 0.0100, 0.0095)), cone(q, (0, 0.056, 0.050), (0, 0.042, 0.0600), 0.0045, 0.0070)], 0.010); return d
-    f = net(flesh, (-0.045, 0.0, -0.01), (0.045, 0.105, 0.075), 0.0018, 5000); b.add(f, SKIN * (0.92 + 0.35 * fbm(f.p * 70, 3, 2))[:, None])
+    f = net(flesh, (-0.045, 0.0, -0.01), (0.045, 0.105, 0.075), 0.0018, 5000); b.add(f, SKIN * (0.92 + 0.35 * fbm(f.p * 70, 3, 2))[:, None], 0.45)
     edge = solve(hood, curve([(math.cos(a) * 0.0345, 0.048 + math.sin(a) * 0.0440, 0.045) for a in np.linspace(0, TAU, 17)[:-1]], 90, True), 0.0002)[0]; edge = np.concatenate([edge, edge[:1]]); b.add(tri(tube(edge, np.full(len(edge), 0.0024), 10, cap=False)), COAL)
     top = curve([(0, 0.004 + 0.0, -0.05), (0, 0.10, -0.055), (0, 0.13, -0.01), (0, 0.105, 0.045)], 70); top = solve(hood, top, 0.0002)[0]; b.add(tri(tube(top, np.full(70, 0.0011), 6)), COAL * 1.8)
     # Maske: Dichtrand am Gesicht, Rahmen, Nasenerker, Band rund um den Kopf
     rim = lambda p: slab(p, (0, 0.0660, 0.0600), (0.0430, 0.0245, 0.0125), 0.0170)
     def mask(p): outer = rim(p); inner = slab(p, (0, 0.0660, 0.0600), (0.0385, 0.0200, 0.0500), 0.0140); nose = cone(p, (0, 0.056, 0.0655), (0, 0.0465, 0.0690), 0.0070, 0.0100); hollow = both(outer, -inner, 0.002); return mix(hollow, both(nose, -(nose + 0.0022), 0.001), 0.003)
-    b.add(net(mask, (-0.05, 0.03, 0.04), (0.05, 0.10, 0.085), 0.0013, 9000), COAL * 0.75)
+    b.add(net(mask, (-0.05, 0.03, 0.04), (0.05, 0.10, 0.085), 0.0013, 9000), COAL * 0.75, 0.3)
     line = np.array([(0.0418 * np.sign(math.cos(a)) * abs(math.cos(a)) ** 0.55, 0.0660 + 0.0233 * np.sign(math.sin(a)) * abs(math.sin(a)) ** 0.62, 0.0722) for a in np.linspace(0, TAU, 97)]); line[:, 2] -= 0.006 * (np.abs(line[:, 0]) / 0.042) ** 2.2; b.add(tri(tube(line, np.full(97, 0.0023), 10, cap=False)), YELLOW * 0.9)
     ring = lambda p: hood(p); b.add(strap(ring, [(math.sin(a) * 0.056, 0.067 + 0.006 * (1 - math.cos(a)), -0.006 + math.cos(a) * 0.060) for a in np.linspace(0.85, TAU - 0.85, 15)], 0.0062, 0.0024, 0.0006, 110), COAL * 1.1)
     for s in (-1, 1): b.add(block((s * 0.0460, 0.0665, 0.0480), (0.0030, 0.0072, 0.0082), 0.0018, (0, s * 0.35, 0)), COAL * 1.5)
     # Atemregler im Mund
     at = (0, 0.0190, 0.0660); b.add(lathe([(0, 0.0205), (0.0060, 0.0205), (0.0075, 0.0190), (0.0125, 0.0185), (0.0140, 0.0170), (0.0168, 0.0150), (0.0180, 0.0110), (0.0180, 0.0040), (0.0150, 0.0, ), (0.0095, -0.0030), (0.0080, -0.0120), (0, -0.0120)], 48, at, "z", lambda a, h: 1 + (0.03 * np.cos(a * 12) if 0.0165 < h < 0.0188 else 0)), COAL * 1.1)
-    b.add(lathe([(0.0183, 0.0095), (0.0192, 0.0090), (0.0192, 0.0066), (0.0183, 0.0060)], 48, at, "z"), STEEL); b.add(net(lambda p: mix(slab(p, (0, 0.0040, 0.0700), (0.0240, 0.0050, 0.0060), 0.0045), cone(p, (0, 0.012, 0.072), (0, 0.004, 0.070), 0.009, 0.008), 0.006), (-0.03, -0.006, 0.055), (0.03, 0.022, 0.085), 0.0016, 2200), COAL * 0.9)
+    b.add(lathe([(0.0183, 0.0095), (0.0192, 0.0090), (0.0192, 0.0066), (0.0183, 0.0060)], 48, at, "z"), STEEL); b.add(net(lambda p: mix(slab(p, (0, 0.0040, 0.0700), (0.0240, 0.0050, 0.0060), 0.0045), cone(p, (0, 0.012, 0.072), (0, 0.004, 0.070), 0.009, 0.008), 0.006), (-0.03, -0.006, 0.055), (0.03, 0.022, 0.085), 0.0016, 2200), COAL * 0.9, 0.3)
     b.add(lathe([(0, 0.030), (0.0045, 0.030), (0.0052, 0.027), (0.0052, 0.017), (0, 0.017)], 20, (0, 0.0190, 0.0725), "x"), STEEL)
     for m in b.parts: m.p = m.p * HK + [0, 0.004, 0]
     b.store("head", 0.035)
@@ -203,9 +218,17 @@ def upper(p): return many([cone(p, (0, 0.0, 0), (0, -0.050, 0.001), 0.0350, 0.03
 
 
 def make_arm():
-    b = Build(); y = lambda p: p[..., 1]; field = lambda p: upper(p) - folds(p, 26, 30, 0.0022, 11, smooth(y(p), -0.055, -0.092) + 0.45 * smooth(y(p), -0.032, -0.005)) - 0.0010 * fbm(p * 40, 3, 4)
+    b = Build(); y = lambda p: p[..., 1]; field = lambda p: upper(p) - folds(p, 26, 30, 0.0022, 11, smooth(y(p), -0.055, -0.092) + 0.45 * smooth(y(p), -0.032, -0.005)) - 0.0010 * fbm(p * 40, 3, 4) - 0.0008 * ridge(np.abs(p[..., 0]) - 0.35 * np.abs(p[..., 2]) - 0.0138)
     m = net(field, (-0.045, -0.15, -0.045), (0.045, 0.045, 0.045), 0.0017, 11000); h = m.p[:, 1]; outer = smooth(np.abs(m.p[:, 0]) - 0.35 * np.abs(m.p[:, 2]), 0.013, 0.0145)[:, None]; b.add(m, SUIT * (1 - outer) + COAL * outer)
     b.store("arm")
+
+
+def make_boot():
+    """Füßling mit Profilsohle, wenn die Flossen aus sind"""
+    b = Build(); boot = lambda p: many([cone(p, (0, 0.030, 0), (0, -0.010, -0.002), 0.0215, 0.0235), cone(p, (0, -0.012, -0.010), (0, -0.016, 0.055), 0.0215, 0.0185, (1.05, 0.88, 1)), cone(p, (0, -0.018, 0.045), (0, -0.021, 0.074), 0.0195, 0.0150, (1.15, 0.78, 1))], 0.012) - 0.0008 * fbm(p * 45, 3, 3) - folds(p, 30, 38, 0.0013, 61, smooth(p[..., 1], -0.008, 0.006))
+    b.add(net(lambda p: both(boot(p), -0.0330 - p[..., 1], 0.003), (-0.04, -0.045, -0.045), (0.04, 0.060, 0.10), 0.0018, 7000), COAL * 1.15)
+    sole = lambda p: both(both(boot(p) - 0.0022, p[..., 1] + 0.0225, 0.001), -0.0370 - p[..., 1] + 0.0022 * (np.sin(p[..., 2] * 620) > 0.2) * (p[..., 1] < -0.030), 0.0006); b.add(net(sole, (-0.045, -0.045, -0.05), (0.045, -0.015, 0.10), 0.0014, 9000), COAL * 0.8, 0.3)
+    b.add(strap(boot, [(math.sin(a) * 0.024, 0.022, math.cos(a) * 0.024) for a in np.linspace(0, TAU, 13)[:-1]], 0.0055, 0.0018, 0.0003, 70, True), COAL * 1.6); b.add(strap(boot, [(-0.022, -0.012, 0.020), (0, 0.006, 0.030), (0.022, -0.012, 0.020)], 0.0050, 0.0018, 0.0003, 50), COAL * 1.6); b.store("boot")
 
 
 def lower(p): return many([cone(p, (0, 0.004, 0), (0, -0.028, -0.001), 0.0262, 0.0275), cone(p, (0, -0.028, -0.003), (0, -0.094, 0), 0.0262, 0.0165)], 0.012)
@@ -221,8 +244,8 @@ def make_hand():
         thumb = many([cone(p, (0, -0.099, 0.0120), (-0.004, -0.113, 0.0265), 0.0085, 0.0068), cone(p, (-0.004, -0.113, 0.0265), (-0.007, -0.128, 0.0310), 0.0066, 0.0056)], 0.004); hand = digits[0]
         for d in digits[1:]: hand = np.minimum(hand, d)
         return mix(mix(palm, hand, 0.0050), thumb, 0.0070) - 0.0005 * fbm(p * 90, 2, 3) - folds(p, 40, 60, 0.0007, 31, smooth(y(p), -0.112, -0.090))
-    g = net(glove, (-0.030, -0.175, -0.030), (0.025, -0.075, 0.042), 0.00125, 14000); inner = smooth(-g.p[:, 0], 0.0045, 0.0060)[:, None] * smooth(-g.p[:, 1], 0.103, 0.106)[:, None]; b.add(g, COAL * (1.0 + 0.9 * inner))
-    b.add(strap(lambda p: glove(p), [(math.sin(a) * 0.017, -0.0930, math.cos(a) * 0.017) for a in np.linspace(0, TAU, 13)[:-1]], 0.0042, 0.0014, 0.0003, 60, True), COAL * 1.8)
+    g = net(glove, (-0.030, -0.175, -0.030), (0.025, -0.075, 0.042), 0.00125, 14000); w = Build(); inner = smooth(-g.p[:, 0], 0.0045, 0.0060)[:, None] * smooth(-g.p[:, 1], 0.103, 0.106)[:, None]; w.add(g, COAL * (1.0 + 0.9 * inner))
+    w.add(strap(lambda p: glove(p), [(math.sin(a) * 0.017, -0.0930, math.cos(a) * 0.017) for a in np.linspace(0, TAU, 13)[:-1]], 0.0042, 0.0014, 0.0003, 60, True), COAL * 1.8); w.parts = [Mesh(q.p + [0, 0.093, 0], q.f) for q in w.parts]; w.store("glove", 0.03)   # sitzt am Handgelenk, das sich in Tiefsee beugt
     b.add(strap(field, [(math.sin(a) * 0.021, -0.0720, math.cos(a) * 0.021) for a in np.linspace(0, TAU, 13)[:-1]], 0.0052, 0.0014, 0.0003, 60, True), COAL * 1.4); b.add(lathe([(0.0125, 0.0), (0.0130, 0.003), (0.0125, 0.0068), (0.0112, 0.0075), (0.0108, 0.0062), (0, 0.0062)], 36, (0.0195, -0.0720, 0), "x"), np.concatenate([np.repeat([COAL * 1.3], 36 * 4, 0), np.repeat([paint("#5f7f78")], 72, 0)]))   # Tauchcomputer
     b.store("hand", 0.03)
 
@@ -231,9 +254,9 @@ def thigh_(p): return many([cone(p, (0, 0.0, 0), (0, -0.060, 0.002), 0.0470, 0.0
 
 
 def make_thigh(knife=False):
-    b = Build(); y = lambda p: p[..., 1]; field = lambda p: thigh_(p) - folds(p, 20, 24, 0.0026, 41, smooth(y(p), -0.095, -0.145) + 0.7 * smooth(y(p), -0.040, 0.0)) - 0.0011 * fbm(p * 34, 3, 8)
+    b = Build(); y = lambda p: p[..., 1]; field = lambda p: thigh_(p) - folds(p, 20, 24, 0.0026, 41, smooth(y(p), -0.095, -0.145) + 0.7 * smooth(y(p), -0.040, 0.0)) - 0.0011 * fbm(p * 34, 3, 8) - 0.0009 * ridge(np.abs(p[..., 0]) - 0.30 * np.abs(p[..., 2]) - 0.0248)
     m = net(field, (-0.06, -0.21, -0.06), (0.06, 0.055, 0.06), 0.0020, 13000); x = np.abs(m.p[:, 0]); side = smooth(x - 0.30 * np.abs(m.p[:, 2]), 0.024, 0.0255)[:, None]; b.add(m, SUIT * (1 - side) + COAL * side)
-    pocket = net(lambda p: both(both(field(p) - 0.0060, -(field(p) - 0.0002), 0.002), slab(p, (-0.045 if knife else 0.045, -0.082, 0), (0.030, 0.030, 0.026), 0.006), 0.003), (-0.06, -0.12, -0.04), (0.06, -0.04, 0.04), 0.0020, 4000); b.add(pocket, COAL * 1.2)
+    pocket = net(lambda p: both(both(field(p) - 0.0060, -(field(p) - 0.0002), 0.002), slab(p, (-0.045 if knife else 0.045, -0.082, 0), (0.030, 0.030, 0.026), 0.006), 0.003), (-0.06, -0.12, -0.04), (0.06, -0.04, 0.04), 0.0020, 4000); b.add(pocket, COAL * 1.2, 0.15)
     if knife:
         b.add(block((0.0490, -0.088, 0), (0.0045, 0.034, 0.0105), 0.0030), COAL * 0.8); b.add(block((0.0490, -0.038, 0), (0.0050, 0.017, 0.0080), 0.0032), YELLOW * 0.85); b.add(block((0.0490, -0.0545, 0), (0.0052, 0.0022, 0.0130), 0.0012), STEEL)
         for h in (-0.066, -0.108): b.add(strap(field, [(math.sin(a) * 0.042, h, math.cos(a) * 0.042) for a in np.linspace(0, TAU, 13)[:-1]], 0.0050, 0.0016, 0.0004, 80, True), COAL * 1.5)
@@ -245,7 +268,7 @@ def calf(p): return many([cone(p, (0, 0.002, 0.001), (0, -0.030, 0.001), 0.0325,
 
 def make_shin():
     b = Build(); y = lambda p: p[..., 1]; knee = lambda p: egg(p, (0, -0.004, 0.022), (0.0235, 0.0300, 0.0150))
-    field = lambda p: mix(calf(p), knee(p), 0.008) - folds(p, 20, 26, 0.0022, 51, smooth(y(p), -0.120, -0.150) + 0.8 * smooth(y(p), -0.034, -0.004) * (p[..., 2] < 0.008)) - 0.0010 * fbm(p * 38, 3, 9)
+    field = lambda p: mix(calf(p), knee(p), 0.008) - folds(p, 20, 26, 0.0022, 51, smooth(y(p), -0.120, -0.150) + 0.8 * smooth(y(p), -0.034, -0.004) * (p[..., 2] < 0.008)) - 0.0010 * fbm(p * 38, 3, 9) - 0.0008 * ridge(-p[..., 2] - 0.0138) * (np.abs(p[..., 0]) > 0.006)
     m = net(field, (-0.045, -0.175, -0.048), (0.045, 0.045, 0.048), 0.0018, 11000); pad = smooth(-knee(m.p), -0.0035, -0.0022) * (0.85 + 0.35 * (np.sin(m.p[:, 1] * 900) > 0)); pad = np.clip(pad, 0, 1)[:, None]; back = smooth(-m.p[:, 2], 0.013, 0.0145)[:, None]; c = SUIT * (1 - back) + COAL * back; b.add(m, c * (1 - pad) + COAL * pad)
     b.add(strap(field, [(math.sin(a) * 0.022, -0.152, math.cos(a) * 0.022) for a in np.linspace(0, TAU, 13)[:-1]], 0.0060, 0.0018, 0.0003, 60, True), COAL); b.store("shin")
 
@@ -258,13 +281,13 @@ def make_foot():
     def blade(p):
         x, z = np.abs(p[..., 0]), p[..., 2]; h = p[..., 1] - drop(z); w = wide(z); end = 0.236 - 0.016 * np.exp(-(x / 0.018) ** 2) - 0.006 * (x / 0.05) ** 2; thick = 0.0021 - 0.0010 * smooth(z, 0.10, 0.23) + 0.0011 * np.exp(-((x - 0.019) / 0.0022) ** 2) * smooth(z, 0.235, 0.18) + 0.0008 * np.exp(-((x - 0.031) / 0.0018) ** 2) * smooth(z, 0.235, 0.17)
         plate = both(both(np.abs(h) - thick, x - w, 0.0012), both(z - end, 0.045 - z, 0.001), 0.0012); rail = cone(np.stack([x - w + 0.0010, h, z], -1), (0, 0, 0.045), (0, 0, 0.226), 0.0052, 0.0024, (0.62, 1.35, 1)); slits = np.minimum.reduce([slab(np.stack([x, h, z], -1), (c, 0, 0.100), (0.0040, 0.02, 0.0085), 0.0035) for c in (0.0, 0.0125, 0.0250)]); return mix(both(plate, -slits, 0.0012), rail, 0.0015)
-    m = net(blade, (-0.062, -0.062, 0.040), (0.062, 0.0, 0.242), 0.00135, 16000); x, z = np.abs(m.p[:, 0]), m.p[:, 2]; soft = (smooth(x, wide(z) - 0.0065, wide(z) - 0.0080) * smooth(z, 0.112, 0.116))[:, None]; b.add(m, COAL * 1.1 * (1 - soft) + YELLOW * 0.95 * soft)
-    pocket = lambda p: both(both(boot(p) - 0.0040, -(boot(p) - 0.0002), 0.001), both(both(0.008 - p[..., 2], p[..., 1] + 0.0030 + 0.10 * np.maximum(0, 0.040 - p[..., 2]), 0.004), p[..., 2] - 0.082, 0.002), 0.002); b.add(net(pocket, (-0.045, -0.05, 0.0), (0.045, 0.012, 0.09), 0.0017, 6000), COAL * 0.9)
+    m = net(blade, (-0.062, -0.062, 0.040), (0.062, 0.0, 0.242), 0.00135, 16000); x, z = np.abs(m.p[:, 0]), m.p[:, 2]; soft = (smooth(x, wide(z) - 0.0065, wide(z) - 0.0080) * smooth(z, 0.112, 0.116))[:, None]; b.add(m, COAL * 1.1 * (1 - soft) + YELLOW * 0.95 * soft, 0.3)
+    pocket = lambda p: both(both(boot(p) - 0.0040, -(boot(p) - 0.0002), 0.001), both(both(0.008 - p[..., 2], p[..., 1] + 0.0030 + 0.10 * np.maximum(0, 0.040 - p[..., 2]), 0.004), p[..., 2] - 0.082, 0.002), 0.002); b.add(net(pocket, (-0.045, -0.05, 0.0), (0.045, 0.012, 0.09), 0.0017, 6000), COAL * 0.9, 0.3)
     b.add(strap(boot, [(0.024, -0.016, 0.018), (0.024, -0.012, -0.010), (0.012, -0.008, -0.030), (-0.012, -0.008, -0.030), (-0.024, -0.012, -0.010), (-0.024, -0.016, 0.018)], 0.0045, 0.0022, 0.0004, 70), COAL * 1.6)
     for s in (-1, 1): b.add(block((s * 0.0265, -0.0160, 0.016), (0.0024, 0.0056, 0.0085), 0.0016), YELLOW * 0.8)
     b.store("foot")
 
 
 if __name__ == "__main__":
-    for job in JOBS or ["torso", "head", "visor", "arm", "hand", "thigh", "thigh_knife", "shin", "foot"]:
+    for job in JOBS or ["torso", "head", "visor", "arm", "hand", "thigh", "thigh_knife", "shin", "foot", "boot"]:
         globals()["make_thigh"](True) if job == "thigh_knife" else globals()[f"make_{job}"]()

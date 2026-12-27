@@ -193,48 +193,41 @@ def make_relic(b):
     b.mat = 0.0
 
 
+def nestle(sizes, rows, seed):
+    """Kugeln rollen eine nach der anderen in eine Schale (rows = Innenseite als [Radius, Höhe]) und bleiben am tiefsten Platz liegen, den sie finden"""
+    g = np.random.default_rng(seed); line = curve([(r, h, 0) for r, h in rows], 160)[:, :2]; at = []; edge_ = line[-1, 0]
+    for r in sizes:
+        a, q = g.uniform(0, TAU, 5000), (edge_ - r) * np.sqrt(g.uniform(0, 1, 5000)); x, z = q * np.cos(a), q * np.sin(a); y = np.max(np.where(np.abs(q[:, None] - line[None, :, 0]) < r, line[None, :, 1] + np.sqrt(np.maximum(r * r - (q[:, None] - line[None, :, 0]) ** 2, 0)), -9), 1)
+        for (u, v, w_), s in at: far = np.hypot(x - u, z - w_); y = np.maximum(y, np.where(far < r + s, v + np.sqrt(np.maximum((r + s) ** 2 - far ** 2, 0)), -9))
+        i = np.argmin(y + 0.05 * q ** 2); at.append(((x[i], y[i], z[i]), r))
+    return [V(q) for q, _ in at]
+
+
 def make_pearl(b):
-    bronze, dark = old(BRASS * 0.8, 0.35, 4.0), old(DARK * 1.4); b.add(lathe([(0, 0.040), (0.218, 0.040), (0.224, 0.046), (0.222, 0.058), (0.196, 0.068), (0.190, 0.082), (0.168, 0.088), (0, 0.088)], 96), dark, None, 0.03, 0.0015); rows = curve([(0.150, 0.084, 0), (0.118, 0.096, 0), (0.062, 0.128, 0), (0.044, 0.158, 0), (0.052, 0.170, 0), (0.054, 0.178, 0), (0.044, 0.188, 0), (0.046, 0.208, 0), (0.100, 0.244, 0), (0.132, 0.250, 0), (0.0, 0.246, 0)], 70); m = lathe([(max(r, 0), h) for r, h, _ in rows], 144); a = np.arctan2(m.p[:, 2], m.p[:, 0]); r = np.hypot(m.p[:, 0], m.p[:, 2]); flute = 1 - 0.045 * np.clip(np.cos(a * 18), 0, 1) ** 2 * smooth(m.p[:, 1], 0.094, 0.112) * smooth(m.p[:, 1], 0.160, 0.140); m.p = m.p * np.stack([flute, np.ones(len(a)), flute], 1); b.add(m, bronze, None, 9, mat=METAL); b.add(lathe([(0.252, 0.462), (0.264, 0.456), (0.276, 0.460), (0.280, 0.470), (0.274, 0.480), (0.262, 0.482), (0.252, 0.476)], 120), bronze, None, 9, mat=METAL)
-    for t in np.arange(3) * TAU / 3 + 0.4: edge(b, [(0.115 * math.cos(t), 0.236, 0.115 * math.sin(t)), (0.205 * math.cos(t), 0.258, 0.205 * math.sin(t)), (0.262 * math.cos(t), 0.330, 0.262 * math.sin(t)), (0.275 * math.cos(t), 0.410, 0.275 * math.sin(t)), (0.274 * math.cos(t), 0.466, 0.274 * math.sin(t))], 0.0062, bronze, mat=METAL)
-    tones = [paint(c) for c in ("#e2d5c8", "#e3d4b4", "#cdc6cf", "#d9d3c6", "#d9b8aa", "#8b8a92")]; b.most = 700
-    for i in range(48): layer = 0 if i < 9 else 1 if i < 26 else 2; q = i - [0, 9, 26][layer]; n = [8, 11, 14][layer]; outer = q < n; m = n if outer else [1, 6, 8][layer]; far = [0.098, 0.163, 0.200][layer] if outer else [0, 0.080, 0.108][layer]; a = q / m * TAU + layer; u, f = ico(26, 18); r = 0.027 + 0.016 * rnd.random(); s = u * r * (1 + (0.05 + 0.10 * (i % 5 == 0)) * fbm(u * 1.3 + i, 2, 3))[:, None]; b.order = i + 1; b.add(Mesh(s + [far * math.cos(a), 0.288 + layer * 0.064, far * math.sin(a)], f), lambda p, n, t=tones[i * 7 % 6]: t * (0.94 + 0.12 * np.clip(fbm(p * 30, 2, 2) + 0.5, 0, 1))[:, None], None, 9, mat=SMOOTH)
-
-
-def coin(b, at, turn, seed):
-    """Handgeschlagene Goldmünze: Perlrand, Kopf im Profil, abgegriffen"""
-    n, m = 60, 18; R0 = 0.0385; a = np.arange(n) * TAU / n; r = np.linspace(0, 1, m); A, Q = np.meshgrid(a, r); x, z = Q * np.cos(A), Q * np.sin(A); head = np.exp(-((np.hypot((x - 0.05) / 0.30, (z + 0.08) / 0.40)) ** 4)) + 0.7 * np.exp(-((np.hypot((x + 0.02) / 0.34, (z - 0.50) / 0.18)) ** 4)); rim = np.exp(-((Q - 0.93) / 0.05) ** 2) + 0.5 * np.exp(-((Q - 0.80) / 0.04) ** 2) * (np.cos(A * 22) > 0); high = 0.0048 + 0.0016 * rim + 0.0026 * head; P = []
-    for s in (1, -1): P.append(np.stack([x * R0 * (1 + 0.02 * np.cos(A * 3 + seed)), s * high, z * R0], -1).reshape(-1, 3))
-    f = V([(i * n + j, (i + 1) * n + j, (i + 1) * n + (j + 1) % n, i * n + (j + 1) % n) for i in range(m - 1) for j in range(n)]); top = np.concatenate([f[:, [0, 2, 1]], f[:, [0, 3, 2]]]); e = (m - 1) * n; o = m * n; rimf = V([q for j in range(n) for q in ((e + j, e + (j + 1) % n, o + e + j), (e + (j + 1) % n, o + e + (j + 1) % n, o + e + j))]); F = np.concatenate([top, top[:, ::-1] + o, rimf]); P = np.concatenate(P); E = P[F]; ok = np.cross(E[:, 1] - E[:, 0], E[:, 2] - E[:, 0]); c = E.mean(1); g = (ok * c * [1, 60, 1]).sum(1) < 0; F[g] = F[g][:, ::-1]; relief = np.concatenate([(high - 0.0048).ravel() / 0.0018] * 2); b.add(Mesh(P @ turn.T + at, F), lambda p, n: GOLD * (0.55 + 0.5 * np.clip(relief, 0, 1) + 0.25 * fbm(p * 60, 2, 3))[:, None], None, 9, mat=METAL)
-
-
-def tilt(x, z): c, s, e, f = math.cos(x), math.sin(x), math.cos(z), math.sin(z); return V([[1, 0, 0], [0, c, -s], [0, s, c]]) @ V([[e, -f, 0], [f, e, 0], [0, 0, 1]])
+    """Gehämmerte Bronzeschale auf gedrehtem Fuß, darin echte Meeresperlen: keine zwei gleich, manche mit Ringen, Beulen oder birnenförmig"""
+    bronze, dark = old(BRASS * 0.8, 0.45, 4.0), old(DARK * 1.4); b.add(lathe([(0, 0.040), (0.168, 0.040), (0.174, 0.046), (0.172, 0.056), (0.152, 0.066), (0.146, 0.078), (0.128, 0.084), (0, 0.084)], 96), dark, None, 0.03, 0.0015)
+    rows = curve([(0.120, 0.080, 0), (0.098, 0.090, 0), (0.056, 0.120, 0), (0.038, 0.150, 0), (0.046, 0.162, 0), (0.050, 0.172, 0), (0.040, 0.184, 0), (0.036, 0.206, 0), (0.046, 0.232, 0), (0.062, 0.244, 0), (0.0, 0.246, 0)], 70); m = lathe([(max(r, 0), h) for r, h, _ in rows], 144); a = np.arctan2(m.p[:, 2], m.p[:, 0]); flute = 1 - 0.055 * np.clip(np.cos(a * 16), 0, 1) ** 2 * smooth(m.p[:, 1], 0.088, 0.104) * smooth(m.p[:, 1], 0.150, 0.132); m.p = m.p * np.stack([flute, np.ones(len(a)), flute], 1); b.add(m, bronze, None, 9, mat=METAL)
+    inner = [(0.0, 0.262), (0.060, 0.266), (0.120, 0.284), (0.180, 0.324), (0.222, 0.376), (0.244, 0.436)]; t = curve([(r, h, 0) for r, h in inner], 60)[:, :2]; out = np.stack([t[:, 0] * 1.0 + 0.010 * np.linspace(0, 1, 60) ** 0.5, t[:, 1] - 0.016 + 0.010 * np.linspace(0, 1, 60)], 1)
+    m = lathe([(max(r, 0), h) for r, h in out] + [(0.262, 0.434), (0.268, 0.440), (0.266, 0.448), (0.256, 0.450), (0.247, 0.446)] + [(max(r, 0), h) for r, h in t[::-1]], 200); far = np.hypot(m.p[:, 0], m.p[:, 2]); a = np.arctan2(m.p[:, 2], m.p[:, 0]); mark = cells(np.stack([np.cos(a) * far, m.p[:, 1] * 1.3, np.sin(a) * far], 1) * 44, 5)[0]; beat = 0.0016 * smooth(mark, 0.1, 0.75) * smooth(far, 0.02, 0.05); m.p = m.p + np.stack([m.p[:, 0] / np.maximum(far, 1e-3), far * 0 - 0.6, m.p[:, 2] / np.maximum(far, 1e-3)], 1) * beat[:, None]; m.p[:, 1] += 0.004 * np.cos(a * 2 + 0.6) * smooth(far, 0.1, 0.25); b.add(m, bronze, None, 9, mat=METAL)
+    for s in (-1, 1):   # zwei Henkel mit Rollen, wie an alten Opferschalen
+        edge(b, [(s * 0.232, 0.392, 0.046), (s * 0.262, 0.396, 0.050), (s * 0.292, 0.418, 0.030), (s * 0.300, 0.430, 0.0), (s * 0.292, 0.418, -0.030), (s * 0.262, 0.396, -0.050), (s * 0.232, 0.392, -0.046)], 0.0078, bronze, mat=METAL); [b.add(block((s * 0.243, 0.392, z), (0.007, 0.017, 0.012), 0.004), bronze, None, 9, 0.0006, mat=METAL) for z in (-0.048, 0.048)]
+    tones = [paint(c) for c in ("#e8d9bf", "#e2cda2", "#d9cdc4", "#ead9c9", "#dcb79c", "#7d7a7c", "#cdbb93", "#c9b7ae")]; g = np.random.default_rng(31); size = np.concatenate([g.uniform(0.031, 0.043, 30), g.uniform(0.024, 0.038, 18)]); b.most = 1100
+    for i, (at, r) in enumerate(zip(nestle(size, inner, 7), size)):
+        u, f = ico(34, 24); q = spun(i); long = 1 + (0.05 if i % 4 else 0.16) * g.uniform(-0.3, 1) * u[:, 1]; s = u * long[:, None] * (1 + 0.035 * fbm(u * 1.4 + i, 2, 3) + 0.010 * fbm(u * 5 + i, 2, 6) + (0.014 * np.sin(u[:, 1] * 15 + i) * smooth(np.abs(u[:, 1]), 0.75, 0.3) if i % 5 == 2 else 0))[:, None] * r * 0.985
+        b.order = i + 1; b.add(Mesh(s @ q.T + at, f if np.linalg.det(q) > 0 else f[:, ::-1]), lambda p, n, t=tones[i * 7 % 8], c=i: t * (0.88 + 0.16 * np.clip(fbm((p - at) * 22 + c, 2, 2) + 0.5, 0, 1))[:, None] * (1 - 0.16 * smooth(fbm((p - at) * 70 + c, 2, 9), 0.22, 0.34))[:, None], None, 9, mat=SMOOTH)
 
 
 def make_coin(b):
-    iron = old(DARK * 1.7, 0.85, 3.0)
-    for s in (-1, 1):
-        for y in (0.082, 0.142, 0.206): plank(b, (0, y, s * 0.170), (0.254, 0.0290, 0.0110), OAK * 0.9); plank(b, (s * 0.252, y, 0), (0.0110, 0.0290, 0.160), OAK * 0.9)
-        b.add(block((0, 0.240, s * 0.170), (0.266, 0.007, 0.0145), 0.003), iron, None, 0.03, 0.001)
-        for x in (-0.20, 0, 0.20): b.add(block((x, 0.142, s * 0.1835), (0.017, 0.098, 0.0028), 0.0015), iron, None, 0.02, 0.0008); [b.turn((x, y, s * 0.185), (x, y, s * 0.1905), [(0, 0), (0.0062, 0), (0.0052, 0.6), (0, 1)], iron, 10) for y in (0.058, 0.112, 0.172, 0.228)]
-        for y in (0.060, 0.226): b.add(block((s * 0.2655, y, 0), (0.0026, 0.014, 0.176), 0.0015), iron, None, 0.03); [b.turn((s * 0.267, y, z), (s * 0.2725, y, z), [(0, 0), (0.0062, 0), (0.0052, 0.6), (0, 1)], iron, 10) for z in (-0.14, -0.05, 0.05, 0.14)]
-        t = np.linspace(0, TAU, 40); b.add(tube(np.stack([np.full(40, s * 0.279), 0.128 + 0.036 * np.sin(t), 0.040 * np.cos(t)], 1), np.full(40, 0.0062), 9, cap=False), iron, None, 9); b.add(block((s * 0.272, 0.166, 0), (0.006, 0.008, 0.016), 0.002), iron, None, 9)
-    plank(b, (0, 0.054, 0), (0.262, 0.010, 0.178), OAK * 0.7); b.add(block((0, 0.200, 0.186), (0.034, 0.038, 0.0035), 0.003), iron, None, 9); b.add(lathe([(0, 0), (0.008, 0), (0.008, 0.002), (0, 0.002)], 16, (0, 0.200, 0.1885), "z"), V([0.004, 0.004, 0.004]), None, 9); b.add(block((0, 0.186, 0.1895), (0.0028, 0.012, 0.0008), 0.0003), V([0.004, 0.004, 0.004]), None, 9)
-    # Deckel: gewölbt aus acht Dauben, steht offen, hängt an zwei Scharnieren
-    c, s = math.cos(-1.02), math.sin(-1.02); hinge = V([0, 0.246, -0.182]); R = V([[1, 0, 0], [0, c, -s], [0, s, c]]); b.move = lambda p: (np.asarray(p) - hinge) @ R.T + hinge
-    n = 9
-    for i in range(n):
-        a = math.pi * (i + 0.5) / n; b.add(block((0, 0.250 + 0.150 * math.sin(a), 0.172 * -math.cos(a)), (0.254, 0.0310, 0.0095), 0.003, (a, 0, 0)), lambda p, n_, k_=0.8 + 0.3 * rnd.random(), q=rnd.random() * 40: OAK * k_ * (0.7 + 0.8 * np.clip(fbm((p + q) * [5, 70, 70], 4, 2) + 0.4, 0, 1))[:, None], None, 0.03, 0.001, 14.0, mat=WOOD)
-    for e in (-1, 1): t = np.linspace(0, math.pi, 34); q = np.concatenate([[[0, 0]], np.stack([-0.172 * np.cos(t), 0.150 * np.sin(t)], 1)]); P = np.concatenate([np.stack([np.full(35, e * x), 0.250 + q[:, 1], q[:, 0]], 1) for x in (0.234, 0.250)]); f = [(0, j, j + 1) for j in range(1, 34)]; F = V([g[::-1] for g in f] + [tuple(v + 35 for v in g) for g in f]); E = P[F]; g = np.cross(E[:, 1] - E[:, 0], E[:, 2] - E[:, 0])[:, 0] * (E.mean(1)[:, 0] - e * 0.242) < 0; F[g] = F[g][:, ::-1]; b.add(Mesh(P, F), lambda p, n_: OAK * 0.75 * (0.7 + 0.8 * np.clip(fbm(p * [70, 70, 5], 4, 2) + 0.4, 0, 1))[:, None], None, 0.02, mat=WOOD)
-    for x in (-0.20, 0, 0.20):
-        t = np.linspace(0, math.pi, 60); O, I = np.stack([-0.190 * np.cos(t), 0.250 + 0.168 * np.sin(t)], 1), np.stack([-0.184 * np.cos(t), 0.250 + 0.162 * np.sin(t)], 1); P = np.concatenate([np.stack([np.full(60, x + e), L[:, 1], L[:, 0]], 1) for e, L in ((-0.017, O), (0.017, O), (0.017, I), (-0.017, I))]); F = V([v for j in range(59) for g in range(4) for v in ((g * 60 + j, ((g + 1) % 4) * 60 + j, g * 60 + j + 1), (((g + 1) % 4) * 60 + j, ((g + 1) % 4) * 60 + j + 1, g * 60 + j + 1))]); E = P[F]; mid = np.stack([np.full(len(F), x), E.mean(1)[:, 1], E.mean(1)[:, 2]], 1); core = np.stack([np.full(len(F), x), 0.250 + (E.mean(1)[:, 1] - 0.250) * 0.982, E.mean(1)[:, 2] * 0.982], 1); g = np.einsum("ij,ij->i", np.cross(E[:, 1] - E[:, 0], E[:, 2] - E[:, 0]), E.mean(1) - core * [1, 0, 0] - [0, 0.250, 0]) ; w_ = np.abs(E[:, :, 0] - x).mean(1) > 0.0169; b.add(Mesh(P, F), iron, None, 0.02); b.add(Mesh(P, F[:, ::-1]), iron, None, 0.02)
-        for a in np.linspace(0.25, math.pi - 0.25, 6): o = V([x, 0.250 + 0.167 * math.sin(a), -0.189 * math.cos(a)]); o2 = V([x, 0.250 + 0.173 * math.sin(a), -0.195 * math.cos(a)]); b.turn(o, o2, [(0, 0), (0.0062, 0), (0.0052, 0.6), (0, 1)], iron, 10)
-    for s in (-1, 1): b.add(block((0, 0.252, s * 0.178), (0.262, 0.007, 0.009), 0.003), iron, None, 0.03); 
-    b.add(block((0, 0.226, 0.194), (0.012, 0.030, 0.0025), 0.002), iron, None, 9); b.move = None
-    for x in (-0.20, 0.20): b.rod((x - 0.022, 0.246, -0.186), (x + 0.022, 0.246, -0.186), 0.0085, iron, 12)
-    X, Z = np.meshgrid(np.linspace(-0.240, 0.240, 50), np.linspace(-0.158, 0.158, 36), indexing="ij"); P = np.stack([X.ravel(), 0.196 + 0.03 * np.exp(-(X.ravel() / 0.15) ** 2 - (Z.ravel() / 0.10) ** 2) + 0.012 * fbm(np.stack([X.ravel(), 0 * X.ravel(), Z.ravel()], 1) * 30, 3, 3), Z.ravel()], 1); f = V([(i * 36 + j, i * 36 + j + 1, i * 36 + 37 + j, i * 36 + 36 + j) for i in range(49) for j in range(35)]); f = np.concatenate([f[:, [0, 1, 2]], f[:, [0, 2, 3]]]); b.add(Mesh(P, f), lambda p, n_: paint("#4a2a1c") * (0.5 + 0.7 * np.clip(fbm(p * 50, 3, 3) + 0.4, 0, 1))[:, None], None, 9, mat=CLAY); b.most = 1900
-    for i in range(40): a, q = i * 2.4, 0.0245 * math.sqrt(i) * 1.15; b.order = i + 1; coin(b, V([math.cos(a) * q * 1.35, 0.232 + 0.070 * max(0, 1 - q / 0.15) + (i % 3) * 0.007, math.sin(a) * q * 0.86]), tilt(0.55 * math.sin(i * 3), 0.55 * math.cos(i * 5)), i)
-    for g in range(2):
-        for i in range(6): b.order = 41 + g * 6 + i; coin(b, V([0.318 + g * 0.012 + rnd.uniform(-0.004, 0.004), 0.050 + i * 0.0118, 0.205 - g * 0.40 + rnd.uniform(-0.004, 0.004)]), tilt(rnd.uniform(-0.03, 0.03), rnd.uniform(-0.03, 0.03)), i + g * 9)
+    """Dieselbe Bauart wie die Truhe des Besuchs (chest.py), halb voll; je Stück kommen fünf Münzen dazu, zwei Stapel stehen daneben"""
+    import chest as c
+    k = c.Chest(); c.case(k); level = 0.150; ix, iz, crown, core = c.bed(k, level, 0.030); high = c.pour(k, 170, ix, iz, core, (c.GOLD, c.SILVER), 0.0235, 5, crown, 16); fixed = len(k.done); done = high.copy()
+    pile = lambda x, z: np.array([[done[min(int((u + ix) / 0.0025), done.shape[0] - 1), min(int((w_ + iz) / 0.0025), done.shape[1] - 1)] for u, w_ in zip(np.ravel(x), np.ravel(z))]]).reshape(np.shape(x)); full = lambda x, z: 0.222 + 0.062 * np.exp(-(x / 0.13) ** 2 - ((z + 0.01) / 0.095) ** 2)
+    c.pour(k, 200, ix, iz, pile, (c.GOLD, c.SILVER), 0.0235, 6, full, 16); g = np.random.default_rng(9)
+    for s in range(2):
+        for i in range(12):   # zwei Stapel neben der Truhe
+            P, F, relief = c.coin(16, i % 3); a = g.uniform(0, TAU); r = 0.0235; q = P * r; q = np.stack([q[:, 0] * math.cos(a) + q[:, 2] * math.sin(a), q[:, 1], q[:, 2] * math.cos(a) - q[:, 0] * math.sin(a)], 1); k.raw(q + [0.303 + s * 0.012 + g.uniform(-0.002, 0.002), 0.0030 + i * 0.00530, 0.195 - s * 0.39 + g.uniform(-0.002, 0.002)], F, c.GOLD * g.uniform(0.75, 1.1) * (0.42 + 0.62 * relief)[:, None], 0.65)
+    poured = len(k.done) - 24 - fixed; k_ = [0] * fixed + [1 + i * 40 // max(poured, 1) for i in range(poured)] + [41 + i // 2 for i in range(24)]; b.most = 150000
+    for (p, f, col, run), order in zip(k.done, k_): b.done.append((np.asarray(p) * [1.05, 1.05, 1.05] + [0, 0.043, 0], np.clip(np.broadcast_to(np.asarray(col, float), (len(p), 3)), 0, 1), np.asarray(f, int), np.zeros(len(p)))); b.tags.append((order, (lambda _, m=np.broadcast_to(np.asarray(run, float), (len(p),)): m), 0.0, False, None if order else 150000))
 
 
 def make_alloy(b):
@@ -323,7 +316,7 @@ def assemble(b, slot, yaw, where, root, push, order0, most0, out, sheets, fall, 
     for (order, _, sheet), parts in sorted(groups.items()):
         q = np.concatenate([a[0] for a in parts]); n = np.cumsum([0] + [len(a[0]) for a in parts]); f = np.concatenate([a[1] + n[i] for i, a in enumerate(parts)]); most = parts[-1][2] if order else None; most = most or (most0 if order == 0 else 10 ** 9); q, f = w.thin(q, f, most) if len(f) > most else (q, f); m = Mesh(q[:, :3], f.astype(np.uint32)); nn = normals(m); p = m.p @ R.T + where; k_ = len(p); total += len(f)
         have, foot = ([slot, order0, 0.0], root) if order0 is not None else ([slot, order, 0.5 if order else 0.0], root if order == 0 else (p.min(0) + p.max(0)) / 2); glow = np.round(q[:, 8], 2)
-        (sheets if sheet else out).append(dict(p=p, n=nn @ R.T, f=f, ao=q[:, 6], scaly=np.round(q[:, 7] * 10) / 10, a_color=np.clip(q[:, 3:6], 0, 1), a_aHave=np.tile(have, (k_, 1)), a_aRoot=np.tile(foot, (k_, 1)), a_aPush=np.stack([np.full(k_, push[0]), glow, np.full(k_, push[2])], 1)))
+        (sheets if sheet else out).append(dict(p=p, n=nn @ R.T, f=f, ao=q[:, 6], scaly=np.round(q[:, 7] * 20) / 20, a_color=np.clip(q[:, 3:6], 0, 1), a_aHave=np.tile(have, (k_, 1)), a_aRoot=np.tile(foot, (k_, 1)), a_aPush=np.stack([np.full(k_, push[0]), glow, np.full(k_, push[2])], 1)))
     print("NEU", name, total, "Dreiecke", flush=True)
 
 
@@ -342,6 +335,15 @@ def keep(m, _, which):
 
 if __name__ == "__main__":
     out, sheets = [], []; whole, clear = dict(np.load(f"{d.SOURCE}/{STEEL}.npz")), dict(np.load(f"{d.SOURCE}/{GLASS}.npz"))
+    import pickle; depot = f"{d.TARGET}/../lagerteile"; os.makedirs(depot, exist_ok=True)   # fertige Behälter, damit man einzelne neu bauen kann: blender … -- FORMEN ZIEL pearl coin
     for slot, name in enumerate(ITEMS):
+        kept = f"{depot}/{name}.pickle"
+        if "teil" in ONLY and name not in ONLY: continue   # „teil“: nur diese Behälter bauen, zusammengesetzt wird später
+        if ONLY and name not in ONLY and os.path.exists(kept):
+            with open(kept, "rb") as file: one, two = pickle.load(file)
+            out += one; sheets += two; continue
+        had = len(out), len(sheets); rnd.bit_generator.state = np.random.default_rng(40 + slot).bit_generator.state
         b = Store(); base(b); b.order = 0; globals()[f"make_{name}"](b); where = whole["a_aRoot"][(np.round(whole["a_aHave"][:, 0]) == slot) & (whole["a_aHave"][:, 1] < 0.5)][0]; assemble(b, slot, YAW[slot] + TURN.get(name, 0.0), where, where, (1, 0, 0), None, 32000, out, sheets, 0.5, name)
+        with open(kept, "wb") as file: pickle.dump((out[had[0]:], sheets[had[1]:]), file)
+    if "teil" in ONLY: sys.exit()
     finish(STEEL, keep(whole, None, lambda i: np.round(whole["a_aHave"][i, 0]) > 11), out); finish(GLASS, keep(clear, None, lambda i: np.round(clear["a_aHave"][i, 0]) > 11), sheets)

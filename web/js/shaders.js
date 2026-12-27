@@ -135,6 +135,9 @@ vec3 caustic(vec3 w) {
   vec2 x = vec2(texture2D(tCaustic, a).r, texture2D(tCaustic, b).r), y = vec2(texture2D(tCaustic, a + SPLIT).r, texture2D(tCaustic, b + SPLIT).r);
   float r = min(x.x, x.y) + 0.30 * x.x * x.x, g = min(y.x, y.y) + 0.30 * y.x * y.x;
   float patches = 0.35 + 1.1 * smoothstep(0.3, 0.7, texture2D(tSand, p * 0.031 + uTime * 0.0022).a);
+  #ifdef RICH   // In die Ferne verwischt das Wasser das Lichtnetz, sonst sieht es dort wie aufgemalt aus
+    vec3 net_ = vec3(r, g, g * 0.75 + r * 0.25) * patches; float far_ = smoothstep(5.0, 21.0, distance(cameraPosition, w)); return mix(net_, vec3(textureLod(tCaustic, vec2(0.5), 9.0).r * 0.62 * (0.55 + 0.45 * patches)) + net_ * 0.12, far_ * 0.92);
+  #endif
   return vec3(r, g, g * 0.75 + r * 0.25) * patches;
 }
 /** Feine Steinstruktur von allen drei Seiten. Gibt Höhe und Farbton zurück, verbiegt die Normale. */
@@ -184,9 +187,9 @@ void scales(float size, float much, inout vec4 color, inout vec3 n, inout float 
   vec2 q = vec2(-vRaw.z, vRaw.y) / size; float near = smoothstep(0.55, 0.20, fwidth(q.x) + fwidth(q.y)) * smoothstep(0.25, 0.7, abs(sides.x)) * much, best = 9.0; vec2 tilt = vec2(0.0); float id = 0.0, row = floor(q.x);
   for (int i = 0; i < 2; i++) {   // die vordere Schuppe liegt über der hinteren
     float r = row - 1.0 + float(i), y = q.y + 0.5 * mod(r, 2.0), c = floor(y) + 0.5; vec2 d = vec2(q.x - r - 0.22, y - c); float far = length(d * vec2(0.86, 1.06)); if (far < 0.93 && best > 1.0) { best = far; tilt = d; id = fract(sin(r * 12.99 + c * 78.23) * 437.5); } }
-  float edge = smoothstep(0.62, 0.90, best) * step(best, 1.0); vec3 own = vec3(0.0, tilt.y, -tilt.x) * 0.55; vec3 look = normalize(cameraPosition - vWorld);
-  n = normalize(n + vTurned * own * near * 0.75); float glance = pow(clamp(1.0 - abs(dot(n, look)), 0.0, 1.0), 1.5); vec3 shimmer = 0.5 + 0.5 * cos(6.283 * (glance * 1.3 + id * 0.12 + vec3(0.0, 0.33, 0.67)));
-  color.rgb *= mix(1.0, 0.86 + 0.28 * id, near) * (1.0 - 0.42 * edge * near); color.rgb += shimmer * dot(color.rgb, vec3(0.33)) * 0.22 * much; rough = mix(0.36, 0.26 + 0.2 * id, near);
+  float edge = smoothstep(0.66, 0.93, best) * step(best, 1.0); vec3 own = vec3(0.0, tilt.y, -tilt.x) * 0.55; float wide_ = texture2D(tRock, vRaw.zy * 3.7 + 0.21).a, spot_ = texture2D(tRock, vRaw.zy * 15.0 + vRaw.x * 5.0).a, fine_ = texture2D(tRock, vRaw.yz * 47.0).a; near *= 0.30 + 0.70 * smoothstep(0.36, 0.62, wide_); vec3 look = normalize(cameraPosition - vWorld);
+  n = normalize(n + vTurned * (own * near * 0.42 + vec3(0.0, spot_ - 0.5, fine_ - 0.5) * 0.16)); float glance = pow(clamp(1.0 - abs(dot(n, look)), 0.0, 1.0), 1.5); vec3 shimmer = 0.5 + 0.5 * cos(6.283 * (glance * 1.3 + id * 0.12 + vec3(0.0, 0.33, 0.67)));
+  color.rgb *= mix(1.0, 0.92 + 0.16 * id, near) * (1.0 - 0.20 * edge * near) * (0.66 + 0.34 * wide_ + 0.26 * spot_ + 0.18 * fine_); color.rgb = mix(color.rgb, vec3(dot(color.rgb, vec3(0.3, 0.55, 0.15))) * vec3(0.92, 1.0, 1.02), 0.10 + 0.30 * smoothstep(0.50, 0.70, spot_) * much); float flash_ = pow(clamp(dot(n, normalize(look + vec3(0.0, 0.9, 0.0))), 0.0, 1.0), 9.0) * (0.35 + 0.9 * id * near); color.rgb += (shimmer * 0.10 + vec3(0.30, 0.34, 0.34) * flash_) * (0.12 + dot(color.rgb, vec3(0.33))) * much; rough = mix(0.40, 0.27 + 0.24 * id, near) + 0.12 * (spot_ - 0.5);
 }
 /** Gerät, das seit Jahren im Salzwasser arbeitet. age: 0 = fast neu bis 1 = alt */
 void gear(float scale, float age, inout vec4 color, inout vec3 n, inout float rough, inout float metal, out float high) {
@@ -253,12 +256,19 @@ const RICH_LOOK = (silt, skin) => /* glsl */`{
 export const FLESH = (scale, deep = 0.5) => `dress(HIDE, ${scale.toFixed(2)}, 0.0, ${deep.toFixed(2)}, diffuseColor, nw, roughnessFactor, high); diffuseColor.rgb *= 0.86 + 0.30 * blot; metalnessFactor *= 0.3; totalEmissiveRadiance += diffuseColor.rgb * vec3(0.10, 0.055, 0.045) * (0.6 + 0.4 * nw.y) * uDim;`;
 /** Fischhaut: Wo die Form es sagt (vWear.z), liegen Schuppen wie Dachziegel übereinander und schillern je nach Blickwinkel */
 export const SCALY = (size) => `if (vWear.z > 0.01) scales(${size.toFixed(4)}, vWear.z, diffuseColor, nw, roughnessFactor); else { roughnessFactor = 0.42; } metalnessFactor *= 0.35; high = 0.5;
-  totalEmissiveRadiance += diffuseColor.rgb * vec3(0.10, 0.12, 0.12) * (1.0 - vWear.z) * smoothstep(-0.2, 0.8, abs(nw.y) + 0.3) * uDim;`;
+  totalEmissiveRadiance += diffuseColor.rgb * vec3(0.16, 0.17, 0.15) * smoothstep(0.2, -0.9, vWorldNormal.y) * uDim; if (vWear.z < 0.01) { diffuseColor.rgb *= vec3(0.46, 0.50, 0.50); totalEmissiveRadiance += (diffuseColor.rgb * vec3(0.10, 0.12, 0.12) + waterColor(normalize(vWorld - cameraPosition)) * 0.16) * uDim; }`;
 /** Neopren: feines Gestrick, Falten quer zu Armen und Beinen, dunkle Wasserflecken, abgeriebene Stellen. In Metern des Tauchers */
 export const NEOPRENE = `{ float dark_ = 1.0 - smoothstep(0.02, 0.06, dot(diffuseColor.rgb, vec3(0.33))); vec3 q = stuck; float ringed = texture2D(tRock, vec2(atan(q.x, q.z) * 0.32, q.y * 3.4)).a, deep_ = texture2D(tRock, vec2(atan(q.x, q.z) * 0.32, q.y * 3.4 + 0.035)).a, near_ = smoothstep(3.0, 0.8, distance(cameraPosition, vWorld));
   nw = normalize(nw + vTurned * vec3(0.0, (ringed - deep_) * 3.2, 0.0)); vec2 knit = vec2(dot(q, vec3(1.0, 0.0, 1.0)), q.y) * 2100.0, loop = sin(knit) * smoothstep(0.9, 0.25, max(fwidth(knit.x), fwidth(knit.y)));   // sonst flimmert das Gestrick als Streifen
   nw = normalize(nw + vTurned * vec3(loop.x, loop.y, loop.x) * 0.10 * near_); diffuseColor.rgb *= (0.86 + 0.26 * ringed) * (0.90 + 0.10 * loop.x * loop.y); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.62, 0.60, 0.62), smoothstep(0.50, 0.74, texture2D(tRock, q.xy * 2.3 + q.z).a) * 0.35 * (1.0 - dark_));
   diffuseColor.rgb += dark_ * 0.012; roughnessFactor = 0.78 - 0.18 * dark_; float graze = pow(1.0 - abs(dot(nw, normalize(cameraPosition - vWorld))), 3.0); diffuseColor.rgb += (diffuseColor.rgb + 0.02) * graze * 0.5; high = ringed; }`;
+/** Der ganze Anzug, siehe richpack/diver.py: vWear.z sagt, woraus etwas ist */
+export const SUITED = `if (vWear.z < 0.22) { ${NEOPRENE} if (vWear.z > 0.08) { vec2 w_ = vec2(dot(stuck, vec3(1.0, 0.4, 1.0)), stuck.y) * 900.0, t_ = sin(w_) * smoothstep(1.4, 0.4, max(fwidth(w_.x), fwidth(w_.y))); nw = normalize(nw + vTurned * vec3(t_.x, t_.y, t_.x) * 0.16); diffuseColor.rgb = (diffuseColor.rgb + 0.004) * (0.8 + 0.35 * blot + 0.12 * t_.x * t_.y); roughnessFactor = 0.86; }
+    else { float crust_ = smoothstep(0.56, 0.72, texture2D(tRock, stuck.xy * 3.1 + stuck.z * 1.7).a * 0.6 + stain * 0.4); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.75 + vec3(0.030, 0.028, 0.024), crust_ * 0.6); } metalnessFactor = 0.0; }
+  else if (vWear.z < 0.38) { float s_ = texture2D(tRock, stuck.xy * vec2(9.0, 2.3) + stuck.z * 4.0).a; diffuseColor.rgb = (diffuseColor.rgb + 0.006 + 0.022 * smoothstep(0.55, 0.75, s_)) * (0.8 + 0.4 * blot); roughnessFactor = 0.50 + 0.30 * s_; metalnessFactor = 0.0; nw = normalize(nw + vTurned * vec3(s_ - 0.5, blot - 0.5, stain - 0.5) * 0.06); high = s_; }
+  else if (vWear.z < 0.52) { float p_ = texture2D(tRock, stuck.xy * 17.0 + stuck.z * 9.0).a; diffuseColor.rgb *= mix(vec3(0.80, 0.62, 0.55), vec3(1.10, 1.0, 0.95), p_ * 0.6 + blot * 0.4); roughnessFactor = 0.46; metalnessFactor = 0.0; totalEmissiveRadiance += diffuseColor.rgb * vec3(0.08, 0.03, 0.02) * uDim; nw = normalize(nw + vTurned * vec3(p_ - 0.5, blot - 0.5, p_ - 0.5) * 0.10); }
+  else if (vWear.z < 0.75) { float s_ = texture2D(tRock, stuck.xy * vec2(21.0, 3.1) + stuck.z * 7.0).a; diffuseColor.rgb *= 0.75 + 0.45 * s_; roughnessFactor = 0.22 + 0.30 * s_; metalnessFactor = 0.95; high = s_; }
+  else { gear(2.60, 0.55, diffuseColor, nw, roughnessFactor, metalnessFactor, high); }`;
 /** Beschichtetes Gewebe, prall und an den Nähten gestaucht: feine Webfäden, Knicke, vom Salz stumpf */
 export const TARP = `{ float round_ = atan(vRaw.x, vRaw.z); vec2 q = vec2(round_ * 0.21, vRaw.y); float near_ = smoothstep(3.0, 0.8, distance(cameraPosition, vWorld)), big_ = texture2D(tRock, q * vec2(2.3, 1.1)).a, soft_ = texture2D(tRock, q * vec2(5.1, 3.7) + 0.4).a, next_ = texture2D(tRock, (q + vec2(0.006, 0.0)) * vec2(5.1, 3.7) + 0.4).a, over_ = texture2D(tRock, (q + vec2(0.0, 0.006)) * vec2(5.1, 3.7) + 0.4).a; vec3 along_ = vec3(cos(round_), 0.0, -sin(round_));
   nw = normalize(nw + vTurned * (along_ * (soft_ - next_) * 1.5 + vec3(0.0, (soft_ - over_) * 1.5, 0.0))); vec2 yarn = q * 2600.0, cross_ = sin(yarn) * smoothstep(1.6, 0.5, max(fwidth(yarn.x), fwidth(yarn.y))); nw = normalize(nw + vTurned * (along_ * cross_.x + vec3(0.0, cross_.y, 0.0)) * 0.07 * near_);
@@ -402,14 +412,14 @@ export const QUARTZ = /* glsl */`vec4 fog_ = texture2D(tRock, vStick.xy * 1.9 + 
 // Die Arbeitslampe vorn in der Drohne: sieben LEDs, jede in einem verspiegelten Trichter, siehe cluster() in models.js. aLed: welche LED, 0 = Chip bis 1 = Rand des Trichters
 export const LED_VERTEX = /* glsl */`attribute vec2 aLed; varying vec2 vLed; varying vec3 vN, vV, vAxis, vPart;
 void main() { vLed = aLed; vPart = position; vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vAxis = normalize(normalMatrix * vec3(0.0, 0.0, 1.0)); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`;
-export const LED_FRAGMENT = /* glsl */`varying vec2 vLed; varying vec3 vN, vV, vAxis, vPart; uniform float uTime, uWake;
+export const LED_FRAGMENT = /* glsl */`varying vec2 vLed; varying vec3 vN, vV, vAxis, vPart; uniform float uTime, uWake; uniform vec3 uTone;
 void main() {
   vec3 n = normalize(vN), v = normalize(vV); if (dot(n, v) < 0.0) n = -n;
   float start = vLed.x * 0.11, on = smoothstep(start, start + 0.14, uWake) * (0.88 + 0.12 * sin(uTime * 0.9 + vLed.x * 1.05));   // uWake: im Einstiegsfilm gehen sie nacheinander an
   float into = max(dot(normalize(vAxis), v), 0.0), k = vLed.y, facet = 0.80 + 0.20 * sin(k * 21.0) * (0.6 + 0.4 * sin(atan(n.y, n.x) * 10.0));
   vec3 cold = vec3(0.05, 0.065, 0.075) * (0.6 + 0.9 * max(n.y, 0.0)) + vec3(0.55, 0.75, 0.80) * pow(max(dot(reflect(-v, n), normalize(vec3(-0.35, 0.8, 0.45))), 0.0), 18.0) * 0.7;   // aus: blankes Metall
-  vec3 warm = mix(vec3(0.95, 2.05, 1.90), vec3(0.06, 0.42, 0.46), smoothstep(0.0, 0.85, k)) * facet * pow(into, 1.3);
-  vec3 c = k < 0.02 ? mix(vec3(0.30, 0.27, 0.10), vec3(2.6, 3.7, 3.4) * (0.45 + 0.55 * into), on) : cold + warm * on;
+  vec3 warm = mix(uTone * 2.05, uTone * uTone * uTone * 0.46, smoothstep(0.0, 0.85, k)) * facet * pow(into, 1.3);
+  vec3 c = k < 0.02 ? mix(vec3(0.30, 0.27, 0.10), mix(vec3(3.7), uTone * 3.7, 0.55) * (0.45 + 0.55 * into), on) : cold + warm * on;
   gl_FragColor = vec4(c, 1.0);
 }`;
 
@@ -423,12 +433,19 @@ export const TILE = {
   fragmentHead: 'varying vec3 vState; varying vec3 vRing; varying vec3 vLocal;',
   caustics: '0.9', relief: true,
   fragment: /* glsl */`
+    #ifndef RICH
     vec2 wear = rockRelief(vWorld * 0.9, nw, 0.16);
     diffuseColor.rgb *= 0.7 + 0.6 * wear.x;
     roughnessFactor = 0.36 + 0.4 * wear.y;
+    #else
+    float sand_ = 0.0, strip_ = 0.0;
+    #endif
     if (vWorldNormal.y > 0.6) {
       vec2 q = vLocal.xz;
       float edge = max(abs(q.x), abs(q.y));
+      #ifdef RICH
+      float groove = smoothstep(0.030, 0.0, abs(edge - 0.405));   // Rahmen, Schrauben und Riffel sind hier echte Formen (richpack/field.py), der Sand sammelt sich in der Fuge und zwischen den Riffeln
+      #else
       // Gefräste Nut, Schrauben in den Ecken, Riffelblech in der Mitte, angewehter Sand
       vec2 outward = abs(q.x) > abs(q.y) ? vec2(sign(q.x), 0.0) : vec2(0.0, sign(q.y));
       float groove = smoothstep(0.018, 0.0, abs(edge - 0.405));
@@ -443,11 +460,15 @@ export const TILE = {
       float tilt = clamp(bar.y * 9.0, -1.0, 1.0) * stud * 0.45;
       nw = normalize(nw + (turn ? vec3(tilt, 0.0, tilt) : vec3(-tilt, 0.0, tilt)));
       diffuseColor.rgb *= 1.0 + stud * 0.55;
+      #endif
       float grit = smoothstep(0.52, 0.78, texture2D(tSand, vWorld.xz * 0.17 + 0.2).a + (texture2D(tSand, vWorld.xz * 0.6).b - 0.4) * 0.35 + groove * 0.12);
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.25, 0.225, 0.165), grit * 0.55);
       metalnessFactor *= 1.0 - grit; roughnessFactor = mix(roughnessFactor, 0.95, grit);
       float aa = fwidth(edge) * 1.2;
       float line = smoothstep(0.425 - aa, 0.425, edge) * (1.0 - smoothstep(0.437, 0.437 + aa, edge));
+      #ifdef RICH
+      { float dull = texture2D(tRock, vWorld.xz * 1.9).a, dirt = smoothstep(0.42, 0.62, texture2D(tRock, vWorld.xz * 4.7 + 0.3).a * 0.6 + dull * 0.4); strip_ = line * (1.0 - 0.6 * dirt); sand_ = grit; line *= mix(0.80, 0.16, dirt); }   // altes Glas mit Schmutz darauf
+      #endif
       float corner = smoothstep(0.25, 0.36, min(abs(q.x), abs(q.y)));
       totalEmissiveRadiance += vec3(0.10, 0.75, 0.72) * line * (0.10 + corner * 0.5 + vState.x * 1.6);
       totalEmissiveRadiance += vec3(0.05, 0.28, 0.30) * vState.x * smoothstep(0.5, 0.1, length(q)) * 0.35;
@@ -468,7 +489,10 @@ export const TILE = {
 };
 
 // Rahmen des Spielfelds: Paneele mit Fugen und ein Lichtband
-export const BASE = { relief: true, caustics: '0.9', fragment: /* glsl */`
+export const BASE = { relief: true, caustics: '0.9', skin: `diffuseColor.rgb = vColor.rgb * 0.85; metalnessFactor = 0.42; roughnessFactor = 0.60; ${GEAR(1.5, 0.95)}
+    { float tube_ = step(0.9, vWear.z), rust_ = smoothstep(0.10, 0.75, vWear.z * (0.4 + 1.2 * texture2D(tRock, vWorld.xy * 1.7 + vWorld.z * vec2(1.1, 0.7)).a)) * (1.0 - tube_);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.15, 0.058, 0.022) * (0.5 + texture2D(tRock, vWorld.zy * 6.1 + vWorld.x * 3.7).a), rust_ * 0.8); metalnessFactor *= 1.0 - rust_; roughnessFactor = mix(roughnessFactor, 0.92, rust_); totalEmissiveRadiance += vec3(0.16, 0.95, 0.80) * tube_ * 0.55; }`, fragment: /* glsl */`
+    #ifndef RICH
     { vec2 wear = rockRelief(vWorld * 0.6, nw, 0.2); diffuseColor.rgb *= 0.6 + 0.8 * wear.x; roughnessFactor = 0.35 + 0.4 * wear.y;
       if (abs(vWorldNormal.y) < 0.5) {
         float along = abs(vWorldNormal.x) > 0.5 ? vWorld.z : vWorld.x, seam = abs(fract(along) - 0.5);
@@ -479,7 +503,8 @@ export const BASE = { relief: true, caustics: '0.9', fragment: /* glsl */`
         run *= 0.16;   // blinde Leuchtröhre hinter altem Glas
         #endif
         totalEmissiveRadiance += vec3(0.08, 1.15, 1.0) * strip * run;
-      } }` };
+      } }
+    #endif` };
 
 export const PARTICLE_VERTEX = /* glsl */`
   attribute vec4 aColor; attribute float aSize; uniform float uScale;

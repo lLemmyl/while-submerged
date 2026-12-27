@@ -2,11 +2,11 @@
 import * as T from '../vendor/three.js';
 import { named, refined } from './polish.js';
 import { FLESH, seaMaterial } from './shaders.js';
-import { pearlMaterial } from './shell.js';
+import { fineBowl, fineLid, PEARL, pearlMaterial, shellMaterial } from './shell.js';
 
 /** Was die neue Form ersetzt (Namen der Netze in landmarks.js), und woraus sie besteht: [Form, Stoff] */
 const RELICS = {
-  plane: { gone: ['steel'], make: [['plane', 'steel']] }, bones: { gone: ['stone'], make: [['bones', 'bone']] }, clam: { gone: ['coral'], make: [['clam', 'bone'], ['clam_mantle', 'mantle']], pearl: [0.29, [0, 1.06, 0.42]] },
+  plane: { gone: ['steel'], make: [['plane', 'steel']] }, bones: { gone: ['stone'], make: [['bones', 'bone']] }, clam: { gone: ['coral', 'light'], make: [], giant: { size: 3.15, tilt: 0.52, gape: 0.80 }, pearl: [0.29, [0, 1.06, 0.42]] },
   rig: { gone: ['rust'], make: [['rig', 'steel']] }, anchor: { gone: ['rust'], make: [['anchor', 'steel']] }, buoys: { gone: ['steel'], make: [['buoys', 'steel']] },
 };
 let stuff = null;
@@ -17,7 +17,7 @@ const make = (steel) => stuff ??= {
     diffuseColor.rgb *= 0.70 + 0.36 * a_.a + 0.46 * (b_.b - 0.35) * near_; roughnessFactor = 0.72 + 0.25 * b_.a; high = b_.b; }`, fragment: '{ vec2 r = rockRelief(vWorld * 1.9, nw, 0.30); diffuseColor.rgb *= 0.80 + 0.36 * r.x; }' }),
   mantle: seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.34, metalness: 0 }), { relief: true, caustics: '0.7', silt: '0.0', thin: '0.25', skin: `{ vec3 own_ = diffuseColor.rgb; ${FLESH(3.2, 0.45)} diffuseColor.rgb = mix(diffuseColor.rgb, own_, 0.55); roughnessFactor = 0.36; }`,
     fragment: '{ float rim_ = pow(clamp(1.0 - abs(dot(nw, normalize(cameraPosition - vWorld))), 0.0, 1.0), 2.5); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.05, 0.34, 0.42), rim_ * 0.15); totalEmissiveRadiance += diffuseColor.rgb * vec3(0.10, 0.16, 0.20) * uDim; }' }),
-  pearl: pearlMaterial(),
+  pearl: pearlMaterial(), shell: shellMaterial(), glow: new T.MeshBasicMaterial({ color: new T.Color(0.35, 1.5, 1.25) }),
 };
 
 /** mark: ein Wahrzeichen aus surroundings.js mit { group, sight, parts }. crowds: das Riff, von dort kommen Stoff und Formen der Pflanzen */
@@ -26,6 +26,15 @@ export function relic(mark, forms, crowds, steel) {
   if (swap && swap.make.every(([name]) => named(`mark-${name}`))) {
     for (const [name, material] of swap.make) put(new T.Mesh(named(`mark-${name}`), own[material]));
     if (swap.pearl) put(new T.Mesh(new T.SphereGeometry(swap.pearl[0], 96, 64), own.pearl)).position.set(...swap.pearl[1]);
+  }
+  if (swap?.giant) {   // dieselbe Art wie auf dem Feld, nur uralt: halb im Sand, die Ränder greifen ineinander
+    const { size: s, tilt, gape } = swap.giant, at = new T.Vector3(...swap.pearl[1]), root = new T.Matrix4().makeTranslation(at.x, at.y, at.z).multiply(new T.Matrix4().makeRotationX(-tilt)).multiply(new T.Matrix4().makeScale(s, s, s)).multiply(new T.Matrix4().makeTranslation(-PEARL[0], -PEARL[1], -PEARL[2])), tone = new T.Color('#2f6f8c');
+    const low = fineBowl(3), one = (g, m, matrix, count = 1) => { const mesh = put(new T.InstancedMesh(g, m, count)); for (let i = 0; i < count; i++) mesh.setMatrixAt(i, Array.isArray(matrix) ? matrix[i] : matrix); mesh.frustumCulled = false; return mesh; };
+    for (const mesh of [one(low, own.shell, root), one(fineLid(3), own.shell, root.clone().multiply(new T.Matrix4().makeRotationX(-gape)))]) mesh.setColorAt(0, tone);
+    // Leuchtende Tupfen auf dem Mantel, nahe am Saum dichter
+    const { position: p, aShell: k, normal: n } = low.attributes, spots = [], q = new T.Vector3(), w = new T.Vector3(); let seed = 5; const dice = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+    for (let tries = 0; spots.length < 64 && tries < 60000; tries++) { const i = Math.floor(dice() * p.count), t = k.getY(i); if (k.getZ(i) !== 2 || t < 0.68 || t > 1.0 || n.getY(i) < 0.35 || dice() > (t - 0.62) * 2.6) continue; q.fromBufferAttribute(p, i); w.fromBufferAttribute(n, i); if (spots.some((m) => Math.hypot(m.elements[12] - q.x, m.elements[14] - q.z) < 0.022)) continue; const r = 0.0022 + 0.0040 * dice() ** 2; spots.push(new T.Matrix4().compose(q.addScaledVector(w, 0.0005), new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), w), new T.Vector3(r, r * 0.45, r))); }
+    if (spots.length) one(new T.SphereGeometry(1, 14, 10), own.glow, spots.map((m) => root.clone().multiply(m)), spots.length).castShadow = false;
   }
   const c = new T.Color(), made = mark.make();
   for (const mesh of mark.meshes) {

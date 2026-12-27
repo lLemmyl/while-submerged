@@ -1,8 +1,9 @@
 // Stufe „Tiefsee“: Was im Hof der Meridian auf den anderen Stufen nur angedeutet ist, bekommt hier eine eigene Form.
 // Adas Muscheln sind dieselben wie auf dem Feld, mit Perlmutt und Mantel, und über der Werkbank hängt richtiges Segeltuch.
 import * as T from '../vendor/three.js';
-import { brass, dark, ring, rope, steel, wood } from './forms.js';
-import { strut, toys } from './models.js';
+import { brass, can, dark, ring, rope, steel, wood } from './forms.js';
+import { strut, toys, weld } from './models.js';
+import { tube } from './nature.js';
 import { named, refined } from './polish.js';
 import { seaMaterial } from './shaders.js';
 import { DEEP, LOW, PEARL, fineBowl, fineLid, pearlMaterial, shellMaterial, shellTone } from './shell.js';
@@ -27,7 +28,7 @@ Object.assign(GONE, { flags: (x, y, z, ...c) => !near(...c, rope), legs: () => t
 const LADEN = [['container', [0, 0.245, 0], 0.10, '#a8462e'], ['container', [0.12, 0.735, 0.02], -0.12, '#b88a2c'], ['container', [1.12, 0.245, 0.16], 0.42, '#2f6a80'], ['goods']];
 Object.assign(MADE, { nook: [['nook'], ['nook_cloth']], plans: [['plans'], ['plans_paper']], wreckage: [['debris']], freight: LADEN, lampions: [['mast0'], ['mast1']], bench: [['bench'], ['poles']], welder: [['bench'], ['poles'], ['arm']], hoist: [['hoist']], lantern: [['lantern']], floodlight: [['floodlight']], buoy: [['buoy']], yard: [['buoybody'], ['scaffold']] });
 const shade = (x, y, z) => Math.hypot(x, z - 0.05) < 0.12 && y > 1.36 && y < 1.44, bench = (x, y, z) => !shade(x, y, z);
-Object.assign(GONE, { nook: () => true, plans: () => true, wreckage: (x, y, z, ...c) => near(...c, '#7a3b26') || (near(...c, dark) || near(...c, '#a8552a') || near(...c, steel)) && x < 0.5, freight: () => true, bench, welder: bench, lampions: (x, y, z, ...c) => (Math.hypot(x + 0.42, z + 8.5) < 0.2 || Math.hypot(x - 3.42, z + 7.02) < 0.2) && (near(...c, wood) || near(...c, brass) || y < -0.2), hoist: () => true, lantern: () => true, floodlight: () => true, buoy: () => true, yard: () => true });
+Object.assign(GONE, { nook: () => true, plans: () => true, wreckage: (x, y, z, ...c) => near(...c, '#7a3b26') || (near(...c, dark) || near(...c, '#a8552a') || near(...c, steel)) && x < 0.5, freight: () => true, bench, welder: bench, lampions: (x, y, z, ...c) => near(...c, '#1d2429') || (Math.hypot(x + 0.42, z + 8.5) < 0.2 || Math.hypot(x - 3.42, z + 7.02) < 0.2) && (near(...c, wood) || near(...c, brass) || y < -0.2), hoist: () => true, lantern: () => true, floodlight: () => true, buoy: () => true, yard: () => true });
 const dyed = new Map();
 function made(name, color) {
   if (!color) return named(`yard-${name}`); if (dyed.has(color)) return dyed.get(color);
@@ -39,7 +40,7 @@ export const whole = (thing) => made(MADE[thing.fine][0][0]).clone().applyMatrix
 /** Eine Sache ohne das, was hier eine eigene Form hat */
 export const bare = (thing, name, g) => (name === 'steel' && GONE[thing.fine ?? thing.sight] ? without(g, GONE[thing.fine ?? thing.sight]) : g);
 /** Tang und Krusten der Meridian sind hier Tausende kleine Tiere, siehe settlers() */
-const GROWN = new Set(['weeds', 'crust']), NOTHING = new T.BufferGeometry(); for (const [k, wide] of [['position', 3], ['normal', 3], ['color', 3], ['aWear', 4]]) NOTHING.setAttribute(k, new T.BufferAttribute(new Float32Array(3 * wide), wide)); NOTHING.setIndex([0, 1, 2]);
+const GROWN = new Set(['weeds', 'crust', 'coaming']), NOTHING = new T.BufferGeometry(); for (const [k, wide] of [['position', 3], ['normal', 3], ['color', 3], ['aWear', 4]]) NOTHING.setAttribute(k, new T.BufferAttribute(new Float32Array(3 * wide), wide)); NOTHING.setIndex([0, 1, 2]);
 /** Alle Dinge zusammen in einem Netz, jedes mit seiner feinen Form (richpack/polish.py). So stimmt der Hof in jedem Abschnitt, egal was gerade darin steht. things: [Sache, Form in ihren eigenen Maßen] */
 export function gathered(things) {
   things = things.filter(([thing]) => !GROWN.has(thing.fine)); if (!things.length) return NOTHING.clone();
@@ -161,6 +162,17 @@ function paperLantern() {
   const rows = [], high = BELLY * 0.92, n = RIBS * 8; for (let i = 0; i <= n; i++) { const a = 0.36 + (Math.PI - 0.72) * i / n, bulge = Math.abs(Math.sin(i / 8 * Math.PI)); rows.push(new T.Vector2(BELLY * Math.sin(a) * (0.985 + 0.030 * bulge), -high * Math.cos(a))); }
   const g = new T.LatheGeometry(rows, 72); g.setAttribute('aWear', new T.BufferAttribute(new Uint8Array(g.attributes.position.count * 4), 4, true)); g.setAttribute('color', new T.BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(1), 3)); return g;
 }
+/** Das Gestell: Ringe oben und unten aus Holz, ein Drahtbügel, der Haken an der Leine, darin Fassung und Birne */
+function lanternFrame() {
+  const y = BELLY * 0.92 * Math.cos(0.36), r = BELLY * Math.sin(0.36), wire = '#3a3f3e', p = [], loop = (pts, w, color, n = 40) => p.push(tube(pts.map((q) => V(...q)), w, w, color, color, 8, n));
+  for (const s of [-1, 1]) p.push(ring(r * 1.02, 0.0042, wood, [0, s * y, 0], [Math.PI / 2, 0, 0]), ring(r * 0.99, 0.0022, brass, [0, s * (y - 0.004), 0], [Math.PI / 2, 0, 0]));
+  loop([[-r, y, 0], [-r * 0.98, y + 0.022, 0], [-r * 0.5, y + 0.044, 0], [-0.006, y + 0.052, 0], [0, y + 0.057, 0], [0.006, y + 0.052, 0], [r * 0.5, y + 0.044, 0], [r * 0.98, y + 0.022, 0], [r, y, 0]], 0.0016, wire);
+  const top = 0.17; loop([[0.006, y + 0.050, 0], [0, y + 0.046, 0], [-0.007, y + 0.053, 0], [-0.002, y + 0.062, 0], [0, top - 0.020, 0], [0.012, top - 0.006, 0], [0.013, top + 0.010, 0], [0, top + 0.017, 0], [-0.012, top + 0.009, 0], [-0.011, top - 0.004, 0]], 0.0019, steel, 60);   // der Haken greift um die Leine
+  for (const a of [0, 2.09, 4.19]) p.push(strut([0, y + 0.002, 0], [r * Math.cos(a), y, r * Math.sin(a)], 0.0014, wire, 6));
+  loop([[0.010, top + 0.004, 0.004], [0.014, y + 0.075, 0.008], [0.004, y + 0.030, 0.004], [0, y - 0.004, 0]], 0.0024, dark); p.push(can(0.011, 0.013, 0.034, dark, [0, y - 0.020, 0], [0, 0, 0], 18));
+  loop([[0, -y, 0], [0.002, -y - 0.03, 0.001], [-0.002, -y - 0.058, 0], [0, -y - 0.085, 0.002]], 0.0012, rope); for (let i = 0; i < 9; i++) { const a = i * 0.7; loop([[0, -y - 0.082, 0], [0.005 * Math.cos(a), -y - 0.092, 0.005 * Math.sin(a)], [0.0075 * Math.cos(a), -y - 0.135 - 0.006 * Math.sin(i * 3), 0.0075 * Math.sin(a)]], 0.0013, '#a03a2c', 10); }   // Quaste
+  const g = weld(T.mergeGeometries(p.map((q) => (q.index ? q.toNonIndexed() : q)).map((q) => { q.deleteAttribute('uv'); return q; }))); g.setAttribute('aWear', new T.BufferAttribute(new Uint8Array(g.attributes.position.count * 4), 4, true)); return g;
+}
 const paperMaterial = () => seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0, side: T.DoubleSide }), { relief: true, caustics: '0.4', skin: `{ float a_ = 0.36 + 2.4216 * ((acos(clamp(-vRaw.y / ${(BELLY * 0.92).toFixed(4)}, -1.0, 1.0)) - 0.36) / 2.4216), rib_ = abs(fract((a_ - 0.36) / 2.4216 * ${RIBS}.0 + 0.5) - 0.5), turn_ = atan(vRaw.z, vRaw.x), wide_ = fwidth(a_) * 2.0;
       float hoop = 1.0 - smoothstep(0.035, 0.075 + wide_, rib_), seam = 1.0 - smoothstep(0.012, 0.022, abs(fract(turn_ * 1.2732) - 0.5) * 0.8), fibre = texture2D(tRock, vec2(turn_ * 1.9, vRaw.y * 19.0) + vStick.xy).a * 0.6 + texture2D(tRock, vec2(turn_ * 0.7, vRaw.y * 47.0) + vStick.zy).a * 0.4, wet = smoothstep(0.50, 0.72, texture2D(tRock, vec2(turn_ * 0.45, vRaw.y * 2.6) + vStick.yz).a);
       vec3 eye_ = normalize(cameraPosition - vWorld); float into = abs(dot(eye_, vWorldNormal)), core = smoothstep(0.80, 1.0, into);
@@ -191,6 +203,7 @@ export class Finery {
     for (const { paper } of things) if (paper) {
       this.paper ??= [paperLantern(), paperMaterial()]; const mesh = new T.InstancedMesh(...this.paper, paper.length), m = new T.Matrix4(), c = new T.Color(); mesh.frustumCulled = false; mesh.applyMatrix4(placed(things.find((t) => t.paper === paper))); this.group.add(mesh);
       paper.forEach(([x, y, z, color], i) => { mesh.setMatrixAt(i, m.makeRotationFromEuler(new T.Euler(0.05 * Math.sin(i * 2.1), i * 1.9, 0.07 * Math.sin(i * 3.7))).setPosition(x, y, z)); mesh.setColorAt(i, c.set(color)); });
+      const frame = new T.InstancedMesh(this.frame ??= lanternFrame(), this.steel, paper.length); frame.instanceMatrix.copy(mesh.instanceMatrix); frame.frustumCulled = false; frame.castShadow = frame.receiveShadow = true; frame.applyMatrix4(mesh.matrix); this.group.add(frame);
     }
     if (bench) { this.roof ??= awning().map((g, i) => [g, i ? this.steel : canvas()]); for (const [g, m] of this.roof) { const roof = new T.Mesh(g, m); roof.applyMatrix4(placed(bench)); roof.castShadow = roof.receiveShadow = true; this.group.add(roof); } }
   }

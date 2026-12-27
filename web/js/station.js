@@ -4,8 +4,9 @@ import * as T from '../vendor/three.js';
 import { garden, grown, SHEET, sprout, twigs } from './garden.js';
 import { cylinder, part, random, strut, toyDrone, weld } from './models.js';
 import { tube } from './nature.js';
+import { named } from './polish.js';
 import { furnished, PANE, PANE_HEAD, QUARTERS, quarters } from './quarters.js';
-import { bulbs, GEAR, rich, seaMaterial, uniforms } from './shaders.js';
+import { bulbs, GEAR, rich, seaMaterial, TIMBER, uniforms } from './shaders.js';
 
 const V = (x, y, z) => new T.Vector3(x, y, z), TAU = Math.PI * 2, flat = [Math.PI / 2, 0, 0], smooth = T.MathUtils.smoothstep, clamp = T.MathUtils.clamp;
 const cream = '#ddd2b4', roof = '#5c7470', shade = '#9fa79f', dark = '#27343c', steel = '#8f9ea4', brass = '#cf9038', orange = '#e07a24', soil = '#3a2a1c', wood = '#8a6238';
@@ -350,7 +351,7 @@ export class Station {
   /** ground(x, z): Höhe des Bodens neben der Mitte der Station */
   constructor(ground) {
     this.group = new T.Group();
-    this.look = { uLit: { value: 1 }, uCrew: { value: 1 }, uDry: { value: V(1, 1, 1) }, uWeld: { value: [new T.Vector4(), new T.Vector4()] }, uMove: { value: NAMES.map(() => new T.Vector4(0, 0, 0, 1)) }, uHang: { value: NAMES.map((name) => new T.Vector4(PIECES[name][0], PIECES[name][1], 0, 0)) } };
+    this.look = { uGreen: { value: 1 }, uLit: { value: 1 }, uCrew: { value: 1 }, uDry: { value: V(1, 1, 1) }, uWeld: { value: [new T.Vector4(), new T.Vector4()] }, uMove: { value: NAMES.map(() => new T.Vector4(0, 0, 0, 1)) }, uHang: { value: NAMES.map((name) => new T.Vector4(PIECES[name][0], PIECES[name][1], 0, 0)) } };
     const all = { steel: [], glass: [], light: [], leaf: [] }, rooms = [];
     for (const [turn, out] of build(ground)) {
       const module = (x) => (x < -1.3 ? 1 : x > 1.4 ? 2 : 0), stamp = (g, order = 0) => { g = g.index ? g.toNonIndexed() : g; g.deleteAttribute('uv'); const n = g.attributes.position.count, data = new Float32Array(n * 3); for (let i = 0; i < n; i++) { data[i * 3] = turn; data[i * 3 + 1] = order; } g.setAttribute('aStep', new T.BufferAttribute(data, 3)); return g; };
@@ -359,7 +360,7 @@ export class Station {
       all.light.push(...out.light.map(([g, order]) => stamp(g, order)));
       rooms.push(...out.rooms.map((room) => ({ ...room, turn, module: module(room.at[0]) })));
     }
-    const sea = (material, extra) => seaMaterial(material, { ...LAND, ...(material.transparent ? {} : { silt: '0.12', skin: GEAR(0.8, 0.45) }), uniforms: this.look, ...extra });
+    const sea = (material, extra) => seaMaterial(material, { ...LAND, ...(material.transparent ? {} : { silt: '0.12', skin: `if (vOrder > 1.5) ${TIMBER} else ${GEAR(0.8, 0.45)}` }), uniforms: this.look, ...extra });
     const centers = [GARDEN, LAB, DOCK].map(({ x, z, r }) => `vec3(${x.toFixed(3)}, ${z.toFixed(3)}, ${r.toFixed(3)})`);
     const hull = sea(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.35 }), { relief: true, caustics: '0.6', fragment: /* glsl */`
       { // Blech: Nähte mit Nieten rund um jeden Raum, darunter leichte Laufspuren
@@ -370,7 +371,10 @@ export class Station {
         float rivet = smoothstep(0.0085, 0.0045, length(vec2(abs(fract(a * 2.9) - 0.5) / 2.9 - 0.016, (fract(vPart.y * 16.0) - 0.5) / 16.0)));
         float drip = smoothstep(0.55, 0.95, texture2D(tRock, vec2(a * 0.9, vPart.y * 0.10)).b) * 0.35;
         #ifdef RICH
-        wall *= smoothstep(0.965, 0.985, dot(normalize(off), nw.xz));
+        wall = 0.0;   // hier sind Bleche, Nieten und Fugen echte Formen (richpack/station.py), nur Rost, Kalk und Algen kommen dazu
+        if (vOrder < 1.5) { float blot = texture2D(tRock, vPart.xz * 1.7 + vPart.y * vec2(0.9, 1.3)).a, stain = texture2D(tRock, vPart.zy * 5.3 + vPart.x * 3.1).a, run_ = smoothstep(0.10, 0.85, vWear.z * (0.45 + 1.0 * blot)), tide = smoothstep(0.44, 0.20, vPart.y + 0.16 * (blot - 0.5));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.20, 0.110, 0.055) * (0.6 + 0.8 * stain), 0.30 * smoothstep(0.03, 0.25, vWear.z)); diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.24, 0.085, 0.026), vec3(0.075, 0.028, 0.014), stain), run_ * 0.72);
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.42, 0.50, 0.27), tide * 0.62); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.42, 0.35), 0.16 * smoothstep(0.60, 0.80, blot) * (1.0 - tide)); roughnessFactor = mix(roughnessFactor, 0.93, max(run_, tide * 0.7)); metalnessFactor *= 1.0 - run_; }
         if (wall > 0.0) {   // echte Nietköpfe, eingezogene Fugen, zwischen den Spanten leicht verzogenes Blech, darunter Laufspuren
           vec3 along_ = vec3(off.y, 0.0, -off.x) / length(off); vec2 q = vec2((abs(fract(a * 2.9) - 0.5) / 2.9 - 0.016) * sign(fract(a * 2.9) - 0.5), (fract(vPart.y * 16.0) - 0.5) / 16.0) / 0.0078; float k = length(q), head = step(k, 1.0) * wall, id = floor(a * 2.9 + 0.5) * 7.0 + floor(vPart.y * 16.0);
           float cell = fract(a * 2.9 + 0.5) - 0.5, sunk = smoothstep(0.0075, 0.0015, seam), one = fract(sin(id * 12.9898) * 43758.5453), sheet_ = fract(sin(floor(a * 2.9 + 0.5) * 3.7 + step(0.68, vPart.y) * 5.1 + step(0.38, vPart.y) * 9.3) * 4375.85);
@@ -392,7 +396,9 @@ export class Station {
         nw = normalize(nw + vec3(0.0, drawn_ * wall * rivet * 0.18, 0.0));
         for (int i = 0; i < 2; i++) if (uWeld[i].w > 0.0) { vec3 to = uWeld[i].xyz - vPart; float far = dot(to, to); totalEmissiveRadiance += (diffuseColor.rgb + 0.04) * vec3(1.0, 0.78, 0.52) * uWeld[i].w * (0.25 + 0.75 * max(0.0, dot(nw, to * inversesqrt(far + 1e-6)))) * 0.10 / (far + 0.012); } }` });   // hier wird gerade geschweißt
     const leaves = sea(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, side: T.DoubleSide }), { thin: '0.10', silt: '0.0', skin: '', caustics: '0.5', uniforms: { ...this.look, ...garden },
-      vertexHead: `${LAND.vertexHead}\n#ifdef RICH\nattribute vec3 aLeaf; varying vec3 vLeaf;\n#endif`, vertex: `${LAND.vertex}\n#ifdef RICH\nvLeaf = aLeaf;\n#endif`, fragmentHead: `${LAND.fragmentHead}\n#ifdef RICH\nvarying vec3 vLeaf; uniform mediump sampler2DArray tGarden;\n#endif`,
+      vertexHead: `${LAND.vertexHead}\nuniform float uGreen;\n#ifdef RICH\nattribute vec3 aLeaf; varying vec3 vLeaf;\n#endif`,
+      // uGreen 0: Es ist noch nichts gepflanzt, nur Erde und Bretter (11 und ab 21) liegen schon da
+      vertex: `${LAND.vertex}\n#ifdef RICH\nvLeaf = aLeaf; { int kind_ = int(aLeaf.z + 0.01); if (uGreen < 0.5 && kind_ != 11 && kind_ <= 20) transformed = vec3(0.0, -9.0, 0.0); }\n#else\nif (uGreen < 0.5) transformed = vec3(0.0, -9.0, 0.0);\n#endif`, fragmentHead: `${LAND.fragmentHead}\n#ifdef RICH\nvarying vec3 vLeaf; uniform mediump sampler2DArray tGarden;\n#endif`,
       fragment: /* glsl */`
       #ifdef RICH
       { // Echtes Grün: Mittelrippe, Adern, gezackter Rand, Flecken; das Licht scheint durch das Blatt
@@ -441,6 +447,7 @@ export class Station {
     };
     light.customProgramCacheKey = () => `station light${rich.on}`; bulbs(light);
     this.meshes = [new T.Mesh(weld(T.mergeGeometries(all.steel)), hull), new T.Mesh(weld(T.mergeGeometries(all.leaf)), leaves), new T.Mesh(T.mergeGeometries(all.light), light), new T.Mesh(this.windows(rooms), this.rooms()), new T.Mesh(T.mergeGeometries(all.glass), glass)];
+    this.meshes[0].geometry.userData.better = () => named('yard-station');
     this.meshes[1].geometry.userData.better = () => this.foliage(ground);
     this.meshes[0].receiveShadow = this.meshes[1].receiveShadow = true;
     this.meshes.at(-1).renderOrder = 3;

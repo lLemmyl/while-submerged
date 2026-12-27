@@ -47,11 +47,29 @@ def belt(b, z, wide, thick, color, a0=0.0, a1=TAU, n=220):
     m = tri(Mesh(p, f)); q = m.p[np.asarray(m.f)]; mid = q.mean(1); out = np.einsum("ij,ij->i", np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]), mid * [1, 1, 0]); b.put(Mesh(m.p, np.asarray(m.f)[:, ::-1] if out.sum() < 0 else np.asarray(m.f)), color, most=0.012)
 
 
+def label(b, word, z, a, tall, side):
+    """Schrift, die dem Rumpf folgt: eine Haut aus dunkler Farbe"""
+    import bpy
+    c = bpy.data.curves.new("t", "FONT"); c.body = word; c.size = tall * 1.4; c.extrude = 0.0002; c.space_character = 1.25; c.align_x = "CENTER"; o = bpy.data.objects.new("t", c); bpy.context.collection.objects.link(o); e = o.evaluated_get(bpy.context.evaluated_depsgraph_get()); k = e.to_mesh(); k.calc_loop_triangles(); p = V([v.co[:] for v in k.vertices], float); f = V([t.vertices[:] for t in k.loop_triangles]); e.to_mesh_clear(); bpy.data.objects.remove(o); p, _, f = w.split(p, np.zeros((len(p), 3)), f, 0.006); p[:, 1] -= tall * 0.5
+    q = np.stack([on(z - side * u, a - side * v / radius(z), 0.0006 + h) for u, v, h in p]); b.done.append((q, np.repeat((DARK * 0.8)[None], len(q), 0), np.asarray(f, int), np.zeros(len(q))))
+
+
 def make_hull():
     b = Yard(); z = np.unique(np.concatenate([np.linspace(-0.3599, 0.2195, 210)] + [s + np.linspace(-0.004, 0.004, 13) for s in (0.02, -0.19, 0.100, -0.100)])); rows = []
     for q in z: r = np.interp(q, _c[:, 1], _c[:, 0]); r -= sum(0.0013 * math.exp(-((q - s) / 0.0012) ** 2) for s in (0.02, -0.19)); rows.append((max(r, 0), q))
     rows += [(0.1335, 0.2215), (0.1290, 0.2215), (0.1265, 0.2190), (0.1260, 0.1900)]; m = tri(lathe(rows, 220, (0, 0, 0), "z")); a = np.arctan2(m.p[:, 0], m.p[:, 1]); r = np.hypot(m.p[:, 0], m.p[:, 1]); cut = np.exp(-((np.abs(np.abs(a) - 1.05) * r) / 0.0012) ** 2) * (m.p[:, 2] < 0.185) * (m.p[:, 2] > -0.33) * 0.0011; m.p[:, :2] *= (1 - cut / np.maximum(r, 0.02))[:, None]
-    b.put(m, WHITE * 0.92, dent=0.0009, most=0.012, rough=11.0)
+    # Zwischen den Nähten zieht sich das Blech ein, eine Bahn greift über die andere, dazu Dellen aus einem langen Arbeitsleben
+    q, _, f = w.split(np.asarray(m.p, float), np.zeros((len(m.p), 3)), np.asarray(m.f, int), 0.0062); a, r = np.arctan2(q[:, 0], q[:, 1]), np.hypot(q[:, 0], q[:, 1]); shell_ = (r > np.interp(q[:, 2], _c[:, 1], _c[:, 0]) - 0.004) & (q[:, 2] < 0.18) & (q[:, 2] > -0.335); g = np.random.default_rng(12); push = np.zeros(len(q))
+    for lo, hi in ((-0.33, -0.19), (-0.19, 0.02), (0.02, 0.18)):
+        t = np.clip((q[:, 2] - lo) / (hi - lo), 0, 1) * ((q[:, 2] >= lo) & (q[:, 2] < hi)); push -= 0.0021 * np.sin(math.pi * t) * np.abs(np.sin(np.clip((np.abs(a) - 1.05) / (math.pi - 1.05), 0, 1) * math.pi) + np.sin(np.clip(np.abs(a) / 1.05, 0, 1) * math.pi * 0.5 + math.pi * 0.5 * 0)) * 0.6
+    push += 0.0011 * (np.exp(-((q[:, 2] - 0.0085) / 0.012) ** 2) * (q[:, 2] < 0.02) + np.exp(-((q[:, 2] + 0.2015) / 0.012) ** 2) * (q[:, 2] < -0.19))
+    for _ in range(26): z0, a0, wide, deep = g.uniform(-0.31, 0.17), g.uniform(-2.8, 2.8), g.uniform(0.007, 0.026), g.uniform(0.0008, 0.0036); far = np.hypot((q[:, 2] - z0) * g.uniform(0.6, 1.4), ((a - a0 + math.pi) % TAU - math.pi) * r); push -= deep * wide / 0.02 * np.exp(-(far / wide) ** 2) - deep * 0.18 * np.exp(-((far - wide * 1.5) / (wide * 0.5)) ** 2)
+    q[:, :2] *= (1 + push * shell_ / np.maximum(r, 0.02))[:, None]; b.put(Mesh(q, f), WHITE * 0.92, dent=0.0007, most=0.02, rough=11.0)
+    for side in (-1, 1):   # Wartungsklappe unten, Typenschild, Name mit der Schablone gesprüht
+        a0, a1 = sorted((side * 1.68, side * 2.12)); belt(b, -0.045, 0.075, 0.0016, WHITE * 0.86, a0, a1, 60)
+        for t in np.linspace(a0 + 0.05, a1 - 0.05, 4): [screw(b, on(-0.045 + k * 0.0315, t, 0.0014), up(-0.045, t), 0.0021) for k in (-1, 1)]
+        label(b, "MERIDIAN", -0.0370, side * 1.300, 0.0165, side)
+        a0, a1 = sorted((side * 1.42, side * 1.60)); belt(b, 0.128, 0.034, 0.0010, BRASS * 0.7, a0, a1, 24); [dome_nut(b, on(0.128 + k * 0.0135, t, 0.0006), up(0.128, t), 0.0013, STEEL_) for k in (-1, 1) for t in (a0 + 0.018, a1 - 0.018)]
     for s in (0.02, -0.19):   # Nietenreihen links und rechts der Blechfugen
         for side in (-0.0085, 0.0085):
             for t in np.arange(56) * TAU / 56: dome_nut(b, on(s + side, t, -0.0002), up(s + side, t), 0.0019)
@@ -76,11 +94,18 @@ def make_hull():
         u = u.copy(); u[:, 1] *= np.where(u[:, 1] < 0, 1 - 0.55 * back, 1 - 0.10 * back); u[:, 2] = u[:, 2] * (1 - 0.16 * t) - 0.004 * t; u[:, 1] -= np.sign(u[:, 1]) * 0.0016 * np.exp(-((u[:, 2] + 0.026) / 0.0012) ** 2); m = Mesh(u, f); m = Mesh(fin_place(u, s, q), f); b.put(m, WHITE * 0.92, dent=0.0004, most=0.007, rough=20.0)
         for x in np.linspace(-0.045, 0.066, 12):
             for zz in (0.041, -0.0205, -0.0315): r = fin_place(V([[x * s, 0.0108, zz * 0.93], [x * s, 0.0208, zz * 0.93]]), s, q); dome_nut(b, r[0], r[1] - r[0], 0.0016)
-    b.store("drone_hull", 170000, 0.05)
+    b.store("drone_hull", 230000, 0.05); runs("drone_hull")
 
 
 def fin_place(p, s, q):
     c, n = math.cos(-s * 0.1), math.sin(-s * 0.1); p = p @ V([[c, -n, 0], [n, c, 0], [0, 0, 1]]).T; c, n = math.cos(s * 0.3), math.sin(s * 0.3); return p @ V([[c, 0, n], [0, 1, 0], [-n, 0, c]]).T + q
+
+
+def runs(name):
+    """Rost und Schmutz, der aus Nähten und unter Bändern hervorläuft, dazu der dunkle Bauch"""
+    from forms import fbm
+    path = f"{d.TARGET}/yard-{name}.npz"; z = dict(np.load(path)); p = z["p"].astype(float); a = np.abs(np.arctan2(p[:, 0], p[:, 1])); r = np.hypot(p[:, 0], p[:, 1]); near = np.min(np.stack([np.abs(p[:, 2] - s) for s in (0.0115, 0.0285, -0.1985, -0.1815, 0.092, 0.108, -0.092, -0.108)]), 0); drops = np.clip(fbm(np.stack([p[:, 2] * 95, np.sign(p[:, 0]) * 3, np.zeros(len(p))], 1), 3, 7) * 2.6 - 0.15, 0, 1); below = np.clip(a - 1.05, 0, 9) * r; line = drops * np.exp(-below / 0.045) * (a > 1.04) * (a < 2.4)
+    seam = np.exp(-(near / 0.0035) ** 2) * np.clip(fbm(np.stack([a * 9, p[:, 2] * 40, np.sign(p[:, 0])], 1), 3, 9) * 2.2, 0, 1); z["scaly"] = np.clip(np.maximum(line * 0.9, seam * 0.8) + 0.10 * np.clip(a - 2.2, 0, 1), 0, 1).astype(np.float32); np.savez(path, **z)
 
 
 def outward_from(m, at): return Mesh(outward(Mesh(m.p - at, m.f)).p + at, outward(Mesh(m.p - at, m.f)).f)
@@ -90,6 +115,31 @@ def flask(b, x, y, z0, z1, r, color):
     """Druckflasche: gewölbte Enden, Schweißnaht, Ventil"""
     end = [(r * math.sin(t), r * math.cos(t)) for t in np.linspace(0, math.pi / 2, 16)]; b.put(lathe([(q, z0 + r - h) for q, h in end] + [(r, t) for t in np.linspace(z0 + r, z1 - r, 26)] + [(q, z1 - r + h) for q, h in end[::-1]], 72, (x, y, 0), "z"), color, dent=0.0006, most=0.012, rough=18.0)
     for q in (z0 + r * 1.05, z1 - r * 1.05, (z0 + z1) / 2 + 0.03): t = np.linspace(0, TAU, 150); e = r + 0.0004 + 0.0004 * np.abs(np.sin(t * 44)); b.put(tri(tube(np.stack([x + e * np.sin(t), y + e * np.cos(t), np.full(150, q)], 1), np.full(150, 0.0015), 7)), color * 0.8, most=9)
+
+
+def inner(b):
+    """Was hinter der Kuppel sitzt: Schott, Schaltkästen, Kabelbaum, Kamera auf Schwenkkopf und die Leiste mit der Arbeitslampe"""
+    g = np.random.default_rng(4); box = lambda at, half, color, soft=0.002, turn=(0, 0, 0): b.put(block(at, half, soft, turn), color, dent=0.0001, most=0.02)
+    b.put(outward(tri(lathe([(0, 0.108), (0.1480, 0.108), (0.1480, 0.100), (0, 0.100)], 96, (0, 0, 0), "z"))), PALE * 0.55, most=0.03); m = tri(lathe([(0.1440, 0.108), (0.1330, 0.150), (0.1255, 0.200), (0.1262, 0.2050), (0.1300, 0.2050), (0.1350, 0.150), (0.1470, 0.108)], 128, (0, 0, 0), "z")); b.put(m, DARK * 1.6, most=0.02); b.put(Mesh(m.p, np.asarray(m.f)[:, ::-1]), DARK * 1.6, most=0.02)
+    for k in range(16): t = k * TAU / 16; screw(b, (math.cos(t) * 0.121, math.sin(t) * 0.121, 0.108), (0, 0, 1), 0.0032)
+    box((0, 0.012, 0.128), (0.078, 0.052, 0.018), DARK * 1.7, 0.004); box((0, 0.012, 0.1470), (0.074, 0.048, 0.0012), STEEL_ * 0.55, 0.0008)
+    for i, (x, y, hx, hy, tone) in enumerate(((-0.048, 0.036, 0.021, 0.016, paint("#3d5a48")), (0.004, 0.038, 0.024, 0.014, DARK * 2.2), (0.052, 0.030, 0.016, 0.022, STEEL_ * 0.8), (-0.050, -0.006, 0.019, 0.020, STEEL_ * 0.7), (-0.004, -0.004, 0.021, 0.022, paint("#3d5a48")), (0.048, -0.014, 0.020, 0.014, PALE * 0.7))):   # Baugruppen mit Kühlrippen und Steckern
+        box((x, y, 0.1535), (hx, hy, 0.0055), tone, 0.0012); [box((x - hx + 0.004 + j * 0.0052, y, 0.1605), (0.0009, hy * 0.86, 0.0032), tone * 0.8, 0.0004) for j in range(int((2 * hx - 0.006) / 0.0052))] if i % 2 == 0 else [box((x + hx * u, y + hy * v, 0.1600), (0.0034, 0.0026, 0.0026), DARK * 2.4, 0.0006) for u in (-0.6, 0, 0.6) for v in (-0.5, 0.5)]
+    for i in range(22):   # Kabelbaum: gebündelt, in Schwarz, Rot, Gelb, Blau
+        x0, y0 = g.uniform(-0.07, 0.07), g.uniform(-0.020, 0.052); side = -1 if i % 2 else 1; k = g.uniform(-0.006, 0.006, 6); b.put(hose([(x0, y0, 0.156), (x0 + side * 0.012, y0 - 0.010, 0.172 + k[0]), (side * (0.082 + k[1]), -0.010 + k[2], 0.166 + k[3]), (side * (0.086 + k[4]), -0.056 + k[5], 0.150), (side * (0.050 + k[1]), -0.092 + k[2], 0.140), (side * 0.030, -0.098 + k[3], 0.110)], g.choice([0.0013, 0.0017, 0.0022]), 60, 0, 8), [RUBBER * 1.6, RUBBER * 2.2, RED * 0.8, paint("#c9a233") * 0.8, paint("#34628c")][i % 5], most=0.03)
+    for side in (-1, 1): [between(b, (side * 0.084, y, 0.162), (side * 0.087, y - 0.006, 0.160), [(0.006, 0), (0.0088, 0), (0.0088, 1), (0.006, 1)], PALE, 18) for y in (-0.018, -0.040)]
+    # Lampenleiste: Aluminiumkörper mit Kühlrippen, zwei Reihen Reflektoren (die LEDs selbst: cluster() in models.js)
+    y = 0.026; cups = [((i - 2) * 0.0236, y + (j - 0.5) * 0.0236) for j in range(2) for i in range(5)]; box((0, y, 0.2440), (0.0640, 0.0275, 0.0130), PALE * 0.55, 0.0030)
+    for x in np.linspace(-0.058, 0.058, 19): box((x, y, 0.2230), (0.0011, 0.0255, 0.0090), PALE * 0.5, 0.0005)
+    for s in (-1, 1): box((0, y + s * 0.0262, 0.2585), (0.0640, 0.0020, 0.0030), PALE * 0.45, 0.0008); box((s * 0.0622, y, 0.2585), (0.0020, 0.0270, 0.0030), PALE * 0.45, 0.0008); [screw(b, (s * 0.0592, y + k * 0.0228, 0.2570), (0, 0, 1), 0.0019) for k in (-1, 1)]
+    for cx, cy in cups: b.put(lathe([(0.0116, 0.2560), (0.0116, 0.2618), (0.0106, 0.2622), (0.0100, 0.2595), (0.0076, 0.2560), (0.0040, 0.2540), (0, 0.2538)], 40, (cx, cy, 0), "z"), STEEL_ * 1.1, most=0.02); b.put(lathe([(0, 0.2565), (0.0024, 0.2560), (0.0030, 0.2540), (0, 0.2538)], 16, (cx, cy, 0), "z"), paint("#d8cf9a"), most=0.02)
+    for s in (-1, 1):   # Halter vom Klemmring zur Leiste
+        b.put(hose([(s * 0.0630, y, 0.240), (s * 0.082, y - 0.002, 0.234), (s * 0.108, y - 0.004, 0.216), (s * 0.1290, y - 0.004, 0.200)], 0.0048, 40, 0, 14), STEEL_ * 0.8); between(b, (s * 0.0600, y, 0.240), (s * 0.0700, y, 0.240), [(0, 0), (0.0095, 0), (0.0095, 0.8), (0.0070, 1), (0, 1)], DARK * 2.0, 24); b.put(hose([(s * 0.030, y - 0.010, 0.222), (s * 0.036, y - 0.030, 0.205), (s * 0.050, y - 0.020, 0.180), (s * 0.052, y - 0.022, 0.158)], 0.0022, 40, 0, 10), RUBBER * 1.8)
+    # Kamera seitlich darunter: Rohr mit Glas, in einer Gabel auf einem Drehteller. Daneben ein Echolot
+    c = V([0.040, -0.050, 0.222]); between(b, c + [0, 0, -0.026], c + [0, -0.002, 0.024], [(0, 0), (0.0130, 0), (0.0155, 0.06), (0.0155, 0.72), (0.0178, 0.74), (0.0178, 0.97), (0.0165, 1.0), (0.0135, 0.98), (0.0120, 0.86), (0, 0.84)], PALE * 0.6, 44); between(b, c + [0, -0.002, 0.0150], c + [0, -0.002, 0.0190], [(0, 0), (0.0110, 0), (0.0085, 0.6), (0, 1)], RUBBER * 0.6, 36)
+    for s in (-1, 1): box(tuple(c + [s * 0.0195, -0.008, -0.004]), (0.0018, 0.0180, 0.0070), STEEL_ * 0.7, 0.0008); screw(b, c + [s * 0.0212, 0, -0.004], (s, 0, 0), 0.0024)
+    between(b, c + [0, -0.044, -0.004], c + [0, -0.025, -0.004], [(0, 0), (0.0200, 0), (0.0200, 0.5), (0.0225, 0.52), (0.0225, 1), (0, 1)], DARK * 2.0, 40); b.put(hose([tuple(c + [0, 0.004, -0.025]), tuple(c + [-0.004, 0.012, -0.044]), tuple(c + [-0.020, 0.006, -0.060]), (0.010, -0.030, 0.150)], 0.0024, 40, 0, 10), RUBBER * 1.8)
+    c = V([-0.044, -0.056, 0.216]); box(tuple(c), (0.0230, 0.0150, 0.0160), DARK * 2.0, 0.004); [between(b, c + [x, 0, 0.0150], c + [x, 0, 0.0200], [(0, 0), (0.0088, 0), (0.0088, 0.8), (0.0066, 1.0), (0, 0.8)], BRASS * 0.8, 28) for x in (-0.0105, 0.0105)]; box(tuple(c + [0, -0.024, -0.012]), (0.012, 0.012, 0.004), STEEL_ * 0.7); box((0, -0.092, 0.170), (0.062, 0.0030, 0.050), PALE * 0.45, 0.0014)
 
 
 def make_gear():
@@ -168,9 +218,8 @@ def make_gear():
             F = [(i * k + j, i * k + (j + 1) % k, (i + 1) * k + (j + 1) % k, (i + 1) * k + j) for i in range(25) for j in range(k)] + [tuple(range(k)), tuple(25 * k + j for j in range(k))[::-1]]; b.put(outward_from(Mesh(V(P), F), c.mean(0)), STEEL_ * 0.75, most=0.006)
             for i in range(6): q = c[15 + i * 2]; b.put(block(tuple(q - V([f * 0.0036, 0, 0])), (0.0016, 0.0044, 0.0011), 0.0004), DARK * 2.0)
             between(b, base - y * 0.0105, base + y * 0.0105, [(0, 0), (0.0042, 0), (0.0042, 1), (0, 1)], DARK * 2.0, 16)
-    # Streben, die die Arbeitslampe hinter der Kuppel halten
-    for i in range(3): a = i * 2.094 + math.pi / 2; c, n = math.cos(a), math.sin(a); between(b, (c * 0.066, n * 0.066, 0.238), (c * 0.134, n * 0.134, 0.214), [(0, 0), (0.0068, 0), (0.0068, 0.14), (0.0048, 0.18), (0.0048, 1)], STEEL_, 20); dome_nut(b, (c * 0.076, n * 0.076, 0.241), (0, 0, 1), 0.0062, BRASS)
-    b.store("drone_gear", 260000, 0.05)
+    inner(b)
+    b.store("drone_gear", 330000, 0.05)
 
 
 def make_blades():
@@ -181,7 +230,8 @@ def make_blades():
         for way in (1, -1):
             a = u[None] * wide[:, None]; h = way * thick[:, None] * np.clip(1 - u[None] ** 2, 0, 1) ** 0.65 * 0.5 + 0.11 * wide[:, None] * (1 - u[None] ** 2); z = a * np.sin(pitch)[:, None] + h * np.cos(pitch)[:, None] - 0.006 * s[:, None]; side = a * np.cos(pitch)[:, None] - h * np.sin(pitch)[:, None]; q = k * TAU / 4 + side / r[:, None] + skew[:, None]; parts.append(np.stack([r[:, None] * np.cos(q), r[:, None] * np.sin(q), z], 2).reshape(-1, 3))
         n = rows * cols; f = [q for i in range(rows - 1) for j in range(cols - 1) for q in ((i * cols + j, i * cols + j + 1, (i + 1) * cols + j + 1, (i + 1) * cols + j), (n + i * cols + j, n + (i + 1) * cols + j, n + (i + 1) * cols + j + 1, n + i * cols + j + 1))]; b.put(outward(Mesh(np.concatenate(parts), f)), BRASS, most=0.007)
-    b.store("drone_blades", 40000, 0.04)
+    b.done = [(p, c * [0.62, 0.60, 0.62], f, g) for p, c, f, g in b.done]; b.store("drone_blades", 40000, 0.04)
 
 
-for job in wanted or ["hull", "gear", "blades"]: globals()[f"make_{job}"]()
+if __name__ == "__main__":
+  for job in wanted or ["hull", "gear", "blades"]: globals()[f"make_{job}"]()

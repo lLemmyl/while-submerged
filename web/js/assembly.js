@@ -5,7 +5,7 @@ import * as T from '../vendor/three.js';
 import { createDiver } from './diver.js';
 import { ball, can, dark, ring, V } from './forms.js';
 import { createDrone, part, random, soften, weld } from './models.js';
-import { NEOPRENE, seaMaterial, TARP, uniforms } from './shaders.js';
+import { seaMaterial, SUITED, TARP, uniforms } from './shaders.js';
 import { DOCK, GARDEN, LAB, PIECES, screw, screws } from './station.js';
 
 /** Acht Einstellungen: Blick nach oben, der große Raum setzt auf, alles hängt, verschrauben, Baum und Kuppel, abpumpen, Lichter, die ganze Station */
@@ -82,13 +82,61 @@ export class Assembly {
     this.rig = env.meridian.rigging(); for (const [mesh] of this.rig) this.group.add(mesh);
     this.water = new T.Mesh(new T.CircleGeometry(1, 72).rotateX(-Math.PI / 2), new T.ShaderMaterial({ ...SURFACE, transparent: true, depthWrite: false, side: T.DoubleSide, uniforms: { uTime: uniforms.uTime, tCaustic: uniforms.tCaustic, uSize: { value: 1 }, uFade: { value: 1 } } })); this.water.renderOrder = 2; this.water.visible = false; here.add(this.water);
     this.drones = [0, 1, 2].map((id) => { const d = createDrone(id); if (id === 1) d.paint.color.set('#e8b52c'); d.group.scale.setScalar(0.82); d.mark.visible = false; d.group.traverse((o) => { o.frustumCulled = false; }); here.add(d.group); return d; });
-    this.crew = CREW.map(() => { const d = createDiver({ whole: true, dress: (c) => seaMaterial(c, { caustics: '0.6', skin: NEOPRENE }) }); d.group.scale.setScalar(0.62); here.add(d.group); return d; });
+    this.crew = CREW.map(() => { const d = createDiver({ whole: true, dress: (c) => seaMaterial(c, { caustics: '0.6', skin: SUITED }) }); d.group.scale.setScalar(0.62); here.add(d.group); return d; });
     this.glow = [0, 1].map(() => { const mesh = new T.Mesh(new T.PlaneGeometry(1, 1), new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, uniforms: { uPower: { value: 0 } }, vertexShader: 'varying vec2 vAt; void main() { vAt = uv * 2.0 - 1.0; gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position, 1.0); }',
       fragmentShader: 'varying vec2 vAt; uniform float uPower; void main() { float d = length(vAt); if (d > 1.0) discard; float soft = 1.0 - d; gl_FragColor = vec4((vec3(1.0, 0.72, 0.42) * pow(soft, 4.0) * 0.20 + vec3(3.2, 3.4, 4.0) * smoothstep(0.050, 0.012, d) + vec3(1.0, 0.85, 0.7) * exp(-abs(vAt.y) * 70.0) * soft * soft * 0.5) * uPower, 1.0); }' })); mesh.renderOrder = 6; here.add(mesh); return mesh; });
     // Am Flansch entlang läuft der Brenner
     const dx = GARDEN.x - LAB.x, dz = GARDEN.z - LAB.z, long = Math.hypot(dx, dz), ux = dx / long, uz = dz / long, seam = (t) => (a) => [LAB.x + ux * t - uz * Math.sin(a) * 0.29, 0.52 + Math.cos(a) * 0.29, LAB.z + uz * t + ux * Math.sin(a) * 0.29];
     this.seams = [seam(LAB.r * 0.96 + 0.022), seam(long - GARDEN.r * 0.96 - 0.022)];
-    this.set(0, 0);
+    this.set(0, 0); this.route();
+  }
+
+  /** Wo Drohne i zur Zeit s laut Plan ist (nach v) und wohin sie schaut (nach w). Ist sie zu sehen? */
+  plan(i, s, time) {
+    const task = FLIGHTS[i].find(([a, b]) => s >= a && s < b) ?? FLIGHTS[i].at(-1), [a, b, kind, what, one_, two, three] = task, { on } = hang(kind === 'guide' ? what : 'garden', s);
+    if (kind !== 'guide') { way(what, clamp((s - a) / (b - a), 0, 1), v); w.set(...one_); return true; }
+    const p = hang(what, s), [hx, hz, hy] = PIECES[what], landed = Math.max(0, s - LANDS[what]), away = 1 + 0.12 * Math.min(1, landed), turn = one_ + p.turn * 0.5 + Math.sin(time * 0.5 + i * 2) * 0.05;
+    v.set(hx + p.x * 0.8 + Math.sin(turn) * two * away, Math.max(three, (what === 'dome' ? 0.95 : 0) + three + (p.on ? p.y : 9)), hz + p.z * 0.8 + Math.cos(turn) * two * away); w.set(hx, (what === 'dome' ? 1.5 : hy) + (p.on ? p.y : 9), hz); return p.on || on;
+  }
+  /** Rechnet vorher aus, wie weit Drohnen und Taucher ausweichen müssen, damit nie etwas in etwas anderem steckt: für jede Zehntelsekunde ein Versatz, innerhalb einer Einstellung geglättet */
+  route() {
+    const rnd = random(5), dots = [], here = V(0, 0, 0), a = V(0, 0, 0), b = V(0, 0, 0), c = V(0, 0, 0), { meshes } = this.scene.environment.base;
+    for (const [mesh, count] of [[meshes[0], 4200], [meshes.at(-1), 900]]) {   // Punkte auf allen Blechen und Scheiben, nach Fläche verteilt
+      const { position: p, aStep } = (mesh.userData.coarse ?? mesh.geometry).attributes, index = (mesh.userData.coarse ?? mesh.geometry).index, n = index ? index.count : p.count, at = (k) => (index ? index.getX(k) : k), sums = [];
+      let all = 0; for (let k = 0; k < n; k += 3) { a.fromBufferAttribute(p, at(k)); b.fromBufferAttribute(p, at(k + 1)).sub(a); c.fromBufferAttribute(p, at(k + 2)).sub(a); all += b.cross(c).length(); sums.push(all); }
+      for (let i = 0, k = 0; i < count; i++) { const goal = (i + rnd()) / count * all; while (k < sums.length - 1 && sums[k] < goal) k++; let u = rnd(), t = rnd(); if (u + t > 1) { u = 1 - u; t = 1 - t; } a.fromBufferAttribute(p, at(k * 3)); b.fromBufferAttribute(p, at(k * 3 + 1)).sub(a); c.fromBufferAttribute(p, at(k * 3 + 2)).sub(a); a.addScaledVector(b, u).addScaledVector(c, t); dots.push([NAMES[Math.round(aStep.getX(at(k * 3)))], a.x, a.y, a.z]); }
+    }
+    const STEP = 0.1, steps = Math.ceil(SECONDS / STEP) + 1, FAR = 0.40, cloud = new Float32Array((dots.length + this.lines.length * 12) * 4); let used = 0;
+    this.offsets = [...FLIGHTS, ...CREW].map(() => new Float32Array(steps * 3));
+    const fixed = (i, s) => (i === 1 && s > CUT.light) || (i > 2 && s >= HOME[0]);   // wer anlegt oder durchs Tor schwimmt, bleibt auf seinem Weg
+    const raw = this.offsets.map(() => new Float32Array(steps * 3)), seen = this.offsets.map(() => new Uint8Array(steps));
+    for (let k = 0; k < steps; k++) {
+      const s = k * STEP, pose = {}; for (const name of NAMES) pose[name] = hang(name, s); used = 0;
+      const put = (x, y, z, r) => { cloud[used++] = x; cloud[used++] = y; cloud[used++] = z; cloud[used++] = r; };
+      for (const [name, x, y, z] of dots) { const p = pose[name]; if (!p.on || p.y > 9) continue; if (p.y === 0 && p.x === 0) put(x, y, z, FAR); else { where(name, p, x, y, z, here); put(here.x, here.y, here.z, FAR); } }
+      for (const { name, from, to, late } of this.lines) { const p = pose[name]; if (!p.on || p.y > 9 || s - LANDS[name] - late > 1) continue; where(name, p, ...from, a); where(name, p, ...to, b); for (let t = 0; t <= 8; t++) put(a.x + (b.x - a.x) * t / 8, a.y + (b.y - a.y) * t / 8, a.z + (b.z - a.z) * t / 8, 0.34); put(b.x, b.y + 0.42, b.z, 0.56); }
+      const others = [];
+      raw.forEach((out, i) => {
+        if (i < 3) { if (!this.plan(i, s, 0)) return; } else { const task = CREW[i - 3].find(([from, until]) => s >= from && s < until); if (!task) return; way(task[2], clamp((s - task[0]) / (task[1] - task[0]), 0, 1), v); }
+        seen[i][k] = 1; const x0 = v.x, y0 = v.y, z0 = v.z; if (fixed(i, s)) { others.push([x0, y0, z0]); return; }
+        let x = x0, y = y0, z = z0; if (k && seen[i][k - 1] && Math.abs(out[k * 3 - 3]) + Math.abs(out[k * 3 - 1]) > 0) { x += out[k * 3 - 3] * 0.9; y += out[k * 3 - 2] * 0.9; z += out[k * 3 - 1] * 0.9; }
+        for (let round = 0; round < 14; round++) {
+          let px = 0, py = 0, pz = 0, worst = 0; const push = (dx, dy, dz, r) => { const d2 = dx * dx + dy * dy + dz * dz; if (d2 >= r * r) return; const d = Math.sqrt(d2) || 1e-3, deep = r - d; if (deep > worst) worst = deep; px += dx / d * deep; py += dy / d * deep * 0.6; pz += dz / d * deep; };
+          for (let j = 0; j < used; j += 4) { const dx = x - cloud[j], dz = z - cloud[j + 2]; if (dx > 0.6 || dx < -0.6 || dz > 0.6 || dz < -0.6) continue; push(dx, y - cloud[j + 1], dz, cloud[j + 3]); }
+          for (const [ox, oy, oz] of others) push(x - ox, y - oy, z - oz, 0.78);
+          if (worst < 0.004) break; const far = Math.hypot(px, py, pz) || 1; x += px / far * (worst + 0.004); y += py / far * (worst + 0.004); z += pz / far * (worst + 0.004); y = Math.max(y, this.ground(x, z) + 0.30);
+        }
+        out[k * 3] = x - x0; out[k * 3 + 1] = y - y0; out[k * 3 + 2] = z - z0; others.push([x, y, z]);
+      });
+    }
+    // Glätten, ohne über einen Schnitt hinweg zu verwischen
+    const cuts = Object.values(CUT), shot = (k) => cuts.findIndex((t, i) => k * STEP + 1e-6 >= t && k * STEP + 1e-6 < (cuts[i + 1] ?? 99));
+    this.offsets.forEach((out, i) => { for (let k = 0; k < steps; k++) { let all = 0; for (let j = Math.max(0, k - 7); j <= Math.min(steps - 1, k + 7); j++) { if (!seen[i][j] || shot(j) !== shot(k)) continue; const f = Math.exp(-(((j - k) / 4) ** 2)); all += f; for (let q_ = 0; q_ < 3; q_++) out[k * 3 + q_] += raw[i][j * 3 + q_] * f; } if (all) for (let q_ = 0; q_ < 3; q_++) out[k * 3 + q_] /= all; } });
+  }
+  /** Versatz aus route() auf p anwenden */
+  dodge(i, s, p) {
+    const out = this.offsets[i], x = clamp(s * 10, 0, out.length / 3 - 1.001), k = Math.floor(x), t = x - k, cut = Object.values(CUT).some((c_) => c_ > k / 10 + 1e-6 && c_ <= (k + 1) / 10 + 1e-6), u = cut ? (s >= (k + 1) / 10 ? 1 : 0) : t;
+    p.x += lerp(out[k * 3], out[k * 3 + 3], u); p.y += lerp(out[k * 3 + 1], out[k * 3 + 4], u); p.z += lerp(out[k * 3 + 2], out[k * 3 + 5], u); return p;
   }
 
   ground(x, z) { return this.scene.environment.height(this.at.x + x, this.at.z + z) - this.at.y; }
@@ -132,6 +180,7 @@ export class Assembly {
   set(s, time) {
     const { base } = this.scene.environment, { look } = base, pose = {};
     for (const name of NAMES) { const p = pose[name] = hang(name, s); base.place(name, p.x, p.y, p.z, p.lean, p.turn, p.on); }
+    look.uGreen.value = s >= CUT.light ? 1 : 0;   // gepflanzt wird erst, wenn die Kuppel dicht und das Wasser draußen ist
     look.uLit.value = smooth(s, ...LIGHTS); look.uCrew.value = smooth(s, LIGHTS[0] + 1.2, LIGHTS[0] + 3.4); look.uDry.value.set(...DRAIN.map(([a, b]) => smooth(s, a, b)));
     // Seile und Ballons: straff bis zum Aufsetzen, dann klinkt sich einer nach dem anderen aus und steigt auf
     this.lines.forEach(({ name, from, to, late, seed }, i) => {
@@ -155,12 +204,9 @@ export class Assembly {
 
   /** Drohnen und Taucher */
   people(s, dt, time) {
+    for (const d of this.crew) d.equip();
     this.drones.forEach((d, i) => {
-      const task = FLIGHTS[i].find(([a, b]) => s >= a && s < b) ?? FLIGHTS[i].at(-1), [a, b, kind, what, one_, two, three] = task, g = d.group, { on } = hang(kind === 'guide' ? what : 'garden', s); let aim;
-      if (kind === 'guide') {
-        const p = hang(what, s), [hx, hz, hy] = PIECES[what], landed = Math.max(0, s - LANDS[what]), away = 1 + 0.12 * Math.min(1, landed), turn = one_ + p.turn * 0.5 + Math.sin(time * 0.5 + i * 2) * 0.05;
-        v.set(hx + p.x * 0.8 + Math.sin(turn) * two * away, Math.max(three, (what === 'dome' ? 0.95 : 0) + three + (p.on ? p.y : 9)), hz + p.z * 0.8 + Math.cos(turn) * two * away); aim = w.set(hx, (what === 'dome' ? 1.5 : hy) + (p.on ? p.y : 9), hz); g.visible = p.on || on;
-      } else { way(what, clamp((s - a) / (b - a), 0, 1), v); aim = w.set(...one_); g.visible = true; }
+      const g = d.group, aim = w; g.visible = this.plan(i, s, time); this.dodge(i, s, v);
       v.y += Math.sin(time * 1.4 + i * 2.1) * 0.022; v.x += Math.sin(time * 0.9 + i) * 0.015;
       if (i === 1 && s > CUT.back - 0.2) { v.y -= Math.sin(time * 1.4 + i * 2.1) * 0.022 * smooth(s, CUT.back - 0.2, CUT.back + 0.5); v.x -= Math.sin(time * 0.9 + i) * 0.015 * smooth(s, CUT.back - 0.2, CUT.back + 0.5); g.visible = s < LANDS.guest; }   // sie legt an und bleibt
       const speed = dt > 0 ? g.position.distanceTo(v) / dt : 0, jumped = speed > 9, yaw = Math.atan2(aim.x - v.x, aim.z - v.z), pitch = Math.atan2(v.y - aim.y, Math.hypot(aim.x - v.x, aim.z - v.z));
@@ -170,7 +216,7 @@ export class Assembly {
     });
     this.crew.forEach((d, i) => {
       const task = CREW[i].find(([a, b]) => s >= a && s < b), g = d.group; g.visible = Boolean(task); if (!task) return;
-      const [a, b, points, aim, stand] = task, u = clamp((s - a) / (b - a), 0, 1); way(points, u, v); const ahead = way(points, Math.min(1, u + 0.02), V(0, 0, 0)), old = g.position.clone();
+      const [a, b, points, aim, stand] = task, u = clamp((s - a) / (b - a), 0, 1); way(points, u, v); this.dodge(i + 3, s, v); const ahead = way(points, Math.min(1, u + 0.02), V(0, 0, 0)), old = g.position.clone();
       if (aim) {   // im Wasser schwebend, mit den Armen gibt man Zeichen: tiefer, tiefer, halt
         v.y = Math.max(v.y, this.ground(v.x, v.z) + 0.30) + Math.sin(time * 1.1 + i) * 0.015; g.position.copy(v); g.rotation.set(0.10 * (1 - stand), Math.atan2(aim[0] - v.x, aim[2] - v.z), 0, 'YXZ'); d.kick(time + i, 0.22, stand);
         const next = Object.entries(LANDS).filter(([name]) => PIECES[name][4]).reduce((best, [, at]) => (at > s - 0.8 && at < best ? at : best), 99) - s, halt = smooth(next, 0.9, 0.3) * 0 + (next < 0.7 ? smooth(next, 0.7, 0.35) || 1 - smooth(next, 0.35, 0.7) : 0), beat = 0.5 + 0.5 * Math.sin(time * 2.6 + i);

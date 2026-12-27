@@ -159,17 +159,23 @@ function garland(a, b, sag, n, bulb, from = 1) {
   for (let i = from; i < n; i++) { const [body, glow] = bulb(i, at(i / n)); steel.push(...body); light.push(...glow); }
   return { steel, light };
 }
-/** Wo die Ketten am Turm festgemacht sind */
-const masthead = (env, berth) => { const [x, z] = beside(berth, 0.45, 0); return [x, env.height(...berth.at) + berth.lift + 1.8, z]; };
+/** Wo die Ketten am Turm festgemacht sind: erst an einer Öse auf seinem Rand, später mit einer Schelle am Funkmast */
+const EYE = [0.62, 1.66, -0.28], CLAMP = [0.10, 2.06, -0.12];
+const masthead = (env, berth, at = CLAMP) => { const [x, z] = beside(berth, at[0], at[2]); return [x, env.height(...berth.at) + berth.lift + at[1], z]; };
+/** Schelle oder Öse, an der die Leine wirklich hängt */
+const holdfast = ([x, y, z], low) => (low ? [strut([x, y - 0.12, z], [x, y - 0.02, z], 0.009, steel, 8), ring(0.020, 0.006, steel, [x, y, z])] : [can(0.030, 0.030, 0.045, steel, [x, y, z], [0, 0, 0], 16), ring(0.036, 0.006, steel, [x, y, z], flat), ring(0.017, 0.005, steel, [x + 0.045, y - 0.004, z])]);
 function lights(env) {   // in der Meridian brennt wieder Licht, und eine Kette reicht bis hinüber zum Felsbogen
-  return garland(masthead(env, BERTHS[0]), [2.05, 3.0, -11.5], 0.62, 17, (i, q) => [[can(0.022, 0.030, 0.05, dark, [q.x, q.y - 0.035, q.z], [0, 0, 0], 10)], [ball(0.052, i % 3 ? '#ffc56a' : '#ffe6b0', [q.x, q.y - 0.09, q.z], [1, 1.2, 1])]]);
+  const eye = masthead(env, BERTHS[0], EYE), chain = garland(eye, [2.05, 3.0, -11.5], 0.62, 17, (i, q) => [[can(0.022, 0.030, 0.05, dark, [q.x, q.y - 0.035, q.z], [0, 0, 0], 10)], [ball(0.052, i % 3 ? '#ffc56a' : '#ffe6b0', [q.x, q.y - 0.09, q.z], [1, 1.2, 1])]]);
+  chain.steel.push(...holdfast(eye, true)); return chain;
 }
 const MASTS = [[-0.42, -8.50, 1.75, -0.42], [3.42, -7.02, 1.32, -0.47]];   // Platz, Höhe des Seils, Boden
+const WIRE = '#1d2429';   // Gestell der Lampions, auf „Tiefsee“ gibt es dafür ein feineres (finery.js)
 const LAMPIONS = ['#e2503a', '#f0a03a', '#3fb8a8', '#8a6be0', '#e87a9a'];
 function lampions(env) {   // bunte Papierlaternen vom Turm bis zu einem Mast bei der Muschelbank
-  const paper = (i, q) => { const c = new T.Color(LAMPIONS[i % 5]).multiplyScalar(0.8), y = q.y - 0.17, r = 0.115; return [[can(0.045, 0.045, 0.02, dark, [q.x, y + r * 0.86, q.z], [0, 0, 0], 12), can(0.045, 0.045, 0.02, dark, [q.x, y - r * 0.86, q.z], [0, 0, 0], 12), ...[-0.5, 0, 0.5].map((k) => ring(Math.sqrt(1 - k * k * 0.8) * r * 1.02, 0.004, dark, [q.x, y + k * r * 1.2, q.z], flat))], [ball(r, c, [q.x, y, q.z], [1, 0.92, 1])]]; };
+  const paper = (i, q) => { const c = new T.Color(LAMPIONS[i % 5]).multiplyScalar(0.8), y = q.y - 0.17, r = 0.115; return [[strut([q.x, y + r * 0.86, q.z], [q.x, q.y, q.z], 0.005, WIRE, 6), can(0.045, 0.045, 0.02, WIRE, [q.x, y + r * 0.86, q.z], [0, 0, 0], 12), can(0.045, 0.045, 0.02, WIRE, [q.x, y - r * 0.86, q.z], [0, 0, 0], 12), ...[-0.5, 0, 0.5].map((k) => ring(Math.sqrt(1 - k * k * 0.8) * r * 1.02, 0.004, WIRE, [q.x, y + k * r * 1.2, q.z], flat))], [ball(r, c, [q.x, y, q.z], [1, 0.92, 1])]]; };
   const m = MASTS.map(([x, z, h]) => [x, h, z]), a = garland(masthead(env, BERTHS[1]), m[0], 0.32, 8, paper, 2), b = garland(m[0], m[1], 0.34, 8, (i, q) => paper(i + 2, q));
   const hung = [[masthead(env, BERTHS[1]), m[0], 0.32, 2, 0], [m[0], m[1], 0.34, 1, 2]].flatMap(([p, q, sag, from, more]) => Array.from({ length: 8 - from }, (_, k) => { const t = (k + from) / 8, c = V(...p).lerp(V(...q), t); return [c.x, c.y - sag * Math.sin(t * Math.PI) - 0.17, c.z, LAMPIONS[(k + from + more) % 5]]; }));
+  a.steel.push(...holdfast(masthead(env, BERTHS[1])));
   for (const [x, z, h, low] of MASTS) a.steel.push(strut([x, low - 0.1, z], [x, h + 0.06, z], 0.028, wood, 8), ball(0.045, brass, [x, h + 0.08, z]), can(0.11, 0.15, 0.09, dark, [x, low + 0.03, z]));
   return { steel: [...a.steel, ...b.steel], light: [...a.light, ...b.light], ...(toys.mark ? { paper: hung } : {}) };   // die Orte braucht nur Finery
 }
@@ -351,7 +357,7 @@ export const THINGS = [
   { to: 'part_nodules', make: skiff, sight: 'skiff', at: [0.35, -5.95], turn: -0.77, keep: [2.2, 1.6, 1.15] },   // danach steht dort das Gestell für die Funkboje
   { from: 'first_move', to: 'mussel_bed', make: lantern, sight: 'lantern', at: [-0.58, -7.98], turn: -0.6, keep: [1.6, 0.35, 0.35] }, { from: 'mussel_bed', make: lantern, sight: 'lantern', at: [-0.98, -7.72], turn: 0.3, keep: [1.6, 0.35, 0.35] },
   { to: 'mussel_bed', make: (env) => lead(env, 0, [[-0.10, -0.30]]), at: BOX }, { from: 'mussel_bed', make: (env) => lead(env, 1, [[-0.02, -0.80], [-0.26, -0.55], [-0.12, -0.36]]), at: BOX },
-  { make: deck.coaming }, { from: 'first_drill', to: 'own_file', make: plans, sight: 'plans', at: [-4.25, -7.6], turn: 0.05 },
+  { make: deck.coaming, fine: 'coaming' }, { from: 'first_drill', to: 'own_file', make: plans, sight: 'plans', at: [-4.25, -7.6], turn: 0.05 },
   { from: 'edge', make: floodlight, sight: 'floodlight', at: [-5.15, -7.30], turn: -0.22, size: 0.66 },
   { from: 'edge', to: 'part_pearls', make: posts, sight: 'posts', at: [-7.05, -6.55], turn: -0.08, size: 0.9 }, { from: 'part_pearls', make: posts, sight: 'posts', at: [-9.35, -6.65], turn: -0.05, size: 0.9 },   // die Werkbank braucht den Platz
   { from: 'first_crystal', make: crevice, sight: 'crevice', at: [-1.78, -7.10], turn: 0.08, keep: [1.3, 1.2, 0.9] },
@@ -591,7 +597,7 @@ export class Meridian {
   /** Tiefsee: Muscheln und Segeltuch in echt, siehe finery.js */
   refine(on) {
     if (on && !this.finery) { this.finery = new Finery(this.yard, this.env.steel, (thing) => this.raw(thing)); if (this.things) this.finery.set(this.things); }
-    if (on && !this.fins) { this.stand = { legs: fitting('legs', this.fittings), saddles: fitting('saddles', this.fittings) }; this.boat.add(this.fins = fitting('planes', this.hull), ...Object.values(this.stand)); const { ship, propeller } = this; ship.geometry.userData.better = () => named('yard-hull'); propeller.geometry.userData.better = screw; }
+    if (on && !this.fins) { this.stand = { legs: fitting('legs', this.fittings), saddles: fitting('saddles', this.fittings), coaming: fitting('coaming', this.fittings) }; this.boat.add(this.fins = fitting('planes', this.hull), ...Object.values(this.stand)); const { ship, propeller } = this; ship.geometry.userData.better = () => named('yard-hull'); propeller.geometry.userData.better = screw; this.lid.geometry.userData.better = () => named('yard-lid'); }
     this.fine = on; this.propeller.visible = on || this.now.spin > 0; if (this.fins) { this.fins.visible = on; for (const [name, mesh] of Object.entries(this.stand)) mesh.visible = on && this.fitted(name); }
     if (on && !this.rails) this.boat.add(this.rails = towerFittings(this.fittings), this.guard_ = fitting('rail', this.fittings), this.growth = fitting('growth', settlers({ uMoss: this.look.uMoss, uAge: this.sprout })), this.bunting = bunting());
     if (this.finery) this.finery.group.visible = this.rails.visible = this.guard_.visible = this.growth.visible = on;

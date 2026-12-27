@@ -3,7 +3,7 @@
 import * as T from '../vendor/three.js';
 
 export const ROOMS = ['engine', 'bunks', 'galley', 'study', 'bridge', 'library', 'lab', 'commons'];
-export const quarters = { tRoom: { value: null } };
+export const quarters = { tRoom: { value: null }, tCrew: { value: null } };
 export const furnished = () => Boolean(quarters.tRoom.value);
 const WIDE = 1024, HIGH = 896;
 let loading = null;
@@ -22,6 +22,8 @@ export const loadQuarters = (renderer) => loading ??= (async () => {
   const t = new T.DataArrayTexture(data, WIDE, HIGH, all);
   Object.assign(t, { magFilter: T.LinearFilter, minFilter: T.LinearMipmapLinearFilter, generateMipmaps: true, anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()), needsUpdate: true });
   t.onUpdate = () => { t.image.data = null; };
+  // Die Bewohner: neun Bilder auf einem Bogen, siehe richpack/crew.py
+  const people = new T.Texture(await createImageBitmap(await (await fetch('/rich/crew.webp')).blob(), { premultiplyAlpha: 'none' })); Object.assign(people, { flipY: false, colorSpace: T.SRGBColorSpace, minFilter: T.LinearMipmapLinearFilter, anisotropy: 4, needsUpdate: true }); quarters.tCrew.value = people;
   quarters.tRoom.value = t;
 })();
 
@@ -33,7 +35,7 @@ export const QUARTERS = /* glsl */`
 #ifndef RICH
 #define RICH
 #endif
-  uniform highp sampler2DArray tRoom; ${PANE_HEAD}
+  uniform highp sampler2DArray tRoom; uniform sampler2D tCrew; ${PANE_HEAD}
   vec3 waterColor(vec3 dir);   // steht weiter unten beim Nebel, siehe shaders.js
   const vec3 HALL = vec3(1.95, 1.70, 3.80); const float AWAY = 3.2;
   float grain(vec2 p) { vec2 i = floor(p), f = fract(p); f *= f * (3.0 - 2.0 * f); vec4 h = fract(sin(vec4(dot(i, vec2(127.1, 311.7)), dot(i + vec2(1, 0), vec2(127.1, 311.7)), dot(i + vec2(0, 1), vec2(127.1, 311.7)), dot(i + vec2(1, 1), vec2(127.1, 311.7)))) * 43758.5453); return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y); }
@@ -69,24 +71,10 @@ export const QUARTERS = /* glsl */`
     vec3 algae = mix(vec3(0.045, 0.060, 0.030), vec3(0.16, 0.15, 0.10), grain(w * 23.0)) * (waterColor(vec3(0.0, 1.0, 0.0)) * 1.2 * dim + vec3(0.30, 0.20, 0.10) * on * 0.6);
     c = mix(c, algae, crust * 0.92); return c * (1.0 - 0.55 * smoothstep(0.90, 1.0, r));
   }
-  /** Gestalt im Gegenlicht: x Deckung, y Saum aus Licht */
-  float egg(vec2 p, vec2 s) { return (length(p / s) - 1.0) * min(s.x, s.y); }
-  float melt(float a, float b, float k) { float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0); return mix(b, a, h) - k * h * (1.0 - h); }
-  float limb(vec2 p, vec2 a, vec2 b, float ra, float rb) { vec2 u = p - a, d = b - a; float h = clamp(dot(u, d) / dot(d, d), 0.0, 1.0); return length(u - d * h) - mix(ra, rb, h); }
-  vec2 shade(vec2 m, float kind, float wave, float soft) {
-    float head = egg(m, vec2(0.150, 0.195)); head = melt(head, egg(m - vec2(0.0, -0.09), vec2(0.115, 0.13)), 0.05);
-    if (kind < 0.35) { head = melt(head, egg(m - vec2(0.0, 0.085), vec2(0.172, 0.135)), 0.02); head = min(head, length(m - vec2(0.01, 0.235)) - 0.035); }                 // Wollmütze mit Bommel
-    else if (kind < 0.7) { head = melt(head, egg(m - vec2(0.0, 0.03), vec2(0.185, 0.205)), 0.04); head = melt(head, limb(m, vec2(-0.15, -0.02), vec2(-0.16, -0.30), 0.06, 0.045), 0.05); head = melt(head, limb(m, vec2(0.15, -0.02), vec2(0.165, -0.28), 0.06, 0.05), 0.05); }   // lange Haare
-    else head = melt(head, egg(m - vec2(0.02, 0.06), vec2(0.168, 0.165)), 0.03);
-    float body = limb(m, vec2(0.0, -0.10), vec2(0.0, -0.34), 0.078, 0.095); body = melt(body, limb(m, vec2(-0.27, -0.50), vec2(0.27, -0.50), 0.135, 0.135), 0.13); body = melt(body, limb(m, vec2(0.0, -0.62), vec2(0.0, -1.5), 0.34, 0.33), 0.10);
-    float all = melt(head, body, 0.03);
-    if (wave > -5.0) { vec2 e = vec2(0.47, -0.62), h = e + 0.44 * vec2(sin(wave), cos(wave)), o = normalize(h - e), s = vec2(o.y, -o.x); float arm = min(limb(m, vec2(0.30, -0.52), e, 0.095, 0.075), limb(m, e, h, 0.072, 0.045)); arm = melt(arm, limb(m, h, h + o * 0.07, 0.048, 0.046), 0.02);
-      for (float i = -1.5; i < 2.0; i++) arm = min(arm, limb(m, h + o * 0.08 + s * i * 0.026, h + o * (0.185 - 0.010 * i * i) + s * i * 0.040, 0.0135, 0.011)); arm = min(arm, limb(m, h - s * 0.03, h + o * 0.075 - s * 0.092, 0.016, 0.012)); all = min(all, arm); }
-    return vec2(smoothstep(soft, -soft, all), smoothstep(-0.055, -0.004, all));
-  }
+  /** Ein Mensch als Foto. m: 0/0 ist die Mitte des Kopfes, 1 sind 66 cm. wave: so weit neigt sich der winkende Unterarm, unter -5 hängt er */
+  vec4 crew(vec2 m, float tile) { vec2 p = (m + vec2(0.8, 1.1)) / 1.6; float in_ = step(0.004, min(min(p.x, 1.0 - p.x), 1.0 - p.y)); p = clamp(p, 0.004, 0.996); p.y = 1.0 - p.y; return texture2D(tCrew, (vec2(mod(tile, 3.0), floor(tile / 3.0 + 0.01)) + p) / 3.0) * vec4(1.0, 1.0, 1.0, in_); }
   vec3 guest(vec3 c, vec2 m, float kind, float wave, float soft) {
-    vec2 s = shade(m, kind, wave, soft + 0.012); float side = 0.5 + 0.5 * clamp(m.x * 3.0, -1.0, 1.0);
-    vec3 cloth = (kind < 0.35 ? vec3(0.10, 0.032, 0.022) : kind < 0.7 ? vec3(0.022, 0.045, 0.055) : vec3(0.075, 0.052, 0.022)) * (0.55 + 0.45 * side) * (0.9 + 0.2 * sin(m.y * 95.0) * step(m.y, -0.30)), skin = vec3(0.070, 0.038, 0.024) * (0.5 + 0.8 * side);
-    vec3 body = mix(cloth, skin, smoothstep(-0.29, -0.25, m.y)) + vec3(1.0, 0.66, 0.38) * 0.30 * pow(s.y, 5.0) * side * side;
-    return mix(c, body, s.x);
+    float who = kind < 0.35 ? 0.0 : kind < 0.7 ? 1.0 : 2.0, up = step(-5.0, wave); vec4 s = crew(m, who + 3.0 * up); c = mix(c, s.rgb * 1.15, s.a);
+    if (up > 0.5) { const vec2 ELBOW = vec2(0.47, -0.62); vec2 d = m - ELBOW; float a = cos(wave), b = sin(wave); vec4 arm = crew(vec2(d.x * a - d.y * b, d.x * b + d.y * a) + ELBOW, 6.0 + who); c = mix(c, arm.rgb * 1.15, arm.a); }
+    return c;
   }`;

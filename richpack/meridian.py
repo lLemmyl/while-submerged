@@ -154,7 +154,8 @@ def tower(b):
     # Wulst am oberen Rand, dahinter eine Wanne mit Gräting
     t = np.linspace(0, TAU, 200); ring = lambda r, y: np.stack([0.45 + 1.7 * r * np.cos(t), np.full(200, y), 0.85 * r * np.sin(t)], 1); rows = [(0.361, 1.548), (0.371, 1.556), (0.374, 1.568), (0.369, 1.580), (0.358, 1.583), (0.349, 1.577), (0.346, 1.566), (0.345, 1.532)]; P = np.concatenate([ring(r, y) for r, y in rows]); k = np.arange(199); F = np.concatenate([np.stack([i * 200 + k, (i + 1) * 200 + k, (i + 1) * 200 + k + 1], 1) for i in range(7)] + [np.stack([i * 200 + k, (i + 1) * 200 + k + 1, i * 200 + k + 1], 1) for i in range(7)]); e = P[F]; mid = e.mean(1) - [0.45, 1.565, 0]
     want = np.cross(e[:, 1] - e[:, 0], e[:, 2] - e[:, 0]); cen = np.stack([1.7 * 0.360 * np.cos(np.arctan2(mid[:, 2] / 0.85, mid[:, 0] / 1.7)), np.zeros(len(mid)), 0.85 * 0.360 * np.sin(np.arctan2(mid[:, 2] / 0.85, mid[:, 0] / 1.7))], 1); F = F if (want * (mid - cen)).sum() > 0 else F[:, ::-1]; b.raw(P, F, np.repeat((PALE * 0.85)[None], len(P), 0), 0.15)
-    r = np.linspace(0, 0.345, 9); P = np.concatenate([ring(q, 1.540) for q in r]); F = np.concatenate([np.stack([i * 200 + k, (i + 1) * 200 + k + 1, (i + 1) * 200 + k], 1) for i in range(8)] + [np.stack([i * 200 + k, i * 200 + k + 1, (i + 1) * 200 + k + 1], 1) for i in range(8)]); e = P[F]; F = F if np.cross(e[:, 1] - e[:, 0], e[:, 2] - e[:, 0])[:, 1].sum() > 0 else F[:, ::-1]; b.raw(P, F, np.repeat((DARK * 0.8)[None], len(P), 0))
+    r = np.linspace(0, 0.345, 9); P = np.concatenate([np.stack([(0.50 + 0.206 * np.cos(t)) * (1 - w) + (0.45 + 1.7 * 0.345 * np.cos(t)) * w, np.full(200, 1.540), 0.206 * np.sin(t) * (1 - w) + 0.85 * 0.345 * np.sin(t) * w], 1) for w in np.linspace(0, 1, 9)]);   # in der Mitte bleibt der Schacht der Luke frei
+    F = np.concatenate([np.stack([i * 200 + k, (i + 1) * 200 + k + 1, (i + 1) * 200 + k], 1) for i in range(8)] + [np.stack([i * 200 + k, i * 200 + k + 1, (i + 1) * 200 + k + 1], 1) for i in range(8)]); e = P[F]; F = F if np.cross(e[:, 1] - e[:, 0], e[:, 2] - e[:, 0])[:, 1].sum() > 0 else F[:, ::-1]; b.raw(P, F, np.repeat((DARK * 0.8)[None], len(P), 0))
     for z in np.arange(-0.27, 0.28, 0.030):   # Gräting: Latten längs, darunter Querhölzer
         long = 1.7 * math.sqrt(max(0, 0.338 ** 2 - (z / 0.85) ** 2)); hole = math.sqrt(max(0, 0.262 ** 2 - z ** 2)); mast = math.sqrt(max(0, 0.075 ** 2 - z ** 2)); runs = [(0.45 - long, 0.50 - hole), (0.50 + hole, 0.45 + long)] if hole else [(0.45 - long, 0.45 + long)]
         for x0, x1 in runs:
@@ -205,6 +206,73 @@ def deckwork(b):
             t = np.linspace(-0.4, math.pi + 0.9, 40) if s > 0 else np.linspace(0.4, -math.pi - 0.9, 40)
             for w in (-0.020, 0.020): b.put(hose([(x + w, y + (r + 0.006) * math.cos(v), s * z + (r + 0.006) * math.sin(v)) for v in np.linspace(-0.6, math.pi + 0.4, 14) * s], 0.0085, 50, 0, 8), DARK * 1.5, 0, 0.2)
             b.put(block((x, -0.645, s * 0.475), (0.032, 0.085, 0.020), 0.005, (s * 0.62, 0, 0)), HULL * 0.9, 0, 0.4)
+
+
+CREAM_, RUBBER, WARN = map(paint, ("#b9b299", "#15181a", "#9c3a26"))
+HATCH_X = 0.50
+
+
+def make_coaming():
+    """Die Luke: Flansch mit Schrauben, Süll mit Dichtkante, innen ein weiß gestrichener Schacht mit Leiter bis hinunter ins Boot"""
+    b = Ship(); at = (HATCH_X, 0, 0); g = np.random.default_rng(21)
+    b.put(lathe([(0.206, 1.5480), (0.262, 1.5480), (0.2640, 1.5500), (0.2640, 1.5600), (0.2620, 1.5625), (0.2360, 1.5630), (0.2290, 1.5665), (0.2255, 1.5740), (0.2240, 1.5900), (0.2240, 1.6120), (0.2275, 1.6160), (0.2290, 1.6210), (0.2275, 1.6260), (0.2220, 1.6290), (0.2160, 1.6300), (0.2120, 1.6320), (0.2105, 1.6400)], 220, at), DARK * 1.7, 0.0015, 0.30)
+    b.put(lathe([(0.2105, 1.6390), (0.2098, 1.6450), (0.2070, 1.6475), (0.2010, 1.6478), (0.1975, 1.6455), (0.1960, 1.6400), (0.1955, 1.6300)], 220, at), STEEL * 0.75, 0.0006, 0.10)   # blanke Dichtkante, vom Gummi des Deckels poliert
+    for low, high, tone in ((1.18, 1.6305, 1.0), (0.86, 1.1815, 0.92)):
+        ys = np.linspace(high, low, 40); wear = lambda a, h: 1 + 0.002 * np.sin(a * 7 + h * 9); m = lathe([(0.1955, y) for y in ys], 180, at, wave=wear); m.f = np.asarray(m.f)[:, ::-1]; p = m.p; n = fbm(p * 9, 4, 9); flake = smooth(n + 0.25 * smooth(p[:, 1], 1.45, 0.86), 0.20, 0.26)[:, None]; c = CREAM_ * tone * (0.86 + 0.3 * fbm(p * 4, 3, 2))[:, None] * (1 - flake) + RUST * 0.8 * flake; b.raw(p, m.f, c, np.clip(0.15 + 0.5 * flake[:, 0], 0, 1))
+    for y in (1.605, 1.1815): b.put(lathe([(0.1955, y + 0.012), (0.1905, y + 0.010), (0.1905, y - 0.010), (0.1955, y - 0.012)], 180, at), CREAM_ * 0.8, 0, 0.35)
+    for y in (1.585, 1.205, 1.158):   # Nieten innen
+        a = np.arange(0, TAU, TAU / 34); n = -np.stack([np.cos(a), 0 * a, np.sin(a)], 1); b.many(rivet(10), np.stack([HATCH_X + 0.1950 * np.cos(a), np.full(len(a), y), 0.1950 * np.sin(a)], 1), n, np.full(len(a), 0.0065), g.uniform(0, 6, len(a)), np.repeat((CREAM_ * 0.85)[None], len(a), 0), 0.3)
+    a = np.arange(0, TAU, TAU / 24) + 0.13; b.many(hexbolt(), np.stack([HATCH_X + 0.2500 * np.cos(a), np.full(24, 1.5615), 0.2500 * np.sin(a)], 1), np.tile([0.0, 1, 0], (24, 1)), np.full(24, 0.0078), g.uniform(0, 6, 24), np.repeat((STEEL * 0.42)[None], 24, 0), 0.35)
+    # Leiter an der Seite des Scharniers: runde Sprossen zwischen zwei Holmen, die Tritte sind blank gelaufen
+    for s in (-1, 1):
+        b.put(hose([(HATCH_X + s * 0.088, 1.560, -0.172), (HATCH_X + s * 0.088, 1.545, -0.150), (HATCH_X + s * 0.088, 1.50, -0.143), (HATCH_X + s * 0.088, 1.20, -0.143), (HATCH_X + s * 0.088, 1.00, -0.143), (HATCH_X + s * 0.088, 0.86, -0.143)], 0.0085, 90, sides=16), STEEL * 0.5, 0.0004, 0.25)
+        for y in (1.42, 1.17, 0.93): b.put(block((HATCH_X + s * 0.088, y, -0.158), (0.0065, 0.011, 0.018), 0.002), STEEL * 0.45, 0, 0.4)
+    for y in np.arange(0.92, 1.52, 0.118):
+        x = np.linspace(-0.088, 0.088, 60); m = tri(tube(np.stack([HATCH_X + x, np.full(60, y), np.full(60, -0.143)], 1), 0.0072 * (1 + 0.05 * np.sign(np.sin(x * 900)) * (np.abs(x) < 0.07)), 14)); worn = np.exp(-(((m.p[:, 0] - HATCH_X) / 0.05) ** 2))[:, None] * smooth(m.p[:, 1], y - 0.002, y + 0.005)[:, None]; b.raw(m.p, m.f, STEEL * (0.45 + 0.75 * worn), 0.2 * (1 - worn[:, 0]))
+    # Unten: Boden aus Holzrosten und ein Handlauf, der ins Boot führt
+    b.put(lathe([(0, 0.852), (0.198, 0.852)], 60, at), DARK * 0.6)
+    for x in np.arange(-0.17, 0.18, 0.034): long = math.sqrt(0.190 ** 2 - x * x); b.put(block((HATCH_X + x, 0.868, 0), (0.013, 0.008, long), 0.002), paint("#5b4630") * g.uniform(0.8, 1.2))
+    # Außen: zwei Handgriffe, Lagerböcke des Scharniers, Anschlag, Schmiernippel
+    for s in (-1, 1):
+        c = HATCH_X + s * 0.250; b.put(hose([(c, 1.563, -0.070), (c + s * 0.004, 1.590, -0.068), (c + s * 0.012, 1.606, -0.050), (c + s * 0.016, 1.610, 0.0), (c + s * 0.012, 1.606, 0.050), (c + s * 0.004, 1.590, 0.068), (c, 1.563, 0.070)], 0.0070, 80, sides=16), STEEL * 0.7, 0.0003, 0.2)
+        b.put(block((HATCH_X + s * 0.066, 1.6060, -0.246), (0.011, 0.045, 0.024), 0.005), DARK * 1.6, 0.0005, 0.35); b.put(lathe([(0, 0.0), (0.0105, 0.0), (0.0110, 0.0015), (0.0110, 0.0060), (0.0095, 0.0075), (0, 0.0075)], 6, (HATCH_X + s * 0.0775, 1.645, -0.225), "x") if s > 0 else lathe([(0, 0.0), (0.0105, 0.0), (0.0110, -0.0015), (0.0110, -0.0060), (0.0095, -0.0075), (0, -0.0075)], 6, (HATCH_X - 0.0775, 1.645, -0.225), "x"), STEEL * 0.7, 0, 0.3)
+    b.put(block((HATCH_X, 1.5700, -0.268), (0.085, 0.009, 0.034), 0.003), DARK * 1.5, 0.0005, 0.4)
+    b.store("coaming", 0.22)
+
+
+def make_lid():
+    """Der Deckel, Nullpunkt ist sein Scharnier: gewölbter Stahl, unten Dichtung, Rippen, Riegel mit Gestänge und das Handrad"""
+    b = Ship(); at = (0, 0, 0.225); g = np.random.default_rng(22)
+    b.put(lathe([(0.2160, 0.0065), (0.2185, 0.0090), (0.2190, 0.0160), (0.2170, 0.0215), (0.2110, 0.0235), (0.1960, 0.0245), (0.1880, 0.0275), (0.1700, 0.0370), (0.1450, 0.0465), (0.1150, 0.0540), (0.0800, 0.0590), (0.0400, 0.0615), (0, 0.0620)], 200, at), DARK * 1.75, 0.0016, 0.28)
+    inner = lathe([(0.2160, 0.0065), (0.2090, 0.0065), (0.2085, 0.0110), (0.1950, 0.0110), (0.1945, 0.0070), (0.1860, 0.0070), (0.1800, 0.0110), (0.1600, 0.0240), (0.1300, 0.0350), (0.0900, 0.0425), (0.0450, 0.0460), (0, 0.0465)], 200, at); n = fbm(inner.p * 11, 4, 4); flake = smooth(n, 0.21, 0.25)[:, None]; b.raw(inner.p, np.asarray(inner.f)[:, ::-1], CREAM_ * (0.88 + 0.3 * fbm(inner.p * 5, 3, 1))[:, None] * (1 - flake) + RUST * 0.7 * flake, 0.12 + 0.5 * flake[:, 0])
+    b.put(lathe([(0.2075, 0.0110), (0.2070, 0.0030), (0.2040, 0.0012), (0.2000, 0.0012), (0.1965, 0.0030), (0.1960, 0.0110)], 200, at), RUBBER * 1.2)
+    a = np.arange(0, TAU, TAU / 28) + 0.1; b.many(rivet(10), np.stack([0.2040 * np.cos(a), np.full(28, 0.0236), 0.225 + 0.2040 * np.sin(a)], 1), np.tile([0.0, 1, 0], (28, 1)), np.full(28, 0.0070), g.uniform(0, 6, 28), np.repeat((DARK * 1.7)[None], 28, 0), 0.3)
+    turn = lambda m, a, y=0.0: (setattr(m, "p", np.stack([m.p[:, 0] * math.cos(a) - m.p[:, 2] * math.sin(a), m.p[:, 1] + y, m.p[:, 0] * math.sin(a) + m.p[:, 2] * math.cos(a) + 0.225], 1)), m)[1]
+    for i in range(6):
+        a = i * TAU / 6 + 0.26
+        b.put(turn(block((0.112, 0.0250, 0), (0.062, 0.0110, 0.0035), 0.0015), a + TAU / 12), CREAM_ * 0.85, 0.0004, 0.35)   # Rippe
+        b.put(turn(block((0.166, 0.0045, 0), (0.0235, 0.0060, 0.0115), 0.003), a), STEEL * 0.62, 0.0003, 0.12); b.put(turn(block((0.146, 0.0120, 0), (0.0100, 0.0100, 0.0150), 0.003), a), CREAM_ * 0.7, 0.0003, 0.4)   # Riegel in seiner Führung
+        b.put(turn(hose([(0.030, 0.0030, 0.012), (0.090, 0.0040, 0.006), (0.145, 0.0045, 0.0)], 0.0046, 30, sides=12), a), STEEL * 0.72, 0, 0.15)
+        b.put(turn(lathe([(0, -0.0030), (0.0060, -0.0030), (0.0062, -0.0050), (0.0050, -0.0075), (0, -0.0078)], 14, (0.034, 0.0030, 0.012)), a), BRASS * 0.8, 0, 0)
+    b.put(lathe([(0, -0.0060), (0.0400, -0.0060), (0.0420, -0.0040), (0.0420, 0.0060), (0.0400, 0.0085), (0.0300, 0.0100), (0.0260, 0.0460)], 60, at), STEEL * 0.58, 0.0003, 0.15)
+    def wheel(r, y, thick, spokes, color, below):
+        t = np.linspace(0, TAU, 161); c = np.stack([r * np.cos(t), np.full(161, y), 0.225 + r * np.sin(t)], 1); m = tri(tube(c, np.full(161, thick), 18, cap=False)); chip = smooth(fbm(m.p * 26, 3, 7), 0.16, 0.20)[:, None]; b.raw(m.p, m.f, color * (1 - chip) + STEEL * 0.55 * chip, 0.1)
+        for i in range(spokes): k = i * TAU / spokes + 0.4; b.put(turn(hose([(0.010, y + below * 0.010, 0), (r * 0.5, y + below * 0.006, 0), (r, y, 0)], thick * 0.72, 24, sides=12), k), color * 0.95, 0.0002, 0.1)
+        b.put(lathe([(0, y - 0.010 - max(0, -below) * 0.004), (0.0150, y - 0.009), (0.0165, y), (0.0150, y + 0.011), (0, y + 0.012)], 32, at), STEEL * 0.6, 0, 0.1); b.put(lathe([(0.0085, min(y, 0.0)), (0.0085, max(y, 0.0))] if y < 0 else [(0.0095, 0.055), (0.0095, y)], 24, at), STEEL * 0.8)
+    wheel(0.080, -0.052, 0.0080, 5, WARN, 1.0)
+    # Scharnier: zwei Arme über den Deckel, Bolzen, Griff vorn, Anschlagpuffer
+    for s in (-1, 1): m = hose([(s * 0.042, 0.0, 0.0), (s * 0.042, 0.022, 0.006), (s * 0.044, 0.036, 0.028), (s * 0.048, 0.042, 0.070), (s * 0.050, 0.0555, 0.130)], 0.0125, 50, sides=16); b.put(m, DARK * 1.65, 0.0004, 0.3); b.put(lathe([(0.0085, s * 0.030), (0.0190, s * 0.030), (0.0200, s * 0.032), (0.0200, s * 0.053), (0.0190, s * 0.055), (0.0085, s * 0.055)], 30, (0, 0, 0), "x"), DARK * 1.5, 0.0002, 0.35)
+    b.put(lathe([(0, -0.079), (0.0082, -0.079), (0.0085, -0.078), (0.0085, 0.078), (0.0082, 0.079), (0, 0.079)], 24, (0, 0, 0), "x"), STEEL * 0.8, 0, 0.1)
+    spring = np.linspace(0, TAU * 7, 420); b.put(tri(tube(np.stack([-0.024 + 0.048 * spring / spring[-1], 0.0135 * np.cos(spring), 0.0135 * np.sin(spring)], 1), np.full(420, 0.0024), 8)), STEEL * 0.4, 0, 0.3)
+    b.put(hose([(-0.045, 0.0240, 0.418), (-0.043, 0.0420, 0.420), (-0.030, 0.0500, 0.421), (0.030, 0.0500, 0.421), (0.043, 0.0420, 0.420), (0.045, 0.0240, 0.418)], 0.0060, 60, sides=14), STEEL * 0.7, 0.0002, 0.2)
+    b.store("lid", 0.08)
+
+
+def make_lidwheel():
+    """Das Rad außen, dreht sich beim Öffnen mit. Nullpunkt ist seine Achse auf dem Deckel"""
+    b = Ship(); y = 0.028; t = np.linspace(0, TAU, 141); r = 0.066; m = tri(tube(np.stack([r * np.cos(t), np.full(141, y), r * np.sin(t)], 1), np.full(141, 0.0072), 18, cap=False)); chip = smooth(fbm(m.p * 30, 3, 5), 0.12, 0.17)[:, None]; b.raw(m.p, m.f, WARN * (1 - chip) + STEEL * 0.5 * chip, 0.15)
+    for i in range(4): k = i * TAU / 4; b.put(hose([(0.010 * math.cos(k), y - 0.004, 0.010 * math.sin(k)), (0.035 * math.cos(k), y - 0.006, 0.035 * math.sin(k)), (r * math.cos(k), y, r * math.sin(k))], 0.0052, 24, sides=12), WARN * 0.95, 0.0002, 0.1)
+    b.put(lathe([(0.030, -0.006), (0.030, 0.000), (0.026, 0.004), (0.0145, 0.006), (0.0145, y + 0.006), (0.0120, y + 0.009), (0, y + 0.0095)], 40), STEEL * 0.55, 0.0002, 0.3); b.store("lidwheel", 0.05)
 
 
 def make_hull():
@@ -282,4 +350,5 @@ def make_growth():
     np.savez(f"{d.TARGET}/yard-growth.npz", p=p, n=normals(m), f=m.f, ao=ao.astype(np.float32), worn=np.zeros(len(p), np.float32), a_color=np.clip(c, 0, 1).astype(np.float32), a_aGrow=np.concatenate([root, age[:, None]], 1).astype(np.float32)); print("NEU growth", len(f), "Dreiecke", len(p), flush=True)
 
 
-for job in JOBS_ or ["hull", "rail", "growth"]: globals()[f"make_{job}"]()
+if __name__ == "__main__":
+    for job in JOBS_ or ["hull", "rail", "dish", "growth"]: globals()[f"make_{job}"]()

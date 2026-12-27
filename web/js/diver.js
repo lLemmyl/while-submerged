@@ -3,21 +3,25 @@
 import * as T from '../vendor/three.js';
 import { ball, box, brass, can, cream, ring } from './forms.js';
 import { part, weld } from './models.js';
+import { named } from './polish.js';
+import { rich } from './shaders.js';
 
 const suit = '#c9622a', seam = '#8d3f1b', hood = '#22424c', coal = '#1c262c', skin = '#b98463';
+const A = new T.Vector3(), B = new T.Vector3(), C = new T.Vector3(), D = new T.Vector3(), M = new T.Matrix4(), N = new T.Matrix4(), Q = new T.Quaternion(), P = new T.Quaternion();
 const capsule = (r, length, color, at, turn = [0, 0, 0], scale = [1, 1, 1]) => part(new T.CapsuleGeometry(r, length, 8, 20), color, { at, turn, scale });
 const orb = (r, color, at, scale = [1, 1, 1]) => part(new T.SphereGeometry(r, 28, 20), color, { at, scale });
 const mesh = (parts, material) => new T.Mesh(weld(T.mergeGeometries(parts.map((g) => { g.deleteAttribute('uv'); return g; }))), material);
 
-export function createDiver({ whole = false, dress = (m) => m } = {}) {
+/** boots: Füßlinge statt Flossen, die gibt es nur auf der Stufe „Tiefsee“ */
+export function createDiver({ whole = false, boots = false, dress = (m) => m } = {}) {
   const cloth = dress(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.05 })), glass = new T.MeshStandardMaterial({ color: '#1d3a44', roughness: 0.05, metalness: 0.9, envMapIntensity: 2.2 });
   const group = new T.Group(), head = new T.Group(), arms = [-1, 1].map((s) => {
-    const shoulder = new T.Group(), elbow = new T.Group();
+    const shoulder = new T.Group(), elbow = new T.Group(), wrist = new T.Group(); wrist.position.y = -0.093; elbow.add(wrist);
     shoulder.position.set(s * 0.098, 0.215, 0); elbow.position.y = -0.112; shoulder.rotation.order = 'ZXY';
     shoulder.add(mesh([capsule(0.030, 0.085, suit, [0, -0.055, 0]), orb(0.036, suit, [0, 0, 0]), ring(0.031, 0.004, seam, [0, -0.070, 0], [Math.PI / 2, 0, 0])], cloth), elbow);
     elbow.add(mesh([capsule(0.026, 0.080, suit, [0, -0.050, 0]), orb(0.029, coal, [0, 0, 0], [1, 1.1, 1]), can(0.029, 0.027, 0.026, hood, [0, -0.090, 0]), orb(0.027, hood, [0, -0.122, 0.002], [0.72, 1.15, 0.95]), capsule(0.0085, 0.024, hood, [0, -0.118, 0.026], [0.9, 0, 0]),
       ...[-1, 0, 1].map((i) => capsule(0.0082, 0.030, hood, [0, -0.152 + Math.abs(i) * 0.003, i * 0.0145], [i * -0.10, 0, 0]))], cloth));
-    return { shoulder, elbow, side: s };
+    return { shoulder, elbow, wrist, side: s };
   });
   group.add(mesh([
     capsule(0.080, 0.150, suit, [0, 0.110, 0], [0, 0, 0], [1.18, 1, 0.84]), capsule(0.052, 0.120, suit, [0, 0.212, 0], [0, 0, Math.PI / 2], [1, 1, 0.92]),
@@ -43,18 +47,40 @@ export function createDiver({ whole = false, dress = (m) => m } = {}) {
   }) : [];
   group.add(...legs.map((l) => l.hip));
   group.traverse((o) => { o.frustumCulled = false; });
+  /** Auf „Tiefsee“ sind die Hände eigene Teile, damit sich die Handgelenke beugen. Die Formen dafür lädt polish.js erst nach und nach */
+  let equipped = false;
+  const equip = () => {
+    if (rich.on && !equipped && named('yard-glove')) {
+      equipped = true; const add = (to, name) => { const m = new T.Mesh(named(name), cloth); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; to.add(m); return m; };
+      for (const a of arms) add(a.wrist, 'yard-glove').scale.x = a.side;   // die Handfläche zeigt nach innen
+      if (boots) for (const l of legs) { for (const m of l.foot.children) m.visible = false; add(l.foot, 'yard-boot'); }
+    }
+    for (const a of arms) a.wrist.visible = rich.on;
+  };
+  /** Führt eine Hand an eine Stelle. at: Mitte der Handfläche, palm: wohin die Handfläche zeigt, fingers: wohin die Finger, pole: wohin der Ellenbogen, alles wie der Körper gedreht. k: wie sehr */
+  const LONG = 0.112, FORE = 0.093;
+  const reach = ({ shoulder, elbow, wrist, side }, { at, palm, fingers, pole }, k = 1) => {
+    if (k <= 0) return;
+    const f = C.set(...fingers).normalize(), n = D.set(...palm).addScaledVector(f, -f.dot(D)).normalize(), to = A.set(...at).addScaledVector(f, -0.022).addScaledVector(n, -0.012).sub(shoulder.position), far = Math.min(to.length(), (LONG + FORE) * 0.995), bent = Math.PI - Math.acos(T.MathUtils.clamp((LONG * LONG + FORE * FORE - far * far) / (2 * LONG * FORE), -1, 1));
+    const axis = (m, y, x) => { y.normalize(); x.addScaledVector(y, -x.dot(y)).normalize(); return m.makeBasis(x.clone(), y.clone(), new T.Vector3().crossVectors(x, y)); };
+    axis(N, new T.Vector3(0, -LONG - FORE * Math.cos(bent), FORE * Math.sin(bent)), new T.Vector3(1, 0, 0)); axis(M, to.clone(), new T.Vector3().crossVectors(to, B.set(...pole)));
+    Q.setFromRotationMatrix(M.multiply(N.transpose())); shoulder.quaternion.slerp(Q, k); P.setFromAxisAngle(B.set(1, 0, 0), -bent); elbow.quaternion.slerp(P, k);
+    axis(N, new T.Vector3(0, -1, 0), new T.Vector3(-side, 0, 0)); axis(M, f.clone(), n.clone()); Q.setFromRotationMatrix(M.multiply(N.transpose())).premultiply(P.copy(shoulder.quaternion).multiply(elbow.quaternion).invert());
+    const most = 1.25, turn = 2 * Math.acos(Math.min(1, Math.abs(Q.w))); if (turn > most) Q.slerp(P.identity(), 1 - most / turn);   // weiter beugt sich kein Handgelenk
+    wrist.quaternion.slerp(Q, k);
+  };
   /** Flossenschlag: kick 0 fast ruhig bis 1 kräftig. Beim Schwimmen zeigen die Füße nach hinten, im Stehen (stand) nach vorn */
   const kick = (time, strength, stand = 0) => { for (const { hip, knee, foot, side } of legs) { const a = Math.sin(time * (2.2 + 3.4 * strength) + (side > 0 ? Math.PI : 0)), late = Math.sin(time * (2.2 + 3.4 * strength) + (side > 0 ? Math.PI : 0) - 0.9), k = 0.12 + 0.30 * strength; hip.rotation.set(a * k - 0.10 * stand, 0, side * 0.05); knee.rotation.x = 0.16 + k * 0.7 * (1 - late) * 0.8; foot.rotation.x = (1.30 - 0.95 * stand) + late * k * 0.7; } };
   /** Haltung: rest 0..1 stützt die Hände auf den Rand der Luke, wave 0..1 hebt den linken Arm und winkt */
   const pose = (time, { rest = 1, wave = 0, yaw = 0, nod = 0 } = {}) => {
-    head.rotation.set(nod, yaw, 0, 'YXZ');
-    for (const { shoulder, elbow, side } of arms) {
+    equip(); head.rotation.set(nod, yaw, 0, 'YXZ');
+    for (const { shoulder, elbow, wrist, side } of arms) {
       const w = side > 0 ? wave : 0, r = rest * (1 - w), swing = Math.sin(time * 6.2) * 0.42 * w;
       shoulder.rotation.set(-0.10 * (1 - r) - 0.62 * r - 0.15 * w, 0, side * (0.12 + 0.62 * r + 2.45 * w));
-      elbow.rotation.set(-0.25 * (1 - r) * (1 - w) - 0.55 * r, 0, side * (-0.30 * r + 0.35 * w) + swing);
+      elbow.rotation.set(-0.25 * (1 - r) * (1 - w) - 0.55 * r, 0, side * (-0.30 * r + 0.35 * w) + swing); wrist.rotation.set(0, 0, 0.55 * w * Math.sin(time * 6.2 - 0.7));   // die Hand schwingt dem Arm hinterher
     }
   };
   pose(0);
   if (whole) kick(0, 0);
-  return { group, head, arms, legs, pose, kick };
+  return { group, head, arms, legs, pose, kick, reach, equip };
 }

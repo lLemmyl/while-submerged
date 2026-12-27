@@ -50,9 +50,10 @@ function ligament() {
 }
 /** Auf „Tiefsee“ steht dort die Riesenmuschel aus clam.js */
 const worn = (g) => g.setAttribute('aWear', new T.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 4), 4));
-export const fineBowl = () => T.mergeGeometries([crusty(point, FOLDS, -1), flesh(point, PEARL), worn(ligament())]), fineLid = () => crusty(point, FOLDS, 1);
+/** fine: wie viel feiner, für die riesige aus landmarks.js */
+export const fineBowl = (fine = 1) => T.mergeGeometries([crusty(point, FOLDS, -1, fine), flesh(point, PEARL, fine), worn(ligament())]), fineLid = (fine = 1) => crusty(point, FOLDS, 1, fine);
 const known = (g, better) => { g.userData.better = better; return g; };
-export const shellBowl = () => known(T.mergeGeometries([valve(-1), mantle(), ligament()]), fineBowl), shellLid = () => known(valve(1), fineLid);
+export const shellBowl = () => known(T.mergeGeometries([valve(-1), mantle(), ligament()]), () => fineBowl()), shellLid = () => known(valve(1), () => fineLid());
 
 // Von klein nach groß: Schiefer, Meergrün, Sand, Koralle, Weinrot. Jede Größe hat ihre eigene Farbe, dazu kommt die echte Größe
 const TONES = ['#4c7f9c', '#4f9a94', '#8fa870', '#cda257', '#d97f52', '#c4505a', '#9b3a63'].map((c) => new T.Color(c));
@@ -108,7 +109,7 @@ export const pearlMaterial = () => seaMaterial(new T.MeshStandardMaterial({ colo
     float facing = clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0); vec3 sheen = 0.5 + 0.5 * cos(6.28318 * (vec3(0.0, 0.33, 0.67) + facing * 0.85 + 0.12));
     diffuseColor.rgb = mix(vec3(0.70, 0.66, 0.62), vec3(0.62, 0.56, 0.60) + 0.22 * sheen, 0.75) * (0.80 + 0.20 * facing);
     #ifdef RICH   // eine echte Perle ist cremeweiß, der Schimmer liegt nur wie ein Hauch darüber
-      diffuseColor.rgb = vec3(0.74, 0.66, 0.55) * (0.86 + 0.20 * sheen) * (0.72 + 0.28 * facing); roughnessFactor = 0.30; totalEmissiveRadiance += diffuseColor.rgb * vec3(0.13, 0.10, 0.07);
+      float cloud_ = texture2D(tRock, vWorld.xy * 2.3 + vWorld.z * 1.7).a, speck_ = texture2D(tRock, vWorld.zy * 11.0 + vWorld.x * 7.0).a; vec3 out_ = normalize(vWorldNormal); diffuseColor.rgb = vec3(0.80, 0.66, 0.50) * (0.90 + 0.13 * sheen) * (0.50 + 0.50 * facing) * (0.80 + 0.26 * cloud_ + 0.16 * speck_) * (0.62 + 0.38 * smoothstep(-0.9, 0.5, out_.y)); roughnessFactor = 0.20 + 0.16 * speck_; nw = normalize(nw + (vec3(cloud_, speck_, cloud_) - 0.5) * 0.10); totalEmissiveRadiance += vec3(0.090, 0.066, 0.042) * pow(facing, 2.0) * (0.6 + 0.4 * out_.y);
     #else
     totalEmissiveRadiance += (0.25 + 0.75 * sheen) * vec3(0.10, 0.085, 0.09) * (0.35 + pow(1.0 - facing, 2.0));
     #endif

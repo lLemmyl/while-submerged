@@ -47,13 +47,13 @@ const dress = (layer, scale, own, deep) => `dress(${layer}, ${scale}, ${own}, ${
 /** Lebende Korallen: Kelch neben Kelch, jeder mit Wulst und dunkler Mitte, darin die eingezogenen Arme. Das Gewebe ist braun von seinen Algen, erst die jungen Spitzen sind hell und farbig */
 const POLYPS = (size, tips) => `{ vec2 q = sides.x > max(sides.y, sides.z) ? stuck.zy : sides.y > sides.z ? stuck.xz : stuck.xy; q /= ${size.toFixed(4)}; float wide_ = max(length(dFdx(stuck)), length(dFdy(stuck))) / ${size.toFixed(4)}, seen_ = smoothstep(0.75, 0.20, wide_);
     vec3 base_ = diffuseColor.rgb; float light_ = dot(base_, vec3(0.30, 0.55, 0.15)); float tip_ = ${tips ? 'smoothstep(0.62, 0.97, vTip)' : '0.0'}, kind_ = texture2D(tRock, stuck.xz * 0.13 + 0.3).a;
-    vec3 brown_ = light_ * mix(vec3(1.36, 0.94, 0.50), vec3(1.10, 1.02, 0.62), smoothstep(0.42, 0.58, kind_)); diffuseColor.rgb = mix(brown_, base_, 0.50 + 0.25 * tip_); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.58, 0.56) * (0.45 + light_) + base_ * 0.35, tip_ * 0.62);
+    vec3 brown_ = light_ * mix(vec3(1.36, 0.94, 0.50), vec3(1.10, 1.02, 0.62), smoothstep(0.42, 0.58, kind_)); diffuseColor.rgb = mix(brown_, base_, 0.66 + 0.20 * tip_) * 1.22; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.58, 0.56) * (0.45 + light_) + base_ * 0.35, tip_ * 0.62);
     if (seen_ > 0.0) { vec2 at = floor(q), best = vec2(9.0), mine = vec2(0.0); float near_ = 9.0, dice = 0.0;
       for (int y = -1; y < 2; y++) for (int x = -1; x < 2; x++) { vec2 c = at + vec2(x, y), h = fract(sin(vec2(dot(c, vec2(127.1, 311.7)), dot(c, vec2(269.5, 183.3)))) * 43758.5453); vec2 d = c + 0.24 + 0.52 * h - q; float l = dot(d, d); if (l < near_) { near_ = l; mine = d; dice = h.x; } }
       near_ = sqrt(near_); float rim_ = smoothstep(0.50, 0.30, near_) * smoothstep(0.12, 0.27, near_), cup_ = smoothstep(0.22, 0.10, near_), arms_ = 0.5 + 0.5 * cos(atan(mine.y, mine.x) * 6.0 + dice * 6.0), slope_ = (smoothstep(0.50, 0.40, near_) - 1.9 * smoothstep(0.28, 0.17, near_)) * step(near_, 0.5);
       vec2 up_ = mine / max(near_, 1e-3) * slope_ * -0.55 * seen_; vec3 lean_ = sides.x > max(sides.y, sides.z) ? vec3(0.0, up_.y, up_.x) : sides.y > sides.z ? vec3(up_.x, 0.0, up_.y) : vec3(up_, 0.0); nw = normalize(nw + vTurned * lean_);
-      diffuseColor.rgb *= mix(1.0, (0.72 + 0.45 * rim_) * (1.0 - 0.62 * cup_ * (0.65 + 0.35 * arms_)) * (0.90 + 0.22 * dice), seen_); diffuseColor.rgb += seen_ * rim_ * arms_ * 0.05 * (base_ + 0.10); }
-    roughnessFactor = 0.62 + 0.2 * kind_; }`;
+      diffuseColor.rgb *= mix(1.0, (0.82 + 0.36 * rim_) * (1.0 - 0.42 * cup_ * (0.65 + 0.35 * arms_)) * (0.90 + 0.22 * dice), seen_); diffuseColor.rgb += seen_ * rim_ * arms_ * 0.05 * (base_ + 0.10); }
+    totalEmissiveRadiance += diffuseColor.rgb * vec3(0.080, 0.075, 0.080) * (0.55 + 0.45 * nw.y) * (1.0 - vWear.x) * uDim; roughnessFactor = 0.62 + 0.2 * kind_; }`;
 /** Blätter unter Wasser: glatt und ledrig, mit Runzeln, das Licht scheint hindurch */
 const LEAF = `{ float a_ = texture2D(tRock, stuck.xy * vec2(3.1, 0.7) + stuck.z * 1.7).a, b_ = texture2D(tRock, stuck.zy * 11.0 + stuck.x * 7.0).a; diffuseColor.rgb *= (0.62 + 0.32 * a_ + 0.22 * b_) * vec3(1.02, 0.90, 0.86); nw = normalize(nw + (vec3(a_, b_, a_ * b_ * 2.0) - 0.5) * 0.25); roughnessFactor = 0.40 + 0.35 * b_; high = a_; }`;
 
@@ -423,7 +423,7 @@ export class Environment {
       meadow.userData.alive = true; Object.assign(meadow.userData, { form: [`grass${kind + 1}`], reach: [16] });
       this.group.add(meadow);
       const forest = new T.InstancedMesh(weld(kelp(kind + 1)), seaMaterial(standard({ side: T.DoubleSide, roughness: 0.5 }),
-        { vertex: sway('0.022'), thin: '0.35', fine: '0.13', skin: LEAF }), 34);
+        { vertex: sway('0.022'), thin: '0.35', fine: '0.13', skin: `${LEAF} { float old_ = smoothstep(0.40, 0.66, stain), l_ = dot(diffuseColor.rgb, vec3(0.45, 0.45, 0.10)); diffuseColor.rgb = l_ * mix(vec3(0.80, 0.60, 0.16), vec3(0.62, 0.40, 0.17), old_) * (0.72 + 0.45 * blot); roughnessFactor = max(roughnessFactor, 0.42); }` }), 34);   // Riesentang ist goldbraun bis oliv
       scatter(forest, 34, CLEAR + 4.2, 25, rnd, (o, i) => {
         const s = 0.7 + rnd() * 0.65;
         o.scale.set(s, s * (0.8 + rnd() * 0.6), s);
@@ -447,7 +447,7 @@ export class Environment {
       diffuseColor.rgb *= mix(0.50, 1.0, smoothstep(0.0, 0.17, vRaw.y)); diffuseColor.rgb = mix(diffuseColor.rgb, sand_.color * 0.80, root_ * 0.95); nw = normalize(mix(nw, vec3(0.0, 1.0, 0.0) + sand_.slope, root_ * 0.65)); roughnessFactor = mix(roughnessFactor, 0.96, root_); }`;
     const add = (geometry, first, colors, near, far, scale, { extra = {}, material = {}, group = {}, sink = 0, cast = true, tall = false, form = null, polyps = 0 } = {}) => {
       const count = first + Math.ceil(first * 0.6 / 4) * 4, since = new Float32Array(count);
-      const look = { relief: true, silt: '0.12', skin: dress('CRUST', '1.6', '0.0', '0.8'), fragment: porous, ...extra }; if (polyps) look.skin += POLYPS(polyps, extra.vertex === 'vTip = color.r;'); look.skin += rooted;
+      const look = { relief: true, silt: '0.12', skin: dress('CRUST', '1.6', '0.0', '0.8'), fragment: porous, ...extra }; if (polyps) look.skin += POLYPS(polyps, extra.vertex === 'vTip = color.r;'); if (form?.[0] === 'table') look.skin += ' { float l_ = dot(diffuseColor.rgb, vec3(0.30, 0.55, 0.15)), up_ = smoothstep(-0.1, 0.8, vWorldNormal.y), patch_ = smoothstep(0.40, 0.62, stain); vec3 live_ = l_ * mix(vec3(1.62, 1.16, 0.58), vec3(1.30, 1.22, 0.66), patch_); diffuseColor.rgb = mix(diffuseColor.rgb, live_, 0.62) * (0.85 + 0.55 * up_); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.50, 0.46, 0.52) * (0.35 + 1.2 * l_), 0.55 * smoothstep(0.72, 0.98, vColor.r) * up_); }'; look.skin += rooted;
       const mesh = new T.InstancedMesh(weld(geometry), seaMaterial(standard({ roughness: 0.72, ...material }), look), count);
       const place = (rnd) => (o, i) => {
         const s = scale[0] + (scale[1] - scale[0]) * rnd() ** 1.6;
@@ -546,7 +546,10 @@ export class Environment {
               // Unter der erkalteten Kruste glüht es: hell nur in den tiefen Rissen und innen am Rand, dazwischen bleibt das Gestein schwarz
               float ember = texture2D(tRock, vRock.xy * 0.62 + vRock.z * 0.31).a, split = texture2D(tRock, vRock.zy * 1.9 + vRock.x * 0.7).a, heat = smoothstep(0.35, 1.38, vRock.y + (ember - 0.5) * 1.1);
               float gap = smoothstep(0.50, 0.34, split * 0.62 + r.y * 0.38), glow = heat * heat * (0.10 + 0.90 * gap) + smoothstep(1.22, 1.31, vRock.y) * 0.35 * (0.3 + gap);
-              glow *= 0.82 + 0.18 * sin(uTime * 1.7 + vWorld.x * 2.0 + ember * 9.0); diffuseColor.rgb *= 1.0 - 0.6 * heat;
+              glow *= (0.82 + 0.18 * sin(uTime * 1.7 + vWorld.x * 2.0 + ember * 9.0)) * 0.05;   // echte Raucher leuchten nicht, nur ganz innen ahnt man die Hitze. Ausbrüche malt FLOW
+              float ore_ = texture2D(tRock, vRock.xy * 0.35 + vRock.z * 0.21).a, salt_ = texture2D(tRock, vRock.zy * 0.9 + vRock.x * 0.4).a, grit_ = texture2D(tRock, vRock.xy * 4.3 + vRock.z * 2.9).a, up_ = smoothstep(-0.9, 1.2, vRock.y);   // Sulfide: schwarz und bleigrau, Ocker und Rost, oben weißer Anhydrit, am Rand Ruß
+              vec3 stone_ = mix(vec3(0.045, 0.042, 0.043), vec3(0.150, 0.128, 0.108), r.x) * (0.7 + 0.6 * grit_); stone_ = mix(stone_, vec3(0.30, 0.135, 0.040) * (0.6 + 0.7 * grit_), smoothstep(0.50, 0.68, ore_) * (1.0 - 0.6 * up_) * 0.85); stone_ = mix(stone_, vec3(0.34, 0.27, 0.12) * (0.6 + 0.7 * grit_), smoothstep(0.56, 0.72, salt_) * 0.6);
+              stone_ = mix(stone_, vec3(0.50, 0.49, 0.45) * (0.7 + 0.5 * grit_), smoothstep(0.50, 0.66, salt_ * 0.6 + ember * 0.4) * smoothstep(0.1, 1.0, vRock.y) * 0.8); diffuseColor.rgb = stone_ * mix(1.0, 0.22, smoothstep(0.95, 1.30, vRock.y + 0.2 * (grit_ - 0.5)));
               totalEmissiveRadiance += vec3(2.9, 0.0, 0.0) * smoothstep(0.02, 0.60, glow) * glow + vec3(0.0, 1.0, 0.0) * smoothstep(0.22, 0.95, glow) * glow + vec3(0.0, 0.0, 0.30) * smoothstep(0.55, 1.1, glow);
             #else
             totalEmissiveRadiance += vec3(3.2, 0.62, 0.08) * (smoothstep(0.85, 1.35, vRock.y) * 0.8 + crack * smoothstep(-0.6, 1.2, vRock.y)) * (0.8 + 0.2 * sin(uTime * 3.0 + vWorld.x));
@@ -589,7 +592,10 @@ export class Environment {
         float cell_ = texture2D(tRock, stuck.xz * 3.1 + stuck.y).a * 0.45 + texture2D(tRock, stuck.zx * 9.7).a * 0.55, big_ = texture2D(tRock, stuck.xz * 0.9 + 0.3).a * 0.5 + texture2D(tRock, stuck.zx * 2.9 + 0.1).a * 0.5, thin_ = texture2D(tRock, stuck.zx * 27.0).a; vec3 look_ = normalize(cameraPosition - vWorld); float turn_ = dot(nw, look_);
         ${dress('HIDE', '2.2', '0.0', '0.7')} float dots_ = smoothstep(0.50, 0.62, cell_ * 0.65 + thin_ * 0.35); vec3 iris_ = mix(vec3(0.02, 0.55, 0.60), vec3(0.10, 0.25, 0.95), smoothstep(0.2, 0.9, turn_ + (big_ - 0.5) * 0.8));
         diffuseColor.rgb = mix(diffuseColor.rgb * (0.35 + 1.1 * big_), vec3(0.20, 0.13, 0.05) * (0.5 + big_), smoothstep(0.50, 0.62, big_) * 0.55); diffuseColor.rgb = mix(diffuseColor.rgb, iris_ * (0.45 + 0.9 * thin_), dots_ * 0.75); totalEmissiveRadiance += iris_ * dots_ * 0.05 * smoothstep(0.1, 0.9, turn_); roughnessFactor = 0.34;
-      } else { ${dress('CRUST', '1.6', '0.0', '0.8')} if (vWear.z > 0.25) { ${dress('LIME', '0.9', '0.25', '1.3')} } }`, fragment: '{ vec2 r = rockRelief(vWorld * 1.7, nw, 0.7); diffuseColor.rgb *= 0.65 + 0.7 * r.x; }' });
+      } else { vec3 tissue_ = diffuseColor.rgb; ${dress('CRUST', '1.6', '0.0', '0.55')} if (vWear.z > 0.25) { ${dress('LIME', '0.9', '0.25', '1.0')} }
+        // Lebendes Gewebe über dem Kalk: weiche Farbe, helle Polypen in feinen Punkten, blasse Spitzen, Licht scheint ein Stück hindurch
+        float bud_ = texture2D(tRock, stuck.xz * 13.0 + stuck.y * vec2(9.7, 7.1)).a, haze_ = texture2D(tRock, stuck.zy * 1.7 + stuck.x * 0.9).a, open_ = smoothstep(0.52, 0.66, bud_) * smoothstep(7.0, 2.0, distance(cameraPosition, vWorld)); float mean_ = dot(tissue_, vec3(0.33)); tissue_ = mix(vec3(mean_), tissue_, 1.18);
+        diffuseColor.rgb = mix(diffuseColor.rgb, tissue_ * (0.95 + 0.55 * haze_), 0.52) * (1.18 - 0.55 * vWear.x); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.5 + 0.035, open_ * 0.55); totalEmissiveRadiance += diffuseColor.rgb * vec3(0.085, 0.080, 0.085) * (0.55 + 0.45 * nw.y) * (1.0 - vWear.x) * uDim; roughnessFactor = 0.62 + 0.25 * bud_; }`, fragment: '{ vec2 r = rockRelief(vWorld * 1.7, nw, 0.7); diffuseColor.rgb *= 0.65 + 0.7 * r.x; }' });
     this.meridian = new Meridian(this, STATION);
     this.group.add((this.traces = new Traces(height)).group);
     home.position.set(STATION[0], base, STATION[1]);

@@ -3,6 +3,8 @@ import * as T from '../vendor/three.js';
 import { cylinder, part, soften, weld } from './models.js';
 import { tube, wing } from './nature.js';
 import { FLESH, GEAR, seaMaterial } from './shaders.js';
+import { GOODS } from './traces.js';
+import { named } from './polish.js';
 
 const V = (x, y, z) => new T.Vector3(x, y, z);
 const HALF = Math.PI / 2;
@@ -20,7 +22,8 @@ function chest() {
     const a = i * 2.4, r = Math.sqrt(i / 26);
     parts.push(part(cylinder(0.035, 0.035, 0.012, 10), i % 5 ? gold : '#e8f4f0', { at: [Math.cos(a) * r * 0.2, 0.25 + (1 - r) * 0.05, Math.sin(a) * r * 0.12], turn: [Math.sin(i * 3) * 0.6, 0, Math.cos(i * 5) * 0.6] }));
   }
-  return weld(T.mergeGeometries(parts));
+  const g = weld(T.mergeGeometries(parts)); g.userData.better = () => named('yard-chest');   // Tiefsee: richpack/chest.py
+  return g;
 }
 
 /** Abstand zur Grenze zwischen den zwei nächsten Punkten (0 = genau auf der Fuge) und der nächste Punkt */
@@ -99,7 +102,7 @@ export class Visitors {
   /** Die Formen liegen von Anfang an unsichtbar bereit, dann sind ihre Shader schon übersetzt. */
   constructor(scene) {
     this.scene = scene;
-    const material = seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, metalness: 0.25, roughness: 0.42, side: T.DoubleSide }), { caustics: '0.4', silt: '0.5', skin: GEAR(2.2, 1.0) });
+    const material = seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, metalness: 0.25, roughness: 0.42, side: T.DoubleSide }), { caustics: '0.4', relief: true, silt: '(vWear.z > 0.55 ? 0.0 : 0.25)', skin: `if (false) { } ${GOODS} else { ${GEAR(2.2, 1.0)} }` });
     this.chest = new T.Group();
     this.turtle = new T.Group();
     const hide = seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, metalness: 0, roughness: 0.58, envMapIntensity: 0.6, side: T.DoubleSide }), { caustics: '0.45', relief: true, skin: FLESH(2.4, 0.8), silt: '0.06', fragment: '{ vec2 r = rockRelief(vWorld * 1.6, nw, 0.35); diffuseColor.rgb *= 0.7 + 0.6 * r.x; }' });

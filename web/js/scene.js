@@ -19,6 +19,7 @@ import { Studio } from './studio.js';
 import { Surroundings } from './surroundings.js';
 import { dressed, loadSkins } from './skins.js';
 import { loadForms } from './sculpt.js';
+import { joined } from './hero.js';
 import { loadModels, named, polish, shade } from './polish.js';
 import { loadGarden } from './garden.js';
 import { loadQuarters } from './quarters.js';
@@ -224,34 +225,43 @@ export class Scene {
     tile.setAttribute('aState', this.tileState);
     tile.setAttribute('aColor', this.tileColor);
     const standard = (o) => new T.MeshStandardMaterial(o);
-    this.tiles = new Batch(this.scene, tile, seaMaterial(standard({ roughness: 0.5, metalness: 0.55 }), { ...TILE, silt: '0.35', skin: 'dress(PEELED, 0.5, 0.0, 0.5, diffuseColor, nw, roughnessFactor, high);' }), CELLS);
+    this.tiles = new Batch(this.scene, tile, seaMaterial(standard({ roughness: 0.5, metalness: 0.55 }), { ...TILE, silt: '0.16', skin: `{ float blot_ = texture2D(tRock, vWorld.xz * 0.83 + vWorld.y * 0.6).a, foot_ = texture2D(tRock, vWorld.xz * 2.7 + vec2(0.4, 0.1)).a; diffuseColor.rgb = vec3(0.105, 0.128, 0.122) * (0.55 + 0.65 * blot_) * (0.75 + 9.0 * diffuseColor.r); metalnessFactor = 0.42; roughnessFactor = 0.62; ${GEAR(1.7, 0.9)}
+        float rust_ = smoothstep(0.16, 0.62, vWear.z * (0.35 + 1.1 * foot_)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.170, 0.070, 0.028) * (0.45 + 1.0 * foot_), rust_ * 0.75); roughnessFactor = mix(roughnessFactor, 0.93, rust_); metalnessFactor *= 1.0 - rust_;
+        float rub_ = smoothstep(0.10, 0.50, vWear.y) * step(0.5, vWorldNormal.y) * (1.0 - rust_ * 0.6); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.36, 0.38, 0.37), rub_ * 0.72); roughnessFactor = mix(roughnessFactor, 0.42, rub_ * 0.7);
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.50, 0.62, 0.32), 0.65 * smoothstep(0.55, 0.72, blot_));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.27, 0.245, 0.185) * (0.75 + 0.5 * foot_), sand_ * (1.0 - rub_) * 0.85); metalnessFactor *= 1.0 - sand_ * (1.0 - rub_); roughnessFactor = mix(roughnessFactor, 0.95, sand_ * (1.0 - rub_)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.07, 0.15, 0.14), strip_); metalnessFactor *= 1.0 - strip_; roughnessFactor = mix(roughnessFactor, 0.22, strip_); }` }), CELLS);
+    this.tiles.mesh.geometry.userData.better = () => named('yard-tile')?.clone().setAttribute('aState', this.tileState).setAttribute('aColor', this.tileColor);
     this.nodules = new Batch(this.scene, noduleGeometry(), seaMaterial(standard({ roughness: 0.42, metalness: 0.55 }), {
       relief: true, vertexHead: 'varying vec3 vRock;', vertex: 'vRock = position;', fragmentHead: 'varying vec3 vRock;',
       fragment: `float vein = sin(vRock.x * 9.0 + sin(vRock.y * 7.0) * 2.0) * sin(vRock.z * 8.0 + vRock.y * 5.0);
         vec2 grit = rockRelief(vRock * 0.5, nw, 0.8); diffuseColor.rgb *= 0.5 + grit.x;
         totalEmissiveRadiance += vec3(1.7, 0.72, 0.16) * smoothstep(0.80, 0.97, vein) * smoothstep(0.15, 0.25, vColor.r);`,
       // Tiefsee: schwarzbraune Knollen aus Hunderten kleiner Kugeln. Reif glitzert Metall in den Fugen
-      skin: `float ripe = smoothstep(0.15, 0.25, vColor.r), spark = smoothstep(0.60, 0.66, dot(sides, vec3(texture2D(tRock, vStick.zy * 17.0).a, texture2D(tRock, vStick.xz * 17.0).a, texture2D(tRock, vStick.xy * 17.0).a))) * smoothstep(0.50, 0.64, dot(sides, vec3(texture2D(tRock, vStick.zy * 3.1).a, texture2D(tRock, vStick.xz * 3.1).a, texture2D(tRock, vStick.xy * 3.1).a))) * (1.0 - vWear.y * 0.5); totalEmissiveRadiance *= 0.0;
-        diffuseColor.rgb = mix(vec3(0.030, 0.025, 0.022), vec3(0.075, 0.050, 0.032), blot) * (0.55 + 0.75 * stain); metalnessFactor = 0.22; roughnessFactor = 0.62; dress(STONE, 5.5, 0.0, 1.2, diffuseColor, nw, roughnessFactor, high); dress(CRUST, 9.0, 0.0, 0.7, diffuseColor, nw, roughnessFactor, high);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.80, 0.50, 0.20), spark * ripe); metalnessFactor = mix(metalnessFactor, 0.95, spark * ripe); roughnessFactor = mix(roughnessFactor, 0.25, spark * ripe); totalEmissiveRadiance += vec3(0.85, 0.42, 0.12) * spark * ripe * 0.55;`, silt: '0.25',
+      skin: `float ripe = smoothstep(0.15, 0.25, vColor.r), unused_ = 0.0; totalEmissiveRadiance *= 0.0;
+        diffuseColor.rgb = mix(vec3(0.030, 0.025, 0.022), vec3(0.075, 0.050, 0.032), blot) * (0.55 + 0.75 * stain); metalnessFactor = 0.22; roughnessFactor = 0.62; dress(STONE, 5.5, 0.0, 1.2, diffuseColor, nw, roughnessFactor, high); dress(CRUST, 9.0, 0.0, 0.4, diffuseColor, nw, roughnessFactor, high); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))) * vec3(1.12, 0.98, 0.82), 0.7);
+        { // Reif: Die Kuppen sind blank gerieben und schimmern wie angelaufene Bronze, je nach Blick goldbraun bis stahlblau. In den Fugen sitzt heller Schlamm
+          float gleam_ = smoothstep(0.10, 0.95, vWear.z * (0.80 + 0.40 * stain)) * mix(0.18, 1.0, ripe), tilt_ = 1.0 - clamp(dot(nw, normalize(cameraPosition - vWorld)), 0.0, 1.0); vec3 sheen_ = mix(vec3(0.50, 0.31, 0.15), vec3(0.24, 0.28, 0.36), smoothstep(0.25, 0.85, tilt_ + 0.35 * (blot - 0.5)));
+          diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 + 0.35 * ripe), sheen_, gleam_ * 0.78); metalnessFactor = mix(metalnessFactor, 0.88, gleam_); roughnessFactor = mix(roughnessFactor, 0.34, gleam_); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.20, 0.165, 0.115), 0.55 * smoothstep(0.35, 0.80, vWear.x) * step(0.0, nw.y + 0.35)); totalEmissiveRadiance += sheen_ * gleam_ * ripe * 0.055; }`, silt: '0.25',
     }), CELLS * 6);
     const metal = seaMaterial(standard({ vertexColors: true, roughness: 0.38, metalness: 0.6 }), { caustics: '0.6', silt: '0.22', skin: GEAR(2.0, 0.85) });
     this.drillBodies = new Batch(this.scene, drillBody(), metal, CELLS);
     this.drillBits = new Batch(this.scene, drillBit(), metal, CELLS);
-    this.cores = new Batch(this.scene, drillCore(), new T.MeshBasicMaterial(), CELLS, false);
+    this.cores = new Batch(this.scene, drillCore(), bulbs(new T.MeshBasicMaterial()), CELLS, false);
     this.beacons = new Batch(this.scene, beaconBody(), metal, CELLS);
     this.bulbs = new Batch(this.scene, bulb(0.05), bulbs(new T.MeshBasicMaterial({ vertexColors: true })), CELLS, false);
+    for (const [batch, name] of [[this.nodules, 'nodule'], [this.drillBodies, 'drill'], [this.drillBits, 'bit'], [this.beacons, 'beacon']]) batch.mesh.geometry.userData.better = () => named(`yard-${name}`);
     this.crystals = new Batch(this.scene, crystalGeometry(), seaMaterial(standard({ vertexColors: true, roughness: 0.12,
       metalness: 0.05, flatShading: true, envMapIntensity: 2.2 }), { caustics: '0.3',
-      fragment: CRYSTAL, skin: QUARTZ }), CELLS);
+      fragment: CRYSTAL, skin: `if (vWear.z > 0.5) { totalEmissiveRadiance *= 0.0; diffuseColor.rgb = vec3(0.075, 0.066, 0.056) * (0.6 + 0.8 * stain); metalnessFactor = 0.0; roughnessFactor = 0.9; dress(STONE, 3.0, 0.0, 1.0, diffuseColor, nw, roughnessFactor, high); } else { ${QUARTZ} }` }), CELLS);
+    this.crystals.mesh.geometry.userData.better = () => named('yard-gem');
     const clam = shellMaterial();
     this.shells = new Batch(this.scene, shellBowl(), clam, CELLS);
     this.lids = new Batch(this.scene, shellLid(), clam, CELLS);   // eigene Deckel, weil sie sich öffnen und schließen
     this.pearls = new Batch(this.scene, new T.SphereGeometry(0.092, 24, 16), pearlMaterial(), CELLS);
     this.gape = new Float32Array(CELLS);   // wie weit jede Muschel gerade offen ist
     const base = this.base = new T.Mesh(new T.RoundedBoxGeometry(1, 0.34, 1, 3, 0.03),
-      seaMaterial(standard({ color: '#1a2a33', roughness: 0.5, metalness: 0.65 }), { ...BASE, silt: '0.7' }));
-    base.receiveShadow = base.castShadow = true;
+      seaMaterial(standard({ color: '#1a2a33', vertexColors: true, roughness: 0.5, metalness: 0.65 }), { ...BASE, silt: '0.7' }));
+    base.receiveShadow = base.castShadow = true; base.geometry.setAttribute('color', new T.BufferAttribute(new Float32Array(base.geometry.attributes.position.count * 3).fill(1), 3)); base.userData.fine = () => [this.ironwork(), base.material];
     this.scene.add(base);
     this.posts = new Batch(this.scene, cornerPost(), metal, 4); this.posts.mesh.geometry.userData.better = () => named('yard-post');
     this.postLights = new Batch(this.scene, new T.SphereGeometry(0.06, 16, 12), bulbs(new T.MeshBasicMaterial()), 4, false);
@@ -263,6 +273,18 @@ export class Scene {
       });
     });
     this.dark = new T.Color('#1d3038');
+  }
+
+  /** Ändert sich die Größe des Feldes, wächst erst der alte Rahmen mit, danach wird er neu gebaut */
+  ironwork() { const old = this.iron, width = this.span + 0.22; if (old && (Math.abs(old.userData.width - width) < 0.02 || Math.abs(this.span - (this.state?.size ?? this.span)) > 0.004)) return old; this.iron = this.girders(width); old?.dispose(); return this.iron; }
+  /** Der Rahmen unter dem Feld auf der Stufe „Tiefsee“: rundum Träger, dazwischen Decksblech und in jeder Fuge Rohre. In ganzen Metern gebaut, danach auf 1 gestaucht wie der einfache Kasten */
+  girders(width) {
+    const beam = named('yard-beam'), duct = named('yard-duct'); if (!beam) return null;
+    const n = Math.max(1, Math.round(width)), step = width / n, parts = [], put = (g, sx, turn, x, y, z) => parts.push(g.clone().applyMatrix4(new T.Matrix4().makeRotationY(turn).scale(new T.Vector3(sx, 1, 1)).setPosition(x, y, z))), cells = Math.round(this.span);
+    for (let i = 0; i < n; i++) { const at = (i - (n - 1) / 2) * step, w = width / 2; put(beam, step, 0, at, 0, w); put(beam, step, Math.PI, at, 0, -w); put(beam, step, Math.PI / 2, w, 0, at); put(beam, step, -Math.PI / 2, -w, 0, at); }
+    for (let k = 1; k < cells; k++) for (let i = 0; i < cells; i++) { const at = i - (cells - 1) / 2, line = k - cells / 2; put(duct, 1, 0, at, 0.150, line); if ((k * 7 + i * 3) % 5 < 2) put(duct, 1, Math.PI / 2, line, 0.146, at); }
+    const deck = new T.BoxGeometry(width - 0.10, 0.30, width - 0.10, n * 4, 1, n * 4), dark = new Float32Array(deck.attributes.position.count * 3).fill(0.55); deck.deleteAttribute('uv'); deck.setAttribute('color', new T.BufferAttribute(dark, 3)); parts.push(deck);
+    const g = joined(parts, { turn: false }).scale(1 / width, 1, 1 / width); g.userData.width = width; g.computeBoundingSphere(); return g;
   }
 
   // --------------------------------------------------------------- Qualität
