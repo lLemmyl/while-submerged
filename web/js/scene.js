@@ -257,7 +257,8 @@ export class Scene {
     for (const [batch, name] of [[this.nodules, 'nodule'], [this.drillBodies, 'drill'], [this.drillBits, 'bit'], [this.beacons, 'beacon']]) batch.mesh.geometry.userData.better = () => named(`yard-${name}`);
     this.crystals = new Batch(this.scene, crystalGeometry(), seaMaterial(standard({ vertexColors: true, roughness: 0.12,
       metalness: 0.05, flatShading: true, envMapIntensity: 2.2 }), { caustics: '0.3',
-      fragment: CRYSTAL, skin: `if (vWear.z > 0.5) { totalEmissiveRadiance *= 0.0; diffuseColor.rgb = vec3(0.075, 0.066, 0.056) * (0.6 + 0.8 * stain); metalnessFactor = 0.0; roughnessFactor = 0.9; dress(STONE, 3.0, 0.0, 1.0, diffuseColor, nw, roughnessFactor, high); } else { ${QUARTZ} }` }), CELLS);
+      fragment: CRYSTAL, skin: `if (vWear.z > 0.5) { totalEmissiveRadiance *= 0.0; float vein_ = speck(stuck * 2.3, sides).a, dust_ = speck(stuck * 9.0, sides).a; diffuseColor.rgb = mix(vec3(0.070, 0.058, 0.046), vec3(0.150, 0.118, 0.084), smoothstep(0.40, 0.62, vein_)) * (0.6 + 0.8 * stain); metalnessFactor = 0.0; roughnessFactor = 0.9; dress(ROCK, 2.4, 0.35, 1.5, diffuseColor, nw, roughnessFactor, high);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.30, 0.29, 0.26), 0.65 * smoothstep(0.60, 0.68, dust_ * 0.6 + vein_ * 0.4)); diffuseColor.rgb *= 1.0 - 0.6 * vWear.x; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.20, 0.18, 0.13), 0.55 * smoothstep(0.75, 1.0, nw.y + 0.4 * (dust_ - 0.5))); } else { ${QUARTZ} }` }), CELLS);
     this.crystals.mesh.geometry.userData.better = () => named('yard-gem');
     const clam = shellMaterial();
     this.shells = new Batch(this.scene, shellBowl(), clam, CELLS);
