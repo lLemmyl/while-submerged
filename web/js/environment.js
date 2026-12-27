@@ -4,6 +4,7 @@ import { jellyfish } from './jellyfish.js';
 import { Lane } from './lanes.js';
 import { Whale } from './whale.js';
 import { FLOW } from './eruption.js';
+import { plume } from './plume.js';
 import { BERTHS, Meridian } from './meridian.js';
 import { random, weld } from './models.js';
 import { anemone, brain, branching, fish, grass, kelp, manta, rock, sponge, starfish, table }
@@ -265,6 +266,7 @@ export class Environment {
     if (on) this.flock ??= new Flock(this.group, this.crowds, this.kinds[0].material, (x, z) => ![...USED.map(([a, b, c, d]) => [(a + c) / 2, (b + d) / 2, Math.max(c - a, d - b) / 2]), [STATION[0], STATION[1], 3.2]].some(([a, b, r]) => Math.hypot(x - a, z - b) < r));
     this.flock?.show(on);
     for (const { mesh, old, form } of this.crisp ?? []) mesh.geometry = on ? forms[form] : old;
+    if (on && !this.fumes) this.group.add(this.fumes = plume(this.vents)); if (this.fumes) this.fumes.visible = on;
   }
 
   /** Räumt die belegten Plätze: Pflanzen und Steine rücken vom Feld weg nach außen, bis nichts mehr im Weg ist. Kies darf bleiben, er liegt im Sand. */

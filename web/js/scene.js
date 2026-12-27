@@ -1098,7 +1098,7 @@ export class Scene {
   smoke(dt, scale) {
     for (const { top: v } of this.environment.vents) {
       if (Math.random() > dt * 9) continue;
-      const hot = Math.random() < 0.35;
+      const hot = Math.random() < 0.35; if (!hot && QUALITY[this.level]?.rich) continue;   // dort steigt echter Rauch auf, siehe plume.js
       this.particles.spawn(v.x * scale, v.y * scale, v.z * scale, (Math.random() - 0.5) * 0.3, 1.1,
         (Math.random() - 0.5) * 0.3, hot ? 1.4 : 4, (hot ? 0.12 : 1) * scale,
         hot ? vectorTint.setRGB(3, 0.9, 0.2) : vectorTint.setRGB(0.22, 0.34, 0.36), hot ? 0.9 : 0.10, 0.9);
