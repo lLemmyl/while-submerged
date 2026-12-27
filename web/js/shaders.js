@@ -210,7 +210,7 @@ void gear(float scale, float age, inout vec4 color, inout vec3 n, inout float ro
   // Lack platzt zuerst an den Kanten ab: außen der Rand, dann Grundierung, dann Metall, das anläuft
   float rubber = 1.0 - smoothstep(0.035, 0.070, max(color.r, max(color.g, color.b)));   // Schwarzes ist Gummi oder brüniert: Da platzt nichts ab, es wird nur grau und stumpf
   float worn = 0.42 * h.b + 0.33 * g.b + 0.25 * texture2D(tRock, p.xy * 7.1 + p.z * 3.7).a + 0.17 * vWear.y + 0.02 * age - 0.12 * rubber, chip = smoothstep(0.640, 0.650, worn), bare = smoothstep(0.660, 0.675, worn), rim = chip * (1.0 - smoothstep(0.650, 0.665, worn));
-  vec3 primer = vec3(0.20, 0.075, 0.035) * (0.7 + 0.6 * h.b), under = mix(vec3(0.34, 0.35, 0.34) * (0.6 + 0.6 * h.a), c.color * 0.75, smoothstep(0.35, 0.60, g.a * 0.7 + 0.3 * h.b) * age);
+  vec3 primer = vec3(0.20, 0.075, 0.035) * (0.7 + 0.6 * h.b), under = mix(vec3(0.200, 0.205, 0.198) * (0.6 + 0.6 * h.a), c.color * 0.75, smoothstep(0.35, 0.60, g.a * 0.7 + 0.3 * h.b) * age);
   color.rgb += rubber * (0.012 + 0.030 * g.a * age) * vec3(1.0, 1.0, 0.92); rough = mix(rough, 0.78, rubber * 0.7); metal *= 1.0 - 0.85 * rubber;
   color.rgb = mix(color.rgb, mix(primer, under, bare), chip * painted); rough = mix(rough, mix(0.82, 0.55, bare), chip * painted); metal = mix(metal, 0.7 * bare, chip * painted);
   n = normalize(n + vTurned * (a.slope * 0.40 + b.slope * 0.28 * age + (h.x - 0.5) * vec3(0.0, 0.10, 0.10) * near + c.slope * 0.6 * bare * painted) - n * rim * painted * 0.05);
