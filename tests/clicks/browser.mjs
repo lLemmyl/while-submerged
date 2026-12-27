@@ -196,7 +196,8 @@ export async function open({ name, lang, mission, speed, size = '1400x850', minu
   const shot = async title => {
     if (process.env.NO_GPU)
       await ev(
-        `new Promise(done => { window.drawing = true; let left = 3; const next = () => (left-- ? requestAnimationFrame(next) : done()); next(); })`,
+        // Nach einem Ruckler macht das Spiel eine Pause, bevor es wieder zeichnet. Erst wenn ein ganzes Bild da ist, wird fotografiert
+        `new Promise(done => { window.drawing = true; window.drawn = 0; let left = 90, after = 2; const next = () => (left-- && (!window.drawn || after--) ? requestAnimationFrame(next) : done()); next(); })`,
       );
     const { data: picture } = await command('Page.captureScreenshot', { format: 'jpeg', quality: 70 });
     if (process.env.NO_GPU) await ev('window.drawing = false');
@@ -224,7 +225,7 @@ export async function open({ name, lang, mission, speed, size = '1400x850', minu
       const kinds = WebGL2RenderingContext.prototype;
       for (const name of ['drawArrays', 'drawElements', 'drawRangeElements', 'drawArraysInstanced', 'drawElementsInstanced']) {
         const draw = kinds[name];
-        kinds[name] = function (...values) { if (window.drawing) draw.apply(this, values); };
+        kinds[name] = function (...values) { if (window.drawing) { window.drawn++; draw.apply(this, values); } };
       }
     })()`;
     await command('Page.addScriptToEvaluateOnNewDocument', { source });

@@ -128,7 +128,8 @@ export function swingCover(book, open) {
   const move = cover.animate(open ? [{ transform: at(0) }, { transform: at(0), offset: 0.12 }, { transform: at(100), offset: 0.7, opacity: 1 }, { transform: at(158), opacity: 0 }] : [{ transform: at(120), opacity: 0 }, { transform: at(90), opacity: 1, offset: 0.25 }, { transform: at(0) }],
     { duration: time, easing: open ? 'cubic-bezier(.45, .05, .4, 1)' : 'cubic-bezier(.4, 0, .7, 1)', fill: 'both' });
   if (!open) book.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(26px) scale(.97)' }], { duration: 170, delay: time, fill: 'forwards' });
-  const done = () => { clearTimeout(swingCover.timer); cover.remove(); book.classList.remove('closing'); for (const one of book.getAnimations()) if (!(one instanceof CSSAnimation)) one.cancel(); };
+  // Auf langsamen Rechnern meldet sich das Ende der Bewegung manchmal erst, wenn schon die nächste läuft. Die darf es nicht mehr anhalten
+  const done = () => { if (!cover.isConnected) return; clearTimeout(swingCover.timer); cover.remove(); book.classList.remove('closing'); for (const one of book.getAnimations()) if (!(one instanceof CSSAnimation)) one.cancel(); };
   if (open) move.onfinish = done;
   swingCover.timer = setTimeout(done, time + (open ? 500 : 175));
 }

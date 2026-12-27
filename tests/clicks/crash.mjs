@@ -15,6 +15,7 @@ const isOpen = () => ev(`document.querySelector('#crashed').open`);
 
 T('Fragt nach', await until(isOpen, 10000));
 T('Zeigt genau den Bericht', (await text('#crashed pre')) === (await api('init')).crashed && (await text('#crashed pre')).includes('RuntimeError: Probe'), await text('#crashed pre'));
+await until(() => ev(`document.querySelector('#crashed').getAnimations().every((a) => a.playState !== 'running')`), 8000);   // erst wenn das Fenster steht
 const over = await ev(`(() => { const d = document.querySelector('#crashed'), r = d.getBoundingClientRect(); return [d.scrollWidth - d.clientWidth, r.bottom - innerHeight, -r.top]; })()`);
 T('Passt', over.every((n) => n <= 1), over);
 await shot('frage');

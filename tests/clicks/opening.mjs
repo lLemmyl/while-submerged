@@ -29,7 +29,7 @@ await until(() => ev(`told.length > 1`), 40000);
 let misfit = '', brightest = 0;
 for (let i = 0; i < 130 && !(await over()); i++) {
   misfit ||= await ev(FITS);
-  if (i % 8 === 2) brightest = Math.max(brightest, await light(await shot(`film_${i}`)));
+  if (i % (calm ? 3 : 8) === 2) brightest = Math.max(brightest, await light(await shot(`film_${i}`)));
   await sleep(1000);
 }
 T('Er endet von selbst im Spiel', await until(over, 30000));

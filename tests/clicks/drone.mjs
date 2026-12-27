@@ -30,8 +30,9 @@ await shot('gelb');
 const locked = await ev(`[...document.querySelectorAll('.look-row button')].map((b) => [b.dataset.pick, b.disabled])`);
 T('5 Erfolge: Pink ist offen, Türkis nicht', locked.find(([k]) => k === 'paint pink')[1] === false && locked.find(([k]) => k === 'paint teal')[1] === true, locked);
 await pick('paint blue');
-const blue = await seen();
-T('Farbe ändert sich', blue[0] + blue[1] + blue[2] > 40 && blue[2] - blue[0] > yellow[2] - yellow[0] + 25, [yellow, blue]);
+let blue = await seen();
+const bluer = async () => { blue = await seen(); return blue[0] + blue[1] + blue[2] > 40 && blue[2] - blue[0] > yellow[2] - yellow[0] + 25; };   // ohne Grafikkarte dauert ein neues Bild manchmal eine Sekunde
+T('Farbe ändert sich', await until(bluer, 8000), [yellow, blue]);
 await pick('sticker heart');
 await pick('lamp ice');
 T('Auswahl bleibt markiert', (await pressed()) === 'paint blue,lamp ice,sticker heart', await pressed());
@@ -72,13 +73,13 @@ T('Geschlossen: keine Nahaufnahme mehr, kein Bild über dem Meer', await until((
 await sleep(600);
 await shot('im_spiel');
 T('Gespeichert', await until(() => { try { return JSON.parse(fs.readFileSync(path.join(data, 'desk.json'), 'utf8')).look.sticker === 'heart'; } catch { return false; } }, 5000));
+await command('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });   // Windows Server hat Bewegungen ausgeschaltet. Das Fenster fragt danach, wenn es aufgeht
 await reloaded(() => ev(`location.reload()`));
 await start();
 await click('#open-menu');
 await click('#open-look');
 await until(isOpen, 5000);
 await sleep(500);
-await command('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });   // Windows Server hat Bewegungen ausgeschaltet
 const first = await view(); await sleep(1500);
 const later = await view();
 T('Dreht sich von selbst', later[0] - first[0] > 0.15 && Math.abs(later[1] - first[1]) < 0.02, [first, later]);

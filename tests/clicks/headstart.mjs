@@ -25,6 +25,7 @@ const reply = async (knows) => {
 };
 const asking = () => ev(`document.querySelector('#head').open && Boolean(document.querySelector('#head .unsure'))`);
 const fits = async (name) => {
+  await until(() => ev(`document.querySelector('#head').getAnimations().every((a) => a.playState !== 'running')`), 8000);   // erst wenn das Fenster steht
   const over = await ev(`(() => { const d = document.querySelector('#head').getBoundingClientRect(), b = document.querySelector('.head-body');
     return [b.scrollWidth - b.clientWidth, d.bottom - innerHeight, -d.top, Math.min(...[...document.querySelectorAll('#head button')].filter((n) => n.checkVisibility()).map((n) => n.getBoundingClientRect().height))]; })()`);
   T(`Passt: ${name}`, over[0] <= 1 && over[1] <= 0 && over[2] <= 0 && over[3] >= 30, over);
@@ -86,6 +87,7 @@ await until(() => ev(`!document.querySelector('#loading')?.checkVisibility()`), 
 await sleep(600);
 const groups = await ev(`[...document.querySelectorAll('.tools-body section')].map((n) => n.dataset.group).join()`);
 T('Nur, was davor kam', groups === 'collect,move,shop,drill,crystal', groups);
+await until(() => ev(`document.querySelector('#tools').getAnimations().every((a) => a.playState !== 'running')`), 8000);   // erst wenn das Fenster steht
 const over = await ev(`(() => { const d = document.querySelector('#tools').getBoundingClientRect(), b = document.querySelector('.tools-body'); return [b.scrollWidth - b.clientWidth, d.bottom - innerHeight, -d.top]; })()`);
 T('Übersicht passt', over[0] <= 1 && over[1] <= 0 && over[2] <= 0, over);
 await shot('befehle');

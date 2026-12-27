@@ -41,6 +41,7 @@ const cards = await ev(`[...document.querySelectorAll('#takeaway article')].map(
 T('Läuft ohne Spiel zuerst', cards[0].includes('quiz') && cards[0].includes(L('Läuft ohne das Spiel', 'Runs without the game')), cards);
 T('Drohne bleibt hier', cards.some((c) => c.includes('drone') && c.includes('collect(), move()')), cards);
 T('Tippfehler mit Zeile', cards.some((c) => c.includes('typo.py') && /\b2\b/.test(c)), cards);
+await until(() => ev(`document.querySelector('#takeaway').getAnimations().every((a) => a.playState !== 'running')`), 8000);   // erst wenn das Fenster steht
 const over = await ev(`(() => { const d = document.querySelector('#takeaway').getBoundingClientRect(), b = document.querySelector('#takeaway .projects-list');
   return [b.scrollWidth - b.clientWidth, d.bottom - innerHeight, -d.top, 30 - Math.min(...[...document.querySelectorAll('#takeaway button')].map((n) => n.getBoundingClientRect().height))]; })()`);
 T('Passt', over.every((n) => n <= 1), over);

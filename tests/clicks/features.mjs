@@ -86,8 +86,9 @@ if (PART === 1) {
   const dots = async (scale) => {
     const [width, height] = JSON.parse(await ev('JSON.stringify([innerWidth, innerHeight])'));
     await c('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: scale, mobile: false });
-    await sleep(700);
-    return ev(`(()=>{const c=document.querySelector('#world');return c.width/c.clientWidth})()`);
+    const now = () => ev(`(()=>{const c=document.querySelector('#world');return c.width/c.clientWidth})()`);
+    await until(async () => Math.abs(await now() - Math.min(1.75, scale)) < 0.02, 15000);   // ohne Grafikkarte dauert ein Bild auch mal länger
+    return now();
   };
   await ev(`(()=>{const q=document.querySelector('#quality');q.value='high';q.dispatchEvent(new Event('change'))})()`);
   T('Die gewählte Stufe kommt, auch wenn sie noch vorbereitet wird', await until(() => ev(`document.querySelector('#quality').ariaBusy === 'false'`), 60000));

@@ -10,6 +10,7 @@ const seen = selector => ev(`Boolean(document.querySelector(${JSON.stringify(sel
 const opened = () => until(() => ev(`document.querySelector('#projects').open`), 8000);
 const code = () => ev(`[...document.querySelectorAll('.cm-line')].map((l) => l.textContent).join('\\n')`);
 const fits = async (name) => {
+  await until(() => ev(`document.querySelector('#projects').getAnimations().every((a) => a.playState !== 'running')`), 8000);   // erst wenn das Fenster steht
   const over = await ev(`(() => { const d = document.querySelector('#projects').getBoundingClientRect(), b = document.querySelector('.projects-list');
     return [b.scrollWidth - b.clientWidth, d.bottom - innerHeight, -d.top, Math.min(...[...document.querySelectorAll('#projects button')].filter((n) => n.checkVisibility()).map((n) => n.getBoundingClientRect().height))]; })()`);
   T(`Passt: ${name}`, over[0] <= 1 && over[1] <= 0 && over[2] <= 0 && over[3] >= 30, over);

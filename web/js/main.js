@@ -2715,11 +2715,13 @@ function buildSplit() {
   const line = $('#split'), panel = $('#panel');
   const tall = () => farmOutput.offsetHeight || labOutput.offsetHeight;   // die verdeckte hat keine Höhe
   const set = (height) => {
-    const room = tall() + $('#editor').offsetHeight;
-    const share = Math.max(70, Math.min(height, Math.max(70, room - 120, tall()))) / panel.clientHeight * 100;   // ist im kleinsten Fenster kein Platz mehr, bleibt sie, wie sie ist
-    panel.style.setProperty('--console', `${share.toFixed(2)}%`);
-    store.set('console', share.toFixed(2));
     panel.classList.remove('quiet');
+    const before = tall(), room = before + $('#editor').offsetHeight, usual = panel.style.getPropertyValue('--console');
+    const share = Math.max(70, Math.min(height, Math.max(70, room - 100, before))) / panel.clientHeight * 100;
+    panel.style.setProperty('--console', `${share.toFixed(2)}%`);
+    // Im kleinsten Fenster ist alles schon zusammengedrückt. Da würde sie beim Größerziehen kleiner, also bleibt sie lieber, wie sie ist
+    if (height >= before && tall() < before) { panel.style.setProperty('--console', usual); return; }
+    store.set('console', share.toFixed(2));
   };
   const saved = Number(store.get('console', 0));
   if (saved > 0 && saved < 100) panel.style.setProperty('--console', `${saved}%`);

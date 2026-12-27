@@ -49,9 +49,10 @@ T('Alles lässt sich im normalen Blick irgendwann anzeigen', !never.length, neve
 // --- Mit der Maus: erst wenn sie ruht, nie über einem Feld, nie beim Drehen
 await goTo('first_drill');
 await until(() => ev(`window.S.environment.meridian.chapter === 3 && window.S.surroundings.marks[0].up === 1`), 40000); await still();
-const [, x, y] = await ev(`window.W.tour().find(([k]) => k === 'anchor') ?? window.W.tour()[0]`), spot = await ev(`(() => { for (let y = window.W.top() + 6; y < S.height; y += 6) for (let x = 20; x < S.width; x += 6) if (window.W.at(x, y) === 'anchor') return [x + 4, y + 4]; })()`);
+const [, x, y] = await ev(`window.W.tour().find(([k]) => k === 'anchor') ?? window.W.tour()[0]`), anchor = () => ev(`(() => { for (let y = window.W.top() + 6; y < S.height; y += 6) for (let x = 20; x < S.width; x += 6) if (window.W.at(x, y) === 'anchor') return [x + 4, y + 4]; })()`), spot = await anchor();
 T('Der Anker ist im Bild', Boolean(spot), [x, y]);
-if (!(await ev(`window.W.ready()`))) say(await ev(`JSON.stringify([S.mode, S.cover, document.body.className, document.querySelector('#tour').hidden, [...document.querySelectorAll('dialog[open]')].map((d) => d.id), Boolean(S.environment.meridian.landing)])`));
+// Auf langsamen Rechnern taucht die Meridian hier noch auf. Solange zeigt das Spiel zu Recht keine Zettel
+if (!(await until(() => ev(`window.W.ready()`), 60000))) say(await ev(`JSON.stringify([S.mode, S.cover, document.body.className, document.querySelector('#tour').hidden, [...document.querySelectorAll('dialog[open]')].map((d) => d.id), Boolean(S.environment.meridian.landing)])`));
 let note = null;   // geht dazwischen ein Fenster auf, verschwindet der Zettel zu Recht, also noch einmal hinzeigen
 for (let i = 0; i < 4 && note?.key !== 'anchor'; i++) { await mouse('mouseMoved', spot[0] + i % 2, spot[1]); await until(async () => (note = await card())?.key === 'anchor', 4000); }
 T('Darüber: Name und Text', note?.key === 'anchor' && note.name.length > 5 && note.text.length > 60, note);
@@ -59,23 +60,25 @@ await sleep(400); await shot('anker');
 const room = await ev(`[S.width, S.height, window.W.top()]`);
 T('Der Zettel liegt ganz im Bild und verdeckt die Schilder nicht', note && note.box.left >= 0 && note.box.right <= room[0] && note.box.bottom <= room[1] && note.box.top >= room[2], [note?.box, room]);
 T('Er steht dem Klicken nicht im Weg', await ev(`getComputedStyle(document.querySelector('#sight')).pointerEvents === 'none'`));
-const tile = await ev(`(() => { for (let y = 200; y < S.height; y += 5) for (let x = 20; x < S.width; x += 5) { const c = S.cellAt(x, y); if (c && c.x === 2 && c.y === 2) return [x + 8, y + 5]; } })()`);
-await mouse('mouseMoved', ...tile);
+const tileAt = () => ev(`(() => { for (let y = 200; y < S.height; y += 5) for (let x = 20; x < S.width; x += 5) { const c = S.cellAt(x, y); if (c && c.x === 2 && c.y === 2) return [x + 8, y + 5]; } })()`);
+await mouse('mouseMoved', ...(await tileAt()));
 T('Über einem Feld verschwindet er', await until(async () => !(await card()), 3000), await card());
 await sleep(700);
-T('… und kommt dort auch nicht', !(await card()) && await until(() => ev(`!document.querySelector('#tip').hidden`), 5000), await card());
+let tip = false;   // auf langsamen Rechnern bewegt sich das Bild unter dem Zeiger noch, also noch einmal hinzeigen
+for (let i = 0; i < 4 && !tip; i++) { if (i) await mouse('mouseMoved', ...(await tileAt()).map((v) => v + i % 2)); tip = await until(() => ev(`!document.querySelector('#tip').hidden`), 4000); }
+T('… und kommt dort auch nicht', !(await card()) && tip, [await card(), tip]);
 await mouse('mouseMoved', ...spot); await mouse('mousePressed', ...spot, { button: 'left', clickCount: 1, buttons: 1 });
 for (let i = 1; i < 6; i++) await mouse('mouseMoved', spot[0] + i * 6, spot[1], { button: 'left', buttons: 1 });
 await sleep(700);
 T('Beim Drehen der Ansicht stört er nicht', !(await card()));
-await mouse('mouseReleased', spot[0] + 30, spot[1], { button: 'left', clickCount: 1 }); await mouse('mouseMoved', ...tile); await still();
+await mouse('mouseReleased', spot[0] + 30, spot[1], { button: 'left', clickCount: 1 }); await mouse('mouseMoved', ...(await tileAt())); await still();
 
 // --- Mit dem Finger
 const touch = async (at) => { await command('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: at[0], y: at[1] }] }); await sleep(60); await command('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await sleep(250); };
-await touch(spot);
+await until(() => ev(`window.W.ready()`), 60000); await touch(await anchor() ?? spot);   // nach dem Drehen liegt er woanders im Bild
 T('Antippen zeigt ihn sofort, mit einem Ring am Ding', (await card())?.key === 'anchor' && await ev(`!document.querySelector('#sight-pin').hidden`), await card());
 await sleep(1500); T('Er bleibt, bis man woanders hintippt', (await card())?.key === 'anchor');
-await touch(tile); T('Ein Tipp daneben schließt ihn', !(await card()), await card());
+await touch(await tileAt()); T('Ein Tipp daneben schließt ihn', !(await card()), await card());
 
 // --- Mit der Tastatur
 await ev(`document.querySelector('#world').focus()`); await press('Home');

@@ -37,7 +37,7 @@ T('Licht geht wieder an', await until(async () => !(await dark()), 15000, 40));
 T('Sagt, wohin', /Meridian/.test(await ev(`moved.text`)), await ev(`moved`));
 T('Kein Fenster mitten im Umzug', !(await ev(`moved.open`)));
 T('Jetzt die Meridian', !(await small()) && !/small/.test(await parts()), await parts());
-T('Danach erzählt das Logbuch', await until(() => ev(`document.querySelector('#concept').open && /9/.test(document.querySelector('#concept').innerText)`), 20000));
+T('Danach erzählt das Logbuch', await until(() => ev(`document.querySelector('#concept').open && /9/.test(document.querySelector('#concept').innerText)`), 60000));
 await shut();
 await click('#stop');
 await sleep(1500);

@@ -8,7 +8,7 @@ const T = (name, okay, info = '') => (okay ? say('ok', name) : bad(name, '>>', J
 const mouse = (type, x, y, more = {}) => command('Input.dispatchMouseEvent', { type, x, y, ...more });
 const wheel = async (x, y, deltaY, times = 1) => { for (let i = 0; i < times; i++) { await mouse('mouseWheel', x, y, { deltaX: 0, deltaY }); await sleep(40); } };
 /** Bis die Kamera ruht, das leichte Wiegen zählt nicht */
-const calm = () => until(() => ev(`(() => { const o = S.orbit, L = S.lens; return !L.hold && Math.abs(o.zoom - o.goalZoom) < .004 && Math.abs(o.yaw - o.goalYaw) < .01 && Math.abs(o.pitch - o.goalPitch) < .01 && S.glance === 0 && S.peek < .002 && (S.mode !== 'photo' || S.look.distanceTo(L.goal) < .02 && S.framed > .98) && (S.mode === 'photo' || L.aim.distanceTo(L.goal) < .02); })()`), 20000);
+const calm = () => until(() => ev(`(() => { const o = S.orbit, L = S.lens; return !L.hold && Math.abs(o.zoom - o.goalZoom) < .001 && Math.abs(o.yaw - o.goalYaw) < .001 && Math.abs(o.pitch - o.goalPitch) < .001 && S.glance === 0 && S.peek < .002 && (S.mode !== 'photo' || S.look.distanceTo(L.goal) < .02 && S.framed > .98) && (S.mode === 'photo' || L.aim.distanceTo(L.goal) < .005); })()`), 20000);
 const under = (x, y) => ev(`(() => { const p = S.lens.under(${x}, ${y}); return p && [p.x, p.z]; })()`), away = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]);
 const eye = () => ev(`S.camera.position.toArray()`);
 
