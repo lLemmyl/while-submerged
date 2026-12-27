@@ -171,6 +171,48 @@ def make_beacon():
     b.store("beacon", 0.10, 48)
 
 
+def quartz(b, g, at, way, r, h, tone):
+    """Ein Quarz: ungleiche sechseckige Säule, eine Spitze aus drei großen und drei kleinen Flächen, unten satter gefärbt. Jede Fläche für sich, damit die Kanten hart bleiben"""
+    n = 6; a = np.arange(n) * TAU / n + g.uniform(-0.09, 0.09, n); wide = r * g.uniform(0.78, 1.16, n); turn = g.uniform(0, TAU); cut = r * (1.25 + 0.75 * (np.arange(n) % 2)) * g.uniform(0.85, 1.25, n); cut = np.minimum(cut, h * 0.6); off = g.uniform(-0.28, 0.28, 2) * r
+    ring = lambda k, y: np.stack([np.cos(a + turn) * wide * k, np.broadcast_to(y, n).astype(float), np.sin(a + turn) * wide * k], 1); rows = [ring(0.93, 0.0), ring(1.0, h * 0.30), ring(0.985, h * 0.55), ring(0.965, h - cut)]; tip = np.array([[off[0], h, off[1]]]); P = np.concatenate(rows + [tip])
+    F = [t for i in range(3) for j in range(n) for t in ((i * n + j, i * n + n + j, i * n + n + (j + 1) % n), (i * n + j, i * n + n + (j + 1) % n, i * n + (j + 1) % n))] + [(3 * n + j, 4 * n, 3 * n + (j + 1) % n) for j in range(n)]
+    way = V(*way); way = way / np.linalg.norm(way); u = np.cross([0.3, 0.2, 1.0], way); u /= np.linalg.norm(u); v = np.cross(way, u); q = V(*at) + P[:, :1] * u + P[:, 1:2] * way + P[:, 2:3] * v; F = np.array(F); e = q[F]; mid = q.mean(0); F = F if (np.cross(e[:, 1] - e[:, 0], e[:, 2] - e[:, 0]) * (e.mean(1) - mid)).sum() > 0 else F[:, ::-1]
+    flat = q[F].reshape(-1, 3); up = np.clip(P[F].reshape(-1, 3)[:, 1] / h, 0, 1)[:, None]; b.raw(flat, np.arange(len(flat)).reshape(-1, 3), tone * (0.55 + 0.45 * up) + 0.03 * up ** 2 * (1 - tone))
+
+
+def make_crevice():
+    """Die Kristallspalte neben der Meridian: ein flach im Sand liegender, geborstener Felsblock. Im Riss sitzt ein Rasen aus kleinen Quarzen, aus ihm wachsen Gruppen großer. run = 1: Stein"""
+    b = Kit(); g = np.random.default_rng(5); W, D = 1.02, 0.70
+    mid = lambda x: 0.05 + 0.10 * np.sin(x * 3.1 + 0.6) + 0.045 * np.sin(x * 8.3 + 1.0) + 0.05 * fbm(np.stack([x * 6, 0 * x, 0 * x + 2], 1), 3, 4)
+    half = lambda x: 0.205 * np.clip(1 - np.abs(x / 0.93) ** 2.4, 0, 1) ** 0.75 * (0.85 + 0.45 * fbm(np.stack([x * 5, 0 * x + 5, 0 * x], 1), 3, 8))
+    def ground(x, z, fine=True):   # Höhe des Felsens
+        q = np.stack([x, 0 * x, z], 1); w = q + 0.10 * np.stack([fbm(q * 2.2, 3, 21), 0 * x, fbm(q * 2.2 + 7, 3, 22)], 1); a = np.arctan2(z / D, x / W); rim = 1 + 0.17 * fbm(np.stack([np.cos(a) * 1.7, np.sin(a) * 1.7, 0 * a], 1), 4, 11); d = 1 - np.hypot(x / W, z / D) / rim
+        one, two, mark = cells(w * [2.6, 1, 3.1] + [3.3, 0.5, 1.7], 6); step = (mark - 0.5) * 0.13 + 0.11 * fbm(np.stack([mark * 40, x * 0.8, z * 0.8], 1), 2, 9); joint = np.exp(-((two - one) / 0.035) ** 2); edge = smooth(d, 0.0, 0.30)
+        h = 0.44 * np.clip(d, 0, 1) ** 0.42 - 0.05 + edge * (step - 0.045 * joint) - 0.35 * smooth(d, 0.03, -0.10); h = h - (0.17 * smooth(z - mid(x), 0.02, 0.30) + 0.05 * (mark - 0.5)) * edge; dip = 0.30 * x - 0.42 * z + 0.10 * fbm(q * 1.6 + 5, 4, 3) + 0.05 * mark; layer = 0.060 + 0.03 * mark; k = (h + dip) / layer; much = 0.55 * smooth(fbm(q * 1.9 + 8, 3, 41), -0.12, 0.22); h = h * (1 - much) + much * (layer * (np.floor(k) + smooth(k - np.floor(k), 0.35, 1.0)) - dip) if fine else h   # Schichten liegen schief und brechen nur hier und da in Stufen
+        s = np.abs(z - mid(x)) / np.maximum(half(x), 1e-3) + 0.22 * fbm(q * 7 + 2, 3, 13); open_ = smooth(half(x), 0.012, 0.06); wall = smooth(s, 1.18, 0.62) * open_; h = h * (1 - wall) + np.minimum(h, -0.02 + 0.03 * fbm(q * 9, 3, 5)) * wall
+        return h + ((0.034 * fbm(q * 8, 4, 14) + 0.012 * fbm(q * 30, 3, 15) - 0.018 * np.exp(-(fbm(q * 3.1 + 1, 4, 16) / 0.035) ** 2) * edge) if fine else 0)
+    n, m = 560, 400; X, Z = np.meshgrid(np.linspace(-1.22, 1.22, n), np.linspace(-0.92, 0.92, m), indexing="ij"); x, z = X.ravel(), Z.ravel(); y = ground(x, z); P = np.stack([x, y, z], 1); i, j = np.arange(n - 1)[:, None] * m, np.arange(m - 1)[None]; a = (i + j).ravel(); F = np.concatenate([np.stack([a, a + 1, a + m + 1], 1), np.stack([a, a + m + 1, a + m], 1)]); F = F[P[F][:, :, 1].max(1) > -0.10]
+    from workshop import thin
+    o, f = thin(P, F, 120000); tone = lambda q: (lerp_(paint("#5d574e"), paint("#7d7364"), smooth(fbm(q * 2.3, 3, 31), -0.2, 0.3)) * (0.75 + 0.6 * np.clip(fbm(q * 14, 3, 32) + 0.45, 0, 1))[:, None]); lerp_ = lambda c0, c1, t: c0 + (c1 - c0) * t[:, None]; b.raw(o, f, tone(o), 1.0)
+    for x0, z0, r in ((-0.98, 0.52, 0.105), (0.93, 0.50, 0.085), (0.55, 0.76, 0.060), (-0.42, 0.80, 0.050), (-1.06, -0.30, 0.090), (0.14, 0.82, 0.032), (1.12, 0.12, 0.045), (-0.70, 0.74, 0.030), (0.80, 0.70, 0.028), (-0.20, 0.90, 0.022)):   # Brocken, die abgeplatzt sind
+        s = ball(5); p = np.asarray(s.p, float); p /= np.linalg.norm(p, axis=1, keepdims=True); c = cells(p * 1.5 + x0 * 9, 6); q = p * (1 + 0.22 * fbm(p * 1.5 + x0 * 5, 3, 5) + 0.16 * (c[1] - c[0]) + 0.05 * fbm(p * 7, 3, 6))[:, None] * r * [1.1, 0.72, 0.9]; q = np.where(q[:, 1:2] > r * 0.42, q * [1, 0.35, 1] + [0, r * 0.273, 0], q); o, f = thin(q + [x0, r * 0.30, z0], np.asarray(s.f, int), 3500); b.raw(o, f, tone(o), 1.0)
+    cyan, blue, violet = paint("#1f9fd0"), paint("#2f62d6"), paint("#7a3fd0"); hue = lambda x: cyan + (blue - cyan) * smooth(np.array([x]), -0.75, -0.35)[0] * (1 - smooth(np.array([x]), -0.35, 0.0)[0]) + (violet - cyan) * smooth(np.array([x]), 0.05, 0.40)[0]; one_ = lambda fn, x: float(fn(np.array([x]))[0]); high = lambda x, z: float(ground(np.array([x]), np.array([z]))[0])
+    count = 0
+    for k in range(2600):   # Der Rasen: dicht an dicht auf Wänden und Grund, zur Mitte des Risses geneigt
+        x = g.uniform(-0.88, 0.88); w = one_(half, x); c = one_(mid, x); s = g.uniform(-1.12, 1.12)
+        if w < 0.03 or count > 900: continue
+        z = c + s * w; y = high(x, z)
+        if y > 0.30 - 0.1 * g.random(): continue
+        z1 = z + 0.008; slope = V(high(x + 0.008, z) - y, 0, high(x, z1) - y) / 0.008; nrm = V(-np.clip(slope[0], -1.2, 1.2), 0.75, -np.clip(slope[2], -1.6, 1.6)); nrm /= np.linalg.norm(nrm); u = g.random() ** 2.4; big = 0.0050 + 0.016 * u; quartz(b, g, V(x, y, z) - nrm * big, nrm + g.normal(0, 0.30, 3), big, big * g.uniform(2.2, 4.4), np.clip(hue(x) * g.uniform(0.75, 1.15), 0, 1)); count += 1
+    for x, s, long, lean in ((-0.60, -0.35, 0.44, -0.34), (-0.33, 0.35, 0.33, -0.16), (-0.12, -0.35, 0.72, -0.05), (0.09, 0.40, 0.30, 0.20), (0.28, -0.35, 0.60, 0.18), (0.48, 0.30, 0.30, 0.36), (0.66, -0.25, 0.40, 0.45)):   # Gruppen: ein großer, Geschwister lehnen sich an ihn an
+        c, w = one_(mid, x), one_(half, x); kids = 6 + int(long * 12)
+        for k in range(kids):
+            size = 1.0 if k == 0 else g.uniform(0.62, 0.80) if k < 3 else 0.18 + 0.42 * g.random() ** 1.5; a = k * 2.399 + x * 9; far = 0 if k == 0 else (0.050 + 0.085 * math.sqrt(k / kids)) * (0.7 + long); px, pz = x + math.cos(a) * far, c + s * w + math.sin(a) * far * 0.75; h = long * size * g.uniform(0.92, 1.06) + 0.06; r = h * (0.088 if k == 0 else g.uniform(0.085, 0.125)); tilt = 0 if k == 0 else g.uniform(0.25, 0.62) * (1.15 - 0.5 * size)
+            quartz(b, g, (px, min(high(px, pz), 0.20) - 0.05, pz), (lean + math.cos(a) * tilt, 1.0, 0.10 - 0.25 * s + math.sin(a) * tilt), r, h, np.clip(hue(px) * g.uniform(0.82, 1.12), 0, 1))
+    for x, z, a, long in ((-0.64, 0.80, 0.7, 0.12), (0.70, 0.62, 2.4, 0.14), (0.05, 0.93, 1.4, 0.08), (0.36, 0.86, 4.0, 0.05), (-0.10, 0.76, 5.2, 0.045)): quartz(b, g, (x, long * 0.10, z), (math.cos(a), 0.05, math.sin(a)), long * 0.16, long, hue(x))
+    p, f, c, run = b.all(); mm = Mesh(p, f.astype(np.uint32)); ao = shade(mm, reach=0.22, floor=False, samples=48); np.savez(f"{d.TARGET}/yard-crevice.npz", p=p, n=normals(mm), f=mm.f, ao=ao.astype(np.float32), worn=np.zeros(len(p), np.float32), scaly=np.clip(run, 0, 1).astype(np.float32), a_color=np.clip(c, 0, 1).astype(np.float32)); print("NEU crevice", len(f), count, p.min(0).round(2), p.max(0).round(2), flush=True)
+
+
 def make_gem():
     """Kristallstufe: sechsseitige Säulen mit ungleichen Spitzen und Wachstumsstufen auf dunklem Muttergestein. run = 1: Stein"""
     b = Kit(); g = np.random.default_rng(17)

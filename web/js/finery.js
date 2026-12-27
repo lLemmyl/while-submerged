@@ -5,6 +5,7 @@ import { brass, can, dark, ring, rope, steel, wood } from './forms.js';
 import { strut, toys, weld } from './models.js';
 import { tube } from './nature.js';
 import { named, refined } from './polish.js';
+import { gemstone } from './crevice.js';
 import { seaMaterial } from './shaders.js';
 import { DEEP, LOW, PEARL, fineBowl, fineLid, pearlMaterial, shellMaterial, shellTone } from './shell.js';
 
@@ -26,7 +27,7 @@ const MADE = { bench: [['bench']], shelf: [['shelf']], board: [['board']], cargo
 const near = (r, g, b, color) => { const c = new T.Color(color); return Math.abs(r - c.r) + Math.abs(g - c.g) + Math.abs(b - c.b) < 0.03; };
 Object.assign(GONE, { flags: (x, y, z, ...c) => !near(...c, rope), legs: () => true, saddles: () => true, shelf: () => true, board: () => true, cargo: (x, y, z, ...c) => near(...c, '#c4573a') || near(...c, '#3f7f96') });
 const LADEN = [['container', [0, 0.245, 0], 0.10, '#a8462e'], ['container', [0.12, 0.735, 0.02], -0.12, '#b88a2c'], ['container', [1.12, 0.245, 0.16], 0.42, '#2f6a80'], ['goods']];
-Object.assign(MADE, { nook: [['nook'], ['nook_cloth']], plans: [['plans'], ['plans_paper']], wreckage: [['debris'], ['hulk']], tankframe: [['tankframe']], tankhalf: [['tankhalf']], freight: LADEN, lampions: [['mast0'], ['mast1']], bench: [['bench'], ['poles']], welder: [['bench'], ['poles'], ['arm']], hoist: [['hoist']], site: Array.from({ length: 14 }, (_, i) => ['lampcage', [Math.cos(i / 7 * Math.PI) * 3.7, 0.21, Math.sin(i / 7 * Math.PI) * 1.8], i]), lantern: [['lantern']], floodlight: [['floodlight']], buoy: [['buoy']], yard: [['buoybody'], ['scaffold']] });
+Object.assign(MADE, { nook: [['nook'], ['nook_cloth']], plans: [['plans'], ['plans_paper']], wreckage: [['debris'], ['hulk']], tankframe: [['tankframe']], tankhalf: [['tankhalf']], freight: LADEN, lampions: [['mast0'], ['mast1']], bench: [['bench'], ['poles']], welder: [['bench'], ['poles'], ['arm']], hoist: [['hoist']], crevice: [['crevice_gem']], site: Array.from({ length: 14 }, (_, i) => ['lampcage', [Math.cos(i / 7 * Math.PI) * 3.7, 0.21, Math.sin(i / 7 * Math.PI) * 1.8], i]), lantern: [['lantern']], floodlight: [['floodlight']], buoy: [['buoy']], yard: [['buoybody'], ['scaffold']] });
 const shade = (x, y, z) => Math.hypot(x, z - 0.05) < 0.12 && y > 1.36 && y < 1.44, bench = (x, y, z) => !shade(x, y, z);
 Object.assign(GONE, { nook: () => true, plans: () => true, wreckage: () => true, tankframe: () => true, tankhalf: () => true, freight: () => true, bench, welder: bench, lampions: (x, y, z, ...c) => near(...c, '#1d2429') || (Math.hypot(x + 0.42, z + 8.5) < 0.2 || Math.hypot(x - 3.42, z + 7.02) < 0.2) && (near(...c, wood) || near(...c, brass) || y < -0.2), hoist: () => true, lantern: () => true, floodlight: () => true, buoy: () => true, yard: () => true });
 const dyed = new Map();
@@ -39,7 +40,7 @@ function made(name, color) {
 export const whole = (thing) => made(MADE[thing.fine][0][0]).clone().applyMatrix4(placed(thing));
 /** Eine Sache ohne das, was hier eine eigene Form hat */
 const dot = (g) => { for (const [k, { itemSize, array }] of Object.entries(g.attributes)) g.setAttribute(k, new T.BufferAttribute(k === 'position' ? new Float32Array(9) : array.slice(0, 3 * itemSize), itemSize)); return g.setIndex(null); };
-export const bare = (thing, name, g) => (name === 'hide' && thing.sight === 'wreckage' ? dot(g.toNonIndexed?.() ?? g) : name === 'steel' && GONE[thing.fine ?? thing.sight] ? without(g, GONE[thing.fine ?? thing.sight]) : g);
+export const bare = (thing, name, g) => (name === 'hide' && thing.sight === 'wreckage' || (name === 'cleft' || name === 'gem') && thing.sight === 'crevice' ? dot(g.toNonIndexed?.() ?? g) : name === 'steel' && GONE[thing.fine ?? thing.sight] ? without(g, GONE[thing.fine ?? thing.sight]) : g);
 /** Tang und Krusten der Meridian sind hier Tausende kleine Tiere, siehe settlers() */
 const GROWN = new Set(['weeds', 'crust', 'coaming']), NOTHING = new T.BufferGeometry(); for (const [k, wide] of [['position', 3], ['normal', 3], ['color', 3], ['aWear', 4]]) NOTHING.setAttribute(k, new T.BufferAttribute(new Float32Array(3 * wide), wide)); NOTHING.setIndex([0, 1, 2]);
 /** Alle Dinge zusammen in einem Netz, jedes mit seiner feinen Form (richpack/polish.py). So stimmt der Hof in jedem Abschnitt, egal was gerade darin steht. things: [Sache, Form in ihren eigenen Maßen] */
@@ -197,9 +198,10 @@ export class Finery {
       this.raw(thing);
       for (const [color, matrix] of thing.toys) { const [dome, glass] = toys.dome(); for (const [g, m] of [[toys.make(color), this.steel], [dome, glass]]) { const mesh = new T.Mesh(g, m); mesh.applyMatrix4(placed(thing).multiply(matrix)); if (g === dome) mesh.translateZ(0.21 * mesh.scale.z); else mesh.castShadow = mesh.receiveShadow = true; this.group.add(mesh); } }
     }
+    for (const thing of things) for (const [x, y, z, r] of thing.lamps ?? []) { const mesh = new T.Mesh(made('lampcage'), this.steel); mesh.applyMatrix4(placed(thing).multiply(new T.Matrix4().makeRotationY(x * 7 + z).scale(V(r / 0.05, r / 0.05, r / 0.05)).setPosition(x, y, z))); mesh.castShadow = mesh.receiveShadow = true; this.group.add(mesh); }
     for (const thing of things) if (thing.sight === 'mussels') this.shells(placed(thing));
     for (const thing of things) for (const [name, at = [0, 0, 0], turn = 0, color] of MADE[thing.fine ?? thing.sight] ?? []) {
-      const mesh = new T.Mesh(made(name, color), name.endsWith('_cloth') ? this.linen ??= linen(0.28) : name.endsWith('_paper') ? this.sheet ??= linen(0) : this.steel); mesh.applyMatrix4(placed(thing).multiply(new T.Matrix4().makeRotationY(turn).setPosition(...at))); mesh.castShadow = mesh.receiveShadow = true; this.group.add(mesh);
+      const mesh = new T.Mesh(made(name.replace('_gem', ''), color), name.endsWith('_gem') ? this.quartz ??= gemstone() : name.endsWith('_cloth') ? this.linen ??= linen(0.28) : name.endsWith('_paper') ? this.sheet ??= linen(0) : this.steel); mesh.applyMatrix4(placed(thing).multiply(new T.Matrix4().makeRotationY(turn).setPosition(...at))); mesh.castShadow = mesh.receiveShadow = true; this.group.add(mesh);
     }
     for (const { paper } of things) if (paper) {
       this.paper ??= [paperLantern(), paperMaterial()]; const mesh = new T.InstancedMesh(...this.paper, paper.length), m = new T.Matrix4(), c = new T.Color(); mesh.frustumCulled = false; mesh.applyMatrix4(placed(things.find((t) => t.paper === paper))); this.group.add(mesh);
