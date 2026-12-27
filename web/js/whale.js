@@ -90,12 +90,14 @@ function flipper(rich) {
   const tip = (u) => Math.sqrt(1 - clamp((u - 0.84) / 0.16, 0, 1) ** 2 * 0.995);
   return blade(rich ? 260 : 64, rich ? 26 : 9, (u) => { const mid = (fore(u) + aft(u)) / 2, t = tip(u); return [mid + (fore(u) - mid) * t, mid + (aft(u) - mid) * t, (0.085 * (1 - u) ** 0.8 + 0.022) * (0.3 + 0.7 * t), 0]; }, (u, v, under) => [under ? 0.86 : 0.18 + 0.34 * u + 0.30 * smooth(v, 0.8, 1), Math.max(0.001, u)], reach);
 }
+/** Umriss der Fluke, w = 0 Mitte, 1 Spitze: Die Spitzen sind nach hinten gezogen, die Hinterkante schwingt neben der Kerbe erst nach hinten, dann nach vorn */
+const LEAD = (w) => 0.46 - 0.30 * w - 0.95 * w ** 2.2, TRAIL = (w) => -0.27 - 0.25 * bell(w, 0.20, 0.17) - 0.65 * w ** 3.6;
 /** Fluke: breit, gekerbt, Hinterkante leicht ausgefranst */
 function flukes(rich) {
   const wide = 1.42;
   return blade(rich ? 900 : 96, rich ? 30 : 8, (u) => {
-    const w = Math.abs(u * 2 - 1), tip = Math.sqrt(1 - clamp((w - 0.80) / 0.20, 0, 1) ** 2 * 0.995), front = 0.46 - 0.40 * w - 0.62 * w ** 2.4, ragged = rich ? smooth(w, 0.05, 0.16) * smooth(w, 1, 0.86) * (0.050 * (0.5 - Math.abs(Math.sin(u * 61 + 2.2 * Math.sin(u * 17 + 1))) ** 0.6) + 0.024 * (0.5 - Math.abs(Math.sin(u * 151 + 1.7 * Math.sin(u * 41)))) - 0.055 * bell(w, 0.52 + 0.05 * Math.sign(u - 0.5), 0.022) - 0.10 * bell(w, 0.62, 0.16)) : 0.016 * Math.sin(w * 70) * smooth(w, 0.08, 0.2),
-      rear = -0.34 - 0.24 * bell(w, 0.30, 0.24) - 0.34 * w ** 2.6 + 0.30 * bell(w, 0, 0.055) + ragged, mid = (front + rear) / 2;
+    const w = Math.abs(u * 2 - 1), tip = Math.sqrt(1 - clamp((w - 0.80) / 0.20, 0, 1) ** 2 * 0.995), front = LEAD(w), ragged = rich ? smooth(w, 0.05, 0.16) * smooth(w, 1, 0.86) * (0.050 * (0.5 - Math.abs(Math.sin(u * 61 + 2.2 * Math.sin(u * 17 + 1))) ** 0.6) + 0.024 * (0.5 - Math.abs(Math.sin(u * 151 + 1.7 * Math.sin(u * 41)))) + 0.060 * bell(w, 0.52 + 0.05 * Math.sign(u - 0.5), 0.018)) : 0.016 * Math.sin(w * 70) * smooth(w, 0.08, 0.2),
+      rear = TRAIL(w) + 0.24 * bell(w, 0, 0.055) + ragged, mid = (front + rear) / 2;
     return [mid + (front - mid) * tip, mid + (rear - mid) * tip, (0.085 * (1 - w) ** 1.2 + 0.016) * (0.35 + 0.65 * tip), 0.10 * w * w];
   }, (u, v, under) => [under ? 0.66 - 0.30 * smooth(Math.abs(u * 2 - 1), 0.75, 1) - 0.3 * smooth(v, 0.75, 1) : 0.08, 0], (u, lift, z) => [(u * 2 - 1) * wide, 0.10 + lift, -3.62 + z]);
 }
@@ -128,7 +130,7 @@ function grown(rich) {
   if (rich) {   // viel mehr Seepocken, dicht an dicht wie am echten Tier, dazwischen kleine
     let seed = 7; const dice = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
     for (const [z, a, count, wide] of [[3.02, -1.05, 60, 0.20], [2.78, -0.70, 40, 0.16], [2.62, 1.22, 34, 0.15], [1.64, 0.95, 26, 0.14], [2.30, -0.50, 26, 0.13], [3.12, 0.55, 22, 0.10]]) for (let i = 0; i < count; i++) { const t = dice() * 6.283, far = Math.sqrt(dice()) * wide, [p, n] = out(z + Math.cos(t) * far, a + Math.sin(t) * far * 2.1); cone((0.009 + 0.018 * dice() ** 2) * (1.2 - 0.6 * far / wide), p, n, 0.4 + 0.4 * dice()); }
-    for (let i = 0; i < 46; i++) { const w = 0.86 + 0.13 * dice(), s = dice() < 0.5 ? -1 : 1, front = 0.46 - 0.40 * w - 0.62 * w ** 2.4, rear = -0.34 - 0.34 * w ** 2.6, tip = Math.sqrt(1 - clamp((w - 0.80) / 0.20, 0, 1) ** 2 * 0.995), m = (front + rear) / 2; cone(0.008 + 0.010 * dice(), V(s * w * 1.42, 0.10 + 0.10 * w * w + 0.012, -3.62 + m + (front - m) * tip * (0.75 + 0.22 * dice())), V(0, 0.8, 0.4).normalize(), 0.4 + 0.4 * dice(), 0, false); }
+    for (let i = 0; i < 46; i++) { const w = 0.86 + 0.13 * dice(), s = dice() < 0.5 ? -1 : 1, front = LEAD(w), rear = TRAIL(w), tip = Math.sqrt(1 - clamp((w - 0.80) / 0.20, 0, 1) ** 2 * 0.995), m = (front + rear) / 2; cone(0.008 + 0.010 * dice(), V(s * w * 1.42, 0.10 + 0.10 * w * w + 0.012, -3.62 + m + (front - m) * tip * (0.75 + 0.22 * dice())), V(0, 0.8, 0.4).normalize(), 0.4 + 0.4 * dice(), 0, false); }
   }
   return T.mergeGeometries(parts);
 }
@@ -154,7 +156,7 @@ vec3 pose(inout vec3 p, inout vec3 n) {
 }`;
 const SKIN = /* glsl */`{
   #ifdef RICH
-  #define GLINT 1.5
+  #define GLINT 0.0
   #else
   #define GLINT 4.5
   #endif

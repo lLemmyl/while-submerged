@@ -133,8 +133,10 @@ export class Eruption {
         rockRelief(vRock * 0.4, nw, 1.1); diffuseColor.rgb *= 0.45 + 0.9 * crack;
         float hot = smoothstep(0.78 - vHeat * 0.95, 1.05 - vHeat * 0.75, (1.0 - crack) + 0.25), after = 0.45 * smoothstep(0.36, 0.14, crack) * exp(-max(0.0, uNow - ${END.toFixed(1)}) * 0.022);   // außen schwarz, in den Rissen glüht er länger
         totalEmissiveRadiance += mix(vec3(0.9, 0.06, 0.01), vec3(3.2, 1.0, 0.16), vHeat) * hot * smoothstep(0.02, 0.30, vHeat) + vec3(1.3, 0.20, 0.02) * after;
-        #ifdef RICH
-          totalEmissiveRadiance = vec3(0.9, 0.05, 0.002) * after + (vec3(0.7, 0.025, 0.0) + vec3(2.3, 0.42, 0.02) * vHeat + vec3(1.6, 1.3, 0.35) * smoothstep(0.75, 1.0, vHeat)) * hot * hot * smoothstep(0.02, 0.30, vHeat);
+        #ifdef RICH   // im Wasser wird die Haut sofort schwarz, es glüht nur aus Rissen und frischen Bruchstellen, zum Rand der Kugel hin dunkler
+          { vec3 k_ = normalize(abs(nw) + 0.001); float vein_ = texture2D(tRock, vRock.zy * 0.9).a * k_.x + texture2D(tRock, vRock.xz * 0.9).a * k_.y + texture2D(tRock, vRock.xy * 0.9).a * k_.z, seam_ = smoothstep(0.018 + 0.030 * vHeat, 0.004, abs(vein_ - 0.50)), patch_ = smoothstep(1.02 - vHeat * 0.42, 1.22 - vHeat * 0.42, (1.0 - crack) + 0.25);
+            float t_ = clamp(max(seam_, patch_ * 0.8) * (0.25 + 0.85 * vHeat), 0.0, 1.0), face_ = pow(max(dot(normalize(vWorldNormal), normalize(cameraPosition - vWorld)), 0.0), 0.7);
+            totalEmissiveRadiance = vec3(0.9, 0.05, 0.002) * after + (vec3(0.22, 0.006, 0.0) * smoothstep(0.03, 0.25, t_) + vec3(1.5, 0.13, 0.006) * smoothstep(0.22, 0.62, t_) + vec3(2.4, 1.05, 0.14) * smoothstep(0.62, 1.0, t_)) * (0.35 + 0.65 * face_) * smoothstep(0.02, 0.20, vHeat); }
         #endif
       }` }));
   }

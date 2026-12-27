@@ -88,7 +88,10 @@ def bake(name):
     for o, keep in zip(objects, seen(objects)): split(o, keep)
     objects = [o for o in objects if len(o.data.polygons)]; bpy.ops.object.select_all(action='DESELECT')
     for o in objects: u = o.data.uv_layers.new(name='lm'); o.data.uv_layers.active = u; o.select_set(True)
-    bpy.context.view_layer.objects.active = objects[0]; bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.smart_project(angle_limit=1.2, island_margin=1.5 / SIZE, area_weight=0.0, correct_aspect=False, scale_to_bounds=False); bpy.ops.object.mode_set(mode='OBJECT'); say('abgewickelt')
+    bpy.context.view_layer.objects.active = objects[0]; bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.smart_project(angle_limit=1.2, island_margin=1.5 / SIZE, area_weight=0.0, correct_aspect=False, scale_to_bounds=False); bpy.ops.object.mode_set(mode='OBJECT')
+    for o in objects:   # Tassen, Bücher und Uhren bekommen mehr Bildpunkte als Boden und Wand
+        v = np.empty(len(o.data.vertices) * 3); o.data.vertices.foreach_get('co', v); v = v.reshape(-1, 3); wide = float((v.max(0) - v.min(0)).max()); k = min(2.4, max(0.42, 0.80 / max(wide, 0.05) ** 0.9)); u = np.empty(len(o.data.loops) * 2, np.float32); q = o.data.uv_layers['lm'].uv; q.foreach_get('vector', u); q.foreach_set('vector', u * k)
+    bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.select_all(action='SELECT'); bpy.ops.uv.pack_islands(udim_source='CLOSEST_UDIM', rotate=True, rotate_method='CARDINAL', scale=True, margin_method='FRACTION', margin=1.5 / SIZE, shape_method='CONVEX'); bpy.ops.object.mode_set(mode='OBJECT'); say('abgewickelt')
     im = bpy.data.images.new('lm', SIZE, SIZE, alpha=False, float_buffer=True); im.colorspace_settings.name = 'Non-Color'; todo = {m for o in objects for m in o.data.materials if m}
     for m in todo: m.use_nodes = True; t = m.node_tree.nodes.new('ShaderNodeTexImage'); t.image = im; [setattr(n, 'select', False) for n in m.node_tree.nodes]; t.select = True; m.node_tree.nodes.active = t
     bk = bpy.context.scene.render.bake; bk.view_from = 'ACTIVE_CAMERA'; bk.margin = 8; bk.margin_type = 'ADJACENT_FACES'
@@ -104,6 +107,6 @@ def bake(name):
         me = o.data; v = np.empty(len(me.vertices) * 3, np.float32); me.vertices.foreach_get('co', v); v = v.reshape(-1, 3); i = np.empty(len(me.loops), int); me.loops.foreach_get('vertex_index', i); u = np.empty(len(me.loops) * 2, np.float32); me.uv_layers['lm'].uv.foreach_get('vector', u); u = u.reshape(-1, 2)
         key = np.stack([i, np.round(u[:, 0] * 65535), np.round(u[:, 1] * 65535)], 1).astype(np.int64); _, first, back = np.unique(key, axis=0, return_index=True, return_inverse=True); P.append(v[i[first]]); V2.append(u[first]); F.append(back.reshape(-1, 3) + base); base += len(first)
     color = calm(color); say('entrauscht')
-    p = np.concatenate(P); p = np.stack([p[:, 0], p[:, 2] - H, -p[:, 1]], 1) / U; os.makedirs(OUT, exist_ok=True); np.savez(f'{OUT}/{name}.npz', p=p.astype(np.float32), raw=(color[::4, ::4]).astype(np.float16), u=np.concatenate(V2), f=np.concatenate(F).astype(np.uint32), c=color.astype(np.float16), a=holes.astype(np.float16)); say('FERTIG', name, len(p), 'Ecken', sum(len(x) for x in F), 'Dreiecke')
+    p = np.concatenate(P); p = np.stack([p[:, 0], p[:, 2] - H, -p[:, 1]], 1) / U; os.makedirs(OUT, exist_ok=True); np.savez(f'{OUT}/{name}.npz', p=p.astype(np.float32), u=np.concatenate(V2), f=np.concatenate(F).astype(np.uint32), c=color.astype(np.float16), a=holes.astype(np.float16)); say('FERTIG', name, len(p), 'Ecken', sum(len(x) for x in F), 'Dreiecke')
 
 for name in (ROOMS if WHICH == 'alle' else WHICH.split(',')): bake(name)

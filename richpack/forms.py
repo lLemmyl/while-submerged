@@ -392,7 +392,8 @@ def make_rock(kind):
     m.p = m.p * [1, 1.0, 1] - ([0, 0, 0] if kind < 3 else [0, 0.26, 0]); m = melt(m, 0.0135, carry=False); a, b, _ = cells(m.p * 4.2 + fbm(m.p * 3, 2, 3)[:, None] * 0.6, kind); push(m, fbm(m.p * 7, 5, kind + 3) * 0.045 - smooth(b - a, 0.05, 0.0) * smooth(fbm(m.p * 1.3, 2, 4), 0.05, 0.25) * 0.030 + np.abs(fbm(m.p * 15, 4, kind + 9)) * 0.030)
     q = m.p + fbm(m.p * 2.2, 3, kind + 41)[:, None] * 0.35; much = 1.0 if kind < 3 else 0.45; hole, _, some = cells(q * 3.1 + 7, kind + 20); crag = 1 - np.abs(fbm(q * 2.4, 5, kind + 30)) * 4.0; lump, _, _ = cells(q * 6.5 + 2, kind + 50)
     push(m, much * (0.075 * np.clip(crag, -0.6, 1) - 0.105 * smooth(hole, 0.36, 0.08) * (some > 0.55) + 0.034 * np.sqrt(np.clip(1 - (lump / 0.62) ** 2, 0, 1))))   # Grate, ausgewaschene Löcher, aufgesetzte Knollen
-    c, _, r = cells(m.p / 0.075, 5); push(m, -smooth(c, 0.34, 0.10) * (r > 0.72) * 0.022); m = slim(m, 120000 if kind < 3 else 60000); s = shade(m, reach=0.5, floor=False); save(f"rock{kind + 1}", m, 0.35 + 0.65 * s)
+    c, _, r = cells(m.p / 0.075, 5); push(m, -smooth(c, 0.34, 0.10) * (r > 0.72) * 0.022); m = melt(m, 0.0095 if kind < 3 else 0.012, carry=False)   # Übereinandergeschobene Schuppen verschmelzen, sonst splittert die Kante
+    push(m, fbm(m.p * 30, 3, kind + 60) * 0.010); m = slim(m, 300000 if kind < 3 else 90000); s = shade(m, reach=0.5, floor=False); save(f"rock{kind + 1}", m, 0.35 + 0.65 * s)
 
 
 def make_pebble():
