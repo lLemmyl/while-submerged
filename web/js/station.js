@@ -481,10 +481,10 @@ export class Station {
     // Welches der echten Zimmer (quarters.js): im Labor das Labor, sonst Wohnzimmer, Bücherei, Küche, Kojen. + 0.5: gespiegelt, aber nie die Räume mit Schrift an den Geräten (Maschine, Labor, Kartentisch)
     const homes = [[7, 5, 2, 1, 7.5, 5.5], [6, 3, 6, 6, 3], [0, 7.5, 5, 0]];
     for (const [nth, { at: [x, y, z], a, r, order, seed, turn, module }] of rooms.entries()) {
-      const from = position.length / 3, s = Math.sin(a), c = Math.cos(a);
+      const from = position.length / 3, s = Math.sin(a), c = Math.cos(a), who = seed % 64 + 64 * (Math.hypot(x + 2.96, z - 0.38) < 0.06 ? 3 : Math.hypot(x - 1.60, z - 1.30) < 0.06 ? 2 : 0);   // Zwei aus der Mannschaft wohnen hier: Der eine steht im Labor, die andere an diesem Fenster, beide winken. Der Dritte bleibt in der Meridian (cabins.js), so ist niemand an zwei Orten zugleich
       for (let i = 0; i <= n; i++) {
         const u = i ? Math.cos(i / n * TAU) : 0, v = i ? Math.sin(i / n * TAU) : 0;
-        position.push(x + u * r * c, y + v * r, z - u * r * s); normal.push(s, 0, c); side.push(c, 0, -s); room.push(u, v, seed); step.push(turn, order, module); kind.push(homes[module][nth % homes[module].length]);
+        position.push(x + u * r * c, y + v * r, z - u * r * s); normal.push(s, 0, c); side.push(c, 0, -s); room.push(u, v, who); step.push(turn, order, module); kind.push(homes[module][nth % homes[module].length]);
         if (i) index.push(from, from + i, from + (i % n) + 1);
       }
     }
@@ -505,12 +505,12 @@ export class Station {
         shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${PANE_HEAD}\nattribute float aKind; varying float vKind;`).replace('#include <project_vertex>', `#include <project_vertex>\n${PANE} vKind = aKind;`);
         shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${LAND.fragmentHead}\nuniform float uTime; varying float vKind; varying vec3 vRoom, vEye;\n${QUARTERS}${INSIDE}
           float dice(float n) { return fract(sin(n * 78.233) * 43758.5453); }`).replace('#include <color_fragment>', /* glsl */`#include <color_fragment>
-          { vec2 q = vRoom.xy; float seed = vRoom.z, start = vOrder * 0.8, on = smoothstep(start, start + 0.03, uLit), depth;
+          { vec2 q = vRoom.xy; float who = floor(vRoom.z / 64.0 + 0.001), seed = vRoom.z - who * 64.0, start = vOrder * 0.8, on = smoothstep(start, start + 0.03, uLit), depth;
             on *= 1.0 - 0.75 * step(0.5, fract((uLit - start) * 60.0)) * step(uLit, start + 0.055) * step(uLit, 0.999);
             vec3 way = bend(-vEye), c = look(q, way, int(vKind + 0.01), step(0.25, fract(vKind + 0.01)), depth) * mix(vec3(0.024, 0.042, 0.044), vec3(1.35), on);
-            if (uCrew > 0.01 && dice(seed + 5.5) < 0.42 && depth > 0.9) {   // hier wohnt jemand und schaut hinaus, manche winken
+            if (uCrew > 0.01 && who > 0.5 && depth > 0.9) {   // hier steht jemand, schaut hinaus und winkt
               float tell = sin(uTime * 0.31 + seed * 3.0); vec2 m = q + way.xy / -way.z * 0.9 - vec2(0.22 * tell, 0.05 + 0.010 * sin(uTime * 1.5 + seed) - (1.0 - uCrew) * 1.6);
-              float wave = step(0.60, dice(seed + 7.7)) > 0.5 ? 0.15 + 0.35 * sin(uTime * 4.2 + seed) * smoothstep(-0.2, 0.5, sin(uTime * 0.55 + seed)) : -9.0; c = mix(c, guest(c, m / 1.25, dice(seed + 6.3), wave, fwidth(q.y)), on); }
+              float wave = 0.15 + 0.35 * sin(uTime * 4.2 + seed) * smoothstep(-0.2, 0.5, sin(uTime * 0.55 + seed)); c = mix(c, guest(c, m / 1.25, (who - 0.5) / 3.0, wave, fwidth(q.y)), on); }
             if (vRoomDry < 0.999) {   // die Zimmer werden leergepumpt
               float level = mix(1.35, -1.35, vRoomDry) + 0.022 * sin(q.x * 5.0 + uTime * 4.0) + 0.012 * sin(q.x * 13.0 - uTime * 6.3), under = smoothstep(0.012, -0.012, q.y - level);
               c = mix(c, c * exp(-vec3(0.80, 0.24, 0.22) * (depth + 0.4)) + waterColor(vec3(way.x, 0.25, way.z)) * (0.055 + 0.10 * smoothstep(1.6, 0.0, length(q))) * (1.0 - exp(-0.7 * depth)) + vec3(0.10, 0.20, 0.17) * on * (1.0 - exp(-0.25 * depth)), under);   // drinnen ist das Wasser finster, nur vorn an der Scheibe fällt etwas Tageslicht hinein
@@ -563,7 +563,7 @@ export class Station {
           on *= 1.0 - 0.75 * step(0.5, fract((uLit - start) * 60.0)) * step(uLit, start + 0.055) * step(uLit, 0.999);   // flackert kurz, dann brennt es ruhig
           vec3 eye = normalize(vEye);
           float rim = pow(1.0 - clamp(eye.z, 0.0, 1.0), 3.0);
-          vec3 c = inside(q, -vEye, vRoom.z) * mix(0.035, 1.65, on);
+          vec3 c = inside(q, -vEye, mod(vRoom.z, 64.0)) * mix(0.035, 1.65, on);
           if (vRoomDry < 0.999) {   // die Zimmer werden leergepumpt: Der Spiegel sinkt hinter der Scheibe
             float level = mix(1.35, -1.35, vRoomDry) + 0.035 * sin(q.x * 5.0 + uTime * 4.0) + 0.02 * sin(q.x * 11.0 - uTime * 6.3), under = smoothstep(0.02, -0.02, q.y - level);
             c = mix(c, vec3(0.030, 0.115, 0.125) + c * vec3(0.25, 0.75, 0.75) + vec3(0.10, 0.24, 0.24) * smoothstep(0.35, 1.0, sin(q.x * 6.0 + 2.0 * sin(uTime * 1.7 + q.y * 4.0)) * sin(q.y * 5.0 + q.x * 3.0 - uTime * 2.6)) * step(0.02, vRoomDry), under); c += vec3(0.30, 0.55, 0.55) * exp(-pow((q.y - level) / 0.05, 2.0)) * step(0.02, vRoomDry);

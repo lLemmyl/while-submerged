@@ -3,7 +3,7 @@ import * as T from '../vendor/three.js';
 import { gear, TURN, turning } from './gear.js';
 import { heroBlades, heroGear, heroHull, heroToy } from './hero.js';
 import { LAMPS, PAINTS, STICKERS } from './look.js';
-import { bulbs, CONE_FRAGMENT, CONE_VERTEX, LED_FRAGMENT, LED_VERTEX, MARK_FRAGMENT, GEAR, RAY_VERTEX, seaMaterial, uniforms } from './shaders.js';
+import { bulbs, CONE_FRAGMENT, CONE_VERTEX, LED_FRAGMENT, LED_VERTEX, MARK_FRAGMENT, GEAR, RAY_VERTEX, rich, seaMaterial, uniforms } from './shaders.js';
 
 export function random(seed) {
   let a = seed * 2654435761 >>> 0;
@@ -233,7 +233,10 @@ const HULLS = ['yellow', 'orange', 'blue', 'violet', 'green', 'pink', 'white', '
 let shared, chosen = 'yellow';
 export function hullColor(id) {
   const rest = HULLS.filter((key) => key !== chosen);
-  return PAINTS[id === 0 ? chosen : rest[(id - 1) % rest.length]][0];
+  const key = id === 0 ? chosen : rest[(id - 1) % rest.length], color = new T.Color(PAINTS[key][0]);
+  if (!rich.on || key === 'yellow') return color;
+  const grey = color.r * 0.3 + color.g * 0.59 + color.b * 0.11, tone = Math.min(1, 0.46 / Math.max(color.b, 0.6 * color.g, 0.4 * color.r));   // Auf „Tiefsee“ Schiffslack statt Leuchtfarbe: matter und dunkler, vor allem Blau und Weiß, denn das Licht hier unten ist selbst blau
+  return color.lerp(new T.Color(grey, grey, grey), 0.18).multiplyScalar(tone);
 }
 
 /** Aufkleber: flache Vielecke, die sich an beide Seiten des Rumpfs schmiegen. */
@@ -266,7 +269,7 @@ export function dress(look, levels) {
   if (p.dressed === key) return false;
   const parts = [...gear(levels), ...stickerParts(look.sticker).map((g) => turning(g))], old = p.details;
   p.details = parts.length ? T.mergeGeometries([p.bare, weld(T.mergeGeometries(parts))]) : p.bare;
-  p.details.userData.better = () => { const more = [...gear(levels, 3), ...stickerParts(look.sticker, 0.62).map((g) => turning(g))]; return heroGear([...(more.length ? [weld(T.mergeGeometries(more))] : []), ].filter((g) => g.attributes.position?.count)); };   // ganz am Anfang hat sie noch gar nichts
+  p.details.userData.better = () => { const more = [...gear(levels, 3), ...stickerParts(look.sticker, 0.40).map((g) => turning(g))]; return heroGear([...(more.length ? [weld(T.mergeGeometries(more))] : []), ].filter((g) => g.attributes.position?.count)); };   // ganz am Anfang hat sie noch gar nichts
   if (old !== p.bare) old.dispose();
   p.dressed = key;
   return true;

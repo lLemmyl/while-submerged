@@ -6,7 +6,7 @@ import { fineBowl, fineLid, PEARL, pearlMaterial, shellMaterial } from './shell.
 
 /** Was die neue Form ersetzt (Namen der Netze in landmarks.js), und woraus sie besteht: [Form, Stoff] */
 const RELICS = {
-  plane: { gone: ['steel'], make: [['plane', 'steel']] }, bones: { gone: ['stone'], make: [['bones', 'bone']] }, clam: { gone: ['coral', 'light'], make: [], giant: { size: 3.15, tilt: 0.52, gape: 0.80 }, pearl: [0.29, [0, 1.06, 0.42]] },
+  plane: { gone: ['steel'], make: [['plane', 'steel']] }, bones: { gone: ['stone'], make: [['bones', 'bone']] }, clam: { gone: ['coral', 'light'], make: [], giant: { size: 3.15, tilt: -0.06, roll: 0.08, gape: 0.80 }, pearl: [0.29, [0, 0.36, 0.42]] },
   rig: { gone: ['rust'], make: [['rig', 'steel']] }, anchor: { gone: ['rust'], make: [['anchor', 'steel']] }, buoys: { gone: ['steel'], make: [['buoys', 'steel']] },
 };
 let stuff = null;
@@ -28,7 +28,7 @@ export function relic(mark, forms, crowds, steel) {
     if (swap.pearl) put(new T.Mesh(new T.SphereGeometry(swap.pearl[0], 96, 64), own.pearl)).position.set(...swap.pearl[1]);
   }
   if (swap?.giant) {   // dieselbe Art wie auf dem Feld, nur uralt: halb im Sand, die Ränder greifen ineinander
-    const { size: s, tilt, gape } = swap.giant, at = new T.Vector3(...swap.pearl[1]), root = new T.Matrix4().makeTranslation(at.x, at.y, at.z).multiply(new T.Matrix4().makeRotationX(-tilt)).multiply(new T.Matrix4().makeScale(s, s, s)).multiply(new T.Matrix4().makeTranslation(-PEARL[0], -PEARL[1], -PEARL[2])), tone = new T.Color('#2f6f8c');
+    const { size: s, tilt, roll, gape } = swap.giant, at = new T.Vector3(...swap.pearl[1]), root = new T.Matrix4().makeTranslation(at.x, at.y, at.z).multiply(new T.Matrix4().makeRotationX(-tilt)).multiply(new T.Matrix4().makeRotationZ(roll)).multiply(new T.Matrix4().makeScale(s, s, s)).multiply(new T.Matrix4().makeTranslation(-PEARL[0], -PEARL[1], -PEARL[2])), tone = new T.Color('#2f6f8c');
     const low = fineBowl(3), one = (g, m, matrix, count = 1) => { const mesh = put(new T.InstancedMesh(g, m, count)); for (let i = 0; i < count; i++) mesh.setMatrixAt(i, Array.isArray(matrix) ? matrix[i] : matrix); mesh.frustumCulled = false; return mesh; };
     for (const mesh of [one(low, own.shell, root), one(fineLid(3), own.shell, root.clone().multiply(new T.Matrix4().makeRotationX(-gape)))]) mesh.setColorAt(0, tone);
     // Leuchtende Tupfen auf dem Mantel, nahe am Saum dichter
@@ -54,6 +54,7 @@ export function relic(mark, forms, crowds, steel) {
       one.setMatrixAt(0, matrix); one.setColorAt(0, c); one.frustumCulled = false;
     }
   }
+  if (swap?.giant && named('mark-clam')) put(new T.Mesh(named('mark-clam'), own.bone));   // Bruch und Scherben an ihrem Fuß
   return { all, hidden };
 }
 /** Die neuen Formen sind nicht deckungsgleich mit den alten: Was oben auf etwas wächst, rückt auf die nächste Stelle, die nach oben zeigt */

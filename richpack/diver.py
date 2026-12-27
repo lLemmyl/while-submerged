@@ -183,30 +183,62 @@ def skull(p):
     x = np.abs(p[..., 0]); q = np.stack([x, p[..., 1], p[..., 2]], -1); return many([egg(q, (0, 0.066, -0.006), (0.0500, 0.0560, 0.0590)), egg(q, (0, 0.036, 0.014), (0.0390, 0.0420, 0.0430)), cone(q, (0, 0.030, -0.006), (0, -0.040, -0.002), 0.0370, 0.0400)], 0.018)
 
 
+def lerp3(a, b, t): t = np.asarray(t)[:, None]; return np.asarray(a) * (1 - t) + np.asarray(b) * t
+
+
+def skinned(h, want, level):
+    """Haut eines Menschen aus humans.py als Zahlen: Ecken, Dreiecke, Richtungen und Ort auf dem Hautfoto"""
+    import bpy
+    from humans import solid
+    p, faces, uv = h.part(want); o = solid("haut", p, faces, uv, bpy.data.materials.new("haut"), level); e = o.evaluated_get(bpy.context.evaluated_depsgraph_get()); m = e.to_mesh(); m.calc_loop_triangles(); n = len(m.vertices); q = np.empty(n * 3, np.float32); m.vertices.foreach_get("co", q); r = np.empty(n * 3, np.float32); m.vertices.foreach_get("normal", r)
+    f = np.empty(len(m.loop_triangles) * 3, np.int32); m.loop_triangles.foreach_get("vertices", f); on = np.empty(len(m.loops), np.int32); m.loops.foreach_get("vertex_index", on); at = np.empty(len(m.loops) * 2, np.float32); m.uv_layers[0].data.foreach_get("uv", at); spot = np.zeros((n, 2)); spot[on] = at.reshape(-1, 2); e.to_mesh_clear(); bpy.data.objects.remove(o)
+    turn = lambda q: np.stack([q[:, 0], q[:, 2], -q[:, 1]], 1).astype(float); return turn(q.reshape(-1, 3)), f.reshape(-1, 3), turn(r.reshape(-1, 3)), spot
+
+
+def photo_(path, uv):
+    """Farbe des Fotos an jedem Ort, linear"""
+    import bpy
+    i = bpy.data.images.load(path); w, h = i.size; a = np.empty(w * h * 4, np.float32); i.pixels.foreach_get(a); a = a.reshape(h, w, 4)[..., :3]; x, y = np.clip(uv[:, 0] * w - 0.5, 0, w - 1.001), np.clip(uv[:, 1] * h - 0.5, 0, h - 1.001); j, k = x.astype(int), y.astype(int); u, v = (x - j)[:, None], (y - k)[:, None]
+    c = (a[k, j] * (1 - u) + a[k, j + 1] * u) * (1 - v) + (a[k + 1, j] * (1 - u) + a[k + 1, j + 1] * u) * v; return np.where(c > 0.04, ((c + 0.055) / 1.055) ** 2.4, c / 12.92)
+
+
 def make_head():
-    b = Build(); face = lambda p: np.hypot(p[..., 0] / 0.0335, (p[..., 1] - 0.0480) / 0.0430) - 1
-    hood = lambda p: skull(p) - 0.0030 - 0.0009 * fbm(p * 45, 3, 3) - folds(p, 30, 26, 0.0011, 5, smooth(p[..., 1], 0.012, -0.010)) + 0.030 * smooth(face(p), 0.03, -0.05) * (p[..., 2] > 0)
-    m = net(hood, (-0.07, -0.045, -0.08), (0.07, 0.135, 0.075), 0.0018, 15000); b.add(m, HOOD)
-    def flesh(p):
-        x = np.abs(p[..., 0]); q = np.stack([x, p[..., 1], p[..., 2]], -1); d = many([egg(q, (0, 0.050, 0.006), (0.0385, 0.0480, 0.0460)), egg(q, (0.018, 0.034, 0.036), (0.0150, 0.0130, 0.0130)), egg(q, (0, 0.014, 0.044), (0.0125, 0.0100, 0.0095)), cone(q, (0, 0.056, 0.050), (0, 0.042, 0.0600), 0.0045, 0.0070)], 0.010); return d
-    f = net(flesh, (-0.045, 0.0, -0.01), (0.045, 0.105, 0.075), 0.0018, 5000); b.add(f, SKIN * (0.92 + 0.35 * fbm(f.p * 70, 3, 2))[:, None], 0.45)
-    for s in (-1, 1):
-        at = np.array([s * 0.0165, 0.0660, 0.0395]); eye = net(lambda p: np.linalg.norm(p - at, axis=-1) - 0.0098, at - 0.012, at + 0.012, 0.0011, 1400); far = np.hypot(eye.p[:, 0] - at[0], eye.p[:, 1] - at[1]) * (1 + 9 * (eye.p[:, 2] < at[2])); white, iris = paint("#8f8a80"), paint("#2b2f2c"); k = smooth(far, 0.0042, 0.0047)[:, None]; dot = smooth(far, 0.0020, 0.0024)[:, None]; b.add(eye, (white * k + iris * (1 - k)) * (0.06 + 0.94 * dot), 0.3)
-        lid = lambda p: both(np.abs(np.linalg.norm(p - at, axis=-1) - 0.0106) - 0.0011, 0.0034 - np.abs(p[..., 1] - at[1] + 0.0014 + 18 * (p[..., 0] - at[0]) ** 2 * np.sign(p[..., 1] - at[1])), 0.0008); m = net(lid, at - 0.014, at + 0.014, 0.0011, 2600); b.add(m, SKIN * 0.86, 0.45)
-        brow = curve([(s * 0.0068, 0.0790, 0.0510), (s * 0.0160, 0.0806, 0.0503), (s * 0.0275, 0.0778, 0.0440)], 30); b.add(tri(tube(brow, np.interp(np.arange(30), [0, 8, 29], [0.0013, 0.0016, 0.0006]), 8)), paint("#3a2a20"), 0.45)
-    edge = solve(hood, curve([(math.cos(a) * 0.0345, 0.048 + math.sin(a) * 0.0440, 0.045) for a in np.linspace(0, TAU, 17)[:-1]], 90, True), 0.0002)[0]; edge = np.concatenate([edge, edge[:1]]); b.add(tri(tube(edge, np.full(len(edge), 0.0024), 10, cap=False)), COAL)
+    b = Build(); face = lambda p: np.hypot(p[..., 0] / 0.0335, (p[..., 1] - 0.0455) / 0.0400) - 1
+    # Ein echtes Gesicht aus den Daten von MakeHuman (siehe humans.py). Q: Meter eines Menschen im Maß des Tauchers
+    from humans import Human, distance, ROOT
+    Q = 0.56; to = lambda q: q * Q + [0, 0.0660, 0.0010]; M = "macrodetails/"
+    h = Human([(M + "caucasian-female-young", 0.55), (M + "caucasian-male-young", 0.45), (M + "universal-female-young-averagemuscle-averageweight", 0.55), (M + "universal-male-young-averagemuscle-averageweight", 0.45)])
+    hp, hf, _, _ = skinned(h, lambda q: (q[:, 1] > -0.200) & (np.abs(q[:, 0]) < 0.115), 1); real_ = distance(hp, hf, (-0.115, -0.190, -0.150), (0.115, 0.150, 0.130)); real = lambda p: real_((p.reshape(-1, 3) - [0, 0.0660, 0.0010]) / Q).reshape(p.shape[:-1]) * Q
+    bare = lambda p: mix(skull(p), real(p) - 0.0008, 0.006)
+    hood = lambda p: bare(p) - 0.0030 - 0.0007 * fbm(p * 45, 3, 3) - folds(p, 30, 26, 0.0011, 5, smooth(p[..., 1], 0.012, -0.010)) + 0.030 * smooth(face(p), 0.03, -0.05) * (p[..., 2] > 0)
+    m = net(hood, (-0.07, -0.045, -0.08), (0.07, 0.135, 0.075), 0.0018, 24000); b.add(m, HOOD)
+    fp, ff, fn, fuv = skinned(h, lambda q: (q[:, 1] > -0.150) & (np.abs(q[:, 0]) < 0.095) & (q[:, 2] > 0.005), 2); tone = photo_(f"{ROOT}/skins/onlytheghosts_middle_aged_eurasian_female/middleage_eurasian_female_diffuse.png", fuv)
+    brow = lambda q: np.exp(-(np.abs(q[:, 1] - 0.0205 - 0.05 * np.abs(q[:, 0]) + 44 * np.clip(np.abs(q[:, 0]) - 0.030, 0, 1) ** 2) / 0.0030) ** 2) * (np.abs(q[:, 0]) > 0.011) * (np.abs(q[:, 0]) < 0.047) * (q[:, 2] > 0.045)
+    tone = tone * (1 - 0.62 * brow(fp))[:, None]; lid = 0.62 * np.exp(-(np.hypot((np.abs(fp[:, 0]) - h.gap) / 0.024, fp[:, 1] / 0.017)) ** 4)[:, None]; tone = tone * (1 - lid) + np.median(tone, axis=0) * (tone.mean(1, keepdims=True) / np.median(tone.mean(1))) ** 0.8 * lid; pores = 1 + 0.10 * fbm(fp * 420, 3, 2); b.add(Mesh(to(fp), ff), tone * pores[:, None], 0.45)
+    g = np.random.default_rng(3); w = brow(fp); at = g.choice(len(fp), 1000, p=w / w.sum())
+    for i in at:
+        q = fp[i] + g.normal(0, 0.0004, 3); d = fn[i] * 0.35 + [np.sign(q[0]) * 1.0, 0.30 - 14 * max(abs(q[0]) - 0.028, 0), -0.25]; d /= np.linalg.norm(d); long = g.uniform(0.005, 0.0085); c = np.array([q + d * long * t + fn[i] * 0.0011 * math.sin(t * 2.4) for t in (0, 0.35, 0.7, 1)]); b.add(tri(tube(to(c), np.array([1.0, 0.95, 0.7, 0.15]) * 0.00011, 3)), paint("#33241a") * g.uniform(0.7, 1.4), 0.45)
+    for s in (-1, 1):   # Augen: Lederhaut mit Äderchen, dunkler Rand der Iris, strahlige Fasern, Hornhaut leicht gewölbt
+        at = np.array([s * h.gap, 0.0005, 0.0705]); rows, side = 70, 96; rim_ = np.linspace(0, 1, rows) ** 1.15 * 2.0; tt = np.arange(side) * TAU / side; R, A = np.meshgrid(rim_, tt, indexing="ij"); far = np.sin(np.minimum(R, math.pi / 2)) * 0.0121; bump = 0.0009 * np.exp(-(far / 0.0052) ** 4)
+        q = np.stack([np.sin(R) * np.cos(A), np.sin(R) * np.sin(A), np.cos(R)], -1) * (0.0121 + bump)[..., None]; q = q.reshape(-1, 3); far = np.where(R > math.pi / 2, 0.02, far).ravel(); ang = A.ravel(); fibre = fbm(np.stack([np.cos(ang) * 7, np.sin(ang) * 7, far * 260], 1), 4, 5); vein = np.clip(fbm(q * 900 + 5, 3, 6), 0, 1) * smooth(far, 0.0075, 0.012)
+        iris = lerp3(paint("#5d6f5c"), paint("#8a7446"), np.exp(-((far - 0.0030) / 0.0011) ** 2)) * (0.75 + 0.9 * fibre)[:, None] * (1 - 0.75 * smooth(far, 0.0050, 0.0060))[:, None]; white = lerp3(paint("#cfc6bb"), paint("#b2645a"), np.clip(vein * 0.8, 0, 0.6)); k = smooth(far, 0.0057, 0.0063)[:, None]; tint = (np.clip(iris, 0.004, 1) * (1 - k) + white * k) * (0.02 + 0.98 * smooth(far, 0.0019, 0.0022))[:, None]
+        f = [(i * side + j, (i + 1) * side + j, (i + 1) * side + (j + 1) % side, i * side + (j + 1) % side) for i in range(rows - 1) for j in range(side)]; b.add(tri(Mesh(to(q + at), f)), tint, 0.5)
+    edge = solve(hood, curve([(math.cos(a) * 0.0345, 0.0455 + math.sin(a) * 0.0388, 0.045) for a in np.linspace(0, TAU, 17)[:-1]], 90, True), 0.0002)[0]; edge = np.concatenate([edge, edge[:1]]); b.add(tri(tube(edge, np.full(len(edge), 0.0024), 10, cap=False)), COAL)
     top = curve([(0, 0.004 + 0.0, -0.05), (0, 0.10, -0.055), (0, 0.13, -0.01), (0, 0.105, 0.045)], 70); top = solve(hood, top, 0.0002)[0]; b.add(tri(tube(top, np.full(70, 0.0011), 6)), COAL * 1.8)
     # Maske: Dichtrand am Gesicht, Rahmen, Nasenerker, Band rund um den Kopf
     rim = lambda p: slab(p, (0, 0.0660, 0.0600), (0.0430, 0.0245, 0.0125), 0.0170)
-    def mask(p): outer = rim(p); inner = slab(p, (0, 0.0660, 0.0600), (0.0385, 0.0200, 0.0500), 0.0140); nose = cone(p, (0, 0.056, 0.0655), (0, 0.0465, 0.0690), 0.0070, 0.0100); hollow = both(outer, -inner, 0.002); return mix(hollow, both(nose, -(nose + 0.0022), 0.001), 0.003)
+    def mask(p): outer = rim(p); inner = slab(p, (0, 0.0660, 0.0600), (0.0385, 0.0200, 0.0500), 0.0140); nose = cone(p, (0, 0.058, 0.0610), (0, 0.0435, 0.0640), 0.0075, 0.0125); hollow = both(outer, -inner, 0.002); return mix(hollow, both(nose, -(nose + 0.0022), 0.001), 0.003)
     b.add(net(mask, (-0.05, 0.03, 0.04), (0.05, 0.10, 0.085), 0.0013, 9000), COAL * 0.75, 0.3)
+    # Dichtlippe aus Silikon: reicht vom Rahmen bis an die Haut
+    lip = lambda p: both(both(slab(p, (0, 0.0660, 0.0350), (0.0400, 0.0218, 0.0300), 0.0150), -slab(p, (0, 0.0660, 0.0350), (0.0382, 0.0200, 0.0500), 0.0138), 0.0006), -(np.minimum(real(p), hood(p)) + 0.0004), 0.0008); b.add(net(lip, (-0.05, 0.03, 0.0), (0.05, 0.10, 0.07), 0.0011, 9000), COAL * 0.9, 0.3)
     line = np.array([(0.0418 * np.sign(math.cos(a)) * abs(math.cos(a)) ** 0.55, 0.0660 + 0.0233 * np.sign(math.sin(a)) * abs(math.sin(a)) ** 0.62, 0.0722) for a in np.linspace(0, TAU, 97)]); line[:, 2] -= 0.006 * (np.abs(line[:, 0]) / 0.042) ** 2.2; b.add(tri(tube(line, np.full(97, 0.0023), 10, cap=False)), YELLOW * 0.9)
     ring = lambda p: hood(p); b.add(strap(ring, [(math.sin(a) * 0.056, 0.067 + 0.006 * (1 - math.cos(a)), -0.006 + math.cos(a) * 0.060) for a in np.linspace(0.85, TAU - 0.85, 15)], 0.0062, 0.0024, 0.0006, 110), COAL * 1.1)
     for s in (-1, 1): b.add(block((s * 0.0460, 0.0665, 0.0480), (0.0030, 0.0072, 0.0082), 0.0018, (0, s * 0.35, 0)), COAL * 1.5)
     # Atemregler im Mund
-    at = (0, 0.0190, 0.0660); b.add(lathe([(0, 0.0205), (0.0060, 0.0205), (0.0075, 0.0190), (0.0125, 0.0185), (0.0140, 0.0170), (0.0168, 0.0150), (0.0180, 0.0110), (0.0180, 0.0040), (0.0150, 0.0, ), (0.0095, -0.0030), (0.0080, -0.0120), (0, -0.0120)], 48, at, "z", lambda a, h: 1 + (0.03 * np.cos(a * 12) if 0.0165 < h < 0.0188 else 0)), COAL * 1.1)
+    at = (0, 0.0190, 0.0660); b.add(lathe([(0, 0.0214), (0.0040, 0.0214), (0.0050, 0.0208), (0.0054, 0.0194), (0.0062, 0.0194), (0.0066, 0.0204), (0.0094, 0.0200), (0.0098, 0.0189), (0.0106, 0.0189), (0.0110, 0.0197), (0.0136, 0.0188), (0.0150, 0.0176), (0.0154, 0.0164), (0.0168, 0.0150), (0.0180, 0.0110), (0.0180, 0.0040), (0.0150, 0.0, ), (0.0095, -0.0030), (0.0080, -0.0120), (0, -0.0120)], 96, at, "z", lambda a, h: 1 + (0.02 * np.cos(a * 24) if 0.0145 < h < 0.0180 else 0)), COAL * 1.1)
     b.add(lathe([(0.0183, 0.0095), (0.0192, 0.0090), (0.0192, 0.0066), (0.0183, 0.0060)], 48, at, "z"), STEEL); b.add(net(lambda p: mix(slab(p, (0, 0.0040, 0.0700), (0.0240, 0.0050, 0.0060), 0.0045), cone(p, (0, 0.012, 0.072), (0, 0.004, 0.070), 0.009, 0.008), 0.006), (-0.03, -0.006, 0.055), (0.03, 0.022, 0.085), 0.0016, 2200), COAL * 0.9, 0.3)
     b.add(lathe([(0, 0.030), (0.0045, 0.030), (0.0052, 0.027), (0.0052, 0.017), (0, 0.017)], 20, (0, 0.0190, 0.0725), "x"), STEEL)
+    b.add(net(lambda p: slab(p, (0, 0.0215, 0.0520), (0.0095, 0.0042, 0.0085), 0.0035), (-0.013, 0.014, 0.040), (0.013, 0.029, 0.064), 0.0011, 1200), COAL * 1.4, 0.3)   # Mundstück zwischen den Lippen
     for m in b.parts: m.p = m.p * HK + [0, 0.004, 0]
     b.store("head", 0.035)
 
