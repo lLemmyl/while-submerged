@@ -220,10 +220,10 @@ const RICH_LOOK = (silt, skin) => /* glsl */`{
 }`;
 // Was kein eigenes Kleid hat, bekommt das von altem Lack: feine Dellen, Kratzer und Schmutz
 /** Tierhaut: feine Poren und Falten, weiches Licht, das unter der Haut weiterläuft. scale: Kacheln je Meter */
-export const FLESH = (scale, deep = 0.5) => `dress(HIDE, ${scale.toFixed(2)}, 0.0, ${deep.toFixed(2)}, diffuseColor, nw, roughnessFactor, high); diffuseColor.rgb *= 0.86 + 0.30 * blot; metalnessFactor *= 0.3; totalEmissiveRadiance += diffuseColor.rgb * vec3(0.10, 0.055, 0.045) * (0.6 + 0.4 * nw.y);`;
+export const FLESH = (scale, deep = 0.5) => `dress(HIDE, ${scale.toFixed(2)}, 0.0, ${deep.toFixed(2)}, diffuseColor, nw, roughnessFactor, high); diffuseColor.rgb *= 0.86 + 0.30 * blot; metalnessFactor *= 0.3; totalEmissiveRadiance += diffuseColor.rgb * vec3(0.10, 0.055, 0.045) * (0.6 + 0.4 * nw.y) * uDim;`;
 /** Fischhaut: Wo die Form es sagt (vWear.z), liegen Schuppen wie Dachziegel übereinander und schillern je nach Blickwinkel */
 export const SCALY = (size) => `if (vWear.z > 0.01) scales(${size.toFixed(4)}, vWear.z, diffuseColor, nw, roughnessFactor); else { roughnessFactor = 0.42; } metalnessFactor *= 0.35; high = 0.5;
-  totalEmissiveRadiance += diffuseColor.rgb * vec3(0.10, 0.12, 0.12) * (1.0 - vWear.z) * smoothstep(-0.2, 0.8, abs(nw.y) + 0.3);`;
+  totalEmissiveRadiance += diffuseColor.rgb * vec3(0.10, 0.12, 0.12) * (1.0 - vWear.z) * smoothstep(-0.2, 0.8, abs(nw.y) + 0.3) * uDim;`;
 /** Neopren: feines Gestrick, Falten quer zu Armen und Beinen, dunkle Wasserflecken, abgeriebene Stellen. In Metern des Tauchers */
 export const NEOPRENE = `{ float dark_ = 1.0 - smoothstep(0.02, 0.06, dot(diffuseColor.rgb, vec3(0.33))); vec3 q = stuck; float ringed = texture2D(tRock, vec2(atan(q.x, q.z) * 0.32, q.y * 3.4)).a, deep_ = texture2D(tRock, vec2(atan(q.x, q.z) * 0.32, q.y * 3.4 + 0.035)).a, near_ = smoothstep(3.0, 0.8, distance(cameraPosition, vWorld));
   nw = normalize(nw + vTurned * vec3(0.0, (ringed - deep_) * 3.2, 0.0)); vec2 knit = vec2(dot(q, vec3(1.0, 0.0, 1.0)), q.y) * 2100.0, loop = sin(knit) * smoothstep(1.6, 0.5, max(fwidth(knit.x), fwidth(knit.y)));

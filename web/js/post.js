@@ -104,11 +104,11 @@ const HALF = /* glsl */`
   }`;
 
 const LENS = /* glsl */`
-  varying vec2 vUv; uniform sampler2D tSource; uniform vec2 uTexel; uniform float uSize;
+  varying vec2 vUv; uniform sampler2D tSource; uniform vec2 uTexel; uniform float uSize, uFilm;
   void main() {
-    vec4 c = texture2D(tSource, vUv); vec4 sum = vec4(c.rgb, 1.0);
-    for (int i = 1; i < 22; i++) {
-      float r = sqrt(float(i) / 22.0), a = float(i) * 2.39996;
+    vec4 c = texture2D(tSource, vUv); vec4 sum = vec4(c.rgb, 1.0); int many = uFilm > 0.5 ? 72 : 22;   // auf der höchsten Stufe so viele Proben, dass ein Lichtkreis wirklich rund ist
+    for (int i = 1; i < many; i++) {
+      float r = sqrt(float(i) / float(many)), a = float(i) * 2.39996;
       vec4 s = texture2D(tSource, vUv + vec2(cos(a), sin(a)) * r * uSize * uTexel);
       float w = smoothstep(r - 0.35, r, s.a) * (1.0 + 0.6 * max(s.r, max(s.g, s.b)));   // Helles zeichnet Lichtkreise
       sum += vec4(s.rgb, 1.0) * w;
