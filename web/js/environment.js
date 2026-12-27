@@ -259,6 +259,8 @@ export class Environment {
     }
     for (const c of this.crowds) c.refine(forms, on);
     this.meridian.refine(on);
+    if (on && !this.bed.fine) this.tend(forms);
+    this.bed.reef.visible = !on; for (const mesh of this.bed.fine ?? []) mesh.visible = on;
     this.species(on);
     if (on) this.flock ??= new Flock(this.group, this.crowds, this.kinds[0].material, (x, z) => ![...USED.map(([a, b, c, d]) => [(a + c) / 2, (b + d) / 2, Math.max(c - a, d - b) / 2]), [STATION[0], STATION[1], 3.2]].some(([a, b, r]) => Math.hypot(x - a, z - b) < r));
     this.flock?.show(on);
@@ -491,7 +493,16 @@ export class Environment {
     put(brain(), -0.04, 0.30, 0.30, 0.4, 0.02); put(branching(5, { depth: 4 }), 0.02, -0.02, 0.62, 1.0, 0.24); put(branching(9, { depth: 4 }), 0.44, 0.12, 0.42, 2.2, 0.15); put(sponge(3), -0.44, 0.10, 0.42, 0.7, 0.10); put(branching(14, { depth: 4, flat: 0.25 }), 0.16, -0.42, 0.60, 0.3, 0.16);
     const tones = ['#c98a5a', '#d8665a', '#e0a050', '#8a5ab0', '#5f7fc0'];
     parts.forEach((g, i) => { const c = g.attributes.color, a = new T.Color(tones[i]); for (let k = 0; k < c.count; k++) c.setXYZ(k, c.getX(k) * a.r, c.getY(k) * a.g, c.getZ(k) * a.b); });
-    const reef = new T.Mesh(T.mergeGeometries(parts.map((g) => { g = g.index ? g.toNonIndexed() : g; g.deleteAttribute('uv'); return g; })), this.coral); reef.castShadow = true; reef.name = 'nook'; this.group.add(reef);
+    const reef = new T.Mesh(T.mergeGeometries(parts.map((g) => { g = g.index ? g.toNonIndexed() : g; g.deleteAttribute('uv'); return g; })), this.coral); reef.castShadow = true; reef.name = 'nook'; this.group.add(reef); this.bed = { reef };
+  }
+
+  /** Dasselbe Beet für „Ultra Ultra“: gewachsene Stöcke in den Farben von eben, dazwischen kleinere */
+  tend(forms) {
+    const [x, z] = [4.0, -5.05], own = (name) => this.crowds.find((c) => c.mesh.userData.form?.includes(name))?.mesh.material ?? this.coral;
+    this.bed.fine = [['brain', -0.04, 0.32, 0.34, 0.4, 0.00, '#c9a070'], ['branch1', 0.02, -0.02, 0.62, 1.0, 0.22, '#d86a50'], ['branch2', 0.46, 0.12, 0.44, 2.2, 0.13, '#d8a868'], ['sponge', -0.46, 0.10, 0.44, 0.7, 0.08, '#8c7486'], ['branch2', 0.16, -0.46, 0.52, 0.3, 0.14, '#7a8fc8'], ['star', 0.62, -0.26, 0.26, 1.7, -0.01, '#a09a5a'], ['table', -0.34, -0.36, 0.36, 2.9, 0.02, '#a88a5a'], ['star', -0.62, 0.36, 0.17, 0.2, -0.01, '#b07a50'], ['branch1', 0.34, 0.46, 0.24, 4.1, 0.00, '#c890b0'], ['fan', -0.14, -0.60, 0.40, 0.25, 0.02, '#a8506a']].map(([name, dx, dz, size, turn, y, tone]) => {
+      const mesh = new T.InstancedMesh(forms[name], own(name), 1); dummy.position.set(x + dx, height(x + dx, z + dz) + y, z + dz); dummy.rotation.set(0, turn, 0); dummy.scale.setScalar(size); dummy.updateMatrix(); dummy.rotation.set(0, 0, 0);
+      mesh.setMatrixAt(0, dummy.matrix); mesh.setColorAt(0, new T.Color(tone).multiplyScalar(1.35)); mesh.castShadow = mesh.receiveShadow = true; mesh.computeBoundingSphere(); this.group.add(mesh); return mesh;
+    });
   }
 
   /** Schwarze Raucher: glühende Schlote, der Rauch kommt aus dem Partikelsystem. Manchmal brechen sie aus, siehe eruption.js. Der erste steht dort, wo man ihn im normalen Blick sieht */
