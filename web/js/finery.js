@@ -1,7 +1,7 @@
 // Stufe „Ultra Ultra“: Was im Hof der Meridian auf den anderen Stufen nur angedeutet ist, bekommt hier eine eigene Form.
 // Adas Muscheln sind dieselben wie auf dem Feld, mit Perlmutt und Mantel, und über der Werkbank hängt richtiges Segeltuch.
 import * as T from '../vendor/three.js';
-import { brass, ring, rope } from './forms.js';
+import { brass, dark, ring, rope, steel, wood } from './forms.js';
 import { strut, toys } from './models.js';
 import { named, refined } from './polish.js';
 import { seaMaterial } from './shaders.js';
@@ -24,8 +24,10 @@ const GONE = {
 const MADE = { bench: [['bench']], shelf: [['shelf']], board: [['board']], cargo: [['container', [0, 1.75, 0], 0.35, '#b4503a'], ['container', [0.1, 0.24, 0.1], -0.2, '#3a758c']] };
 const near = (r, g, b, color) => { const c = new T.Color(color); return Math.abs(r - c.r) + Math.abs(g - c.g) + Math.abs(b - c.b) < 0.03; };
 Object.assign(GONE, { flags: (x, y, z, ...c) => !near(...c, rope), legs: () => true, saddles: () => true, shelf: () => true, board: () => true, cargo: (x, y, z, ...c) => near(...c, '#c4573a') || near(...c, '#3f7f96') });
-Object.assign(MADE, { nook: [['nook'], ['nook_cloth']], hoist: [['hoist']], lantern: [['lantern']], floodlight: [['floodlight']], buoy: [['buoy']], yard: [['buoybody']] });
-Object.assign(GONE, { nook: () => true, hoist: () => true, lantern: () => true, floodlight: () => true, buoy: () => true, yard: (x, y, z, ...c) => x < 0.72 && !near(...c, brass) && !near(...c, rope) });
+const LADEN = [['container', [0, 0.245, 0], 0.10, '#a8462e'], ['container', [0.12, 0.735, 0.02], -0.12, '#b88a2c'], ['container', [1.12, 0.245, 0.16], 0.42, '#2f6a80'], ['goods']];
+Object.assign(MADE, { nook: [['nook'], ['nook_cloth']], plans: [['plans'], ['plans_paper']], wreckage: [['debris']], freight: LADEN, lampions: [['mast0'], ['mast1']], bench: [['bench'], ['poles']], welder: [['bench'], ['poles'], ['arm']], hoist: [['hoist']], lantern: [['lantern']], floodlight: [['floodlight']], buoy: [['buoy']], yard: [['buoybody'], ['scaffold']] });
+const shade = (x, y, z) => Math.hypot(x, z - 0.05) < 0.12 && y > 1.36 && y < 1.44, bench = (x, y, z) => !shade(x, y, z);
+Object.assign(GONE, { nook: () => true, plans: () => true, wreckage: (x, y, z, ...c) => near(...c, '#7a3b26') || (near(...c, dark) || near(...c, '#a8552a') || near(...c, steel)) && x < 0.5, freight: () => true, bench, welder: bench, lampions: (x, y, z, ...c) => (Math.hypot(x + 0.42, z + 8.5) < 0.2 || Math.hypot(x - 3.42, z + 7.02) < 0.2) && (near(...c, wood) || near(...c, brass) || y < -0.2), hoist: () => true, lantern: () => true, floodlight: () => true, buoy: () => true, yard: () => true });
 const dyed = new Map();
 function made(name, color) {
   if (!color) return named(`yard-${name}`); if (dyed.has(color)) return dyed.get(color);
@@ -170,8 +172,8 @@ const paperMaterial = () => seaMaterial(new T.MeshStandardMaterial({ vertexColor
       diffuseColor.rgb = mix(diffuseColor.rgb * (0.40 + 0.35 * fibre), vec3(0.07, 0.05, 0.03), hoop * 0.8) * (1.0 - 0.35 * wet); roughnessFactor = 0.88; metalnessFactor = 0.0; high = 0.5; }` });
 
 /** Gestreiftes Leinen für den Liegestuhl, die Farben stehen in der Form */
-const linen = () => seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, metalness: 0 }), { relief: true, thin: '0.25', skin: `{ vec2 q = vec2(vRaw.x, vRaw.z * 1.12), yarn = q * 1500.0; float seen = smoothstep(2.4, 0.5, fwidth(yarn.x) + fwidth(yarn.y)), slub = texture2D(tRock, vec2(q.x * 26.0, q.y * 1.1)).a * 0.6 + texture2D(tRock, vec2(q.x * 1.3, q.y * 26.0) + 0.37).a * 0.4, grime = texture2D(tRock, q * 1.7 + 0.2).a, spots = texture2D(tRock, q * 5.3 + 0.6).a;
-      nw = normalize(nw + vTurned * vec3(cos(yarn.x), 0.0, cos(yarn.y)) * 0.28 * seen + vTurned * vec3(slub - 0.5, 0.0, 0.5 - slub) * 0.20); diffuseColor.rgb *= (0.70 + 0.55 * slub) * (1.0 - 0.22 * seen * (0.5 - 0.5 * cos(yarn.x) * cos(yarn.y)));
+const linen = (weave) => seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, metalness: 0 }), { relief: true, thin: '0.25', skin: `{ vec2 q = vec2(vRaw.x, vRaw.z * 1.12), yarn = q * 1500.0; float seen = smoothstep(2.4, 0.5, fwidth(yarn.x) + fwidth(yarn.y)), slub = texture2D(tRock, vec2(q.x * 26.0, q.y * 1.1)).a * 0.6 + texture2D(tRock, vec2(q.x * 1.3, q.y * 26.0) + 0.37).a * 0.4, grime = texture2D(tRock, q * 1.7 + 0.2).a, spots = texture2D(tRock, q * 5.3 + 0.6).a;
+      nw = normalize(nw + vTurned * vec3(cos(yarn.x), 0.0, cos(yarn.y)) * ${weave.toFixed(2)} * seen + vTurned * vec3(slub - 0.5, 0.0, 0.5 - slub) * 0.20); diffuseColor.rgb *= (0.70 + 0.55 * slub) * (1.0 - ${(weave * 0.8).toFixed(3)} * seen * (0.5 - 0.5 * cos(yarn.x) * cos(yarn.y)));
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))) * vec3(1.05, 1.0, 0.85), 0.25 + 0.35 * grime); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.030, 0.042, 0.018), 0.65 * smoothstep(0.48, 0.70, spots * 0.55 + grime * 0.45)); roughnessFactor = 0.96; metalnessFactor = 0.0; high = 0.5; }` });
 
 export class Finery {
@@ -187,7 +189,7 @@ export class Finery {
     }
     for (const thing of things) if (thing.sight === 'mussels') this.shells(placed(thing));
     for (const thing of things) for (const [name, at = [0, 0, 0], turn = 0, color] of MADE[thing.fine ?? thing.sight] ?? []) {
-      const mesh = new T.Mesh(made(name, color), name.endsWith('_cloth') ? this.linen ??= linen() : this.steel); mesh.applyMatrix4(placed(thing).multiply(new T.Matrix4().makeRotationY(turn).setPosition(...at))); mesh.castShadow = mesh.receiveShadow = true; this.group.add(mesh);
+      const mesh = new T.Mesh(made(name, color), name.endsWith('_cloth') ? this.linen ??= linen(0.28) : name.endsWith('_paper') ? this.sheet ??= linen(0) : this.steel); mesh.applyMatrix4(placed(thing).multiply(new T.Matrix4().makeRotationY(turn).setPosition(...at))); mesh.castShadow = mesh.receiveShadow = true; this.group.add(mesh);
     }
     for (const { paper } of things) if (paper) {
       this.paper ??= [paperLantern(), paperMaterial()]; const mesh = new T.InstancedMesh(...this.paper, paper.length), m = new T.Matrix4(), c = new T.Color(); mesh.frustumCulled = false; mesh.applyMatrix4(placed(things.find((t) => t.paper === paper))); this.group.add(mesh);

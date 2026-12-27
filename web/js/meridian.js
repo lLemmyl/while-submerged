@@ -372,7 +372,7 @@ export const THINGS = [
   { from: 'ask_name', to: 'blueprint', make: nook, sight: 'nook', at: [-2.58, -5.60], turn: 0.0, size: 1.0 },
   { from: 'part_pearls', to: 'first_part', make: () => rubble(0), sight: 'ground', station: true, keep: [1.5, 3.7, 2.3] }, { from: 'first_part', to: 'blueprint', make: () => rubble(1), sight: 'ground', station: true, keep: [5.2, 4.4, 3.2] }, { from: 'blueprint', to: 'part_make', make: () => rubble(2), sight: 'ground', station: true, keep: [7.6, 4.1, 2.9] },
   { from: 'part_pearls', to: 'first_part', make: () => workbench(false), sight: 'bench', at: [-4.72, -6.25], turn: 0.04, keep: [2.4, 1.4, 1.0] },
-  { from: 'first_part', make: () => workbench(true), sight: 'bench', at: [-4.72, -6.25], turn: 0.04, keep: [2.4, 1.4, 1.0], sparks: [0.28, 0.9, 0.18] },
+  { from: 'first_part', make: () => workbench(true), sight: 'bench', fine: 'welder', at: [-4.72, -6.25], turn: 0.04, keep: [2.4, 1.4, 1.0], sparks: [0.28, 0.9, 0.18] },
   { from: 'blueprint', make: drawingBoard, sight: 'board', at: BOARD, turn: -0.12, size: 0.88, keep: [1.9, 0.9, 0.6] }, { from: 'blueprint', make: deck.searchlights },
   { from: 'part_make', make: site, sight: 'ground', station: true, keep: [20, 4.2, 2.6] }, { from: 'part_make', make: hoist, sight: 'ground', fine: 'hoist', station: true, until: true }, { from: 'part_make', make: marks, sight: 'ground', station: true, until: true },
 ];

@@ -379,6 +379,138 @@ def make_nook():
     b.store("nook_cloth", 130000, 0.15)
 
 
+def woody(c, k=9): return lambda p, n, c=c, o=np.random.default_rng(k + 100).uniform(0, 40): np.asarray(c, float) * (0.70 + 0.55 * np.clip(fbm((p + o) * 14, 3, 3) + 0.4, 0, 1))[:, None]
+
+
+def nailed(b, at, half, tone, grain, turn=(0, 0, 0)): b.add(block(at, half, 0.004, turn), tone, None, 0.03, 0.0014, 12.0, grain)
+
+
+def crate_(b, tone, open_, place=lambda m: m):
+    """Lattenkiste 0,6 x 0,42 x 0,4 mit Nägeln und Seilgriffen, siehe crate() in web/js/meridian.js"""
+    g = np.random.default_rng(5); put = lambda m, *a, **k: b.add(place(m), *a, **k); nail = lambda x, y, z, s, axis: put(lathe([(0, 0), (0.0055, 0), (0.0045, s * 0.002), (0, s * 0.0028)], 9, (x, y, z), axis), DARK * 1.3, None, 9)
+    for s in (-1, 1):
+        for i in range(3):
+            y = 0.085 + i * 0.137 + g.uniform(-0.003, 0.003); put(block((g.uniform(-0.004, 0.004), y, s * 0.200), (0.304, 0.0605, 0.0095), 0.003, (0, 0, g.uniform(-0.008, 0.008))), woody(tone * g.uniform(0.85, 1.15), i + 3 * s), None, 0.03, 0.0014, 12.0, 0.25); put(block((s * 0.292, y, 0), (0.0095, 0.0605, 0.188), 0.003, (g.uniform(-0.008, 0.008), 0, 0)), woody(tone * g.uniform(0.85, 1.15), i + 7 * s), None, 0.03, 0.0014, 12.0, 0.75)
+            for x in (-0.262, 0.262): [nail(x + g.uniform(-0.004, 0.004), y + e, s * 0.2095, s, "z") for e in (-0.034, 0.034)]
+        for x in (-1, 1): put(block((x * 0.262, 0.215, s * 0.178), (0.020, 0.205, 0.013), 0.004), woody(tone * 0.8, 20), None, 0.03, 0.0014, 12.0, 0.5)
+        put(hose([(s * 0.300, 0.285, -0.07), (s * 0.325, 0.272, -0.06), (s * 0.336, 0.225, -0.02), (s * 0.336, 0.225, 0.02), (s * 0.325, 0.272, 0.06), (s * 0.300, 0.285, 0.07)], 0.0085, 60, 26, 10), aged(paint("#7d6a48"), 0.3, 0, 5.0), None, 9)
+    for i in range(4): put(block((-0.219 + i * 0.146, 0.022, 0), (0.0705, 0.0095, 0.190), 0.003), woody(tone * 0.7, i), None, 0.03, 0.0014, 12.0, 0.75)
+    for i in range(3):   # Deckel, offen lehnt er hinten
+        m = block((0, 0, -0.137 + i * 0.137), (0.310, 0.0095, 0.0665), 0.003); a = -1.15 if open_ else 0; c, s = math.cos(a), math.sin(a); R = V([[1, 0, 0], [0, c, -s], [0, s, c]]); at = V([0, 0.36, -0.36]) if open_ else V([0, 0.436, 0]); put(Mesh(m.p @ R.T + at, m.f), woody(tone * (0.9 + 0.1 * i), i + 30), None, 0.03, 0.0014, 12.0, 0.25)
+        if i < 2:
+            m = block((-0.2 + i * 0.4, 0.0165, 0), (0.024, 0.0075, 0.195), 0.003); put(Mesh(m.p @ R.T + at, m.f), woody(tone * 0.8, i + 40), None, 0.03, 0.0014, 12.0, 0.75)
+
+
+def roll_(b, a, c, r, tone, seed):
+    """Aufgerolltes Papier: Spirale an den Enden, lose Kante, Schnur in der Mitte"""
+    a, c = V(a, float), V(c, float); way = c - a; long = np.linalg.norm(way); way /= long; u = np.cross(way, [0.3, 0.1, 1.0]); u /= np.linalg.norm(u); v = np.cross(way, u); n = 210; t = np.linspace(0, 1, n) * TAU * 5.2 + seed; R = r * (0.34 + 0.66 * np.linspace(0, 1, n)); P = []
+    for e in np.linspace(0, 1, 26): wob = 1 + 0.02 * math.sin(e * 9 + seed); P.append(a + way * long * e + (u * (R * np.cos(t) * wob)[:, None] + v * (R * np.sin(t))[:, None]) + way * (0.004 * np.sin(t * 0.7 + seed))[:, None] * (1 if e > 0.5 else -1))
+    P = np.concatenate(P); f = V([(i * n + j, i * n + j + 1, (i + 1) * n + j + 1, (i + 1) * n + j) for i in range(25) for j in range(n - 1)]); f = np.concatenate([f[:, [0, 1, 2]], f[:, [0, 2, 3]]]); nn = normals(Mesh(P, f)); q = np.concatenate([P + nn * 0.0006, P - nn * 0.0006]); F = np.concatenate([f, f[:, ::-1] + len(P)]); stain = lambda p, n_: np.asarray(tone, float) * (0.62 + 0.6 * np.clip(fbm(p * 14 + seed, 4, 3) + 0.4, 0, 1))[:, None]; b.add(Mesh(q, F), stain, None, 9)
+    m = (a + c) / 2; q = V([m + way * 0.004 * math.sin(x * 3) + (u * math.cos(x) + v * math.sin(x)) * (r + 0.002) for x in np.linspace(0, TAU * 2, 90)]); b.add(tube(q, np.full(90, 0.0020), 6), paint("#8a2f22"), None, 9)
+
+
+def make_plans():
+    """Offene Kiste mit gerollten Bauplänen, einer liegt aufgeschlagen im Sand"""
+    b = Old(); crate_(b, paint("#7a5632"), True); b.store("plans", 90000, 0.12); b = Old(); spots = [(-0.18, 0.02, 0.30, -0.22), (-0.09, -0.06, 0.18, -0.10), (0.0, 0.04, -0.05, 0.02), (0.085, -0.03, -0.16, 0.13), (0.17, 0.05, -0.28, 0.24)]
+    for i, (x, z, lx, lz) in enumerate(spots): roll_(b, (x, 0.045, z), (x + lz * 0.5, 0.60 + 0.05 * (i % 3), z + lx * 0.28), 0.036 + 0.004 * (i % 2), paint("#b9a981" if i % 2 else "#a5946a"), i * 1.7)
+    n, m = 300, 200; U, W = np.meshgrid(np.linspace(-1, 1, n), np.linspace(-1, 1, m), indexing="ij"); x, z = U * 0.27, W * 0.18; curl = 0.055 * np.clip(np.abs(U) - 0.82, 0, 1) ** 1.5 * 12; y = 0.028 + curl + 0.006 * fbm(np.stack([U.ravel() * 2, 0 * U.ravel(), W.ravel() * 2], 1), 3, 4).reshape(n, m) * 3; c, s = math.cos(0.5), math.sin(0.5); P = np.stack([x * c + z * s + 0.62, y, -x * s + z * c + 0.30], -1).reshape(-1, 3); f = V([(i * m + j, i * m + j + 1, (i + 1) * m + j + 1, (i + 1) * m + j) for i in range(n - 1) for j in range(m - 1)]); f = np.concatenate([f[:, [0, 1, 2]], f[:, [0, 2, 3]]])
+    line = np.zeros((n, m)); draw = lambda k, w_=0.0016: np.maximum(line, np.clip(1.4 - np.abs(k) / w_, 0, 1))   # der Rumpf im Längsschnitt mit Spanten, dazu Maßlinien und Schriftfeld
+    hull = np.hypot(x / 0.185, (z + 0.015) / 0.062); line = draw((hull - 1) * 0.06); line = draw((hull - 0.90) * 0.06, 0.0009); inside = hull < 0.9
+    for q in np.linspace(-0.15, 0.15, 9): line = np.maximum(line, np.clip(1.4 - np.abs(x - q) / 0.0009, 0, 1) * inside)
+    line = np.maximum(line, np.clip(1.4 - np.abs(z + 0.02) / 0.0009, 0, 1) * inside); tower = (np.abs(np.abs(x + 0.01) - 0.032) < 0.0012) & (z < -0.074) & (z > -0.120) | (np.abs(z + 0.120) < 0.0012) & (np.abs(x + 0.01) < 0.032); line = np.maximum(line, tower); line = np.maximum(line, ((np.abs(z - 0.085) < 0.0009) & (np.abs(x) < 0.19)) | ((np.abs(np.abs(x) - 0.19) < 0.0009) & (np.abs(z - 0.085) < 0.008))); bx = (np.abs(x - 0.18) < 0.065) & (np.abs(z - 0.135) < 0.024); rim = bx & ((np.abs(np.abs(x - 0.18) - 0.064) < 0.0012) | (np.abs(np.abs(z - 0.135) - 0.023) < 0.0012) | (np.abs(z - 0.135) < 0.0009)); line = np.maximum(line, rim); text = (np.abs(x + 0.13) < 0.08) & (np.abs(z - 0.13) < 0.03) & (np.sin(z * 700) > 0.6) & (np.sin(x * 1500 + np.sin(z * 377) * 9) > -0.5); line = np.maximum(line, text * 0.8)
+    L = line.ravel(); q = np.concatenate([P, P - [0, 0.0014, 0]]); ink = np.concatenate([L, L * 0]); b.add(Mesh(q, np.concatenate([f, f[:, ::-1] + len(P)])), lambda p, n_: (paint("#204a72") * (0.55 + 0.7 * np.clip(fbm(p * 11, 4, 3) + 0.4, 0, 1))[:, None]) * (1 - ink[:, None]) + paint("#c9d8dc") * ink[:, None] * 0.8, None, 9)
+    b.store("plans_paper", 170000, 0.12)
+
+
+def make_debris():
+    """Was von den Innereien des kleinen Boots übrig ist: aufgerissener Sitz mit Federn, verbogene Welle, geknickte Rohre, abgerissene Kabel, ein zerbrochenes Messgerät"""
+    b = Old(); g = np.random.default_rng(8); iron, rust, pale, brass = aged(DARK * 1.4, 0.4, 0.9, 3.0), aged(paint("#8a4a28"), 0.4, 0.9, 3.0), aged(PALE * 0.8, 0.4, 0.8, 3.0), aged(BRASS, 0.5, 0.5, 3.0)
+    a, c, e = 0.25, 0.4, 1.15; X = V([[1, 0, 0], [0, math.cos(a), -math.sin(a)], [0, math.sin(a), math.cos(a)]]); Y = V([[math.cos(c), 0, math.sin(c)], [0, 1, 0], [-math.sin(c), 0, math.cos(c)]]); Z = V([[math.cos(e), -math.sin(e), 0], [math.sin(e), math.cos(e), 0], [0, 0, 1]]); R = X @ Y @ Z; b.move = lambda p: np.asarray(p) @ R.T + [0.12, 0.36, 0.05]
+    # Polster: x ist die Dicke, gesteppt in vier Wülsten, oben quer aufgerissen
+    n, m = 150, 120; U, W = np.meshgrid(np.linspace(-1, 1, n), np.linspace(-1, 1, m), indexing="ij"); tear = np.exp(-((U - 0.35 - 0.12 * np.sin(W * 7)) / 0.10) ** 2) * smooth(np.abs(W - 0.1), 0.62, 0.35)
+    for s in (-1, 1):
+        puff = 0.030 * np.abs(np.sin((U + 1) * 2 * math.pi)) ** 0.5 * (1 - W ** 8) + 0.016 * (1 - np.abs(U) ** 10) * (1 - np.abs(W) ** 10); wrinkle = 0.0035 * fbm(np.stack([U.ravel() * 6, W.ravel() * 9, 0 * U.ravel() + s], 1), 4, 3).reshape(n, m) * 3; h = (puff + wrinkle) - (0.040 * tear if s > 0 else 0); P = np.stack([s * h, U * 0.172, W * 0.142], -1).reshape(-1, 3); f = V([(i * m + j, i * m + j + 1, (i + 1) * m + j + 1, (i + 1) * m + j) for i in range(n - 1) for j in range(m - 1)]); f = np.concatenate([f[:, [0, 1, 2]], f[:, [0, 2, 3]]]); q = P[f]; f = f if np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0])[:, 0].sum() * s > 0 else f[:, ::-1]; torn = tear.ravel() * (s > 0); b.add(Mesh(P, f), lambda p, n_, torn=torn: (paint("#6a2f1e") * (0.55 + 0.7 * np.clip(fbm(p * 24, 4, 3) + 0.4, 0, 1))[:, None]) * (1 - smooth(torn, 0.35, 0.5))[:, None] + paint("#a98c52") * (0.5 + 0.8 * np.clip(fbm(p * 90, 3, 5) + 0.4, 0, 1))[:, None] * smooth(torn, 0.35, 0.5)[:, None], None, 9)
+    for k in range(4): t = np.linspace(0, TAU * 5, 120); y, z = 0.058 + g.uniform(-0.02, 0.02), -0.06 + k * 0.045; b.add(tube(np.stack([0.004 + t * 0.0019 * (1 + 0.5 * (k == 2)), y + 0.0115 * np.cos(t) + 0.0006 * t, z + 0.0115 * np.sin(t)], 1), np.full(120, 0.0018), 7), pale, None, 9)
+    for s in (-1, 1): b.add(hose([(-0.034, -0.21, s * 0.150), (-0.030, -0.10, s * 0.152), (-0.032, 0.10, s * 0.152), (-0.030, 0.178, s * 0.146), (-0.028, 0.186, s * 0.100), (-0.028, 0.186, 0)], 0.0085, 50, 0, 12), iron, None, 9)
+    b.move = None
+    bent = lambda pts, r, tone, n=60: b.add(hose(pts, r, n, 0, 18), tone, None, 0.03, 0.0012, 12.0)
+    bent([(-0.52, 0.300, -0.16), (-0.25, 0.395, -0.085), (0.0, 0.462, 0.0), (0.20, 0.545, 0.10), (0.46, 0.620, 0.22)], 0.0250, iron); [b.turn(V([-0.52, 0.30, -0.16]) + V([0.98, 0.32, 0.38]) * t, V([-0.52, 0.30, -0.16]) + V([0.98, 0.32, 0.38]) * (t + 0.03), [(0, 0), (0.040, 0), (0.043, 0.1), (0.043, 0.9), (0.040, 1), (0, 1)], rust, 34) for t in (0.0, 0.12, 0.94)]
+    bent([(-0.34, 0.620, 0.20), (-0.20, 0.535, 0.150), (-0.05, 0.395, 0.090), (0.02, 0.300, 0.010), (0.16, 0.270, -0.060), (0.30, 0.160, -0.08)], 0.0125, rust); bent([(-0.40, 0.50, -0.06), (-0.18, 0.44, 0.02), (0.04, 0.33, 0.02), (0.22, 0.30, 0.10), (0.40, 0.24, 0.12)], 0.0115, pale)
+    for k, col in enumerate(("#15181b", "#7a2a1e", "#15181b", "#23506e", "#8a7a3a")): z = -0.10 + k * 0.045; bent([(0.30 + 0.02 * k, 0.56, 0.12 + z * 0.3), (0.36, 0.43 - 0.02 * k, 0.10 + z), (0.31 - 0.03 * k, 0.24, 0.16 + z), (0.22 + 0.05 * k, 0.085, 0.24 + z), (0.10 + 0.07 * k, 0.030, 0.30 + z * 1.4), (-0.02 + 0.09 * k, 0.022, 0.36 + z)], 0.0048, paint(col) * 0.8, 90)
+    o = V([-0.17, 0.050, 0.33]); b.turn(o, o + V([-0.018, 0.045, 0.018]), [(0, 0), (0.046, 0), (0.052, 0.08), (0.052, 0.70), (0.058, 0.76), (0.058, 0.95), (0.052, 1.0), (0.047, 0.92), (0.046, 0.76), (0, 0.76)], brass, 52); nn = V([-0.018, 0.045, 0.018]); nn = nn / np.linalg.norm(nn); q = o + nn * 0.041; b.turn(q, q + nn * 0.0015, [(0, 0), (0.0455, 0), (0.0455, 1), (0, 1)], paint("#c4b88f") * 0.8, 40)
+    for _ in range(34): t, r = g.uniform(0, TAU), g.uniform(0.15, 0.62); p = V([r * math.cos(t), 0.012, r * math.sin(t) * 0.8 + 0.05]); k = g.integers(0, 3); (b.turn(p, p + [0.004, 0.010, 0.002], [(0, 0), (0.0085, 0), (0.0085, 0.6), (0.006, 1), (0, 1)], pale, 6) if k == 0 else b.rod(p, p + [g.uniform(-0.04, 0.04), 0.004, g.uniform(-0.04, 0.04)], 0.0035, rust, 8) if k == 1 else b.add(block(tuple(p), (g.uniform(0.01, 0.03), 0.002, g.uniform(0.01, 0.025)), 0.0008, (g.uniform(-0.3, 0.3), t, g.uniform(-0.3, 0.3))), rust, None, 9))
+    b.store("debris", 90000, 0.12)
+
+
+def make_goods():
+    """Was neben den Frachtcontainern steht: Kiste, blaues Fass, Lampenstange"""
+    b = Old(); c, s = math.cos(0.5) * 0.72, math.sin(0.5) * 0.72; R = V([[c, 0, s], [0, 0.72, 0], [-s, 0, c]]); crate_(b, paint("#7a5632"), False, lambda m: Mesh(tri(m).p @ R.T + [-0.86, 0, 0.30], tri(m).f)); blue = aged(paint("#3d7690"), 0.35, 0.75, 4.0); rows = [(0, 0.006), (0.128, 0.006), (0.134, 0.0), (0.141, 0.004), (0.139, 0.014), (0.136, 0.020)]
+    for k in range(3): y = 0.02 + k * 0.105; rows += [(0.136, y + 0.090), (0.1425, y + 0.097), (0.1425, y + 0.103), (0.136, y + 0.110)] if k < 2 else [(0.136, y + 0.095)]
+    b.add(lathe(rows + [(0.139, 0.332), (0.141, 0.340), (0.134, 0.344), (0.128, 0.336), (0, 0.334)], 110, (-0.78, 0, -0.22), "y"), blue, None, 0.02, 0.0022, 7.0); [b.turn((-0.78 + x, 0.333, -0.22 + z), (-0.78 + x, 0.345, -0.22 + z), [(0, 0), (r, 0), (r, 0.7), (r * 0.8, 1), (0, 1)], aged(BRASS, 0.4, 0.4, 3.0), 8) for x, z, r in ((0.075, 0.03, 0.022), (-0.07, -0.05, 0.013))]
+    iron = aged(DARK * 1.4, 0.4, 0.6, 3.0); b.turn((0.12, 0.965, 0), (0.12, 0.990, 0), [(0, 0), (0.045, 0), (0.045, 0.4), (0.018, 0.6), (0.018, 1), (0, 1)], iron, 30); b.rod((0.12, 0.97, 0), (0.12, 1.20, 0), 0.0105, iron, 18); b.turn((0.12, 1.185, 0), (0.12, 1.212, 0), [(0, 0), (0.016, 0), (0.034, 0.6), (0.036, 1), (0, 1)], aged(BRASS, 0.4, 0.3, 3.0), 28); b.store("goods", 90000, 0.12)
+
+
+def make_arm():
+    """Schweißarm neben der Werkbank: gedrehte Säule, Kugelgelenke, zwei Hydraulikzylinder, Schläuche und die Düse"""
+    b = Old(); orange, iron, bare, brass = aged(paint("#c98a2c"), 0.45, 0.65, 2.5), aged(DARK * 1.45, 0.4, 0.6, 3.0), aged(PALE * 0.85, 0.3, 0.35, 3.0), aged(BRASS, 0.5, 0.3, 3.0); black = V([0.014, 0.015, 0.017]); A, B, C = V([1.35, 1.20, 0.10]), V([0.62, 1.32, 0.20]), V([0.30, 0.98, 0.18])
+    b.add(lathe([(0, -0.02), (0.205, -0.02), (0.212, -0.012), (0.210, 0.022), (0.198, 0.034), (0.100, 0.044), (0.096, 0.060), (0.074, 0.066), (0, 0.066)], 90, (1.35, 0, 0.1), "y"), iron, None, 0.02, 0.0012); [b.turn((1.35 + 0.160 * math.cos(t), 0.036, 0.1 + 0.160 * math.sin(t)), (1.35 + 0.160 * math.cos(t), 0.052, 0.1 + 0.160 * math.sin(t)), [(0, 0), (0.017, 0), (0.017, 0.8), (0.013, 1), (0, 1)], bare, 6) for t in np.arange(8) * TAU / 8]
+    b.add(lathe([(0, 0.060), (0.070, 0.060), (0.070, 0.095), (0.053, 0.105), (0.051, 0.300), (0.060, 0.306), (0.060, 0.350), (0.051, 0.356), (0.049, 0.820), (0.058, 0.828), (0.058, 0.880), (0.049, 0.888), (0.047, 1.090), (0.062, 1.105), (0.066, 1.125), (0, 1.125)], 72, (1.35, 0, 0.1), "y"), orange, None, 0.02, 0.0010); [b.turn((1.35 + 0.060 * math.cos(t), y, 0.1 + 0.060 * math.sin(t)), (1.35 + 0.068 * math.cos(t), y, 0.1 + 0.068 * math.sin(t)), [(0, 0), (0.0085, 0), (0.0085, 1), (0, 1)], bare, 6) for y in (0.328, 0.854) for t in np.arange(6) * TAU / 6]
+    b.add(block((1.35, 0.62, 0.160), (0.052, 0.085, 0.022), 0.006), iron, None, 0.02); [b.turn((1.35 + x, 0.62 + y, 0.182), (1.35 + x, 0.62 + y, 0.190), [(0, 0), (r, 0), (r, 0.7), (r * 0.8, 1), (0, 1)], V(col) if isinstance(col, tuple) else col, 18) for x, y, r, col in ((-0.022, 0.045, 0.011, (0.35, 0.03, 0.02)), (0.022, 0.045, 0.011, (0.03, 0.20, 0.06)), (0.0, -0.015, 0.018, brass))]
+    side = np.cross(B - A, [0, 1, 0]); side /= np.linalg.norm(side)
+    for q, r in ((A, 0.062), (B, 0.050), (C, 0.028)): b.turn(q - side * r * 1.15, q + side * r * 1.15, [(0, 0), (r * 0.45, 0), (r * 0.5, 0.04), (r * 0.5, 0.14), (r, 0.18), (r * 1.03, 0.24), (r * 1.03, 0.76), (r, 0.82), (r * 0.5, 0.86), (r * 0.5, 0.96), (r * 0.45, 1), (0, 1)], iron, 48)
+    way = (B - A) / np.linalg.norm(B - A); up = np.cross(side, way); up = up if up[1] > 0 else -up
+    for s in (-1, 1): plankish(b, A + way * 0.03 + side * s * 0.026, B - way * 0.02 + side * s * 0.026, 0.062, 0.0085, orange, up, 0)   # Ausleger aus zwei Blechen mit Streben
+    for t in np.linspace(0.12, 0.88, 6): q = A * (1 - t) + B * t; b.turn(q - side * 0.034, q + side * 0.034, [(0, 0), (0.0095, 0), (0.0095, 0.08), (0.006, 0.1), (0.006, 0.9), (0.0095, 0.92), (0.0095, 1), (0, 1)], bare, 12)
+    b.turn(B, C, [(0, 0), (0.022, 0.0), (0.026, 0.12), (0.026, 0.58), (0.019, 0.62), (0.017, 1), (0, 1)], bare, 36)
+    for p, q, r in ((A - [0, 0.20, 0] - way * -0.045, A * 0.55 + B * 0.45 - up * 0.020, 0.0165), (A * 0.32 + B * 0.68 + up * 0.030, B * 0.42 + C * 0.58 + up * 0.02 - way * -0.03, 0.0125)): b.turn(p, q, [(0, 0), (r * 0.8, 0), (r, 0.04), (r, 0.56), (r * 1.12, 0.57), (r * 1.12, 0.61), (r * 0.5, 0.62), (r * 0.5, 1), (0, 1)], orange, 28); [b.turn(e - side * 0.018, e + side * 0.018, [(0, 0), (0.012, 0), (0.012, 1), (0, 1)], brass, 18) for e in (p, q)]
+    for o, sag in ((0.020, 0.10), (-0.016, 0.13)): e = side * o; b.add(hose([tuple(V([1.35, 0.70, 0.18]) + e), tuple(V([1.33, 0.95, 0.20]) + e), tuple(A + up * 0.10 + e), tuple(A * 0.6 + B * 0.4 + up * 0.075 + e), tuple(B + up * 0.095 + e), tuple(B * 0.4 + C * 0.6 - way * -0.075 + e), tuple(C + V([0.035, 0.03, 0]) + e)], 0.0085, 90, 0, 12), black, None, 9)
+    b.turn(C - [0.0, 0.004, 0], V([0.272, 0.872, 0.18]), [(0, 0), (0.020, 0), (0.030, 0.12), (0.034, 0.35), (0.026, 0.62), (0.016, 0.72), (0.013, 1.0), (0.007, 1.0), (0.005, 0.9), (0, 0.9)], brass, 40); b.add(hose([tuple(C + [0.02, 0.0, 0.02]), (0.345, 0.93, 0.21), (0.330, 0.885, 0.205), (0.292, 0.868, 0.190)], 0.0036, 30, 0, 8), bare, None, 9)
+    b.store("arm", 90000, 0.14)
+
+
+def make_poles():
+    """Die vier Stangen des Sonnensegels: verzinktes Rohr, Schellen, Ringösen, Fußplatten und Spannseile mit Heringen"""
+    b = Old(); pipe, bare, rope_ = aged(PALE * 0.72, 0.45, 0.65, 2.2), aged(PALE * 0.95, 0.3, 0.3, 3.0), aged(paint("#8a7650"), 0.3, 0, 5.0)
+    for x in (-0.95, 0.95):
+        for z, top, k in ((-0.45, 1.755, -1), (0.62, 1.505, 1)):
+            b.rod((x, -0.12, z), (x, top - 0.02, z), 0.0265, pipe, 36); b.turn((x, top - 0.030, z), (x, top + 0.018, z), [(0, 0), (0.030, 0), (0.030, 0.55), (0.020, 0.9), (0, 1)], bare, 30); b.add(tube(V([[x + 0.018 * math.cos(t), top + 0.030 + 0.018 * math.sin(t), z] for t in np.linspace(0, TAU, 30)]), np.full(30, 0.0042), 8, cap=False), bare, None, 9)
+            for y in (0.62, top - 0.26): b.turn((x, y, z), (x, y + 0.055, z), [(0, 0), (0.0310, 0), (0.0325, 0.06), (0.0325, 0.94), (0.0310, 1), (0, 1)], bare, 36); [b.turn((x + 0.030 * np.sign(x), y + e, z - 0.016), (x + 0.030 * np.sign(x), y + e, z + 0.016), [(0, 0), (0.0062, 0), (0.0062, 1), (0, 1)], bare, 6) for e in (0.014, 0.041)]
+            b.add(block((x, 0.008, z), (0.075, 0.005, 0.075), 0.003), pipe, None, 0.02); [b.turn((x + e * 0.055, 0.012, z + f * 0.055), (x + e * 0.055, 0.022, z + f * 0.055), [(0, 0), (0.0095, 0), (0.0095, 1), (0, 1)], bare, 6) for e in (-1, 1) for f in (-1, 1)]
+            foot = V([x + np.sign(x) * 0.34, 0.03, z + k * 0.40]); head = V([x, top - 0.05, z]); q = V([head * (1 - t) + foot * t - [0, 0.035 * math.sin(math.pi * t), 0] for t in np.linspace(0, 1, 60)]); b.add(tube(q, 0.0042 * (1 + 0.10 * np.sin(np.linspace(0, 1, 60) * 900)), 8), rope_, None, 9); m = head * 0.35 + foot * 0.65 - [0, 0.032, 0]; w_ = (foot - head) / np.linalg.norm(foot - head); b.turn(m - w_ * 0.035, m + w_ * 0.035, [(0, 0), (0.011, 0), (0.013, 0.1), (0.013, 0.9), (0.011, 1), (0, 1)], woody(paint("#7a5632")), 14, grain=0.5); b.rod(foot + [0, 0.045, 0] - w_ * 0.01, foot + [w_[0] * -0.06, -0.14, w_[2] * -0.06], 0.0068, pipe, 10); b.rod(foot + [0, 0.040, 0], foot + [np.sign(x) * 0.028, 0.030, 0], 0.0055, pipe, 9)
+    b.store("poles", 60000, 0.14)
+
+
+def mast(name, x, z, top, low):
+    b = Old(); tone = woody(paint("#6b4c2e"), 3); iron, brass = aged(DARK * 1.4, 0.45, 0.7, 2.5), aged(BRASS, 0.5, 0.3, 3.0); t = np.linspace(0, 1, 60); q = np.stack([x + 0.006 * np.sin(t * 5), low - 0.12 + (top + 0.06 - low + 0.12) * t, z + 0.005 * np.cos(t * 4)], 1); b.add(tube(q, 0.034 - 0.009 * t, 28), tone, None, 0.03, 0.0022, 9.0, 0.5)
+    b.add(lathe([(0, low - 0.03), (0.150, low - 0.03), (0.156, low - 0.02), (0.150, low + 0.028), (0.120, low + 0.052), (0.060, low + 0.070), (0.050, low + 0.090), (0.050, low + 0.150), (0.044, low + 0.158), (0, low + 0.158)], 64, (x, 0, z), "y"), iron, None, 0.02, 0.0020, 7.0); [b.turn((x + 0.105 * math.cos(a), low + 0.055, z + 0.105 * math.sin(a)), (x + 0.105 * math.cos(a), low + 0.072, z + 0.105 * math.sin(a)), [(0, 0), (0.013, 0), (0.013, 0.8), (0.010, 1), (0, 1)], iron, 6) for a in np.arange(6) * TAU / 6]
+    for y in (top - 0.55, top - 0.03): b.turn((x, y, z), (x, y + 0.040, z), [(0, 0), (0.0300, 0), (0.0315, 0.1), (0.0315, 0.9), (0.0300, 1), (0, 1)], iron, 30)
+    b.add(tube(V([[x + 0.040 + 0.012 * math.cos(a), top + 0.004 + 0.012 * math.sin(a), z] for a in np.linspace(0, TAU, 26)]), np.full(26, 0.0036), 7, cap=False), iron, None, 9); b.add(lathe([(0, top + 0.045), (0.030, top + 0.045), (0.034, top + 0.052), (0.026, top + 0.060), (0.036, top + 0.075), (0.042, top + 0.092), (0.036, top + 0.110), (0.018, top + 0.122), (0.006, top + 0.134), (0, top + 0.138)], 44, (x, 0, z), "y"), brass, None, 9)
+    wind = np.linspace(0, TAU * 7, 220); b.add(tube(np.stack([x + 0.036 * np.cos(wind), top - 0.42 + 0.0011 * wind * 1.6, z + 0.036 * np.sin(wind)], 1), np.full(220, 0.0048), 8), aged(paint("#8a7650"), 0.3, 0, 5.0), None, 9); b.store(name, 32000, 0.14)
+
+
+def make_mast0(): mast("mast0", -0.42, -8.50, 1.75, -0.42)
+def make_mast1(): mast("mast1", 3.42, -7.02, 1.32, -0.47)
+
+
+def make_scaffold():
+    """Das Gerüst um die Funkboje: Rohre mit Drehkupplungen, Laufkatze mit Haken, daneben ein Stapel Bleche"""
+    b = Old(); pipe, bare, iron = aged(paint("#9a8250"), 0.45, 0.6, 2.5), aged(PALE * 0.9, 0.35, 0.4, 3.0), aged(DARK * 1.4, 0.4, 0.7, 3.0); at = lambda x, z, y: V([x * (0.5 - 0.04 * (y + 0.1) / 1.4), y, z * (0.42 - 0.0336 * (y + 0.1) / 1.4)])
+    def clamp(q, axis): a = V(axis, float); b.turn(q - a * 0.024, q + a * 0.024, [(0, 0), (0.029, 0), (0.031, 0.1), (0.031, 0.9), (0.029, 1), (0, 1)], bare, 26); [b.turn(q + V([0.030, 0, 0.030]) * e, q + V([0.044, 0, 0.044]) * e, [(0, 0), (0.0085, 0), (0.0085, 1), (0, 1)], iron, 6) for e in (-1, 1)]
+    for x in (-1, 1):
+        for z in (-1, 1): b.rod(at(x, z, -0.12), at(x, z, 1.37), 0.0215, pipe, 26); b.turn(at(x, z, 1.36), at(x, z, 1.385), [(0, 0), (0.024, 0), (0.024, 0.7), (0.018, 1), (0, 1)], iron, 24); b.add(lathe([(0, 0.0), (0.070, 0.0), (0.072, 0.004), (0.070, 0.010), (0.034, 0.016), (0.030, 0.040), (0, 0.040)], 36, tuple(at(x, z, 0.0)), "y"), iron, None, 0.02)
+    for y in (0.55, 1.28):
+        for s in (-1, 1): e = 0.055; b.rod(at(-1, s, y) - [e, 0, 0], at(1, s, y) + [e, 0, 0], 0.0165, pipe, 22); b.rod(at(s, -1, y + 0.036) - [0, 0, e], at(s, 1, y + 0.036) + [0, 0, e], 0.0165, pipe, 22); [clamp(at(x, s, y), (0, 1, 0)) for x in (-1, 1)]
+    for s in (-1, 1): b.rod(at(-1, s, 0.10), at(1, s, 0.53), 0.0120, pipe, 16)
+    b.add(block((0, 1.312, 0), (0.016, 0.026, 0.40), 0.003), iron, None, 0.03); [b.add(block((0, 1.312 + s * 0.024, 0), (0.030, 0.0045, 0.40), 0.002), iron, None, 0.03) for s in (-1, 1)]; b.add(block((0, 1.255, 0), (0.038, 0.026, 0.040), 0.006), aged(paint("#c98a2c"), 0.4, 0.5, 3.0), None, 0.02)
+    for s in (-1, 1): b.turn((s * 0.020, 1.300, -0.028), (s * 0.034, 1.300, -0.028), [(0, 0), (0.018, 0), (0.018, 1), (0, 1)], bare, 22); b.turn((s * 0.020, 1.300, 0.028), (s * 0.034, 1.300, 0.028), [(0, 0), (0.018, 0), (0.018, 1), (0, 1)], bare, 22)
+    for i in range(9): t = np.linspace(0, TAU, 20); y = 1.222 - i * 0.0165; e = V([math.cos(i * math.pi / 2), 0, math.sin(i * math.pi / 2)]); b.add(tube(V([V([0, y, 0]) + e * 0.0068 * math.cos(a) + V([0, 0.0120 * math.sin(a), 0]) for a in t]), np.full(20, 0.0027), 6, cap=False), bare, None, 9)
+    g = np.random.default_rng(3); tones = [paint("#8d989b"), paint("#a9b4b6"), paint("#7a868a")]
+    for i in range(6):   # Bleche, leicht verzogen
+        m = block((0, 0, 0), (0.31, 0.0055, 0.20), 0.002); p, _, f = split(np.asarray(tri(m).p, float), np.zeros((len(tri(m).p), 3)), np.asarray(tri(m).f, int), 0.03); p[:, 1] += 0.006 * np.sin(p[:, 0] * 6 + i) * np.cos(p[:, 2] * 7 + i * 2) + 0.018 * i; a = g.uniform(-0.12, 0.20); c, s = math.cos(a), math.sin(a); b.add(Mesh(p @ V([[c, 0, s], [0, 1, 0], [-s, 0, c]]).T + [1.05, 0.045, 0.12 + g.uniform(-0.03, 0.03)], f), aged(tones[i % 3], 0.35, 0.8, 2.5), None, 9)
+    for x in (0.85, 1.25): b.add(block((x, 0.018, 0.12), (0.026, 0.018, 0.21), 0.004), woody(paint("#7a5632")), None, 0.03, 0.0014, 12.0, 0.75)
+    b.store("scaffold", 100000, 0.14)
+
+
 def make_post():
     """Eckpfosten des Feldes: Fuß mit Knotenblechen und Ankerschrauben, orange Manschette, Seelaterne im Gitterkorb"""
     b = Old(); iron, orange, brass, bare = aged(DARK * 1.45, 0.5, 0.8, 2.5), aged(paint("#d0762a"), 0.45, 0.55, 3.0), aged(BRASS, 0.5, 0.3, 3.0), aged(PALE * 0.75, 0.4, 0.6, 3.0); L = lambda rows, tone, n=60, **k: b.add(lathe(rows, n), tone, None, 0.02, 0.0014, 12.0, **k)
