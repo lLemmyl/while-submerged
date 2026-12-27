@@ -46,12 +46,12 @@ export const QUARTERS = /* glsl */`
     vec3 far = (sign(d) * HALL * 0.999 - p) / d; far.z = HALL.z * 0.999 / -d.z; float end = min(far.x, min(far.y, far.z)), a = 0.0, b = end, layer = float(id);
     float lod = max(0.0, log2(length(dx) * 0.25 * 1024.0)), bare = end; bool found = false;
     // Möbel sind nicht unendlich tief: Geht der Blick weit genug hinter ihnen vorbei, sieht er die Wand des leeren Zimmers
-    for (int i = 1; i <= 44; i++) {
-      float t = end * float(i) / 44.0; vec3 s = p + d * t; float deep = -s.z / HALL.z, over = deep - textureLod(tRoom, vec3(spot(s), layer), lod).a;
-      if (over >= 0.0 && over < 0.075) { b = t; found = true; break; }
+    for (int i = 1; i <= 76; i++) {
+      float t = end * float(i) / 76.0; vec3 s = p + d * t; float deep = -s.z / HALL.z, over = deep - textureLod(tRoom, vec3(spot(s), layer), lod).a;
+      if (over >= 0.0 && over < 0.034) { b = t; found = true; break; }
       if (bare == end && deep >= textureLod(tRoom, vec3(spot(s), layer + 8.0), lod).a) { bare = t; if (over < 0.0) break; }
       a = t; }
-    if (!found) { layer += 8.0; b = bare; a = max(0.0, bare - end / 44.0); }
+    if (!found) { layer += 8.0; b = bare; a = max(0.0, bare - end / 76.0); }
     for (int i = 0; i < 6; i++) { float t = 0.5 * (a + b); vec3 s = p + d * t; if (-s.z / HALL.z >= textureLod(tRoom, vec3(spot(s), layer), lod).a) b = t; else a = t; }
     vec3 hit = p + d * b; depth = -hit.z; vec2 k = 0.5 / HALL.xy * AWAY / (AWAY - hit.z) * 1.15;
     vec3 c = textureGrad(tRoom, vec3(spot(hit), layer), dx * k, dy * k).rgb; c *= c;
@@ -85,6 +85,6 @@ export const QUARTERS = /* glsl */`
   vec3 guest(vec3 c, vec2 m, float kind, float wave, float soft) {
     vec2 s = shade(m, kind, wave, soft + 0.012); float side = 0.5 + 0.5 * clamp(m.x * 3.0, -1.0, 1.0);
     vec3 cloth = (kind < 0.35 ? vec3(0.10, 0.032, 0.022) : kind < 0.7 ? vec3(0.022, 0.045, 0.055) : vec3(0.075, 0.052, 0.022)) * (0.55 + 0.45 * side) * (0.9 + 0.2 * sin(m.y * 95.0) * step(m.y, -0.30)), skin = vec3(0.070, 0.038, 0.024) * (0.5 + 0.8 * side);
-    vec3 body = mix(cloth, skin, smoothstep(-0.29, -0.25, m.y)) + vec3(1.0, 0.62, 0.32) * 0.50 * s.y * s.y * (0.35 + 0.65 * side);
+    vec3 body = mix(cloth, skin, smoothstep(-0.29, -0.25, m.y)) + vec3(1.0, 0.66, 0.38) * 0.30 * pow(s.y, 5.0) * side * side;
     return mix(c, body, s.x);
   }`;

@@ -369,10 +369,26 @@ export class Station {
         float seam = min(abs(fract(a * 2.9) - 0.5) / 2.9, min(abs(vPart.y - 0.68), abs(vPart.y - 0.38)));
         float rivet = smoothstep(0.0085, 0.0045, length(vec2(abs(fract(a * 2.9) - 0.5) / 2.9 - 0.016, (fract(vPart.y * 16.0) - 0.5) / 16.0)));
         float drip = smoothstep(0.55, 0.95, texture2D(tRock, vec2(a * 0.9, vPart.y * 0.10)).b) * 0.35;
-        diffuseColor.rgb *= (0.66 + 0.5 * r.x) * (1.0 - wall * (0.42 * smoothstep(0.007, 0.002, seam) + drip * 0.5)) * (1.0 + wall * rivet * 0.22);
+        #ifdef RICH
+        if (wall > 0.0) {   // echte Nietköpfe, eingezogene Fugen, zwischen den Spanten leicht verzogenes Blech, darunter Laufspuren
+          vec3 along_ = vec3(off.y, 0.0, -off.x) / length(off); vec2 q = vec2((abs(fract(a * 2.9) - 0.5) / 2.9 - 0.016) * sign(fract(a * 2.9) - 0.5), (fract(vPart.y * 16.0) - 0.5) / 16.0) / 0.0078; float k = length(q), head = step(k, 1.0) * wall, id = floor(a * 2.9 + 0.5) * 7.0 + floor(vPart.y * 16.0);
+          float cell = fract(a * 2.9 + 0.5) - 0.5, sunk = smoothstep(0.0075, 0.0015, seam), one = fract(sin(id * 12.9898) * 43758.5453), sheet_ = fract(sin(floor(a * 2.9 + 0.5) * 3.7 + step(0.68, vPart.y) * 5.1 + step(0.38, vPart.y) * 9.3) * 4375.85);
+          nw = normalize(nw + wall * (along_ * (0.07 * sin(cell * 6.28) + 0.05 * (r.x - 0.5)) + vec3(0.0, 0.05 * sin(vPart.y * 21.0), 0.0)) * (1.0 - head));
+          nw = normalize(mix(nw, nw * sqrt(max(0.02, 1.0 - 0.9 * k * k)) + along_ * q.x * 0.9 + vec3(0.0, q.y * 0.9, 0.0), head));
+          diffuseColor.rgb *= 1.0 - wall * (0.55 * smoothstep(1.55, 1.0, k) * step(1.0, k) + 0.55 * sunk); diffuseColor.rgb *= 0.92 + 0.14 * sheet_;
+          float below = fract(0.5 - vPart.y * 16.0) , run = smoothstep(0.55, 0.95, one) * smoothstep(0.0052, 0.0, abs(q.x * 0.0078 + 0.002 * sin(vPart.y * 90.0 + one * 6.0))) * smoothstep(1.0, 0.1, below) * step(1.0, k);
+          float tears = smoothstep(0.60, 0.82, texture2D(tRock, vec2(a * 1.9, vPart.y * 0.11)).b * 0.65 + texture2D(tRock, vec2(a * 6.7, vPart.y * 0.23)).a * 0.35) * smoothstep(0.36, 0.78, vPart.y);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.20, 0.080, 0.030), wall * (0.55 * run + 0.40 * tears * smoothstep(0.4, 0.7, one * 0.3 + r.x * 0.7)));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.50, 0.50, 0.42), wall * 0.22 * tears * smoothstep(0.5, 0.2, r.x));   // Kalk
+          float slime = smoothstep(0.52, 0.27, vPart.y + 0.14 * (texture2D(tRock, vec2(a * 1.3, vPart.y * 1.1)).a - 0.5)); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.40, 0.50, 0.26), wall * slime * 0.75); }
+        float drawn_ = 0.0;
+        #else
+        float drawn_ = 1.0;
+        #endif
+        diffuseColor.rgb *= (0.66 + 0.5 * r.x) * (1.0 - drawn_ * wall * (0.42 * smoothstep(0.007, 0.002, seam) + drip * 0.5)) * (1.0 + drawn_ * wall * rivet * 0.22);
         float pale = smoothstep(0.35, 0.60, vColor.r) * smoothstep(0.30, 0.50, vColor.b);   // heller Lack ist matt, sonst brennt die Sonne einen weißen Fleck hinein
         roughnessFactor = mix(roughnessFactor, 0.80, pale); metalnessFactor *= 1.0 - 0.8 * pale;
-        nw = normalize(nw + vec3(0.0, wall * rivet * 0.18, 0.0));
+        nw = normalize(nw + vec3(0.0, drawn_ * wall * rivet * 0.18, 0.0));
         for (int i = 0; i < 2; i++) if (uWeld[i].w > 0.0) { vec3 to = uWeld[i].xyz - vPart; float far = dot(to, to); totalEmissiveRadiance += (diffuseColor.rgb + 0.04) * vec3(1.0, 0.78, 0.52) * uWeld[i].w * (0.25 + 0.75 * max(0.0, dot(nw, to * inversesqrt(far + 1e-6)))) * 0.10 / (far + 0.012); } }` });   // hier wird gerade geschweißt
     const leaves = sea(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, side: T.DoubleSide }), { thin: '0.10', silt: '0.0', skin: '', caustics: '0.5', uniforms: { ...this.look, ...garden },
       vertexHead: `${LAND.vertexHead}\n#ifdef RICH\nattribute vec3 aLeaf; varying vec3 vLeaf;\n#endif`, vertex: `${LAND.vertex}\n#ifdef RICH\nvLeaf = aLeaf;\n#endif`, fragmentHead: `${LAND.fragmentHead}\n#ifdef RICH\nvarying vec3 vLeaf; uniform mediump sampler2DArray tGarden;\n#endif`,
@@ -415,14 +431,14 @@ export class Station {
       { float edge = pow(max(1.0 - abs(dot(normalize(vViewPosition), normalize(vNormal))), 0.0), 2.0); diffuseColor.a = 0.05 + 0.34 * edge; totalEmissiveRadiance += vec3(1.0, 0.66, 0.36) * uLit * (0.035 + 0.10 * edge);
         float dry = vPart.x > 1.2 ? uDry.z : uDry.x, level = mix(vPart.x > 1.2 ? 1.50 : 2.02, 0.84, dry), under = smoothstep(0.004, -0.004, vPart.y - level) * step(dry, 0.999);   // solange noch Wasser darin steht
         diffuseColor.a += 0.30 * under; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.10, 0.42, 0.44), under); totalEmissiveRadiance += vec3(0.25, 0.55, 0.55) * exp(-pow((vPart.y - level) / 0.008, 2.0)) * step(dry, 0.999) * step(0.001, dry); }` });
-    const light = bulbs(new T.MeshBasicMaterial({ vertexColors: true }));
+    const light = new T.MeshBasicMaterial({ vertexColors: true });
     light.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, uniforms, this.look);
       shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${LAND.vertexHead}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${LAND.vertex}`);
       shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${LAND.fragmentHead}`)
         .replace('#include <color_fragment>', rich.on ? '#include <color_fragment>\n{ float on_ = smoothstep(vOrder * 0.8, vOrder * 0.8 + 0.06, uLit); diffuseColor.rgb = mix(vec3(0.050, 0.062, 0.058) + 0.02 * min(diffuseColor.rgb, vec3(1.0)), diffuseColor.rgb * 1.30, on_); }' : '#include <color_fragment>\ndiffuseColor.rgb *= 0.05 + 1.25 * smoothstep(vOrder * 0.8, vOrder * 0.8 + 0.06, uLit);');
     };
-    light.customProgramCacheKey = () => `station light${rich.on}`;
+    light.customProgramCacheKey = () => `station light${rich.on}`; bulbs(light);
     this.meshes = [new T.Mesh(weld(T.mergeGeometries(all.steel)), hull), new T.Mesh(weld(T.mergeGeometries(all.leaf)), leaves), new T.Mesh(T.mergeGeometries(all.light), light), new T.Mesh(this.windows(rooms), this.rooms()), new T.Mesh(T.mergeGeometries(all.glass), glass)];
     this.meshes[1].geometry.userData.better = () => this.foliage(ground);
     this.meshes[0].receiveShadow = this.meshes[1].receiveShadow = true;
@@ -473,7 +489,7 @@ export class Station {
             vec3 way = bend(-vEye), c = lodge(q, way, int(vKind + 0.01), step(0.25, fract(vKind + 0.01)), depth) * mix(vec3(0.024, 0.042, 0.044), vec3(1.35), on);
             if (uCrew > 0.01 && dice(seed + 5.5) < 0.42 && depth > 0.9) {   // hier wohnt jemand und schaut hinaus, manche winken
               float tell = sin(uTime * 0.31 + seed * 3.0); vec2 m = q + way.xy / -way.z * 0.9 - vec2(0.22 * tell, 0.05 + 0.010 * sin(uTime * 1.5 + seed) - (1.0 - uCrew) * 1.6);
-              float wave = step(0.60, dice(seed + 7.7)) > 0.5 ? 0.15 + 0.35 * sin(uTime * 4.2 + seed) * smoothstep(-0.2, 0.5, sin(uTime * 0.55 + seed)) : -9.0; c = guest(c, m / 1.25, dice(seed + 6.3), wave, fwidth(q.y)); }
+              float wave = step(0.60, dice(seed + 7.7)) > 0.5 ? 0.15 + 0.35 * sin(uTime * 4.2 + seed) * smoothstep(-0.2, 0.5, sin(uTime * 0.55 + seed)) : -9.0; c = mix(c, guest(c, m / 1.25, dice(seed + 6.3), wave, fwidth(q.y)), on); }
             if (vRoomDry < 0.999) {   // die Zimmer werden leergepumpt
               float level = mix(1.35, -1.35, vRoomDry) + 0.022 * sin(q.x * 5.0 + uTime * 4.0) + 0.012 * sin(q.x * 13.0 - uTime * 6.3), under = smoothstep(0.012, -0.012, q.y - level);
               c = mix(c, c * exp(-vec3(0.80, 0.24, 0.22) * (depth + 0.4)) + waterColor(vec3(way.x, 0.25, way.z)) * (0.055 + 0.10 * smoothstep(1.6, 0.0, length(q))) * (1.0 - exp(-0.7 * depth)) + vec3(0.10, 0.20, 0.17) * on * (1.0 - exp(-0.25 * depth)), under);   // drinnen ist das Wasser finster, nur vorn an der Scheibe fällt etwas Tageslicht hinein

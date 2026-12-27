@@ -68,7 +68,7 @@ await type('while True:\n    wait(3)\n    collect()');
 await click('#run');
 await sleep(6000);
 await until(async () => (await api('progress')).minutes.length >= 4, 60000);   // auf langsamen Rechnern dauert das
-await clear();   // die Mission ist damit auch geschafft
+for (let i = 0; i < 3; i++) { await clear(); await sleep(900); }   // die Mission ist damit auch geschafft, die nächste Erklärung kommt manchmal erst einen Moment später
 await click('#open-menu');
 await click('#open-progress');
 await opened('#progress');
