@@ -190,6 +190,9 @@ const SKIN = /* glsl */`{
     vec2 tilt = (skin.xy - 0.5) * vec2(0.18, 0.50) * near + (fine.xy - 0.5) * 0.26 * near + (mid.xy - 0.5) * 0.22 + vec2(0.0, 0.62 * groove - 0.8 * lip * sign(vSkin.y - 0.004));
     nw = normalize(nw + along * tilt.x + round_ * tilt.y);
   }
+  #ifdef RICH
+  roughnessFactor = min(0.9, roughnessFactor + 0.14);
+  #endif
   // Licht, das Wasser und heller Sand von allen Seiten zurückwerfen, unten mit wandernden Kringeln
   vec2 drift = q.zx * 0.30 + vec2(uTime * 0.020, -uTime * 0.016); float net = min(texture2D(tCaustic, drift).r, texture2D(tCaustic, drift.yx * 1.21 + 0.3).r), under = smoothstep(0.25, -0.6, nw.y);
   float rim = pow(1.0 - max(dot(nw, normalize(cameraPosition - vWorld)), 0.0), 3.0);
@@ -199,7 +202,7 @@ const SKIN = /* glsl */`{
 /** Ein Wal. fill: wie stark ihn das Wasser aufhellt, 1 = ganz nah am Feld */
 export class Whale {
   constructor(size, fill = 1) {
-    const spine = Array.from({ length: NODES }, () => new T.Vector4()), extra = { relief: true, caustics: '1.7', skin: FLESH(0.9, 0.45), uniforms: { uSpine: { value: spine }, uFins: { value: new T.Vector4() }, uBulk: { value: size }, uFill: { value: fill } } };
+    const spine = Array.from({ length: NODES }, () => new T.Vector4()), extra = { relief: true, caustics: '1.7', calm: '0.75', skin: FLESH(0.9, 0.45), uniforms: { uSpine: { value: spine }, uFins: { value: new T.Vector4() }, uBulk: { value: size }, uFill: { value: fill } } };
     const material = seaMaterial(new T.MeshStandardMaterial({ roughness: 0.5, envMapIntensity: 0.55 }), { ...extra, vertexHead: `varying vec3 vPart, vAlong; varying vec4 vSkin; ${POSE}`, fragmentHead: 'varying vec3 vPart, vAlong; varying vec4 vSkin; uniform float uFill;', vertex: 'vPart = position; vSkin = aSkin; vAlong = pose(transformed, objectNormal);', fragment: SKIN });
     // Der Schatten biegt sich mit
     const depth = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking }); depth.customProgramCacheKey = () => 'whale';

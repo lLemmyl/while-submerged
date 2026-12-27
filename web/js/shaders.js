@@ -313,7 +313,7 @@ export function seaMaterial(material, extra = {}) {
         ${extra.fragment || ''}
         ${rich.on ? `vec3 plainNormal = nw; ${RICH_LOOK(extra.silt ?? '0.0', extra.skin ?? (material.transparent ? '' : PLAIN))}` : ''}
         ${extra.relief ? 'normal = normalize(mat3(viewMatrix) * nw);' : rich.on ? 'normal = normalize(normal + mat3(viewMatrix) * (nw - plainNormal));' : ''}
-        vec3 sunTint = mix(vec3(1.0), 0.15 + caustic(vWorld) * ${rich.on ? '6.0' : '7.5'} * ${extra.caustics ?? '1.0'}, uCaustics);
+        vec3 sunTint = mix(vec3(1.0), 0.15 + caustic(vWorld) * ${rich.on ? '6.0' : '7.5'} * ${rich.on && extra.calm || extra.caustics || '1.0'}, uCaustics);
         if (uShadeSize.z > 0.0) { vec2 to = vWorld.xz - uShade.xy; to = vec2(dot(to, uShade.zw), dot(to, vec2(-uShade.w, uShade.z))) / uShadeSize.xy; float shade = uShadeSize.z * exp(-dot(to, to)) * smoothstep(-1.0, 0.0, 3.0 - vWorld.y); sunTint *= 1.0 - 0.80 * shade; diffuseColor.rgb *= 1.0 - 0.35 * shade; }
         if (uEmber.w > 0.0) { vec3 ember = uEmber.xyz - vWorld; float far = dot(ember, ember); totalEmissiveRadiance += diffuseColor.rgb * vec3(3.6, 0.95, 0.20) * uEmber.w * max(0.0, 0.35 + 0.65 * dot(nw, ember * inversesqrt(far + 0.01))) / (1.0 + far * 0.30) * smoothstep(150.0, 12.0, far); }
         for (int i = 0; i < 2; i++) if (uSpot[i].w > 0.0) {   // Suchscheinwerfer: ein heller Fleck mit weichem Rand
