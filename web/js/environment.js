@@ -265,7 +265,7 @@ export class Environment {
 
   sky(scene) {
     const sky = this.skyMesh = new T.Mesh(new T.SphereGeometry(140, 32, 20), new T.ShaderMaterial({
-      side: T.BackSide, depthWrite: false, fog: false, fragmentShader: SKY_FRAGMENT, uniforms: { uTime: uniforms.uTime, tCaustic: uniforms.tCaustic, uWater: { value: new T.Vector3(1, 1, 1) } },
+      side: T.BackSide, depthWrite: false, fog: false, fragmentShader: SKY_FRAGMENT, uniforms: { uTime: uniforms.uTime, uRich: uniforms.uRich, tCaustic: uniforms.tCaustic, uWater: { value: new T.Vector3(1, 1, 1) } },
       vertexShader: 'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     }));
     // Zuletzt von allem Undurchsichtigen: Dann rechnet es nur die Pixel, die nichts anderes verdeckt. Es schreibt keine

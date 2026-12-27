@@ -516,6 +516,7 @@ export class Scene {
     const close = free ? 1 - T.MathUtils.smoothstep(this.lens.sharp / this.far, 0.35, 0.85) : 0;   // je näher man etwas ist, desto mehr zählt nur noch das
     this.shut = damp(this.shut ?? 0, close, 4, dt); this.camera.near = 0.5 - Math.max(0.44 * this.shut, 0.3 * yard); this.camera.updateProjectionMatrix();
     this.scene.fog.density = (0.4 / (Math.max(d, this.framed * (this.far ?? 0) * 0.6) + 5)) * (1 - e) + e * 0.030 / z;
+    if (QUALITY[this.level]?.rich) this.scene.fog.density *= 1.22;   // echtes Meer ist nie so klar wie Luft
     if (this.surface) this.scene.fog.density = T.MathUtils.lerp(this.scene.fog.density, 0.024 / z, T.MathUtils.smoothstep(this.surface, 0, 2));
     if (film) this.scene.fog.density = T.MathUtils.lerp(this.scene.fog.density, 0.026 / z, film);
     const mix = (a, b) => a + (b - a) * e;

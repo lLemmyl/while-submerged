@@ -34,6 +34,7 @@ export function bulbs(material) {
       vec3 hot = mix(tone * tone * vec3(1.0, 0.86, 0.80), mix(tone, vec3(1.0), 0.45), smoothstep(0.55, 1.0, f));
       vec3 lamp = hot * power * (0.16 + 0.55 * f + 1.9 * pow(f, 9.0));
       vec3 up = normalize((vec4(reflect(-v, n), 0.0) * viewMatrix).xyz); lamp += vec3(0.05, 0.16, 0.18) * pow(1.0 - f, 3.0) + vec3(0.5, 0.8, 0.8) * smoothstep(0.93, 0.98, dot(up, normalize(vec3(-0.7, 2.4, -0.5))));
+      lamp = mix(tone * power * 0.13, lamp, smoothstep(0.05, 0.10, distance(tone, vec3(0.651, 0.892, 1.0))));   // die hellblauen Striche auf der Bautafel sind Kreide, kein Licht
       outgoingLight = lamp; }
       #include <opaque_fragment>`);
   };
@@ -480,15 +481,15 @@ export const MARK_FRAGMENT = /* glsl */`
 
 // Offenes Wasser mit der Oberfläche darüber
 export const SKY_FRAGMENT = /* glsl */`
-  varying vec3 vDir; uniform float uTime; uniform sampler2D tCaustic; uniform vec3 uWater;
+  varying vec3 vDir; uniform float uTime, uRich; uniform sampler2D tCaustic; uniform vec3 uWater;
   ${WATER}
   void main() {
-    vec3 dir = normalize(vDir), c = waterColor(dir);
+    vec3 dir = normalize(vDir), c = waterColor(dir); c = mix(c, c * 1.15 + vec3(0.0020, 0.0170, 0.0210), uRich);   // genau die Farbe, in der auch der Nebel endet: So hat das Meer keinen Rand
     if (dir.y > 0.04) {
       vec2 p = dir.xz / dir.y;
       float a = texture2D(tCaustic, p * 0.11 + uTime * 0.004).r, b = texture2D(tCaustic, p * 0.19 - uTime * 0.005).r;
       float window = smoothstep(2.6, 0.3, length(p - vec2(-0.29, -0.21)));
-      c += vec3(0.10, 0.50, 0.52) * (a * b * 2.4 + 0.10 * a) * smoothstep(0.04, 0.5, dir.y) * (0.12 + window);
+      c += vec3(0.10, 0.50, 0.52) * (a * b * 2.4 + 0.10 * a) * smoothstep(0.04, 0.5, dir.y) * (0.12 + window) * mix(1.0, 0.55, uRich);
     }
     gl_FragColor = vec4(c * uWater, 1.0);
   }`;
