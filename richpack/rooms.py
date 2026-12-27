@@ -117,6 +117,9 @@ def put(name, x, y, z, turn=0.0, scale=1.0, lay=(0, 0), only=None):
         old = set(bpy.data.objects); bpy.ops.import_scene.gltf(filepath=f'{MODELS}/{name}/{name}.gltf'); new = [o for o in bpy.data.objects if o not in old]; bpy.context.view_layer.update()
         cache[name] = [(o.data, o.matrix_world.copy(), o.name) for o in new if o.type == 'MESH']
         for o in new: bpy.data.objects.remove(o)
+        for m in bpy.data.materials:   # Glas wird als milchiges Glas gebacken, durchsichtiges bliebe schwarz
+            if m.name.startswith('chemistry_set_glass') and m.use_nodes and not m.get('milk'):
+                m['milk'] = 1; b = next(n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED'); [m.node_tree.links.remove(k) for i in ('Base Color', 'Alpha', 'Metallic', 'Roughness') for k in list(b.inputs[i].links)]; b.inputs['Base Color'].default_value = (0.42, 0.52, 0.49, 1); b.inputs['Alpha'].default_value = 1; b.inputs['Metallic'].default_value = 0; b.inputs['Roughness'].default_value = 0.12
     parts = [p for p in cache[name] if not only or any(k in p[2] for k in only)]
     c = [m @ v.co for d, m, _ in parts for v in d.vertices]; lo = [min(v[i] for v in c) for i in range(3)]; hi = [max(v[i] for v in c) for i in range(3)]
     T_ = Matrix.Translation((x, y, z)) @ Matrix.Rotation(turn, 4, 'Z') @ Matrix.Rotation(lay[0], 4, 'X') @ Matrix.Rotation(lay[1], 4, 'Y') @ Matrix.Scale(scale, 4) @ Matrix.Translation((-(lo[0] + hi[0]) / 2, -(lo[1] + hi[1]) / 2, -lo[2]))
@@ -212,7 +215,7 @@ def cage_lamp(x, y, z, power=12, d=(0, -1, 0)):
 # ---------- Die Zimmer
 def engine():
     green = stuff('green_metal_rust', 1.1, (0.34, 0.48, 0.40, 4.2)); shell(stuff('metal_plate', 0.7, (0.30, 0.30, 0.29, 2.6), metal=0.6), green, green, plain((0.52, 0.53, 0.47), 0.45, 0, 0, 0.5, 0.2))
-    put('old_military_compressor', -0.12, 1.42, 0.0, pi / 2, 0.98); put('modular_industrial_pipes_01', 0.0, D - 0.16, 0.30, 0, 0.62); put('power_box_01', 0.84, D - 0.30, 0.86, 0, 0.9); put('metal_tool_chest', 0.78, 0.62, 0.0, -pi / 2 - 0.15, 0.9)
+    put('old_military_compressor', -0.12, 1.42, 0.0, pi / 2, 0.98); [pipe([(x, D - 0.10, 1.30), (x, D - 0.10, 1.44 + 0.02 * i), (x + 0.10, D - 0.30, 1.62), (x + 0.10, D - 0.45, 1.78)], 0.020, STEEL()) for i, x in enumerate((-0.15, 0.14, 0.44))]; put('power_box_01', 0.84, D - 0.30, 0.86, 0, 0.9); put('metal_tool_chest', 0.78, 0.62, 0.0, -pi / 2 - 0.15, 0.9)
     for i, (x, a) in enumerate(((-0.44, 0.9), (-0.15, -0.4), (0.14, 0.3), (0.44, 1.6))): gauge(x, D - 0.115, 1.19, 0.085, a)
     box(-0.60, 0.60, D - 0.11, D - 0.09, 1.07, 1.31, plain((0.10, 0.11, 0.11), 0.5, 0.2, 0, 0.3), 0.01); pipe([(-0.86, D - 0.10, 0), (-0.86, D - 0.10, 1.05), (-0.86, D - 0.55, 1.62), (-0.86, 0.3, 1.64)], 0.045, COPPER()); wheel(-0.86, D - 0.22, 0.98, 0.10, plain((0.55, 0.04, 0.025), 0.35, 0, 0, 0.3, 0.5), 5, 0.010); tube([(-0.86, D - 0.22, 0.98), (-0.86, D - 0.10, 0.98)], 0.010, BRASS(), 0)
     pipe([(0.62, D - 0.09, 0.0), (0.62, D - 0.09, 0.95)], 0.030, STEEL()); shade_lamp(0.10, 0.92, 1.50, (0.09, 0.20, 0.15), 22); cage_lamp(-0.30, D - 0.30, 1.52, 7)
@@ -220,7 +223,7 @@ def bunks():
     wood = stuff('wood_floor_worn', 0.9); dark = stuff('wood_table_001', 0.8); shell(stuff('dark_wooden_planks', 1.0), wood, wood, CREAM(), CREAM(), pipes=True)
     for z, seed, blanket in ((0.36, 3, stuff('quatrefoil_jacquard_fabric', 0.35, (0.36, 0.055, 0.045, 5.0), rough=0.9, sheen=0.4)), (1.06, 8, stuff('denim_fabric', 0.5, (0.07, 0.16, 0.24, 2.6), rough=0.95, sheen=0.4))):
         box(-W, W, 1.18, 1.215, z - 0.10, z + 0.075, dark, 0.012); box(-W, W, 1.20, D, z - 0.08, z - 0.05, dark, 0.004); m = box(-W + 0.02, W - 0.02, 1.225, D - 0.02, z - 0.05, z + 0.09, stuff('cotton_jersey', 0.3, (0.76, 0.72, 0.62, 1.5), rough=0.95), 0.035)
-        o = cloth(-0.46, W - 0.03, 1.225, D - 0.03, z + 0.09, blanket, 0.10, 0.05, seed); o.data.materials.clear(); o.data.materials.append(blanket); pillow(-0.76, 1.62, z + 0.085, 0.46, 0.62, 0.17, stuff('cotton_jersey', 0.3, (0.82, 0.79, 0.70, 1.5), rough=0.95), 0.06)
+        o = cloth(-0.46, W - 0.03, 1.225, D - 0.03, z + 0.09, blanket, -0.012, 0.045, seed); o.data.materials.clear(); o.data.materials.append(blanket); pillow(-0.76, 1.62, z + 0.085, 0.46, 0.62, 0.17, stuff('cotton_jersey', 0.3, (0.82, 0.79, 0.70, 1.5), rough=0.95), 0.06)
     for x in (-W + 0.022, W - 0.022): box(x - 0.022, x + 0.022, 1.17, 1.225, 0, 2 * H - 0.02, dark, 0.006)
     for x in (0.52, 0.80): box(x - 0.016, x + 0.016, 1.10, 1.14, 0.0, 1.45, dark, 0.006)
     for i in range(5): tube([(0.52, 1.12, 0.22 + i * 0.27), (0.80, 1.12, 0.22 + i * 0.27)], 0.013, dark, 0)
@@ -228,22 +231,22 @@ def bunks():
     put('wooden_stool_01', -0.72, 0.62, 0, 0.3, 0.95); put('modified_thermos', -0.76, 0.60, 0.42, 1.0, 0.85); put('book_encyclopedia_set_01', -0.66, 0.68, 0.42, 0.9, 0.5); put('life_jacket', 0.93, 0.70, 0.70, -pi / 2, 0.75)
     cage_lamp(-0.62, D - 0.09, 0.86, 5); cage_lamp(-0.62, D - 0.20, 1.44, 5); shade_lamp(0.10, 0.72, 1.56, (0.55, 0.42, 0.20), 15)
 def galley():
-    tiles = stuff('long_white_tiles', 1.2, rough=0.14); shell(stuff('anti_skid_tiles', 1.0, (0.40, 0.30, 0.22, 1.6)), tiles, tiles, plain((0.25, 0.40, 0.40), 0.4, 0, 0, 0.4, 0.4), CREAM())
+    tiles = stuff('long_white_tiles', 1.2, rough=0.14); shell(stuff('anti_skid_tiles', 1.0, (0.40, 0.30, 0.22, 1.6)), tiles, tiles, plain((0.25, 0.40, 0.40), 0.4, 0, 0, 0.4, 0.4), CREAM(), (-1.02, 1.02))
     wood = stuff('wood_table_worn', 0.7); front = plain((0.12, 0.28, 0.29), 0.4, 0, 0, 0.35, 0.4)
-    put('barrel_stove', -0.60, 1.62, 0.0, pi, 0.86); tube([(-0.60, 1.86, 0.70), (-0.60, 1.90, 1.34), (-0.60, 1.55, 1.85)], 0.055, plain((0.05, 0.05, 0.05), 0.5, 0.4, 0, 0.3), 0.12); put('pot_enamel_01', -0.55, 1.60, 0.74, 0.5, 1.0); put('jug_01', 0.86, 1.84, 0.79, 0.7, 1.0)
+    put('barrel_stove', -0.60, 1.62, 0.0, pi, 0.86); tube([(-0.60, 1.86, 0.70), (-0.60, 1.90, 1.34), (-0.60, 1.55, 1.85)], 0.055, plain((0.05, 0.05, 0.05), 0.5, 0.4, 0, 0.3), 0.12); put('brass_pot_01', -0.55, 1.60, 0.74, 0.5, 0.85); put('jug_01', 0.86, 1.84, 0.79, 0.7, 1.0)
     box(-0.20, W, 1.48, D, 0.74, 0.785, wood, 0.008); box(-0.18, W, 1.52, D, 0.06, 0.74, front, 0.004)
     for i in range(3): x = -0.165 + i * 0.405; box(x, x + 0.385, 1.505, 1.53, 0.10, 0.54, front, 0.006); box(x + 0.05, x + 0.335, 1.500, 1.52, 0.15, 0.49, front, 0.010); box(x, x + 0.385, 1.505, 1.53, 0.57, 0.72, front, 0.006); [turned([(0.006, 0), (0.006, 0.014), (0.014, 0.020), (0.014, 0.026), (0.002, 0.030)], BRASS(), (x + 0.19, 1.505, z), 'Y', 20) for z in (0.645, 0.44)]
-    box(-0.98, 1.0, D - 0.20, D - 0.02, 1.225, 1.25, wood, 0.005); [box(x - 0.012, x + 0.012, D - 0.18, D - 0.02, 1.10, 1.225, BRASS(), 0.004) for x in (-0.8, 0.0, 0.8)]; tube([(-0.95, D - 0.205, 1.30), (0.97, D - 0.205, 1.30)], 0.006, BRASS(), 0)
-    for i, c in enumerate(((0.78, 0.74, 0.62), (0.13, 0.32, 0.38), (0.78, 0.74, 0.62), (0.55, 0.11, 0.06), (0.78, 0.74, 0.62))): plate(-0.42 + i * 0.235, D - 0.09, 1.355, 0.105, c)
-    for i, c in enumerate(((0.80, 0.76, 0.64), (0.10, 0.28, 0.36), (0.60, 0.13, 0.07), (0.80, 0.76, 0.64), (0.10, 0.28, 0.36))): x = -0.22 + i * 0.22; tube([(x, D - 0.11, 1.222), (x, D - 0.11, 1.195), (x + 0.02, D - 0.11, 1.18)], 0.0035, BRASS(), 0.01); o = mug(x, D - 0.11, 1.085, c, -0.3 + i)
+    box(-0.46, 1.0, D - 0.26, D - 0.02, 1.225, 1.25, wood, 0.005); [(box(x - 0.010, x + 0.010, D - 0.05, D - 0.005, 1.08, 1.225, BRASS(), 0.004), tube([(x, D - 0.04, 1.09), (x, D - 0.22, 1.222)], 0.006, BRASS(), 0)) for x in (-0.33, 0.33, 0.96)]; tube([(-0.44, D - 0.265, 1.30), (0.97, D - 0.265, 1.30)], 0.006, BRASS(), 0)
+    for i, c in enumerate(((0.78, 0.74, 0.62), (0.13, 0.32, 0.38), (0.78, 0.74, 0.62), (0.55, 0.11, 0.06), (0.78, 0.74, 0.62))): plate(-0.32 + i * 0.235, D - 0.185, 1.352, 0.105, c)
+    for i, c in enumerate(((0.80, 0.76, 0.64), (0.10, 0.28, 0.36), (0.60, 0.13, 0.07), (0.80, 0.76, 0.64), (0.10, 0.28, 0.36))): x = -0.22 + i * 0.22; tube([(x, D - 0.16, 1.224), (x, D - 0.16, 1.195), (x + 0.02, D - 0.16, 1.18)], 0.0035, BRASS(), 0.01); o = mug(x, D - 0.16, 1.085, c, -0.3 + i)
     put('tea_set_01', 0.40, 1.74, 0.785, 0.2, 0.62); put('potted_plant_04', 0.02, 1.90, 0.785, 0.4, 0.95); put('brass_pot_02', 0.72, 1.64, 0.785, 0.9, 0.8)
     tube([(-0.95, 0.92, 1.72), (0.95, 0.92, 1.72)], 0.010, BRASS(), 0)
     for x, n, k, a in ((-0.62, 'brass_pan_01', 1.1, 0.5), (-0.34, 'brass_pan_01', 0.85, -0.3), (0.72, 'brass_pan_01', 1.0, 0.2)): put(n, x, 0.92, 1.72 - 0.44 * k, a, k, (pi / 2, 0))
     put('metal_stool_01', 0.62, 0.95, 0, 0.4, 0.62); shade_lamp(0.18, 0.95, 1.46, (0.50, 0.09, 0.05), 20); lamp(-0.60, 1.30, 0.32, 2.4, 0.05, (1.0, 0.33, 0.08))
 def study():
-    wood = stuff('wood_floor_worn', 1.0, (0.42, 0.25, 0.13, 3.0)); shell(stuff('dark_wooden_planks', 1.0), wood, wood, CREAM(), CREAM())
+    wood = stuff('wood_floor_worn', 1.0, (0.42, 0.25, 0.13, 3.0)); shell(stuff('dark_wooden_planks', 1.0), wood, wood, CREAM(), CREAM(), (-0.86, 0.13, 1.02))
     put('metal_office_desk', 0.02, 1.62, 0.0, pi, 0.94); t = 0.735; put('desk_lamp_arm_01', -0.62, 1.72, t, 2.2, 0.72); put('book_encyclopedia_set_01', 0.62, 1.86, t, 0.05, 0.85); put('seadogs_compass', 0.26, 1.36, t, 0.7, 1.3); put('vintage_binocular', 0.74, 1.46, t, 0.6, 0.95); mug(-0.16, 1.42, t, (0.12, 0.30, 0.40), 2.6)
-    sheet('zettel', 0.02, 1.50, t + 0.004, 0.21, 0.29, 0.24, 0.004, True); sheet('karte', -0.34, 1.52, t + 0.003, 0.46, 0.33, -0.12, 0.004, True); sheet('plan', -0.34, D - 0.075, 1.20, 0.80, 0.52, 0.012); sheet('zettel', 0.24, D - 0.072, 1.13, 0.15, 0.21, -0.05); sheet('zettel', 0.42, D - 0.072, 1.28, 0.13, 0.18, 0.09)
+    sheet('zettel', 0.02, 1.50, t + 0.004, 0.21, 0.29, 0.24, 0.004, True); sheet('karte', -0.34, 1.52, t + 0.003, 0.46, 0.33, -0.12, 0.004, True); sheet('plan', -0.37, D - 0.055, 1.05, 0.80, 0.52, 0.010).rotation_euler = (0.055, 0, 0); sheet('zettel', 0.28, D - 0.040, 1.12, 0.15, 0.21, -0.05); sheet('zettel', 0.46, D - 0.085, 1.27, 0.13, 0.18, 0.09)
     box(0.12, 1.02, D - 0.26, D - 0.06, 1.42, 1.445, wood, 0.004); put('dutch_ship_medium', 0.60, D - 0.22, 1.445, 0.06, 0.0165); put('wall_clock', 0.80, D - 0.07, 1.10, 0, 0.75)
     put('WoodenChair_01', 0.36, 0.84, 0.0, 0.5, 0.42); put('fancy_picture_frame_01', -0.93, D - 0.09, 1.40, 0.0, 0.5)
     for i in range(4): a = i * 1.7; o = turned([(0.018, 0), (0.020, 0), (0.020, 0.55 - i * 0.05), (0.018, 0.55 - i * 0.05)], stuff('karte', uv=False, rough=0.8), (0.90 + 0.05 * math.cos(a), 1.02 + 0.05 * math.sin(a), 0.03)); o.rotation_euler = (0.10 * math.sin(a), 0.10 * math.cos(a), 0)
@@ -252,8 +255,8 @@ def bridge():
     blue = stuff('blue_metal_plate', 1.3, (0.24, 0.34, 0.38, 6.0)); shell(stuff('rubber_tiles', 0.8), blue, blue, plain((0.48, 0.50, 0.46), 0.42, 0, 0, 0.4, 0.3)); grey = plain((0.13, 0.16, 0.165), 0.45, 0.1, 0, 0.45, 0.2)
     box(-W, W, 1.62, D, 0.0, 0.66, grey, 0.01); o = box(-W + 0.01, W - 0.01, 1.52, 1.98, 0.68, 0.72, grey, 0.01); o.rotation_euler = (0.32, 0, 0); box(-W, W, D - 0.20, D, 0.66, 1.34, grey, 0.012)
     y = D - 0.20
-    for i in range(3): gauge(-0.80 + i * 0.25, y, 1.18, 0.095, -1.2 + i * 1.1, 0.25); gauge(-0.80 + i * 0.25, y, 0.945, 0.075, 0.8 - i * 0.9, 0.25)
-    turned([(0.150, 0), (0.165, 0.0), (0.165, 0.025), (0.140, 0.035), (0.128, 0.02)], BRASS(), (0.12, y, 1.08), 'Y', 56, False); turned([(0.130, 0.0), (0.130, 0.012)], plain((0.015, 0.16, 0.08), 0.15, 0, 1.6), (0.12, y, 1.08), 'Y', 48)
+    for i in range(3): gauge(-0.80 + i * 0.25, y, 1.18, 0.095, -1.2 + i * 1.1, 0.05); gauge(-0.80 + i * 0.25, y, 0.945, 0.075, 0.8 - i * 0.9, 0.05)
+    turned([(0.150, 0), (0.165, 0.0), (0.165, 0.025), (0.140, 0.035), (0.128, 0.02)], BRASS(), (0.12, y, 1.08), 'Y', 56, False); turned([(0.130, 0.0), (0.130, 0.012)], plain((0.010, 0.085, 0.045), 0.15, 0, 0.55), (0.12, y, 1.08), 'Y', 48)
     for r in (0.04, 0.085, 0.125): wheel(0.12, y - 0.0135, 1.08, r, plain((0.05, 0.75, 0.35), 0.3, 0, 3.0), 0, 0.0010)
     o = box(-0.0012, 0.0012, -0.001, 0.001, 0, 0.125, plain((0.10, 1.0, 0.45), 0.3, 0, 9.0), 0); o.location = (0.12 + 0.055 * math.sin(0.7), y - 0.0135, 1.08 + 0.055 * math.cos(0.7)); o.rotation_euler = (0, 0.7, 0)
     put('vintage_radio_transceiver', 0.70, y - 0.02, 0.735, pi * 0 + 0.0, 0.80); put('vintage_spacecraft_instrument', 0.62, y - 0.02, 1.12, 0, 0.62); 
@@ -269,24 +272,24 @@ def bridge():
 def library():
     wood = stuff('wooden_panels', 1.3); shell(stuff('wood_floor_worn', 1.1), wood, wood, stuff('wood_table_001', 0.8), CREAM(), (-1.02, 1.02), False)
     put('wooden_bookshelf_worn', 0.40, D - 0.20, 0.0, 0, 0.77); put('book_encyclopedia_set_01', 0.20, D - 0.22, 0.86, 0, 0.80); put('book_encyclopedia_set_01', 0.62, D - 0.22, 0.86, 0, 0.76); put('book_encyclopedia_set_01', 0.30, D - 0.22, 0.48, 0, 0.80); put('book_encyclopedia_set_01', 0.24, D - 0.22, 1.21, 0, 0.75); put('jug_01', 0.66, D - 0.22, 1.21, 0.5, 0.7); put('vintage_binocular', 0.66, D - 0.24, 0.48, 0.5, 0.8)
-    put('vintage_day_bed', -0.62, 1.05, 0.0, pi / 2 + pi, 0.78); pillow(-0.72, 1.55, 0.40, 0.40, 0.40, 0.15, stuff('quatrefoil_jacquard_fabric', 0.3, (0.42, 0.20, 0.05, 5.0), rough=0.9, sheen=0.4), 0.4); pillow(-0.66, 1.22, 0.40, 0.36, 0.36, 0.14, stuff('denim_fabric', 0.4, (0.06, 0.20, 0.22, 2.4), rough=0.95, sheen=0.4), -0.3)
+    put('vintage_day_bed', -0.62, 1.05, 0.0, pi / 2, 0.78); pillow(-0.72, 1.55, 0.40, 0.40, 0.40, 0.15, stuff('quatrefoil_jacquard_fabric', 0.3, (0.42, 0.20, 0.05, 5.0), rough=0.9, sheen=0.4), 0.4); pillow(-0.66, 1.22, 0.40, 0.36, 0.36, 0.14, stuff('denim_fabric', 0.4, (0.06, 0.20, 0.22, 2.4), rough=0.95, sheen=0.4), -0.3)
     put('fancy_picture_frame_01', -0.55, D - 0.05, 1.02, 0, 0.95); put('hanging_picture_frame_01', -0.95, D - 0.05, 0.94, 0, 0.45); put('potted_plant_02', 0.78, 0.72, 0.0, 0.8, 0.80); put('wooden_stool_01', 0.10, 0.92, 0, 0.3, 0.9); put('vintage_oil_lamp', 0.10, 0.92, 0.395, 0.3, 0.55)
-    lamp(0.10, 0.92, 0.66, 5, 0.03, (1.0, 0.50, 0.18)); shade_lamp(-0.05, 1.12, 1.48, (0.55, 0.42, 0.20), 21)
+    lamp(0.10, 0.92, 0.66, 5, 0.03, (1.0, 0.50, 0.18)); shade_lamp(-0.05, 0.96, 1.48, (0.55, 0.42, 0.20), 12)
 def lab():
-    wall = stuff('painted_plaster_wall', 1.2, (0.66, 0.70, 0.66, 1.5)); shell(stuff('rubber_tiles', 0.8, (0.20, 0.24, 0.25, 6.0)), wall, wall, plain((0.34, 0.42, 0.42), 0.42, 0, 0, 0.35, 0.3), CREAM())
+    wall = stuff('painted_plaster_wall', 1.2, (0.66, 0.70, 0.66, 1.5)); shell(stuff('rubber_tiles', 0.8, (0.20, 0.24, 0.25, 6.0)), wall, wall, plain((0.34, 0.42, 0.42), 0.42, 0, 0, 0.35, 0.3), CREAM(), (-0.5, 0.5))
     top = plain((0.045, 0.05, 0.052), 0.25, 0, 0, 0.1, 0.5); metal = plain((0.30, 0.38, 0.37), 0.42, 0.1, 0, 0.35, 0.3); box(-W, W, 1.46, D, 0.72, 0.76, top, 0.006); box(-W, W, 1.52, D, 0.08, 0.72, metal, 0.004)
     for i in range(4): x = -W + 0.02 + i * 0.515; box(x, x + 0.495, 1.505, 1.53, 0.11, 0.42, metal, 0.006); box(x, x + 0.495, 1.505, 1.53, 0.44, 0.70, metal, 0.006); [tube([(x + 0.17, 1.505, z), (x + 0.17, 1.480, z), (x + 0.32, 1.480, z), (x + 0.32, 1.505, z)], 0.005, STEEL(), 0.008) for z in (0.36, 0.63)]
-    put('chemistry_set', -0.12, 1.82, 0.76, 0, 0.86); put('vintage_microscope', -0.72, 1.64, 0.76, 0.6, 1.0); put('industrial_microscope', 0.78, 1.70, 0.76, -0.5, 0.80); put('retro_multimeter', 0.46, 1.62, 0.76, 0.3, 0.85); sheet('zettel', -0.42, 1.58, 0.764, 0.17, 0.23, 0.2, 0.004, True)
-    box(-0.90, 0.92, D - 0.19, D - 0.02, 1.24, 1.262, STEEL(), 0.004)
+    put('chemistry_set', -0.12, 1.76, 0.76, 0, 0.86); put('vintage_microscope', -0.72, 1.64, 0.76, 0.6, 1.0); put('industrial_microscope', 0.78, 1.70, 0.76, -0.5, 0.80); put('retro_multimeter', 0.46, 1.62, 0.76, 0.3, 0.85); sheet('zettel', -0.42, 1.58, 0.764, 0.17, 0.23, 0.2, 0.004, True)
+    box(-0.90, 0.92, D - 0.27, D - 0.02, 1.24, 1.262, STEEL(), 0.004)
     for i in range(9):   # Proben in Gläsern
-        x = -0.80 + i * 0.20; c = ((0.20, 0.55, 0.45), (0.65, 0.42, 0.12), (0.30, 0.50, 0.18), (0.60, 0.20, 0.12))[i % 4]; h = 0.13 + 0.03 * (i % 3); turned([(0.040, 0), (0.042, 0.006), (0.042, h), (0.036, h + 0.008)], plain(c, 0.08, 0, 0.10, 0, 1.0), (x, D - 0.105, 1.262)); turned([(0.043, h + 0.004), (0.043, h + 0.026), (0.036, h + 0.030)], BRASS() if i % 2 else DARK(), (x, D - 0.105, 1.262))
+        x = -0.80 + i * 0.20; c = ((0.20, 0.55, 0.45), (0.65, 0.42, 0.12), (0.30, 0.50, 0.18), (0.60, 0.20, 0.12))[i % 4]; h = 0.13 + 0.03 * (i % 3); turned([(0.040, 0), (0.042, 0.006), (0.042, h), (0.036, h + 0.008)], plain(c, 0.08, 0, 0.10, 0, 1.0), (x, D - 0.215, 1.262)); turned([(0.043, h + 0.004), (0.043, h + 0.026), (0.036, h + 0.030)], BRASS() if i % 2 else DARK(), (x, D - 0.215, 1.262))
     put('potted_plant_04', 0.95, 1.92, 0.76, 0.5, 1.15); put('wall_clock', 0.0, D - 0.05, 1.08, 0, 0.0001); put('metal_stool_01', 0.24, 1.06, 0, 0.2, 0.64); put('old_gas_mask', -0.95, 0.86, 0.72, pi / 2, 0.7); put('medical_box', -0.36, 1.92, 0.76, 0.1, 0.0001)
     put('hanging_industrial_lamp', 0.12, 1.12, 1.44, 0, 0.36); bulb(0.12, 1.12, 1.47, 0.025); lamp(0.12, 1.12, 1.42, 24, 0.03, (1.0, 0.72, 0.44)); lamp(-0.2, 1.75, 1.20, 5, 0.2, (0.85, 0.95, 1.0))
 def commons():
     wall = stuff('wood_floor_worn', 1.0, (0.62, 0.55, 0.42, 2.2)); shell(stuff('wood_table_worn', 1.2), wall, stuff('painted_plaster_wall', 1.2, (0.42, 0.30, 0.18, 1.6)), stuff('wood_table_001', 0.8), CREAM(), (-0.98, 0.98), True)
     put('vintage_cabinet_01', 0.0, D - 0.24, 0.0, 0, 0.66); put('tea_set_01', 0.02, 1.02, 0.60, 0.4, 0.66); turned([(0.18, 0), (0.18, 0.02), (0.035, 0.06), (0.03, 0.56), (0.42, 0.575), (0.43, 0.59), (0.42, 0.60)], stuff('wood_table_001', 0.6), (0.02, 1.02, 0), n=72)
     put('wooden_stool_01', -0.66, 0.96, 0, 0.3, 0.92); put('wooden_stool_01', 0.68, 1.18, 0, 1.3, 0.92); put('potted_plant_02', -0.78, 1.62, 0.0, 2.2, 0.92); put('potted_plant_04', 0.24, 1.10, 0.60, 0.4, 0.8); put('wall_clock', 0.86, D - 0.05, 1.02, 0, 0.85); sheet('karte', 0.86, D - 0.045, 0.66, 0.30, 0.22, 0.02)
-    put('brass_pot_01', -0.30, D - 0.24, 1.475, 0, 0.7); put('vintage_oil_lamp', 0.34, D - 0.24, 1.475, 0, 0.40); shade_lamp(0.02, 1.02, 1.36, (0.55, 0.13, 0.06), 24); lamp(0.8, 1.7, 1.45, 3)
+    shade_lamp(0.02, 1.02, 1.36, (0.55, 0.13, 0.06), 24); lamp(0.8, 1.7, 1.45, 3)
 
 ROOMS = {f.__name__: f for f in (engine, bunks, galley, study, bridge, library, lab, commons)}
 def render(name):

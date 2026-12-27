@@ -18,7 +18,7 @@ UNIT = 0.66; ELBOW, SHOULDER = V(0.47, -0.62) * UNIT, V(0.30, -0.52) * UNIT
 #        Haut, Haar, Pullover, Drehung des Kopfes, Drehung des Körpers, Neigung
 PEOPLE = [dict(skin="#b9805f", hair="#6b655e", wool="#7a2f26", head=0.62, body=0.30, nod=0.10, beard=0.028, hat="#27343d", fat=1.10),
           dict(skin="#c4916f", hair="#4a2a18", wool="#2f5560", head=-0.85, body=-0.45, nod=0.14, beard=0, hat=None, fat=0.90),
-          dict(skin="#8a5a3f", hair="#2b1d14", wool="#9a7a3e", head=2.45, body=2.75, nod=0.12, beard=0, hat=None, fat=1.0)]
+          dict(skin="#8a5a3f", hair="#2b1d14", wool="#9a7a3e", head=2.45, wave=0.48, body=2.75, nod=0.12, beard=0, hat=None, fat=1.0)]
 lin = lambda text: np.array([(int(text[i:i + 2], 16) / 255) ** 2.2 for i in (1, 3, 5)])
 
 
@@ -127,7 +127,7 @@ def grow(at, start, flow, field, long, steps, keep=0.0015):
 
 
 def person(k, raised):
-    who = PEOPLE[k]; g = np.random.default_rng(k + 20); flesh = lin(who["skin"]); R, B = rot(who["head"], who["nod"]), rot(who["body"] if not raised else 0.12); pivot = V(0, -0.075, -0.020); skin_mat, wool_mat = material("skin", skin_look), material("wool", wool_look)
+    who = PEOPLE[k]; g = np.random.default_rng(k + 20); flesh = lin(who["skin"]); R, B = rot(who.get("wave", who["head"]) if raised else who["head"], who["nod"]), rot(who["body"] if not raised else 0.12); pivot = V(0, -0.075, -0.020); skin_mat, wool_mat = material("skin", skin_look), material("wool", wool_look)
     turn = lambda p: (p - pivot) @ R.T + pivot; back = lambda p: (p - pivot) @ R + pivot   # Kopf drehen
     body = (lambda p: p @ B.T) if not raised else (lambda p: p); unbody = (lambda p: p @ B) if not raised else (lambda p: p)
     m = net(lambda p: mix(skull(p), neck(p), 0.022), (-0.105, -0.200, -0.135), (0.105, 0.145, 0.130), 0.0016, 240000); p, f, n = np.asarray(m.p, float), np.asarray(m.f), normals(m); x = np.abs(p[:, 0])

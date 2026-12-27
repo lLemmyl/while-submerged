@@ -20,7 +20,7 @@ function grown(g, color, x, y, z, size, lean = 0, tilt = 0) {
 /** Felsbogen, von Korallen und Schwämmen bewachsen */
 function arch() {
   const curve = new T.CatmullRomCurve3([V(-2.9, -0.8, 0.2), V(-2.6, 1.1, 0.1), V(-1.5, 2.7, -0.1), V(0.3, 3.2, 0), V(1.9, 2.5, 0.2), V(2.6, 0.9, 0), V(3.0, -0.8, -0.2)]);
-  const long = rich.on ? 300 : 84, round = rich.on ? 110 : 26; let g = new T.TubeGeometry(curve, long, 1, round);
+  const long = rich.on ? 380 : 84, round = rich.on ? 132 : 26; let g = new T.TubeGeometry(curve, long, 1, round);
   const p = g.attributes.position, n = g.attributes.normal;
   for (let i = 0; i < p.count; i++) {
     const t = Math.floor(i / (round + 1)) / long, q = curve.getPointAt(t), foot = Math.abs(t - 0.5) * 2;
@@ -28,7 +28,7 @@ function arch() {
     let r = 0.58 + 0.62 * foot ** 3 + fbm(x * 0.8, y * 0.8, z * 0.8) * 0.7 + fbm(x * 3, y * 3, z * 3, 3) * 0.16 + Math.sin(y * 9 + x) * 0.018;
     if (rich.on) {   // Tiefsee: Schichten, ausgewaschene Löcher, Risse und raue Kanten statt eines glatten Bogens
       const bed = y * 3.1 + fbm(x * 1.3 + 7, y * 1.3, z * 1.3) * 4.4, step = bed - Math.floor(bed), crack = Math.abs(fbm(x * 1.5 + 9, y * 1.5, z * 1.5 + 4, 3) - 0.45);
-      r += (step < 0.78 ? step / 0.78 : (1 - step) / 0.22) * 0.055 - Math.max(0, 1 - crack / 0.022) * 0.10 - Math.max(0, fbm(x * 4.2 + 3, y * 4.2, z * 4.2, 3) - 0.54) * 0.9 + (fbm(x * 1.7 + 5, y * 1.7, z * 1.7, 3) - 0.45) * 0.42 + (fbm(x * 9, y * 9, z * 9, 3) - 0.45) * 0.085 + (fbm(x * 24, y * 24, z * 24, 2) - 0.45) * 0.05;
+      r += (step < 0.78 ? step / 0.78 : (1 - step) / 0.22) * 0.055 - Math.max(0, 1 - crack / 0.022) * 0.10 - Math.max(0, fbm(x * 4.2 + 3, y * 4.2, z * 4.2, 3) - 0.54) * 0.9 + (fbm(x * 1.7 + 5, y * 1.7, z * 1.7, 3) - 0.45) * 0.42 + (fbm(x * 7, y * 7, z * 7, 2) - 0.45) * 0.075;   // Feineres macht der Stoff: Kleiner als die Maschen gäbe es Schlieren
     }
     p.setXYZ(i, q.x + n.getX(i) * r, q.y + n.getY(i) * r, q.z + n.getZ(i) * r * 1.15);
   }
@@ -145,7 +145,7 @@ function anchor() {
   body.push(tube([V(0, 3.62, -1.6), V(0, 3.62, 0), V(0, 3.62, 1.6)], 0.13, 0.13, wood, wood, 12, 14, 1));   // der Stock aus Holz, quer dazu
   for (const z of [-1.1, -0.35, 0.35, 1.1]) body.push(part(new T.TorusGeometry(0.135, 0.028, 8, 22), dark, { at: [0, 3.62, z] }));
   rust.push(...up(body, new T.Matrix4().compose(V(-0.2, 0.55, 0), new T.Quaternion().setFromEuler(new T.Euler(-0.34, 0.25, 0.42)), V(1, 1, 1))));
-  const path = new T.CatmullRomCurve3([V(-2.25, 4.45, -1.35), V(-2.5, 2.3, -0.9), V(-2.7, 0.35, -0.1), V(-1.9, 0.12, 0.9), V(-0.3, 0.14, 1.35), V(1.2, 0.10, 1.05), V(2.3, 0.12, 1.5), V(3.3, 0.06, 1.2)]);
+  const path = new T.CatmullRomCurve3([V(-1.99, 4.18, -0.71), V(-2.10, 3.2, -0.68), V(-2.42, 2.1, -0.70), V(-2.62, 0.42, -0.25), V(-1.9, 0.12, 0.9), V(-0.3, 0.14, 1.35), V(1.2, 0.10, 1.05), V(2.3, 0.12, 1.5), V(3.3, 0.06, 1.2)]);
   for (let i = 0; i < 40; i++) {   // Glieder stehen abwechselnd hochkant und flach
     const t = (i + 0.5) / 40, q = path.getPointAt(t), d = path.getTangentAt(t), g = part(new T.TorusGeometry(0.125, 0.036, 8, 18), i % 3 ? iron : dark, { scale: [1.45, 0.9, 1] });
     g.rotateX(i % 2 ? 1.45 : 0.1).applyQuaternion(new T.Quaternion().setFromUnitVectors(V(1, 0, 0), d)).translate(q.x, q.y, q.z);

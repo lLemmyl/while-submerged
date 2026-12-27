@@ -41,17 +41,32 @@ export function relic(mark, forms, crowds, steel) {
     g.computeBoundingBox(); const { min, max } = g.boundingBox, a = max.x - min.x, r = a / 2 / 0.05; if (a < 0.10 || a > 0.22 || Math.abs(a - (max.z - min.z)) > 0.02 || Math.abs(a - (max.y - min.y)) > 0.02 || !named('yard-lampcage')) continue;
     const cage = put(new T.Mesh(named('yard-lampcage'), steel)); cage.position.set((min.x + max.x) / 2, (min.y + max.y) / 2, (min.z + max.z) / 2); cage.scale.setScalar(r); if (mark.sight === 'plane') cage.rotation.x = Math.PI / 2; if (mark.sight === 'relay') cage.rotation.set(0.92, -0.42, 0, 'YXZ');
   }
+  const under = all.children.filter((q) => !q.isInstancedMesh && !q.material.isMeshBasicMaterial).map((q) => q.geometry); if (!swap?.make.length) for (const name of Object.keys(made)) if (!swap?.gone.includes(name)) under.push(...made[name].filter((g) => !g.userData.plant));
   for (const mesh of mark.meshes) {
     const parts = made[mesh.userData.name];
     const plants = parts.filter((g) => g.userData.plant), whole = plants.length === parts.length || Boolean(swap?.gone.includes(mesh.userData.name) && all.children.length);
     if (!whole && plants.length) mesh.geometry.userData.better ??= () => bare(parts.filter((g) => !g.userData.plant));
     if (whole) hidden.push(mesh);
-    for (const { userData: { plant: { kind, color, matrix } } } of plants) {
+    for (const { userData: { plant: { kind, color, matrix: first } } } of plants) {
+      const matrix = seated(first, under);
       const crowd = crowds.find((q) => q.mesh.userData.form?.includes(kind)); if (!crowd || !forms[kind]) continue;
       const one = put(new T.InstancedMesh(forms[kind], crowd.mesh.material, 1)), l = c.set(color).r * 0.32 + c.g * 0.55 + c.b * 0.13, keep = 0.5; [0.36, 0.24, 0.13].forEach((v, j) => { const k = ['r', 'g', 'b'][j]; c[k] = c[k] * keep + l * 1.25 * v / 0.25 * (1 - keep); });
       one.setMatrixAt(0, matrix); one.setColorAt(0, c); one.frustumCulled = false;
     }
   }
   return { all, hidden };
+}
+/** Die neuen Formen sind nicht deckungsgleich mit den alten: Was oben auf etwas wächst, rückt auf die nächste Stelle, die nach oben zeigt */
+function seated(matrix, shapes) {
+  const [x, y, z] = matrix.elements.slice(12, 15), at = [x, y, z]; if (y < 0.3) return matrix;
+  let best = 9;
+  for (const { attributes: { position: { array: p, itemSize: s }, normal: { array: n } } } of shapes) {
+    const unit = n instanceof Float32Array ? 1 : n instanceof Int8Array ? 127 : 32767, step = n.length / (p.length / s);
+    for (let i = 0, j = 0; i < p.length; i += s, j += step) {
+      if (n[j + 1] < 0.55 * unit) continue;
+      const a = p[i] - x, b = p[i + 1] - y, c = p[i + 2] - z, d = a * a + b * b * 0.6 + c * c; if (d < best) { best = d; at[0] = p[i]; at[1] = p[i + 1]; at[2] = p[i + 2]; }
+    }
+  }
+  return best < 9 ? matrix.clone().setPosition(at[0], at[1] - 0.025, at[2]) : matrix;
 }
 const bare = (parts) => { const g = T.mergeGeometries(parts.map((q) => (q.index ? q.toNonIndexed() : q))); return refined(g) ?? g; };

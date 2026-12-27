@@ -15,7 +15,7 @@ function spots(geometry, count, rnd, least = 0.15) {
  * height: Höhe des Grunds, free(x, z): darf hier etwas liegen?, rocks: die großen Felsen, materials: { stone, coral }
  * Gibt fertige InstancedMesh zurück. userData.forms und .reach sagen Crowd, was aus welcher Entfernung zu sehen ist.
  */
-export function lush(forms, { height, free, rocks, stone, coral, clear }) {
+export function lush(forms, { height, free, used, rocks, stone, coral, clear }) {
   const rnd = random(77), list = [];
   const make = (names, count, material, reach, put, more = {}) => {
     const mesh = new T.InstancedMesh(forms[names[0]], material, count); let n = 0;
@@ -35,7 +35,8 @@ export function lush(forms, { height, free, rocks, stone, coral, clear }) {
   };
   make(['pebble'], 5200, stone, [13], (i) => {
     if (!lie(i, 40, 1.7, clear - 1.0, 17)) return false;
-    const s = 0.006 + 0.030 * rnd() ** 3.2; place.scale.set(s * (1 + rnd() * 0.6), s * (0.55 + rnd() * 0.4), s); place.rotation.set(rnd() * 6, rnd() * 6, rnd() * 6); place.position.y += s * 0.15; tint.setHSL(0.07 + rnd() * 0.07, 0.10 + rnd() * 0.2, 0.22 + rnd() * 0.42);
+    const { x: px, z: pz } = place.position, s = (0.006 + 0.030 * rnd() ** 3.2) * (used(px, pz) ? 0.35 : 1);   // zwischen den Geräten liegt nur feiner Kies, sonst steckt er in den Sockeln
+    place.scale.set(s * (1 + rnd() * 0.6), s * (0.55 + rnd() * 0.4), s); place.rotation.set(rnd() * 6, rnd() * 6, rnd() * 6); place.position.y += s * 0.15; tint.setHSL(0.07 + rnd() * 0.07, 0.10 + rnd() * 0.2, 0.22 + rnd() * 0.42);
   });
   for (let kind = 1; kind <= 3; kind++) make([`twig${kind}`], 300, coral, [12], (i) => {
     if (!lie(i, 24, 1.3, clear - 0.8, 15)) return false;

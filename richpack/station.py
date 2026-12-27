@@ -75,7 +75,7 @@ def window(b, m, R, a, y, r, tone=BRASS):
     """Runde Scheibe in schwerer Fassung, mit Schrauben, Dichtung und einem Regendach aus Blech, wie an alten Tauchglocken"""
     s, c = math.sin(a), math.cos(a); out, side, up = V(s, 0, c), V(c, 0, -s), V(0, 1, 0); mid = V(m.x + s * (R + 0.002), y, m.z + c * (R + 0.002)); P = lambda k: Mesh(mid + k.p[:, :1] * side + k.p[:, 1:2] * up + k.p[:, 2:3] * out, k.f); q = r / 0.118
     b.put(P(lathe([(1.36 * r, -0.05), (1.36 * r, 0.003), (1.32 * r, 0.008), (1.20 * r, 0.010), (1.18 * r, 0.018 * q), (1.13 * r, 0.024 * q), (1.04 * r, 0.025 * q), (1.00 * r, 0.021 * q), (0.985 * r, 0.013 * q), (0.98 * r, -0.03)], 80, (0, 0, 0), "z")), tone, 0.0006, 0.2)
-    t = np.arange(12) * TAU / 12 + 0.13; b.bolts(mid + np.cos(t)[:, None] * 1.265 * r * side + np.sin(t)[:, None] * 1.265 * r * up + out * 0.0092, out, 0.0060 * q); t = np.linspace(0, TAU, 81); b.put(tri(tube(mid + np.cos(t)[:, None] * 0.985 * r * side + np.sin(t)[:, None] * 0.985 * r * up + out * 0.0135 * q, np.full(81, 0.0042), 8)), DARK * 0.4)
+    t = np.arange(12) * TAU / 12 + 0.13; b.bolts(mid + np.cos(t)[:, None] * 1.265 * r * side + np.sin(t)[:, None] * 1.265 * r * up + out * 0.0092, out, 0.0060 * q); t = np.linspace(0, TAU, 80, endpoint=False); b.put(tri(tube(mid + np.cos(np.append(t, 0))[:, None] * 0.985 * r * side + np.sin(np.append(t, 0))[:, None] * 0.985 * r * up + out * 0.0135 * q, np.full(81, 0.0042), 8, cap=False)), DARK * 0.4)
 
 
 def drum(b, m, low, high, bays, windows, wy, wr, seed):

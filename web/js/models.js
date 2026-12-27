@@ -237,7 +237,7 @@ export function hullColor(id) {
 }
 
 /** Aufkleber: flache Vielecke, die sich an beide Seiten des Rumpfs schmiegen. */
-function stickerParts(key) {
+function stickerParts(key, tone = 1) {
   const [color, , , shapes] = STICKERS[key] ?? STICKERS.none, size = 0.062, middle = [-0.065, 0.72], corners = [];
   const place = ([x, y], s) => { const a = middle[1] + y * size / 0.17; return [s * Math.cos(a) * 0.1745, Math.sin(a) * 0.1745, middle[0] + s * -x * size]; };
   for (const shape of shapes) {
@@ -253,7 +253,7 @@ function stickerParts(key) {
   const g = new T.BufferGeometry();
   g.setAttribute('position', new T.BufferAttribute(new Float32Array(corners), 3));
   g.setAttribute('normal', new T.BufferAttribute(new Float32Array(corners.map((v, i) => (i % 3 === 2 ? 0 : v / 0.1745))), 3));   // glatt wie der Rumpf
-  return [part(g, color)];
+  return [part(g, new T.Color(color).multiplyScalar(tone))];
 }
 
 /** Aussehen aller Drohnen. look: siehe look.js, levels: gekaufte Stufen. Gibt true zurück, wenn sich die Form geändert hat. */
@@ -266,7 +266,7 @@ export function dress(look, levels) {
   if (p.dressed === key) return false;
   const parts = [...gear(levels), ...stickerParts(look.sticker).map((g) => turning(g))], old = p.details;
   p.details = parts.length ? T.mergeGeometries([p.bare, weld(T.mergeGeometries(parts))]) : p.bare;
-  p.details.userData.better = () => { const more = [...gear(levels, 3), ...stickerParts(look.sticker).map((g) => turning(g))]; return heroGear([...(more.length ? [weld(T.mergeGeometries(more))] : []), ].filter((g) => g.attributes.position?.count)); };   // ganz am Anfang hat sie noch gar nichts
+  p.details.userData.better = () => { const more = [...gear(levels, 3), ...stickerParts(look.sticker, 0.62).map((g) => turning(g))]; return heroGear([...(more.length ? [weld(T.mergeGeometries(more))] : []), ].filter((g) => g.attributes.position?.count)); };   // ganz am Anfang hat sie noch gar nichts
   if (old !== p.bare) old.dispose();
   p.dressed = key;
   return true;
@@ -375,7 +375,7 @@ function droneParts() {
     mark: new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), inside: cluster(), lamp: new T.SphereGeometry(0.032, 14, 10), cone,
     detailMaterial: seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, metalness: 0.65, roughness: 0.36 }), { caustics: '0.4', silt: '0.10', skin: GEAR(2.4, 0.7), vertexHead: `${TURN.vertexHead} varying vec3 vPart;`, vertex: `vPart = position; ${TURN.vertex}`, fragmentHead: 'varying vec3 vPart;', fragment: /* glsl */`{
       float hot = max(vColor.r, max(vColor.g, vColor.b)); vec4 grit = texture2D(tRock, vPart.zx * 2.6 + vPart.y * vec2(1.3, 0.9));
-      if (hot > 1.0) {   // leuchtende Teile
+      if (hot > 1.02) {   // leuchtende Teile. Ein Aufkleber in voller Farbe (genau 1,0) ist keins
         #ifdef RICH   // Glas und Kristall: innen Schlieren und Risse, jede Fläche fängt anderes Licht, am Fuß und an den Kanten trüb
           float face_ = clamp(dot(nw, normalize(cameraPosition - vWorld)), 0.0, 1.0), vein_ = texture2D(tRock, vPart.xy * 9.0 + vPart.z * 7.0).a, milk_ = texture2D(tRock, vPart.zy * 23.0 + vPart.x * 17.0).a, crack_ = smoothstep(0.030, 0.0, abs(texture2D(tRock, vPart.zy * 14.0 + vPart.x * 5.0).a - 0.5)); vec3 pure_ = vColor.rgb / hot;
           totalEmissiveRadiance += vColor.rgb * (0.05 + 0.30 * pow(face_, 1.6) * smoothstep(0.30, 0.70, vein_) + 0.10 * milk_) + (pure_ * 0.5 + 0.10) * crack_ * 0.55 + waterColor(reflect(-normalize(cameraPosition - vWorld), nw)) * (0.10 + 0.9 * pow(1.0 - face_, 3.0)) * uDim;

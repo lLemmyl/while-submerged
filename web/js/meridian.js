@@ -198,7 +198,7 @@ function freight() {   // die ersten Lieferungen der Forschungsschiffe: gestapel
   const p = [], light = [], one = (x, y, z, color, turn) => { const c = Math.cos(turn), s = Math.sin(turn), put = (g) => g.rotateY(turn).translate(x, y, z); p.push(put(box(1.0, 0.46, 0.50, color, [0, 0.24, 0], [0, 0, 0], 0.025))); for (let i = -4; i <= 4; i++) p.push(put(box(0.030, 0.40, 0.53, color, [i * 0.108, 0.24, 0], [0, 0, 0], 0.006))); for (const a of [-1, 1]) for (const b of [-1, 1]) for (const h of [0.03, 0.45]) p.push(put(box(0.07, 0.055, 0.07, dark, [a * 0.475, h, b * 0.235], [0, 0, 0], 0.01))); p.push(put(box(0.16, 0.12, 0.006, '#a89c78', [0.22, 0.27, 0.268], [0, 0, 0], 0.002)), put(box(0.13, 0.13, 0.006, '#d8ccaa', [-0.30, 0.27, 0.267], [0, 0, 0.785], 0.002))); return [c, s]; };
   one(0, 0, 0, '#a8462e', 0.10); one(0.12, 0.48, 0.02, '#b88a2c', -0.12); one(1.12, 0, 0.16, '#2f6a80', 0.42);
   p.push(...crate(wood).map((g) => g.scale(0.72, 0.72, 0.72).rotateY(0.5).translate(-0.86, 0, 0.30)), can(0.14, 0.14, 0.34, '#4d8fae', [-0.78, 0.17, -0.22]), ...[0.08, 0.26].map((y) => ring(0.143, 0.010, dark, [-0.78, y, -0.22], flat)));
-  p.push(strut([0.12, 0.94, 0.0], [0.12, 1.22, 0.0], 0.012, dark, 6)); light.push(ball(0.045, '#ffcf8a', [0.12, 1.25, 0]), ball(0.028, '#7dffb0', [1.12, 0.52, 0.16]));
+  p.push(strut([0.12, 0.94, 0.0], [0.12, 1.22, 0.0], 0.012, dark, 6)); light.push(ball(0.045, '#ffcf8a', [0.12, 1.25, 0]), ball(0.032, '#7dffb0', [1.12, 0.505, 0.16]));
   return { steel: p, light };
 }
 const boulders = {}, crags = {};   // dieselben Brocken in allen drei Schritten
@@ -213,6 +213,14 @@ function lifter(p, light, [x, top, z], bag, color) {
 /** Am Fuß der Brocken hat die Strömung Sand angeweht, oben auf den Stufen liegt er dünn. Ein ausgefranster Rand, keine Linie */
 const BURIED = /* glsl */`{ float wave_ = texture2D(tRock, stuck.xz * 0.9).a * 0.6 + texture2D(tRock, stuck.xz * 3.7 + 0.4).a * 0.4, deep_ = above() - 0.01 - 0.11 * (wave_ - 0.35); float ledge_ = smoothstep(0.62, 0.92, vWorldNormal.y + 0.3 * (0.5 - high)) * smoothstep(0.46, 0.60, wave_) * 0.8, sand_ = max(smoothstep(0.045, -0.02, deep_ + 0.07 * (high - 0.5)), ledge_), wet_ = smoothstep(0.24, 0.02, deep_); Skin g_ = skin(SAND, stuck * 1.3, sides);
       diffuseColor.rgb *= 1.0 - 0.35 * wet_ * (1.0 - sand_); diffuseColor.rgb = mix(diffuseColor.rgb, g_.color * 0.78, sand_ * 0.94); nw = normalize(mix(nw, normalize(vec3(0.0, 1.0, 0.0) + vTurned * g_.slope * 0.8), sand_ * 0.75)); roughnessFactor = mix(roughnessFactor, 0.95, sand_); }`;
+/** Ein straffes Seil von der Öse um den Brocken bis unter seine Mitte: Es liegt auf den Kanten auf und spannt sich über die Mulden. Punkte [Abstand, Höhe] in der Richtung a */
+function hug(g, [x, , z], top, a, wide) {
+  const c = Math.cos(a), s = Math.sin(a), p = g.attributes.position, all = []; let low = 9;
+  for (let i = 0; i < p.count; i++) { const dx = p.getX(i) - x, dz = p.getZ(i) - z, y = p.getY(i); if (Math.hypot(dx, dz) < wide) low = Math.min(low, y); if (Math.abs(dz * c - dx * s) < wide && dx * c + dz * s > 0) all.push([dx * c + dz * s + 0.008, y]); }
+  const taut = []; for (const q of [[0, low - 0.008], ...all.filter(([, y]) => y > low).sort((u, v) => u[1] - v[1]), [0, top]]) { while (taut.length > 1) { const [u, v] = taut.slice(-2); if ((v[0] - u[0]) * (q[1] - u[1]) - (v[1] - u[1]) * (q[0] - u[0]) > 0) break; taut.pop(); } taut.push(q); }
+  const out = []; for (let i = 1; i < taut.length; i++) { const [u, v] = [taut[i - 1], taut[i]], n = Math.max(1, Math.round(Math.hypot(v[0] - u[0], v[1] - u[1]) / 0.05)); for (let k = i > 1 ? 1 : 0; k <= n; k++) out.push(V(x + c * (u[0] + (v[0] - u[0]) * k / n), u[1] + (v[1] - u[1]) * k / n, z + s * (u[0] + (v[0] - u[0]) * k / n))); }
+  return out;
+}
 /** Der Bauplatz der Station, bevor er frei ist. stage 0: Felsen und alte Träger, 1: abgesteckt, die ersten Brocken heben ab, 2: fast alles hängt an Hebeballons */
 function rubble(stage) {
   const stone = [], p = [], light = [], rnd = random(21);
@@ -225,7 +233,7 @@ function rubble(stage) {
     if (!lift) return;
     // Netz um den Brocken, darüber ein gelber Hebeballon
     const top = y + r * 1.25, bag = 0.30 + r * 0.42;
-    for (let k = 0; k < 6; k++) { const a = k * 1.047, c = Math.cos(a), s = Math.sin(a); p.push(tube([V(x, y - r * 0.80, z), V(x + c * r * 0.95, y - r * 0.15, z + s * r * 0.92), V(x + c * r * 0.72, y + r * 0.55, z + s * r * 0.70), V(x, top, z)], 0.012, 0.012, rope, rope, 5, 12)); }
+    for (let k = 0; k < 6; k++) { p.push(tube(hug(stone.at(-1), [x, y, z], top, k * 1.047, r * 0.15), 0.011, 0.011, rope, rope, 6, 40)); }
     lifter(p, light, [x, top, z], bag, i % 3 ? '#c8871f' : '#b8432e');
   });
   if (stage < 2) for (const [a, b] of [[[-2.9, 0.05, 0.1], [-1.2, 0.95, 0.4]], [[1.9, 0.05, 1.3], [3.0, 0.75, -0.2]], [[-0.4, 0.1, 1.1], [0.9, 0.6, 1.5]]]) p.push(strut(a, b, 0.055, '#6a4030', 6), ...[0.25, 0.75].map((t) => box(0.16, 0.16, 0.03, '#6a4030', a.map((v, k) => v + (b[k] - v) * t))));   // alte Träger von damals
@@ -296,9 +304,13 @@ function drawingBoard() {   // der eigene Bauplan, groß an der Tafel
   light.push(line(-0.69, -0.40, 0.30, -0.40), line(-0.69, -0.385, -0.69, -0.415), line(0.30, -0.385, 0.30, -0.415), line(0.44, -0.375, 0.70, -0.375), line(0.44, -0.475, 0.70, -0.475), line(0.44, -0.375, 0.44, -0.475), line(0.70, -0.375, 0.70, -0.475), line(0.48, -0.41, 0.64, -0.41), line(0.48, -0.44, 0.58, -0.44));
   return { steel: p, light };
 }
-function site() {   // der freigeräumte Platz für die Station
+/** Wie hoch der Sand auf dem Bauplatz an dieser Stelle über seiner Mitte liegt */
+const slope = (env, x, z) => env.height(4.05 + x, -9.35 + z) - env.height(4.05, -9.35);
+/** Legt eine Form auf den Sand: Jede Ecke rückt um das Gefälle */
+const lying = (env, g) => { const p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) + slope(env, p.getX(i), p.getZ(i))); return g; };
+function site(env) {   // der freigeräumte Platz für die Station
   const p = [], light = [];
-  for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2, x = Math.cos(a) * 3.7, z = Math.sin(a) * 1.8; p.push(can(0.09, 0.13, 0.16, dark, [x, 0.05, z], [0, 0, 0], 10), can(0.07, 0.09, 0.05, orange, [x, 0.15, z], [0, 0, 0], 10)); light.push(ball(0.05, i % 2 ? '#ffd48a' : '#7fe8ff', [x, 0.21, z])); }
+  for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2, x = Math.cos(a) * 3.7, z = Math.sin(a) * 1.8, y = slope(env, x, z); p.push(can(0.09, 0.13, 0.16, dark, [x, y + 0.05, z], [0, 0, 0], 10), can(0.07, 0.09, 0.05, orange, [x, y + 0.15, z], [0, 0, 0], 10)); light.push(ball(0.05, i % 2 ? '#ffd48a' : '#7fe8ff', [x, y + 0.21, z])); }
   return { steel: p, light };
 }
 /** Das Schiff über uns leuchtet herunter, drei Seile mit Haken warten auf die Räume. Steht die Station, ist das wieder weg */
@@ -317,8 +329,8 @@ export function hoist() {
   return { steel: p, light, beam };
 }
 /** Ringe und Bretter am Boden: Hier kommt jeder Raum hin */
-export function marks() {
-  return { steel: [...Array.from({ length: 3 }, (_, i) => ring([1.32, 0.86, 0.78][i], 0.022, orange, [[0, 2.3, -2.25][i], 0.05, [-0.4, 0.38, 0.32][i]], flat)), ...[0, 1, 2, 3].map((i) => box(0.9, 0.05, 0.16, '#5d6d73', [-0.6 + i * 0.4, 0.04 + i * 0.05, 1.75], [0, 0.08 * i, 0]))] };
+export function marks(env) {
+  return { steel: [...Array.from({ length: 3 }, (_, i) => ring([1.32, 0.86, 0.78][i], 0.022, orange, [[0, 2.3, -2.25][i], 0.016, [-0.4, 0.38, 0.32][i]], flat)), ...[0, 1, 2, 3].map((i) => box(0.9, 0.05, 0.16, '#5d6d73', [-0.6 + i * 0.4, 0.04 + i * 0.05, 1.75], [0, 0.08 * i, 0]))].map((g) => lying(env, g)) };
 }
 
 /** Was auch als Tuschezeichnung im Logbuch steht, siehe packaging/drawings.mjs. Nach einer Änderung hier die Zeichnung neu machen. */
@@ -359,7 +371,7 @@ const beside = ({ at: [x, z], turn }, a, b) => [x + a * Math.cos(turn) + b * Mat
 export const THINGS = [
   { to: 'counting', make: deck.weeds, fine: 'weeds', old: true }, { to: 'cut', make: deck.crust, fine: 'crust', old: true },
   { to: 'part_nodules', make: skiff, sight: 'skiff', at: [0.35, -5.95], turn: -0.77, keep: [2.2, 1.6, 1.15] },   // danach steht dort das Gestell für die Funkboje
-  { from: 'first_move', to: 'mussel_bed', make: lantern, sight: 'lantern', at: [-0.58, -7.98], turn: -0.6, keep: [1.6, 0.35, 0.35] }, { from: 'mussel_bed', make: lantern, sight: 'lantern', at: [-0.98, -7.72], turn: 0.3, keep: [1.6, 0.35, 0.35] },
+  { from: 'first_move', to: 'mussel_bed', make: lantern, sight: 'lantern', at: [-0.58, -7.98], turn: -0.6, keep: [1.6, 0.35, 0.35] }, { from: 'mussel_bed', make: lantern, sight: 'lantern', at: [-0.88, -7.88], turn: 0.3, keep: [1.6, 0.35, 0.35] },
   { to: 'mussel_bed', make: (env) => lead(env, 0, [[-0.10, -0.30]]), at: BOX }, { from: 'mussel_bed', make: (env) => lead(env, 1, [[-0.02, -0.80], [-0.26, -0.55], [-0.12, -0.36]]), at: BOX },
   { make: deck.coaming, fine: 'coaming' }, { from: 'first_drill', to: 'own_file', make: plans, sight: 'plans', at: [-4.25, -7.6], turn: 0.05 },
   { from: 'edge', make: floodlight, sight: 'floodlight', at: [-5.15, -7.30], turn: -0.22, size: 0.66 },
@@ -374,12 +386,12 @@ export const THINGS = [
   { from: 'directions', to: 'radio_3', make: () => tank(0), sight: 'tank', fine: 'tankframe', at: [1.5, -7.35], turn: -0.40, size: 0.9, keep: [2.1, 2.1, 1.0] },
   { from: 'radio_3', to: 'places', make: () => tank(0.55), sight: 'tank', fine: 'tankhalf', at: [1.5, -7.35], turn: -0.40, size: 0.9, keep: [2.1, 2.1, 1.0] },
   { from: 'places', make: saddles, sight: 'tanks', fine: 'saddles' }, { from: 'mussel_bed', make: legs, fine: 'legs' },
-  { from: 'second_drone', to: 'mussel_bed', make: drones, sight: 'fleet', at: [-5.50, -8.26], turn: -0.27, size: 0.85 }, { from: 'mussel_bed', make: drones, sight: 'fleet', at: [-2.25, -8.22], turn: -0.10, size: 0.80 },
+  { from: 'second_drone', to: 'mussel_bed', make: drones, sight: 'fleet', at: [-5.70, -8.28], turn: -0.27, size: 0.85 }, { from: 'mussel_bed', make: drones, sight: 'fleet', at: [-2.25, -8.22], turn: -0.10, size: 0.80 },
   { from: 'radio_2', make: deck.patches },
   { from: 'mussel_bed', make: mussels, sight: 'mussels', at: [2.10, -7.28], turn: -0.12, size: 0.95, keep: [1.0, 1.4, 0.9] },
   { from: 'own_file', make: shelf, sight: 'shelf', at: [-0.02, -7.30], turn: 0.05, keep: [1.8, 0.95, 0.5] },
   { from: 'trade', make: cargo, sight: 'cargo', at: [0.45, -10.95], turn: -0.12, size: 0.9, keep: [4.8, 0.85, 0.8] },
-  { from: 'trade', to: 'blueprint', make: freight, sight: 'freight', at: [0.20, -5.65], turn: 0.05, size: 0.81, keep: [1.4, 1.4, 0.6] },
+  { from: 'trade', to: 'blueprint', make: freight, sight: 'freight', at: [0.06, -5.65], turn: 0.05, size: 0.81, keep: [1.4, 1.4, 0.6] },
   { from: 'ask_name', make: deck.flags, fine: 'flags' }, { from: 'ask_name', to: 'first_part', make: lampions, sight: 'lampions', at: [0, 0], flat: true, keep: [2.2, 0.45, 0.45, 3.42, -7.02] }, { from: 'part_make', make: lampions, sight: 'lampions', at: [0, 0], flat: true, keep: [2.2, 0.45, 0.45, 3.42, -7.02] },
   { from: 'ask_name', to: 'blueprint', make: nook, sight: 'nook', at: [-2.58, -5.60], turn: 0.0, size: 1.0 },
   { from: 'part_pearls', to: 'first_part', make: () => rubble(0), sight: 'ground', station: true, keep: [1.5, 3.7, 2.3] }, { from: 'first_part', to: 'blueprint', make: () => rubble(1), sight: 'ground', station: true, keep: [5.2, 4.4, 3.2] }, { from: 'blueprint', to: 'part_make', make: () => rubble(2), sight: 'ground', station: true, keep: [7.6, 4.1, 2.9] },
@@ -581,7 +593,7 @@ export class Meridian {
     for (const parts of Object.values(made)) for (const g of parts.filter((q) => q.userData.toy)) {   // hier steht eine kleine Drohne, siehe Finery
       const p = g.attributes.position, [o, x, y, z] = [0, 1, 2, 3].map((i) => new T.Vector3().fromBufferAttribute(p, i)); thing.toys.push([g.userData.toy, new T.Matrix4().makeBasis(x.sub(o), y.sub(o), z.sub(o)).setPosition(o)]); parts.splice(parts.indexOf(g), 1);
     }
-    thing.lamps = thing.paper || !thing.at && !thing.station || ['hoist', 'site'].includes(thing.fine) ? [] : (made.light ?? []).flatMap((g) => {   // nackte Leuchtkugeln bekommen Fassung und Schutzgitter, siehe Finery
+    thing.lamps = thing.paper || !thing.at && !thing.station || thing.fine === 'hoist' ? [] : (made.light ?? []).flatMap((g) => {   // nackte Leuchtkugeln bekommen Fassung und Schutzgitter, siehe Finery
       g.computeBoundingBox(); const { min, max } = g.boundingBox, [a, b, c] = [max.x - min.x, max.y - min.y, max.z - min.z]; return a > 0.058 && a < 0.13 && Math.abs(a - b) < 0.004 && Math.abs(a - c) < 0.004 && g.attributes.position.count > 200 ? [[(min.x + max.x) / 2, (min.y + max.y) / 2, (min.z + max.z) / 2, a / 2]] : []; });
     return thing.raw = Object.fromEntries(Object.entries(made).filter(([, parts]) => parts.length).map(([name, parts]) => [name, weld(bare(thing, name, weld(T.mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)).map((g) => { g.deleteAttribute('uv'); return g; })))))]));
   }

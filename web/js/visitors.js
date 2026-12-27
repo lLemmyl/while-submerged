@@ -176,8 +176,8 @@ export class Visitors {
       }
       if (size) group.scale.setScalar(size * size * (3 - 2 * size) * (kind === 'chest' ? 1.15 : 1.4));
     }
-    this.chest.position.y = 0.2 + (1 - this.size.chest) * 1.8;   // sinkt von oben herab
-    this.chest.rotation.set(rich.on ? 0.035 * this.size.chest : 0, 0.35, rich.on ? -0.055 * this.size.chest + 0.10 * Math.sin(time * 1.7) * (1 - this.size.chest) : 0);   // sie liegt auf den Knollen, also nie ganz gerade
+    this.chest.position.y = (rich.on ? 0.084 : 0.2) + (1 - this.size.chest) * 1.8;   // sinkt von oben herab, in der Tiefsee bis auf die Platte
+    this.chest.rotation.set(0, 0.35, rich.on ? 0.10 * Math.sin(time * 1.7) * (1 - this.size.chest) : 0);
     this.turtle.position.y = 0.72 + Math.sin(time * 1.3) * 0.05;
     this.turtle.rotation.y += ((this.goal ?? HALF) - this.turtle.rotation.y) * (1 - Math.exp(-dt * 3));
     paddling(this.flippers, this.paddles, time);

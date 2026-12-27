@@ -17,7 +17,7 @@ KEYS = {"torso": "2116_4084_-6_-2_-8_6_14_4", "head": "2644_5308_-4_-2_-4_4_6_3"
 def paint(c): return np.array([((int(c[i:i + 2], 16) / 255 + 0.055) / 1.055) ** 2.4 if int(c[i:i + 2], 16) > 10 else int(c[i:i + 2], 16) / 255 / 12.92 for i in (1, 3, 5)])
 
 
-SUIT, DEEP, COAL, HOOD, STEEL, BRASS, YELLOW, SKIN = map(paint, ("#ae5426", "#5a2a14", "#14181a", "#1b2428", "#8d9296", "#a98a4a", "#c9a22e", "#b07a5c"))
+SUIT, DEEP, COAL, HOOD, STEEL, BRASS, YELLOW, SKIN = map(paint, ("#ae5426", "#5a2a14", "#14181a", "#1b2428", "#8d9296", "#a98a4a", "#c9a22e", "#b98a70"))
 
 
 # ---- Abstände
@@ -190,6 +190,10 @@ def make_head():
     def flesh(p):
         x = np.abs(p[..., 0]); q = np.stack([x, p[..., 1], p[..., 2]], -1); d = many([egg(q, (0, 0.050, 0.006), (0.0385, 0.0480, 0.0460)), egg(q, (0.018, 0.034, 0.036), (0.0150, 0.0130, 0.0130)), egg(q, (0, 0.014, 0.044), (0.0125, 0.0100, 0.0095)), cone(q, (0, 0.056, 0.050), (0, 0.042, 0.0600), 0.0045, 0.0070)], 0.010); return d
     f = net(flesh, (-0.045, 0.0, -0.01), (0.045, 0.105, 0.075), 0.0018, 5000); b.add(f, SKIN * (0.92 + 0.35 * fbm(f.p * 70, 3, 2))[:, None], 0.45)
+    for s in (-1, 1):
+        at = np.array([s * 0.0165, 0.0660, 0.0395]); eye = net(lambda p: np.linalg.norm(p - at, axis=-1) - 0.0098, at - 0.012, at + 0.012, 0.0011, 1400); far = np.hypot(eye.p[:, 0] - at[0], eye.p[:, 1] - at[1]) * (1 + 9 * (eye.p[:, 2] < at[2])); white, iris = paint("#8f8a80"), paint("#2b2f2c"); k = smooth(far, 0.0042, 0.0047)[:, None]; dot = smooth(far, 0.0020, 0.0024)[:, None]; b.add(eye, (white * k + iris * (1 - k)) * (0.06 + 0.94 * dot), 0.3)
+        lid = lambda p: both(np.abs(np.linalg.norm(p - at, axis=-1) - 0.0106) - 0.0011, 0.0034 - np.abs(p[..., 1] - at[1] + 0.0014 + 18 * (p[..., 0] - at[0]) ** 2 * np.sign(p[..., 1] - at[1])), 0.0008); m = net(lid, at - 0.014, at + 0.014, 0.0011, 2600); b.add(m, SKIN * 0.86, 0.45)
+        brow = curve([(s * 0.0068, 0.0790, 0.0510), (s * 0.0160, 0.0806, 0.0503), (s * 0.0275, 0.0778, 0.0440)], 30); b.add(tri(tube(brow, np.interp(np.arange(30), [0, 8, 29], [0.0013, 0.0016, 0.0006]), 8)), paint("#3a2a20"), 0.45)
     edge = solve(hood, curve([(math.cos(a) * 0.0345, 0.048 + math.sin(a) * 0.0440, 0.045) for a in np.linspace(0, TAU, 17)[:-1]], 90, True), 0.0002)[0]; edge = np.concatenate([edge, edge[:1]]); b.add(tri(tube(edge, np.full(len(edge), 0.0024), 10, cap=False)), COAL)
     top = curve([(0, 0.004 + 0.0, -0.05), (0, 0.10, -0.055), (0, 0.13, -0.01), (0, 0.105, 0.045)], 70); top = solve(hood, top, 0.0002)[0]; b.add(tri(tube(top, np.full(70, 0.0011), 6)), COAL * 1.8)
     # Maske: Dichtrand am Gesicht, Rahmen, Nasenerker, Band rund um den Kopf
@@ -226,27 +230,27 @@ def make_arm():
 
 def make_boot():
     """Füßling mit Profilsohle, wenn die Flossen aus sind"""
-    b = Build(); boot = lambda p: many([cone(p, (0, 0.030, 0), (0, -0.010, -0.002), 0.0215, 0.0235), cone(p, (0, -0.012, -0.010), (0, -0.016, 0.055), 0.0215, 0.0185, (1.05, 0.88, 1)), cone(p, (0, -0.018, 0.045), (0, -0.021, 0.074), 0.0195, 0.0150, (1.15, 0.78, 1))], 0.012) - 0.0008 * fbm(p * 45, 3, 3) - folds(p, 30, 38, 0.0013, 61, smooth(p[..., 1], -0.008, 0.006))
+    b = Build(); boot = lambda p: many([cone(p, (0, 0.0, 0), (0, -0.010, -0.002), 0.0238, 0.0238), cone(p, (0, -0.012, -0.010), (0, -0.016, 0.055), 0.0215, 0.0185, (1.05, 0.88, 1)), cone(p, (0, -0.018, 0.045), (0, -0.021, 0.074), 0.0195, 0.0150, (1.15, 0.78, 1))], 0.012) - 0.0008 * fbm(p * 45, 3, 3) - folds(p, 30, 38, 0.0009, 61, smooth(p[..., 1], -0.030, -0.020) * smooth(p[..., 1], -0.002, -0.010))
     b.add(net(lambda p: both(boot(p), -0.0330 - p[..., 1], 0.003), (-0.04, -0.045, -0.045), (0.04, 0.060, 0.10), 0.0018, 7000), COAL * 1.15)
     sole = lambda p: both(both(boot(p) - 0.0022, p[..., 1] + 0.0225, 0.001), -0.0370 - p[..., 1] + 0.0022 * (np.sin(p[..., 2] * 620) > 0.2) * (p[..., 1] < -0.030), 0.0006); b.add(net(sole, (-0.045, -0.045, -0.05), (0.045, -0.015, 0.10), 0.0014, 9000), COAL * 0.8, 0.3)
-    b.add(strap(boot, [(math.sin(a) * 0.024, 0.022, math.cos(a) * 0.024) for a in np.linspace(0, TAU, 13)[:-1]], 0.0055, 0.0018, 0.0003, 70, True), COAL * 1.6); b.add(strap(boot, [(-0.022, -0.012, 0.020), (0, 0.006, 0.030), (0.022, -0.012, 0.020)], 0.0050, 0.0018, 0.0003, 50), COAL * 1.6); b.store("boot")
+    b.add(strap(boot, [(-0.022, -0.012, 0.020), (0, 0.006, 0.030), (0.022, -0.012, 0.020)], 0.0050, 0.0018, 0.0003, 50), COAL * 1.6); b.store("boot")
 
 
 def lower(p): return many([cone(p, (0, 0.004, 0), (0, -0.028, -0.001), 0.0262, 0.0275), cone(p, (0, -0.028, -0.003), (0, -0.094, 0), 0.0262, 0.0165)], 0.012)
 
 
 def make_hand():
-    b = Build(); y = lambda p: p[..., 1]; field = lambda p: lower(p) - folds(p, 28, 32, 0.0022, 21, smooth(y(p), -0.038, -0.002) + 0.4 * smooth(y(p), -0.060, -0.085)) - 0.0009 * fbm(p * 45, 3, 6)
+    b = Build(); y = lambda p: p[..., 1]; field = lambda p: lower(p) - folds(p, 28, 32, 0.0022, 21, smooth(y(p), -0.038, -0.002) + 0.4 * smooth(y(p), -0.060, -0.070) * smooth(y(p), -0.079, -0.074)) - 0.0009 * fbm(p * 45, 3, 6) + 0.0035 * smooth(y(p), -0.0775, -0.0830)   # im Handschuh schmaler, sonst bricht der Ärmel durch
     m = net(field, (-0.035, -0.105, -0.035), (0.035, 0.035, 0.035), 0.0016, 9000); pad = smooth(m.p[:, 1], -0.024, -0.020)[:, None] * smooth(-m.p[:, 2], -0.004, 0.0)[:, None]; b.add(m, SUIT * (1 - pad) + COAL * pad)
     def glove(p):
-        palm = many([slab(p, (0, -0.1130, 0), (0.0088, 0.0190, 0.0175), 0.0080), cone(p, (0, -0.085, 0), (0, -0.100, 0), 0.0185, 0.0150, (0.92, 1, 1.05))], 0.010); digits = []
+        palm = many([slab(p, (0, -0.1130, 0), (0.0088, 0.0190, 0.0175), 0.0080), cone(p, (0, -0.070, 0), (0, -0.102, 0), 0.0222, 0.0158, (0.95, 1, 1.03))], 0.010); digits = []
         for i, (z, long, r) in enumerate([(0.0135, 0.0320, 0.00560), (0.0046, 0.0365, 0.00575), (-0.0044, 0.0340, 0.00555), (-0.0130, 0.0270, 0.00500)]):
             a = np.array([0.0, -0.1290, z]); c = a + [-0.0018, -long * 0.42, z * 0.05]; d = c + [-0.0060, -long * 0.34, z * 0.03]; e = d + [-0.0080, -long * 0.22, 0]; digits.append(many([cone(p, a, c, r * 1.05, r), cone(p, c, d, r, r * 0.94), cone(p, d, e, r * 0.94, r * 0.84)], 0.0022))
         thumb = many([cone(p, (0, -0.099, 0.0120), (-0.004, -0.113, 0.0265), 0.0085, 0.0068), cone(p, (-0.004, -0.113, 0.0265), (-0.007, -0.128, 0.0310), 0.0066, 0.0056)], 0.004); hand = digits[0]
         for d in digits[1:]: hand = np.minimum(hand, d)
-        return mix(mix(palm, hand, 0.0050), thumb, 0.0070) - 0.0005 * fbm(p * 90, 2, 3) - folds(p, 40, 60, 0.0007, 31, smooth(y(p), -0.112, -0.090))
-    g = net(glove, (-0.030, -0.175, -0.030), (0.025, -0.075, 0.042), 0.00125, 14000); w = Build(); inner = smooth(-g.p[:, 0], 0.0045, 0.0060)[:, None] * smooth(-g.p[:, 1], 0.103, 0.106)[:, None]; w.add(g, COAL * (1.0 + 0.9 * inner))
-    w.add(strap(lambda p: glove(p), [(math.sin(a) * 0.017, -0.0930, math.cos(a) * 0.017) for a in np.linspace(0, TAU, 13)[:-1]], 0.0042, 0.0014, 0.0003, 60, True), COAL * 1.8); w.parts = [Mesh(q.p + [0, 0.093, 0], q.f) for q in w.parts]; w.store("glove", 0.03)   # sitzt am Handgelenk, das sich in Tiefsee beugt
+        return mix(mix(palm, hand, 0.0050), thumb, 0.0070) - 0.0005 * fbm(p * 90, 2, 3) - folds(p, 40, 60, 0.0007, 31, smooth(y(p), -0.112, -0.098) * smooth(y(p), -0.082, -0.088)) - 0.0008 * np.exp(-((y(p) + 0.0800) / 0.0014) ** 2)
+    g = net(lambda p: both(glove(p), y(p) + 0.0780, 0.0016), (-0.030, -0.175, -0.030), (0.030, -0.070, 0.042), 0.00125, 14000); w = Build(); inner = smooth(-g.p[:, 0], 0.0045, 0.0060)[:, None] * smooth(-g.p[:, 1], 0.103, 0.106)[:, None]; w.add(g, COAL * (1.0 + 0.9 * inner))
+    w.add(strap(lambda p: glove(p), [(math.sin(a) * 0.019, -0.0930, math.cos(a) * 0.019) for a in np.linspace(0, TAU, 13)[:-1]], 0.0042, 0.0014, 0.0003, 60, True), COAL * 1.8); w.parts = [Mesh(q.p + [0, 0.093, 0], q.f) for q in w.parts]; w.store("glove", 0.03)   # sitzt am Handgelenk, das sich in Tiefsee beugt
     b.add(strap(field, [(math.sin(a) * 0.021, -0.0720, math.cos(a) * 0.021) for a in np.linspace(0, TAU, 13)[:-1]], 0.0052, 0.0014, 0.0003, 60, True), COAL * 1.4); b.add(lathe([(0.0125, 0.0), (0.0130, 0.003), (0.0125, 0.0068), (0.0112, 0.0075), (0.0108, 0.0062), (0, 0.0062)], 36, (0.0195, -0.0720, 0), "x"), np.concatenate([np.repeat([COAL * 1.3], 36 * 4, 0), np.repeat([paint("#5f7f78")], 72, 0)]))   # Tauchcomputer
     b.store("hand", 0.03)
 
@@ -271,18 +275,21 @@ def make_shin():
     b = Build(); y = lambda p: p[..., 1]; knee = lambda p: egg(p, (0, -0.004, 0.022), (0.0235, 0.0300, 0.0150))
     field = lambda p: mix(calf(p), knee(p), 0.008) - folds(p, 20, 26, 0.0022, 51, smooth(y(p), -0.120, -0.150) + 0.8 * smooth(y(p), -0.034, -0.004) * (p[..., 2] < 0.008)) - 0.0010 * fbm(p * 38, 3, 9) - 0.0008 * ridge(-p[..., 2] - 0.0138) * (np.abs(p[..., 0]) > 0.006)
     m = net(field, (-0.045, -0.175, -0.048), (0.045, 0.045, 0.048), 0.0018, 11000); pad = smooth(-knee(m.p), -0.0035, -0.0022) * (0.85 + 0.35 * (np.sin(m.p[:, 1] * 900) > 0)); pad = np.clip(pad, 0, 1)[:, None]; back = smooth(-m.p[:, 2], 0.013, 0.0145)[:, None]; c = SUIT * (1 - back) + COAL * back; b.add(m, c * (1 - pad) + COAL * pad)
-    b.add(strap(field, [(math.sin(a) * 0.022, -0.152, math.cos(a) * 0.022) for a in np.linspace(0, TAU, 13)[:-1]], 0.0060, 0.0018, 0.0003, 60, True), COAL); b.store("shin")
+    # Der Schaft des Füßlings gehört zum Unterschenkel und endet als Kugel um den Knöchel. Der Fuß trägt dieselbe Kugel: So passt es bei jedem Winkel
+    shaft = lambda p: cone(p, (0, -0.126, 0.0004), (0, -0.165, 0), 0.0243, 0.0240) - 0.0004 * fbm(p * 45, 3, 3) - folds(p, 30, 38, 0.0007, 61, smooth(p[..., 1], -0.166, -0.156) * smooth(p[..., 1], -0.138, -0.146))
+    b.add(net(lambda p: both(shaft(p) - 0.0011 * np.exp(-((p[..., 1] + 0.1315) / 0.0018) ** 2), p[..., 1] + 0.1290, 0.0024), (-0.032, -0.195, -0.032), (0.032, -0.120, 0.032), 0.0016, 6000), COAL * 1.15); b.store("shin")
 
 
 def make_foot():
-    b = Build(); boot = lambda p: many([cone(p, (0, 0.012, 0), (0, -0.010, -0.002), 0.0225, 0.0240), cone(p, (0, -0.012, -0.010), (0, -0.016, 0.055), 0.0215, 0.0185, (1.05, 0.88, 1)), cone(p, (0, -0.018, 0.045), (0, -0.021, 0.078), 0.0195, 0.0140, (1.15, 0.72, 1))], 0.012) - 0.0008 * fbm(p * 45, 3, 3) - folds(p, 30, 38, 0.0013, 61, smooth(p[..., 1], -0.008, 0.006))
-    b.add(net(boot, (-0.04, -0.045, -0.045), (0.04, 0.045, 0.10), 0.0018, 7000), COAL * 1.15)
+    b = Build(); boot = lambda p: many([cone(p, (0, 0.0, 0), (0, -0.010, -0.002), 0.0238, 0.0240), cone(p, (0, -0.012, -0.010), (0, -0.016, 0.055), 0.0215, 0.0185, (1.05, 0.88, 1)), cone(p, (0, -0.018, 0.045), (0, -0.021, 0.078), 0.0195, 0.0140, (1.15, 0.72, 1))], 0.012) - 0.0004 * fbm(p * 45, 3, 3)
+    b.add(net(boot, (-0.04, -0.045, -0.045), (0.04, 0.045, 0.10), 0.0018, 9000), COAL * 1.15)
     # Flosse: Fußtasche, Blatt mit Rippen, drei Schlitze für das Wasser, hinten ausgeschnitten
     drop = lambda z: -0.0270 - 0.05 * np.maximum(0, z - 0.06) - 0.35 * np.maximum(0, z - 0.10) ** 2; wide = lambda z: 0.0300 + 0.020 * smooth(z, 0.05, 0.20) + 0.004 * np.sin(np.clip((z - 0.05) / 0.19, 0, 1) * math.pi)
     def blade(p):
         x, z = np.abs(p[..., 0]), p[..., 2]; h = p[..., 1] - drop(z); w = wide(z); end = 0.236 - 0.016 * np.exp(-(x / 0.018) ** 2) - 0.006 * (x / 0.05) ** 2; thick = 0.0021 - 0.0010 * smooth(z, 0.10, 0.23) + 0.0011 * np.exp(-((x - 0.019) / 0.0022) ** 2) * smooth(z, 0.235, 0.18) + 0.0008 * np.exp(-((x - 0.031) / 0.0018) ** 2) * smooth(z, 0.235, 0.17)
         plate = both(both(np.abs(h) - thick, x - w, 0.0012), both(z - end, 0.045 - z, 0.001), 0.0012); rail = cone(np.stack([x - w + 0.0010, h, z], -1), (0, 0, 0.045), (0, 0, 0.226), 0.0052, 0.0024, (0.62, 1.35, 1)); slits = np.minimum.reduce([slab(np.stack([x, h, z], -1), (c, 0, 0.100), (0.0040, 0.02, 0.0085), 0.0035) for c in (0.0, 0.0125, 0.0250)]); return mix(both(plate, -slits, 0.0012), rail, 0.0015)
-    m = net(blade, (-0.062, -0.062, 0.040), (0.062, 0.0, 0.242), 0.00135, 16000); x, z = np.abs(m.p[:, 0]), m.p[:, 2]; soft = (smooth(x, wide(z) - 0.0065, wide(z) - 0.0080) * smooth(z, 0.112, 0.116))[:, None]; b.add(m, COAL * 1.1 * (1 - soft) + YELLOW * 0.95 * soft, 0.3)
+    field = lambda p: both(np.abs(p[..., 0]) - wide(p[..., 2]) + 0.0072, 0.1140 - p[..., 2], 0.004)   # das gelbe Blatt sitzt als eigenes Teil im schwarzen Rahmen: So bleibt die Kante scharf
+    b.add(net(lambda p: both(blade(p), -field(p) - 0.0010, 0.0003), (-0.062, -0.062, 0.040), (0.062, 0.0, 0.242), 0.00135, 13000), COAL * 1.1, 0.3); b.add(net(lambda p: both(blade(p) - 0.00025, field(p), 0.0004), (-0.062, -0.062, 0.105), (0.062, 0.0, 0.242), 0.00135, 12000), YELLOW * 0.95, 0.3)
     pocket = lambda p: both(both(boot(p) - 0.0040, -(boot(p) - 0.0002), 0.001), both(both(0.008 - p[..., 2], p[..., 1] + 0.0030 + 0.10 * np.maximum(0, 0.040 - p[..., 2]), 0.004), p[..., 2] - 0.082, 0.002), 0.002); b.add(net(pocket, (-0.045, -0.05, 0.0), (0.045, 0.012, 0.09), 0.0017, 6000), COAL * 0.9, 0.3)
     b.add(strap(boot, [(0.024, -0.016, 0.018), (0.024, -0.012, -0.010), (0.012, -0.008, -0.030), (-0.012, -0.008, -0.030), (-0.024, -0.012, -0.010), (-0.024, -0.016, 0.018)], 0.0045, 0.0022, 0.0004, 70), COAL * 1.6)
     for s in (-1, 1): b.add(block((s * 0.0265, -0.0160, 0.016), (0.0024, 0.0056, 0.0085), 0.0016), YELLOW * 0.8)

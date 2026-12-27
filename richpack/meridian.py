@@ -84,7 +84,7 @@ class Ship:
         p, f, c, run = self.all(); m = Mesh(p, f.astype(np.uint32)); ao = shade(m, reach=reach, floor=False, samples=samples); np.savez(f"{d.TARGET}/yard-{name}.npz", p=p, n=normals(m), f=m.f, ao=ao.astype(np.float32), worn=np.zeros(len(p), np.float32), scaly=np.clip(run, 0, 1).astype(np.float32), a_color=np.clip(c, 0, None).astype(np.float32)); print("NEU", name, len(f), "Dreiecke", np.round(p.min(0), 3), np.round(p.max(0), 3), flush=True)
 
 
-def rivet(sides=8): m = lathe([(1.04, -0.12), (0.90, 0.30), (0.50, 0.53)], sides); return np.concatenate([m.p, [[0, 0.58, 0]]]), np.concatenate([np.asarray(m.f), cap(m, sides)])
+def rivet(sides=14): m = lathe([(1.04, -0.12), (0.90, 0.30), (0.50, 0.53)], sides); return np.concatenate([m.p, [[0, 0.58, 0]]]), np.concatenate([np.asarray(m.f), cap(m, sides)])
 def cap(m, k): n = len(m.p); f = np.array([(n - k + i, n, n - k + (i + 1) % k) for i in range(k)]); q = np.concatenate([m.p, [[0, 0.58, 0]]])[f[0]]; return f if np.cross(q[1] - q[0], q[2] - q[0])[1] > 0 else f[:, ::-1]
 def hexbolt(): a = lathe([(1.5, -0.1), (1.5, 0.22), (1.38, 0.30), (0.9, 0.30)], 16); b = lathe([(1.0, 0.2), (1.0, 0.95), (0.84, 1.12), (0, 1.12)], 6); return np.concatenate([a.p, b.p]), np.concatenate([a.f, np.asarray(b.f) + len(a.p)])
 
@@ -106,7 +106,14 @@ def rivets():
         r = radius(q); a = np.arange(0.03, math.pi, 0.078 / r); out.append(np.stack([np.full(len(a), q), a], 1))
     q = np.concatenate(out); q = np.concatenate([q, q * [1, -1]]); x, a = q.T; ok = (ports(x, a) > 0.225) & ~((np.abs(a) > 0.63) & (np.abs(a) < 1.0) & (np.abs(x) < 1.36) & (np.min(np.abs(x[:, None] - np.array([-0.64, -0.02, 0.60, 1.22])), 1) < 0.01))
     inside = ((x - 0.45) / (1.7 * 0.425)) ** 2 + ((radius(x) * np.sin(a)) / (0.85 * 0.425)) ** 2 < 1.12; ok &= ~(inside & (np.cos(a) > 0)); ok &= rnd.uniform(0, 1, len(q)) > 0.012; q = q[ok]
-    _, first = np.unique(np.round(np.stack([q[:, 0] / 0.018, q[:, 1] * 0.8 / 0.018], 1)).astype(int), axis=0, return_index=True); return q[first]
+    _, first = np.unique(np.round(np.stack([q[:, 0] / 0.018, q[:, 1] * 0.8 / 0.018], 1)).astype(int), axis=0, return_index=True); q = q[first]
+    # Wo zwei Reihen sich treffen, bleibt nur ein Niet stehen
+    p = np.stack([q[:, 0], radius(q[:, 0]) * np.sin(q[:, 1]), radius(q[:, 0]) * np.cos(q[:, 1])], 1); cells = {}; stay = []
+    for i, c in enumerate(np.floor(p / 0.026).astype(int)):
+        c = tuple(c); near_ = [j for a in (-1, 0, 1) for d in (-1, 0, 1) for e in (-1, 0, 1) for j in cells.get((c[0] + a, c[1] + d, c[2] + e), ())]
+        if near_ and np.linalg.norm(p[near_] - p[i], axis=1).min() < 0.0235: continue
+        cells.setdefault(c, []).append(i); stay.append(i)
+    return q[stay]
 
 
 def stains(spots):
@@ -141,7 +148,7 @@ def bezel(b, q, s):
     x, y, z = q; tilt = 0.35; out = V(0, math.sin(tilt), math.cos(tilt) * s); up = V(0, math.cos(tilt), -math.sin(tilt) * s); mid = V(x, y, z * s); P = lambda m: Mesh(mid + m.p[:, :1] * V(1, 0, 0) * s + m.p[:, 1:2] * up + m.p[:, 2:3] * out, m.f)
     b.put(P(lathe([(0.232, -0.10), (0.232, 0.004), (0.226, 0.012), (0.203, 0.014), (0.199, 0.030), (0.192, 0.038), (0.172, 0.041), (0.164, 0.037), (0.159, 0.026), (0.156, 0.012), (0.156, -0.03)], 96, (0, 0, 0), "z")), PALE * 0.9, 0.0010, 0.25)
     t = np.arange(12) * TAU / 12 + 0.13; at = mid + np.cos(t)[:, None] * 0.2155 * V(1, 0, 0) + np.sin(t)[:, None] * 0.2155 * up + out * 0.0135; b.many(hexbolt(), at, np.repeat(out[None], 12, 0), np.full(12, 0.0088), rnd.uniform(0, TAU, 12), np.tile(DARK * 1.2, (12, 1)))
-    seal = np.linspace(0, TAU, 97); b.put(tri(tube(mid + np.cos(seal)[:, None] * 0.1575 * V(1, 0, 0) + np.sin(seal)[:, None] * 0.1575 * up + out * 0.024, np.full(97, 0.0055), 8)), DARK * 0.55)
+    b.put(P(lathe([(0.1575 + 0.0055 * math.cos(w), 0.024 + 0.0055 * math.sin(w)) for w in np.linspace(-0.6, math.pi + 0.6, 11)], 96, (0, 0, 0), "z")), DARK * 0.55)
 
 
 def tower(b):
@@ -184,7 +191,7 @@ def deckwork(b):
         for z in np.arange(-0.150, 0.151, 0.050):
             t = np.linspace(x0, x1, max(6, int((x1 - x0) / 0.05))); y = np.sqrt(radius(t) ** 2 - z ** 2) + 0.034 + 0.0015 * np.sin(t * 9 + z * 40); wide, high = 0.0195, 0.0085; long = [(t, y + s * high, np.full(len(t), z + w * wide)) for w, s in ((-1, -1), (-1, 0.8), (-0.85, 1), (0.85, 1), (1, 0.8), (1, -1))]; P = np.stack([np.stack(q, 1) for q in long], 1).reshape(-1, 3); n = len(t)
             F = [(i * 6 + j, i * 6 + (j + 1) % 6, i * 6 + 6 + (j + 1) % 6, i * 6 + 6 + j) for i in range(n - 1) for j in range(6)] + [(0, 5, 4, 3, 2, 1), tuple((n - 1) * 6 + j for j in range(6))]; m = tri(Mesh(P, F)); e = m.p[m.f]; m.f = m.f if np.cross(e[:, 1] - e[:, 0], e[:, 2] - e[:, 0])[np.abs(e.mean(1)[:, 1] - e[:, :, 1].max()) < 9, 1] @ (e.mean(1)[:, 1] - m.p[:, 1].mean() - (e.mean(1)[:, 0] - m.p[:, 0].mean()) * 0) > 0 else m.f[:, ::-1]; b.put(m, paint("#4a3a2a") * rnd.uniform(0.75, 1.25), 0.0010, 0.0, 0.05)
-            for q in np.arange(x0 + 0.05, x1, 0.21): b.many(rivet(8), [[q, math.sqrt(radius(q) ** 2 - z ** 2) + 0.0425, z]], [[0, 1, 0]], np.array([0.0055]), np.zeros(1), [DARK * 1.3])
+            for q in np.arange(x0 + 0.05, x1, 0.21): b.many(rivet(10), [[q, math.sqrt(radius(q) ** 2 - z ** 2) + 0.0425, z]], [[0, 1, 0]], np.array([0.0055]), np.zeros(1), [DARK * 1.3])
         for q in np.arange(x0 + 0.05, x1, 0.21): b.put(hose([tuple(skin(q, w, 0.012)[0]) for w in np.linspace(-0.27, 0.27, 9)], 0.0125, 24, 0, 8), DARK * 1.1, 0, 0.2)
     for x, z in ((2.28, 0.20), (2.28, -0.20), (-2.02, 0.17), (-2.02, -0.17)):   # Poller
         y = math.sqrt(radius(x) ** 2 - z ** 2); b.put(block((x, y + 0.004, z), (0.085, 0.012, 0.034), 0.005, (z / radius(x) * 1.0, 0, 0)), DARK * 1.2, 0, 0.3); [b.put(lathe([(0.024, 0), (0.020, 0.012), (0.017, 0.055), (0.021, 0.062), (0.026, 0.070), (0.025, 0.080), (0.012, 0.086), (0, 0.087)], 24, (x + w, y + 0.010, z)), DARK * 1.5) for w in (-0.045, 0.045)]

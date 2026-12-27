@@ -4,7 +4,7 @@ import * as T from '../vendor/three.js';
 import { ball, box, brass, can, cream, ring } from './forms.js';
 import { part, weld } from './models.js';
 import { named } from './polish.js';
-import { rich } from './shaders.js';
+import { rich, seaMaterial } from './shaders.js';
 
 const suit = '#c9622a', seam = '#8d3f1b', hood = '#22424c', coal = '#1c262c', skin = '#b98463';
 const A = new T.Vector3(), B = new T.Vector3(), C = new T.Vector3(), D = new T.Vector3(), M = new T.Matrix4(), N = new T.Matrix4(), Q = new T.Quaternion(), P = new T.Quaternion();
@@ -12,9 +12,16 @@ const capsule = (r, length, color, at, turn = [0, 0, 0], scale = [1, 1, 1]) => p
 const orb = (r, color, at, scale = [1, 1, 1]) => part(new T.SphereGeometry(r, 28, 20), color, { at, scale });
 const mesh = (parts, material) => new T.Mesh(weld(T.mergeGeometries(parts.map((g) => { g.deleteAttribute('uv'); return g; }))), material);
 
+/** Auf „Tiefsee“ ist die Maske wirklich durchsichtig: Im Glas spiegelt sich das Wasser, am oberen Rand die helle Oberfläche, dahinter liegt schwach das Gesicht */
+const GLASS = /* glsl */`
+  #ifdef RICH
+  { vec3 look_ = normalize(cameraPosition - vWorld), up_ = reflect(-look_, nw); float f_ = 0.05 + 0.95 * pow(1.0 - max(0.0, dot(look_, nw)), 4.0), film_ = texture2D(tRock, vStick.xy * 11.0).a, haze_ = smoothstep(0.45, 0.75, film_);
+    vec3 sky_ = waterColor(normalize(vec3(up_.x, abs(up_.y) * 0.8 + 0.12, up_.z))) * (1.1 + 1.5 * smoothstep(0.0, 0.8, up_.y)); float glow_ = smoothstep(0.004, 0.034, vStick.y - 0.052 + 0.25 * vStick.x);
+    diffuseColor = vec4(vec3(0.02, 0.05, 0.055), 0.40 + 0.40 * f_ + 0.10 * haze_ + 0.20 * glow_); metalnessFactor = 0.0; roughnessFactor = 0.10; totalEmissiveRadiance = sky_ * (0.16 + 0.75 * f_ + 0.62 * glow_ + 0.05 * haze_) * uDim; }
+  #endif`;
 /** boots: Füßlinge statt Flossen, die gibt es nur auf der Stufe „Tiefsee“ */
 export function createDiver({ whole = false, boots = false, dress = (m) => m } = {}) {
-  const cloth = dress(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.05 })), glass = new T.MeshStandardMaterial({ color: '#1d3a44', roughness: 0.05, metalness: 0.9, envMapIntensity: 2.2 });
+  const cloth = dress(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.05 })), glass = seaMaterial(new T.MeshStandardMaterial({ color: '#1d3a44', roughness: 0.05, metalness: 0.9, envMapIntensity: 2.2 }), { caustics: '0.0', fragment: GLASS, skin: '' });
   const group = new T.Group(), head = new T.Group(), arms = [-1, 1].map((s) => {
     const shoulder = new T.Group(), elbow = new T.Group(), wrist = new T.Group(); wrist.position.y = -0.093; elbow.add(wrist);
     shoulder.position.set(s * 0.098, 0.215, 0); elbow.position.y = -0.112; shoulder.rotation.order = 'ZXY';
@@ -51,7 +58,7 @@ export function createDiver({ whole = false, boots = false, dress = (m) => m } =
   let equipped = false;
   const equip = () => {
     if (rich.on && !equipped && named('yard-glove')) {
-      equipped = true; const add = (to, name) => { const m = new T.Mesh(named(name), cloth); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; to.add(m); return m; };
+      equipped = true; Object.assign(glass, { transparent: true, depthWrite: false, needsUpdate: true }); const add = (to, name) => { const m = new T.Mesh(named(name), cloth); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; to.add(m); return m; };
       for (const a of arms) add(a.wrist, 'yard-glove').scale.x = a.side;   // die Handfläche zeigt nach innen
       if (boots) for (const l of legs) { for (const m of l.foot.children) m.visible = false; add(l.foot, 'yard-boot'); }
     }

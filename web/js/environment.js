@@ -97,12 +97,22 @@ const VIEW = [[-5.6, -5.3, 1.9], [-3.1, -5.1, 1.9], [-1.0, -6.1, 1.3], [0.4, -7.
 const LANE = [[6.7, 8.9, 2.0]];   // hier gleitet die Kamera im Hauptmenü entlang, ein Blatt vor der Linse wäre ein riesiger Zacken im Bild
 const KEEP = [[...WRECK, 3.4], [WRECK[0] - 0.9, WRECK[1] + 2.4, 2.1], [WRECK[0] + 2.0, WRECK[1] + 2.9, 1.9], [WRECK[0] + 4.4, WRECK[1] + 1.8, 1.4], [5.0, -10.6, 3.9], [0, 13, 4.5], [-9.5, -10, 1.6], [-12, -8.4, 1.2], [10.5, -13, 1.8]];
 // Hier steht etwas: der Hof mit dem neuen Liegeplatz, Lager und Geräte rund ums Feld bei jeder Feldgröße [links, hinten, rechts, vorn]. Was dort wachsen würde, rückt nach außen
-const USED = [[0.8, -13.2, 6.2, -9.0], [-9.6, -6.95, -5.8, -6.2], [-1.0, -13.4, 1.0, -12.0], [1.45, -13.5, 2.05, -12.9], [-5.9, -8.4, 3.45, -4.6], [-7.2, -12.0, 0.2, -8.4], [-0.3, -11.7, 1.2, -10.2], [-4.75, -4.7, 4.5, 4.0], [4.4, -3.2, 5.55, 2.1], [-5.35, -0.6, -4.7, 0.05], [5.5, 0.1, 6.1, 0.8]];
+const USED = [[0.8, -13.2, 6.2, -9.0], [-9.6, -6.95, -5.8, -6.2], [-1.0, -13.4, 1.0, -12.0], [1.45, -13.5, 2.05, -12.9], [-5.9, -8.4, 3.45, -4.6], [-7.2, -12.0, 0.2, -8.4], [-0.3, -11.7, 1.2, -10.2], [-4.75, -4.7, 4.5, 4.0], [4.4, -3.2, 5.55, 2.1], [-5.35, -0.6, -4.7, 0.05], [5.5, 0.9, 6.7, 1.8]];
 const dummy = new T.Object3D();
 const smooth = T.MathUtils.smoothstep, clamp = T.MathUtils.clamp;
 const standard = (o) => new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, ...o });
 
+/** Wo etwas Schweres steht, ist der Sand eben: [x, z, Drehung, halbe Länge, halbe Tiefe, Stelle, deren Höhe gilt]. Sonst schwebten Beine und Steine auf der einen Seite und steckten auf der anderen im Grund */
+const LEVEL = [[...BERTHS[1].at, BERTHS[1].turn, 2.15, 1.27, -3.6, -9.8], [-1.78, -7.05, 0.08, 1.12, 0.70, 0.75, -7.25], [-4.72, -6.25, 0.04, 1.20, 0.80, -5.15, -7.30], [-4.25, -7.60, 0.05, 0.55, 0.42, -5.15, -7.30], [-5.15, -7.30, -0.22, 0.45, 0.45],
+  [-7.05, -6.55, -0.08, 0.95, 0.30], [-9.35, -6.65, -0.05, 0.95, 0.30], [-2.25, -8.24, -0.10, 1.00, 0.30, -2.25, -8.0], [-5.70, -8.28, -0.27, 1.00, 0.32, -5.15, -7.30], [-2.58, -5.60, 0, 0.70, 0.45, 0, -5.7], [0.45, -11.0, -0.12, 0.80, 0.56, 0.45, -10.95], [0.35, -9.70, 0, 0.32, 0.32, 0.35, -10.0], [1.75, -13.2, 0, 0.45, 0.45],
+  [-0.30, -5.80, 0, 1.60, 0.85, 0, -5.7], [0.75, -7.25, 0, 2.45, 0.65, 0.75, -7.25], [-0.85, -7.90, 0, 0.45, 0.30, 0.75, -7.25]].map(([x, z, turn, a, b, u = x, v = z]) => [x, z, Math.cos(turn), Math.sin(turn), a, b, wild(u, v)]);
 export function height(x, z) {
+  const h = wild(x, z); if (x < -11 || x > 4 || z < -14.5 || z > -4.2) return h;
+  let sum = h, all = 1; for (const [cx, cz, c, s, a, b, flat] of LEVEL) { const dx = x - cx, dz = z - cz, far = Math.hypot(Math.max(0, Math.abs(dx * c - dz * s) - a), Math.max(0, Math.abs(dx * s + dz * c) - b)); if (far < 0.9) { const w = (1 - far / 0.9) / (far + 1e-4); sum += flat * w; all += w; } }
+  return sum / all;
+}
+/** Der Meeresboden, wie ihn die Strömung geformt hat */
+function wild(x, z) {
   const r = Math.hypot(x, z), out = smooth(r, CLEAR, CLEAR + 12);
   const hills = Math.sin(x * 0.23 + 1) * Math.cos(z * 0.19) * 0.9 + Math.sin(x * 0.07 - z * 0.09) * 1.6
     + Math.sin(x * 0.51 + z * 0.33) * Math.sin(z * 0.47 - x * 0.2) * 0.45;
@@ -330,7 +340,7 @@ export class Environment {
     if (on && !this.wild) {
       this.wild = true;
       const big = this.crowds.filter((c) => c.mesh.userData.large).map((c) => ({ matrices: c.matrices, count: c.count, form: c.mesh.userData.form[0] }));
-      const list = lush(forms, { height, clear: CLEAR, rocks: big, stone: this.group.children.find((m) => m.userData.large).material, coral: this.coral, free: (x, z) => !KEEP.some(([kx, kz, r]) => Math.hypot(x - kx, z - kz) < r * 0.6) });
+      const list = lush(forms, { height, clear: CLEAR, used: (x, z) => USED.some(([a, b, c, d]) => x > a - 0.2 && x < c + 0.2 && z > b - 0.2 && z < d + 0.2), rocks: big, stone: this.group.children.find((m) => m.userData.large).material, coral: this.coral, free: (x, z) => !KEEP.some(([kx, kz, r]) => Math.hypot(x - kx, z - kz) < r * 0.6) });
       for (const mesh of list) { this.group.add(mesh); const c = new Crowd(mesh); c.level = undefined; this.crowds.push(c); }
       this.crisp = this.vents.map((v) => ({ mesh: v.mesh, old: v.mesh.geometry, form: 'chimney' }));
     }
@@ -460,7 +470,7 @@ export class Environment {
     // Kies und Muschelbruch
     const pebbles = new T.InstancedMesh(weld(rock(9, 2)), material, 900), tint = new T.Color();
     scatter(pebbles, 900, CLEAR - 1.2, 22, rnd, (o, i) => {
-      const s = 0.02 + Math.pow(rnd(), 3) * 0.11;
+      const { x, z } = o.position, s = (0.02 + Math.pow(rnd(), 3) * 0.11) * (USED.some(([a, b, c, d]) => x > a - 0.2 && x < c + 0.2 && z > b - 0.2 && z < d + 0.2) ? 0.25 : 1);   // zwischen Lager und Geräten nur kleine: Große steckten in den Sockeln
       o.scale.set(s * 1.3, s * 0.7, s);
       pebbles.setColorAt(i, tint.setHSL(0.08 + rnd() * 0.08, 0.15, 0.12 + rnd() * 0.26));
     }, { clump: 18, spread: 1.4, free: 0.5 });
@@ -502,7 +512,7 @@ export class Environment {
     const porous = `{ vec2 r = rockRelief(vWorld * 1.7, nw, 0.7); diffuseColor.rgb *= 0.65 + 0.7 * r.x; ${pale} }`;
     const tint = new T.Color(), young = random(29);
     // Tiefsee: Alles ist im Grund verwachsen. Unten liegt Sand in unregelmäßigen Zungen an, darüber setzt sich Schmutz ab
-    const rooted = ` { float grit_ = texture2D(tRock, vWorld.xz * 1.3 + vRaw.y).a * 0.6 + texture2D(tRock, vWorld.xz * 5.1 + vRaw.y * 3.0).a * 0.4, root_ = smoothstep(-0.012, 0.020, 0.085 * (grit_ - 0.18) - vRaw.y); vec3 out_ = pow(abs(vWorldNormal), vec3(4.0)); Skin sand_ = skin(SAND, vWorld * 1.1, out_ / (out_.x + out_.y + out_.z));
+    const rooted = ` { float grit_ = texture2D(tRock, vWorld.xz * 1.3 + vRaw.y).a * 0.6 + texture2D(tRock, vWorld.xz * 5.1 + vRaw.y * 3.0).a * 0.4, root_ = smoothstep(-0.012, 0.020, 0.085 * (grit_ - 0.18) - vRaw.y), perch_ = above(); perch_ = smoothstep(0.35, 0.75, perch_) * step(perch_, 8.9); root_ *= 1.0 - perch_; if (perch_ > 0.5 && vRaw.y < -0.03) discard; vec3 out_ = pow(abs(vWorldNormal), vec3(4.0)); Skin sand_ = skin(SAND, vWorld * 1.1, out_ / (out_.x + out_.y + out_.z));
       diffuseColor.rgb *= mix(0.50, 1.0, smoothstep(0.0, 0.17, vRaw.y)); diffuseColor.rgb = mix(diffuseColor.rgb, sand_.color * 0.80, root_ * 0.95); nw = normalize(mix(nw, vec3(0.0, 1.0, 0.0) + sand_.slope, root_ * 0.65)); roughnessFactor = mix(roughnessFactor, 0.96, root_); }`;
     const add = (geometry, first, colors, near, far, scale, { extra = {}, material = {}, group = {}, sink = 0, cast = true, tall = false, form = null, polyps = 0 } = {}) => {
       const count = first + Math.ceil(first * 0.6 / 4) * 4, since = new Float32Array(count);

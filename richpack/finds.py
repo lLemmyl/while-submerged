@@ -102,13 +102,23 @@ def body(outline, rings, sides, nose, end, gill, mouth, eye, flat=0.20, power=2.
     p, q = np.concatenate(P), np.concatenate(H); f = grid(rings, sides, True) + [tuple(range(sides))[::-1], tuple(range((rings - 1) * sides, rings * sides))]; m = Mesh(p, f); m.f = np.array([t for g in f for t in ([(g[0], g[i], g[i + 1]) for i in range(1, len(g) - 1)])]); big = max(q[:, 0]); y = p[:, 1]; z = p[:, 2]; side = np.abs(p[:, 0]) / (q[:, 2] + 1e-9)
     slot = gill - 0.55 * (y / big) ** 2 * big * 0.5 + 0.10 * y; ahead = z - slot; cover = smooth(ahead, 0.0, 0.0035) * smooth(ahead, big * 0.75, 0.004) * smooth(side, 0.25, 0.7) * smooth(y, big * 0.85, big * 0.45); d = 0.055 * big * cover * dents
     pre = z - (gill + big * 0.38) + 0.25 * (y / big) ** 2 * big; d -= 0.018 * big * np.exp(-(pre / (0.035 * big)) ** 2) * smooth(side, 0.4, 0.8) * (y < big * 0.25) * dents
-    ym = mouth[0] - (nose - z) * 0.35; lip = np.exp(-((y - ym) / (0.05 * big)) ** 2) * smooth(z, nose - mouth[1], nose - mouth[1] * 0.75); d -= 0.075 * jaw * big * lip * dents; d += 0.016 * jaw * big * np.exp(-((np.abs(y - ym) - 0.10 * big) / (0.06 * big)) ** 2) * smooth(z, nose - mouth[1], nose - mouth[1] * 0.6)
+    ym = mouth[0] - (nose - z) * 0.35; lip = np.exp(-((y - ym) / (0.05 * big)) ** 2) * smooth(z, nose - mouth[1], nose - mouth[1] * 0.75) * (0.30 + 0.70 * smooth(nose - z, 0.0015, 0.0100));   # vorn ist das Maul stumpf, nicht zum Schnabel gekniffen
+    d -= 0.075 * jaw * big * lip * dents; d += 0.016 * jaw * big * np.exp(-((np.abs(y - ym) - 0.10 * big) / (0.06 * big)) ** 2) * smooth(z, nose - mouth[1], nose - mouth[1] * 0.6)
     far = np.hypot(z - eye[0], y - eye[1]) / eye[2]; d += (0.10 * np.exp(-((far - 1.12) / 0.20) ** 2) - 0.22 * smooth(far, 1.05, 0.7)) * eye[2] * (side > 0.3)
     line = y - (0.30 * big * smooth(z, end, gill) + 0.01 * big); lateral = np.exp(-(line / (0.028 * big)) ** 2) * (z < gill); d -= 0.008 * big * lateral; push(m, d)
     return m, {"z": m.p[:, 2], "y": m.p[:, 1], "h": q[:, 0], "up": q[:, 1], "gill": ahead, "slot": np.exp(-((ahead + 0.001) / (0.022 * big)) ** 2) * smooth(side, 0.25, 0.6) * (y < big * 0.8), "lip": lip, "eye": far, "line": lateral, "side": side, "big": big}
 
 
-def eyes(out, place, r, iris, ring="#d9c48a", pupil=0.52, bulge=0.55, level=4):
+def eyes(out, place, r, iris, ring="#d9c48a", pupil=0.52, bulge=0.55, level=4, skin=None):
+    if skin is not None:   # Ringe genau an der Pupille entlang, sonst wird ihr Rand zackig. Das Auge schaut dorthin, wohin die Haut an dieser Stelle zeigt
+        at = np.array([0, 0.16, 0.32, 0.44, pupil - 0.012, pupil + 0.012, pupil + 0.05, pupil + 0.10, 0.76, 0.84, 0.90, 0.95, 0.985]); n = 28 if level < 5 else 64; a = np.arange(n) * TAU / n
+        for s in (-1, 1):
+            goal = np.array([s * place[0], place[1], place[2]]); near = np.argsort(((skin.p - goal) ** 2).sum(1) + 9 * (skin.p[:, 0] * s < 0))[:60]; raw = normals(skin)[near].mean(0); raw /= np.linalg.norm(raw); out_ = raw * (1 if raw[0] * s > 0 else -1); fwd = np.cross((0, 1, 0), out_); fwd /= np.linalg.norm(fwd); high = np.cross(out_, fwd); p, c, f = [], [], []
+            for i, far in enumerate(at):
+                up, turn = np.sin(a) * far, np.cos(a) * far; p.append(goal + r * (np.outer(up, high) + np.outer(turn, fwd) + out_ * (math.sqrt(1 - far * far) - 0.34) * bulge)); ray = noise(np.stack([np.cos(a) * 6 + far * 2, np.sin(a) * 6, far * 5 + 0 * a], 1), 3); dot = noise(np.stack([np.cos(a) * 17, np.sin(a) * 17, far * 14 + 0 * a], 1), 5)
+                tone = lerp(rgb(iris), rgb(ring), np.array(math.exp(-((far - pupil - 0.05) / 0.045) ** 2)))[None] * (0.80 + 0.45 * ray + 0.25 * dot)[:, None] * (1 - 0.30 * smooth(np.sin(a), 0.2, 1.0) * (far > pupil))[:, None]; dark = float(smooth(np.array([far]), 0.80, 0.93)[0]); tone = lerp(tone, rgb("#15100c"), np.array(dark)); c.append(np.where(far < pupil, rgb("#020203"), tone) * np.ones((n, 1)))
+            f = grid(len(at), n, True); f = f if np.dot(np.cross(p[1][1] - p[2][0], p[1][0] - p[2][0]), raw) < 0 else [g[::-1] for g in f]; out.add(Mesh(np.concatenate(p), f), np.concatenate(c), 3 / 255)
+        return
     for s in (-1, 1):
         m = ball(level); q = m.p.copy(); out_ = q[:, 0] * s; far = np.sqrt(np.clip(1 - out_ ** 2, 0, 1)); front = out_ > 0; c = lerp(rgb(iris), rgb(ring), np.exp(-((far - pupil - 0.07) / 0.05) ** 2)); streak = 0.75 + 0.35 * noise(np.stack([np.arctan2(q[:, 1], q[:, 2]) * 9, far * 3, far * 0], 1), 3); c = c * streak[:, None]
         c = np.where((far < pupil)[:, None], rgb("#030304"), c); c = lerp(c, rgb("#120c08"), smooth(far, 0.80, 0.94)); c = np.where(front[:, None], c, rgb("#120c08")); m.p = np.stack([q[:, 0] * bulge, q[:, 1], q[:, 2]], 1) * r + np.array([s * place[0], place[1], place[2]]); out.add(m, c)
@@ -118,7 +128,7 @@ def fish(key, outline, look, gill, mouth, eye, iris, fins, rings=64, sides=44, n
     out = Paint(); nose = max(r[0] for r in outline) if nose is None else nose; end = min(r[0] for r in outline) if end is None else end; m, w = body(outline, int(rings * 1.6), int(sides * 1.6), nose, end, gill, mouth, eye, **more); c = look(w); q_ = m.p; big = noise(q_ * 21, 3)[:, None]; mid = noise(q_ * 58 + 5, 3)[:, None]; tiny = noise(q_ * 170 + 9, 2)[:, None]   # lebendige Haut: Flecken, Farbpunkte, dunkler Rücken, blasser Bauch, Blut an den Kiemen
     grey = (c @ [0.3, 0.55, 0.15])[:, None]; c = c + (grey * [[0.90, 1.0, 1.02]] - c) * (0.12 + 0.34 * np.clip(big + 0.1, 0, 1)); c = c * (0.92 + 0.24 * mid + 0.16 * tiny) * (1 - 0.46 * smooth(w["up"], 0.45, 1.0))[:, None]; c = c + (grey * 1.15 + 0.05 - c) * (0.38 * smooth(w["up"], -0.35, -1.0))[:, None]; c = c * lerp(np.ones(3), np.array([1.05, 0.72, 0.66]), 0.5 * w["slot"])
     c = c * (1 - 0.55 * w["slot"] - 0.60 * np.clip(w["lip"], 0, 1))[:, None]
-    out.add(m, c, np.maximum(cheek * smooth(w["eye"], 0.95, 1.15), smooth(w["gill"], 0.002, -0.006) * 0.9) + 0.25 * (w["gill"] > 0) * smooth(w["eye"], 1.5, 2.2)); at = spline(outline, np.array([eye[0]]))[0]; x = at[0] * (1 - ((eye[1] - (at[1] + at[2]) / 2) / ((at[1] - at[2]) / 2)) ** 2) ** 0.5; eyes(out, (x * 0.93, eye[1], eye[0]), eye[2], iris, level=4 if rings < 70 else 5, **(gaze or {})); edge = lambda z, side: spline(outline, np.array([z]))[0][1 if side > 0 else 2] * 0.965
+    out.add(m, c, 0.030 + 0.97 * np.maximum(cheek * smooth(w["eye"], 0.95, 1.15), smooth(w["gill"], 0.002, -0.006) * 0.9) + 0.24 * (w["gill"] > 0) * smooth(w["eye"], 1.5, 2.2)); at = spline(outline, np.array([eye[0]]))[0]; x = at[0] * (1 - ((eye[1] - (at[1] + at[2]) / 2) / ((at[1] - at[2]) / 2)) ** 2) ** 0.5; eyes(out, (x * 0.985, eye[1], eye[0]), eye[2], iris, skin=m, level=4 if rings < 70 else 5, **(gaze or {})); edge = lambda z, side: spline(outline, np.array([z]))[0][1 if side > 0 else 2] * 0.965
     fins(out, edge, lambda z: spline(outline, np.array([z]))[0][0]); m, c, s = out.done(); m.f = np.array([t for g in m.f for t in ([(g[0], g[i], g[i + 1]) for i in range(1, len(g) - 1)])]); store(key, m, c, reach=reach, scaly=s)
 
 
@@ -206,7 +216,7 @@ def make_clown(key):
     # Bewegung nach derselben Formel wie im Spiel (clown() in residents.js): Nur die Brustflossen fächeln. Vom nächsten Nachbarn abgeschaut gerieten sie sonst in den Körper
     d = dict(np.load(f"{TARGET}/{key}.npz")); x, y, z = d["p"].astype(float).T; wing = (np.abs(x) > 0.0485) & (z < 0.06) & (z > -0.08); far = np.abs(x) - 0.048; still = np.zeros_like(x)
     d["a_aBend"] = np.where(wing[:, None], np.stack([np.sign(x) * 0.35 * far, still, 0.9 * far, np.where(x > 0, 0, 2.6)], 1), np.stack([0.045 * smooth(z, 0.10, -0.22) + 0.010 * smooth(z, 0.08, 0.17), still, still, -z * 8], 1)).astype(np.float32)
-    d["scaly"] = np.where(d["scaly"] < 0.01, 0.0045 + 0.5 * d["scaly"], d["scaly"] * 0.5); np.savez(f"{TARGET}/{key}.npz", **d)
+    d["scaly"] = np.where(np.abs(d["scaly"] - 3 / 255) < 1e-4, 3 / 255, np.where(d["scaly"] < 0.01, 0.0045 + 0.5 * d["scaly"], d["scaly"] * 0.5)); np.savez(f"{TARGET}/{key}.npz", **d)
 
 
 

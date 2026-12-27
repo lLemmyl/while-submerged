@@ -1023,6 +1023,7 @@ export class Scene {
       this.crystals, this.shells, this.lids, this.pearls];
     for (const b of batches) b.begin();
     const hover = this.hover = this.pointer ? this.cellAt(this.pointer.x, this.pointer.y) : null;
+    const guest = rich.on && this.visitors?.size.chest > 0 && s.sea?.kind === 'chest' ? s.sea.x + s.sea.y * n : -1;   // Tiefsee: Wo die Truhe steht, macht das Feld ihr Platz
     for (let i = 0; i < n * n; i++) {
       const x = i % n, y = Math.floor(i / n), [wx, wz] = this.place(x, y);
       const [kind, t0, heat0, heatT, rate, freq] = s.cells[i];
@@ -1036,7 +1037,7 @@ export class Scene {
       const rise = clamp((now - this.births[i]) / 0.7, 0, 1), up = 1 - (1 - rise) ** 3;
       if (rise <= 0) continue;
       const ty = (up - 1) * 1.4;
-      const pop = clamp((now - this.born[i]) / 0.35, 0, 1), spring = 1 - Math.pow(1 - pop, 3) * Math.cos(pop * 7);
+      const pop = clamp((now - this.born[i]) / 0.35, 0, 1), room = i === guest ? Math.max(0, 1 - this.visitors.size.chest * 1.6) : 1, spring = Math.max(1e-4, (1 - Math.pow(1 - pop, 3) * Math.cos(pop * 7)) * room);
       const age = Math.max(0, clock - t0);
       let gauge = -1, pips = 0, near = 0;
       const ring = color;
@@ -1044,8 +1045,8 @@ export class Scene {
       if (kind === 'n') {
         const ripe = this.refills.size ? Math.min(clamp(age / T0.nodule, 0, 1), this.refilled(i, now)) : clamp(age / T0.nodule, 0, 1);
         for (const [k, [ox, oz, r, a, b]] of this.seeds[i].entries()) {
-          const g = clamp(ripe * 1.6 - k * 0.15, 0, 1), size = r * (0.25 + 0.75 * g);
-          if (g <= 0) continue;
+          const g = clamp(ripe * 1.6 - k * 0.15, 0, 1), size = r * (0.25 + 0.75 * g) * room;
+          if (g <= 0 || room <= 0) continue;
           const glow = ripe >= 1 ? 1 : 0.35;
           this.nodules.add(wx + ox, ty + TOP + size * 0.62, wz + oz, a, b, 0, size, size * 0.8, size,
             color.setRGB(0.07 + 0.2 * glow, 0.08 + 0.1 * glow, 0.1 + 0.02 * glow));
