@@ -2,7 +2,7 @@
 // Adas Muscheln sind dieselben wie auf dem Feld, mit Perlmutt und Mantel, und über der Werkbank hängt richtiges Segeltuch.
 import * as T from '../vendor/three.js';
 import { brass, ring, rope } from './forms.js';
-import { strut } from './models.js';
+import { strut, toys } from './models.js';
 import { named, refined } from './polish.js';
 import { seaMaterial } from './shaders.js';
 import { DEEP, LOW, PEARL, pearlMaterial, shellBowl, shellLid, shellMaterial, shellTone } from './shell.js';
@@ -133,12 +133,16 @@ export function bunting() {
 }
 
 export class Finery {
-  constructor(yard, steel) { this.group = new T.Group(); this.steel = steel; yard.add(this.group); }
+  constructor(yard, steel, raw) { this.group = new T.Group(); this.steel = steel; this.raw = raw; yard.add(this.group); }
 
   /** things: was gerade im Hof steht */
   set(things) {
     for (const m of [...this.group.children]) { m.removeFromParent(); m.dispose?.(); }
     const bench = things.find((t) => t.sight === 'bench');
+    for (const thing of things) {
+      this.raw(thing);
+      for (const [color, matrix] of thing.toys) { const [dome, glass] = toys.dome(); for (const [g, m] of [[toys.make(color), this.steel], [dome, glass]]) { const mesh = new T.Mesh(g, m); mesh.applyMatrix4(placed(thing).multiply(matrix)); if (g === dome) mesh.translateZ(0.21 * mesh.scale.z); else mesh.castShadow = mesh.receiveShadow = true; this.group.add(mesh); } }
+    }
     for (const thing of things) if (thing.sight === 'mussels') this.shells(placed(thing));
     for (const thing of things) for (const [name, at = [0, 0, 0], turn = 0, color] of MADE[thing.sight] ?? []) {
       const mesh = new T.Mesh(made(name, color), this.steel); mesh.applyMatrix4(placed(thing).multiply(new T.Matrix4().makeRotationY(turn).setPosition(...at))); mesh.castShadow = mesh.receiveShadow = true; this.group.add(mesh);

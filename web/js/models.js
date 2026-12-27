@@ -1,6 +1,7 @@
 // Alle 3D-Modelle entstehen hier im Code, es gibt keine Modelldateien.
 import * as T from '../vendor/three.js';
 import { gear, TURN, turning } from './gear.js';
+import { heroBlades, heroGear, heroHull, heroToy } from './hero.js';
 import { LAMPS, PAINTS, STICKERS } from './look.js';
 import { bulbs, CONE_FRAGMENT, CONE_VERTEX, LED_FRAGMENT, LED_VERTEX, MARK_FRAGMENT, GEAR, RAY_VERTEX, seaMaterial, uniforms } from './shaders.js';
 
@@ -264,6 +265,7 @@ export function dress(look, levels) {
   if (p.dressed === key) return false;
   const parts = [...gear(levels), ...stickerParts(look.sticker).map((g) => turning(g))], old = p.details;
   p.details = parts.length ? T.mergeGeometries([p.bare, weld(T.mergeGeometries(parts))]) : p.bare;
+  p.details.userData.better = () => heroGear([weld(T.mergeGeometries([...gear(levels, 3), ...stickerParts(look.sticker).map((g) => turning(g))])), ...holder()].filter((g) => g.attributes.position?.count));
   if (old !== p.bare) old.dispose();
   p.dressed = key;
   return true;
@@ -273,7 +275,10 @@ export const droneDetails = () => droneParts().details;
 /** Eine Drohne als ein einziges Netz, für die Reihe neben der Meridian */
 /** Gewölbte Streuscheibe eines Scheinwerfers, schaut nach +z */
 export const lens = (r, color, at, turn = [0, 0, 0]) => part(new T.SphereGeometry(r, 30, 9, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI / 2).scale(1, 1, 0.22), color, { at, turn });
+/** Auf „Ultra Ultra“ steht dort die echte Drohne (hero.js). Beim Bauen bleibt dann nur ihr Platz: Nullpunkt und drei Achsen */
+export const toys = { mark: false, dome: () => [droneParts().dome, droneParts().domeMaterial], make: (color) => heroToy(color, holder()) };
 export function toyDrone(color) {
+  if (toys.mark) { const g = new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute([0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1], 3)); g.setAttribute('normal', g.attributes.position.clone()); g.userData.toy = color; return g; }
   const p = droneParts(), hull = p.hull.toNonIndexed(), tint = new T.Color(color), c = hull.attributes.color;
   for (let i = 0; i < c.count; i++) c.setXYZ(i, tint.r, tint.g, tint.b);
   const bare = p.bare.toNonIndexed(); bare.deleteAttribute('aTurn');
@@ -293,6 +298,8 @@ function cluster() {
   });
   return T.mergeGeometries(all);
 }
+/** Das Gehäuse für hero.js, in einem Stück */
+export const holder = () => [weld(T.mergeGeometries(housing('#1a2732', '#8ea4b1').map((g) => { const q = g.index ? g.toNonIndexed() : g; q.deleteAttribute('uv'); return q; })))];
 /** Gehäuse dazu: Topf mit Kühlrippen, gelochte Blende, Rand mit Schrauben */
 function housing(dark, steel) {
   const flat = [Math.PI / 2, 0, 0], brass = '#b98a3a', plate = new T.Shape().absarc(0, 0, 0.0640, 0, Math.PI * 2), p = [];
@@ -377,7 +384,7 @@ function droneParts() {
       uniforms: { uTime: uniforms.uTime, uRich: uniforms.uRich, tSand: uniforms.tSand, uTint: { value: new T.Color(1, 0.9, 0.66) } }, transparent: true,
       depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide }),
   };
-  shared.details = shared.bare;
+  shared.details = shared.bare; shared.hull.userData.better = heroHull; shared.blades.userData.better = heroBlades; shared.bare.userData.better = () => heroGear(holder());
   return shared;
 }
 

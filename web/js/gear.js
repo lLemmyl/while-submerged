@@ -1,7 +1,7 @@
 // Was man der Drohne an gekauften Upgrades ansieht. Jedes Teil sitzt auf einer Halterung mit Schrauben, hat sein Kabel und seinen eigenen
 // Platz, auch wenn alles gekauft ist. Alles wird Teil ihrer Form und kostet kein weiteres Netz: Was sich dreht, dreht der Shader (aTurn).
 import * as T from '../vendor/three.js';
-import { cylinder, drillBit, lump, part, strut, weld } from './models.js';
+import { cylinder as round, drillBit, lump, part, strut, weld } from './models.js';
 
 const dark = '#1a2732', steel = '#8ea4b1', brass = '#c2913f', rubber = '#141b20', copper = '#b8693a', along = [Math.PI / 2, 0, 0], PI = Math.PI;
 /** Halbmesser des Rumpfs an der Stelle z, wie sein Profil in models.js */
@@ -10,7 +10,7 @@ const radius = (z) => { const k = HULL.findIndex(([at]) => at > z), [a, r] = HUL
 /** Punkt auf dem Rumpf: a = Winkel von oben zur Seite, out = so weit darüber */
 const on = (z, a, out = 0) => { const r = radius(z) + out; return [Math.sin(a) * r, Math.cos(a) * r, z]; };
 const glow = (hex, k) => new T.Color(hex).multiplyScalar(k), V = (p) => new T.Vector3(...p);
-const lathe = (rows, sides = 18) => new T.LatheGeometry(rows.map(([r, y]) => new T.Vector2(r, y)), sides);
+const turnedOn = (rows, sides = 18) => new T.LatheGeometry(rows.map(([r, y]) => new T.Vector2(r, y)), sides);
 
 /** Bewegung eines Teils: speed über 0 dreht um z durch [x, y], unter 0 um y durch [x, z], unter −5 schwenkt es nur hin und her */
 export const TURN = { vertexHead: 'attribute vec3 aTurn;', vertex: /* glsl */`if (aTurn.x != 0.0) {
@@ -26,14 +26,16 @@ export function turning(g, motion) {
   return g;
 }
 
-export function gear(levels) {
+/** fine: so viel mal runder als sonst, für die Stufe „Ultra Ultra“ */
+export function gear(levels, fine = 1) {
+  const cylinder = (a, b, h, sides = 20, ...more) => round(a, b, h, sides > 6 ? sides * fine : sides, ...more), lathe = (rows, sides = 18) => turnedOn(rows, sides * fine);
   const parts = [], count = (key, most) => Math.min(levels[key] ?? 0, most), has = (key, least = 1) => (levels[key] ?? 0) >= least;
   let spin;   // gilt für alles, was gerade gebaut wird
   const put = (g) => parts.push(turning(g.index ? g.toNonIndexed() : g, spin)), add = (g, color, at = [0, 0, 0], turn = [0, 0, 0], scale) => put(part(g, color, { at, turn, scale }));
-  const rod = (a, b, r, color, sides = 8, r1 = r) => put(strut(a, b, r, color, sides, r1));
-  const ring = (r, thick, color, at, turn, arc = PI * 2, steps = 22) => add(new T.TorusGeometry(r, thick, thick < 0.0035 ? 4 : thick < 0.006 ? 5 : 7, steps, arc), color, at, turn);
-  const cable = (points, r = 0.0042, color = rubber) => add(new T.TubeGeometry(new T.CatmullRomCurve3(points.map(V)), points.length * 4, r, 5), color);
-  const box = (w, h, d, color, at, turn, round = 0.004) => add(Math.min(w, h, d) < 0.0085 ? new T.BoxGeometry(w, h, d) : new T.RoundedBoxGeometry(w, h, d, 1, Math.min(round, w / 2.2, h / 2.2, d / 2.2)), color, at, turn);
+  const rod = (a, b, r, color, sides = 8, r1 = r) => put(strut(a, b, r, color, sides * fine, r1));
+  const ring = (r, thick, color, at, turn, arc = PI * 2, steps = 22) => add(new T.TorusGeometry(r, thick, (thick < 0.0035 ? 4 : thick < 0.006 ? 5 : 7) * (fine > 1 ? 2 : 1), steps * fine, arc), color, at, turn);
+  const cable = (points, r = 0.0042, color = rubber) => add(new T.TubeGeometry(new T.CatmullRomCurve3(points.map(V)), points.length * 4 * fine, r, 5 * (fine > 1 ? 2 : 1)), color);
+  const box = (w, h, d, color, at, turn, soft = 0.004) => add(Math.min(w, h, d) < 0.0085 && fine < 2 ? new T.BoxGeometry(w, h, d) : new T.RoundedBoxGeometry(w, h, d, fine, Math.min(soft, w / 2.2, h / 2.2, d / 2.2)), color, at, turn);
   /** Fußplatte auf dem Rumpf mit Schrauben an den Ecken */
   const plate = (z, a, w, long, color = dark) => {
     box(w, 0.0084, long, color, on(z, a, 0.003), [0, 0, -a]);

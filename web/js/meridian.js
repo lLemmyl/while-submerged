@@ -1,7 +1,7 @@
 // Die Meridian: das alte U-Boot neben dem Spielfeld. Mit jedem Abschnitt der Missionen verändert sich hier genau das, was
 // der Logbuch-Eintrag in game/story.py erzählt. Wer dort einen Abschnitt ändert, ändert ihn hier mit (test_the_meridian_knows_every_chapter).
 import * as T from '../vendor/three.js';
-import { cylinder, part, random, strut, toyDrone, weld } from './models.js';
+import { cylinder, part, random, strut, toyDrone, toys, weld } from './models.js';
 import { cabins, panes } from './cabins.js';
 import { cleft, crevice, gemstone } from './crevice.js';
 import { DISH, dishHead, dishMount, lampBeam, lampGlass, lampHead, lampMounts, LAMPS, patch, sweep } from './fixtures.js';
@@ -545,7 +545,12 @@ export class Meridian {
 
   /** Dieselben Formen in ihren eigenen Maßen, für richpack/polish.py und finery.js */
   raw(thing) {
-    return thing.raw ??= Object.fromEntries(Object.entries(thing.make(this.env)).filter(([, parts]) => parts.length).map(([name, parts]) => [name, weld(bare(thing, name, weld(T.mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)).map((g) => { g.deleteAttribute('uv'); return g; })))))]));
+    if (thing.raw) return thing.raw;
+    toys.mark = true; const made = thing.make(this.env); toys.mark = false; thing.toys = [];
+    for (const parts of Object.values(made)) for (const g of parts.filter((q) => q.userData.toy)) {   // hier steht eine kleine Drohne, siehe Finery
+      const p = g.attributes.position, [o, x, y, z] = [0, 1, 2, 3].map((i) => new T.Vector3().fromBufferAttribute(p, i)); thing.toys.push([g.userData.toy, new T.Matrix4().makeBasis(x.sub(o), y.sub(o), z.sub(o)).setPosition(o)]); parts.splice(parts.indexOf(g), 1);
+    }
+    return thing.raw = Object.fromEntries(Object.entries(made).filter(([, parts]) => parts.length).map(([name, parts]) => [name, weld(bare(thing, name, weld(T.mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)).map((g) => { g.deleteAttribute('uv'); return g; })))))]));
   }
 
   paint(name, where) { return where === 'boat' && name === 'steel' ? this.fittings : this.materials[name]; }
@@ -567,7 +572,7 @@ export class Meridian {
 
   /** Ultra Ultra: Muscheln und Segeltuch in echt, siehe finery.js */
   refine(on) {
-    if (on && !this.finery) { this.finery = new Finery(this.yard, this.env.steel); if (this.things) this.finery.set(this.things); }
+    if (on && !this.finery) { this.finery = new Finery(this.yard, this.env.steel, (thing) => this.raw(thing)); if (this.things) this.finery.set(this.things); }
     if (on && !this.fins) { this.stand = { legs: fitting('legs', this.fittings), saddles: fitting('saddles', this.fittings) }; this.boat.add(this.fins = fitting('planes', this.hull), ...Object.values(this.stand)); const { ship, propeller } = this; ship.geometry.userData.better = () => trimmed(ship.geometry); propeller.geometry.userData.better = screw; }
     this.fine = on; this.propeller.visible = on || this.now.spin > 0; if (this.fins) { this.fins.visible = on; for (const [name, mesh] of Object.entries(this.stand)) mesh.visible = on && this.fitted(name); }
     if (on && !this.rails) this.boat.add(this.rails = towerFittings(this.fittings), this.bunting = bunting());

@@ -66,7 +66,7 @@ export function polish(root, on, full = (o) => o.geometry) {
     if (!on) { const old = plain.get(o.geometry); if (old) o.geometry = old; return; }
     if (plain.has(g)) return;
     let better = fine.get(g);
-    if (better === undefined) { better = g.userData.better?.() ?? unpack(g); fine.set(g, better); if (better) { plain.set(better, g); fresh++; } }
+    if (better === undefined) { better = g.userData.better?.(); if (better) { const b = better; g.addEventListener('dispose', () => b.dispose()); } else better = unpack(g); fine.set(g, better); if (better) { plain.set(better, g); fresh++; } }
     if (better) o.geometry = better;
   });
   return fresh;

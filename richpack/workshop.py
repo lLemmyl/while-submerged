@@ -433,4 +433,4 @@ def make_screw():
     b.store("screw", 70000, 0.12)
 
 
-for job in d.JOBS or ["bench", "shelf", "board", "container", "tower", "planes", "screw", "legs", "saddles"]: globals()[f"make_{job}"]()
+for job in [j for j in d.JOBS if j != "nothing"] if d.JOBS else ["bench", "shelf", "board", "container", "tower", "planes", "screw", "legs", "saddles"]: globals()[f"make_{job}"]()
