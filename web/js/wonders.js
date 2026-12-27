@@ -1,6 +1,7 @@
 // Tageszeit und seltene große Momente im Meer. Beides ist nur schön: Es ändert nichts am Spiel, man verpasst nichts, und
 // das Feld bleibt immer gut zu sehen. Hier entstehen Faktoren für das Licht, surroundings.js rechnet sie in Wasser, Sonne und Leuchten ein.
 import * as T from '../vendor/three.js';
+import { named } from './polish.js';
 import { ERUPTION_SECONDS, Eruption } from './eruption.js';
 import { PLANKTON_SECONDS, Plankton } from './plankton.js';
 import { uniforms } from './shaders.js';
@@ -61,8 +62,8 @@ export class Wonders {
   escort() {
     const count = 34, dice = (i, k) => { const x = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return x - Math.floor(x); }, tone = new T.Color();
     this.pilots = new T.InstancedMesh(this.environment.fishMesh.geometry, this.environment.fishMesh.material, count);
-    this.mates = Array.from({ length: count }, (_, i) => { this.pilots.setColorAt(i, tone.set(i % 4 ? '#d9e8ea' : '#ffcf5a').multiplyScalar(0.8 + 0.4 * dice(i, 1))); const under = i < 12; return { along: under ? 0.14 + 0.35 * dice(i, 2) : 0.02 + 0.62 * dice(i, 2), turn: under ? -1.9 + 1.0 * dice(i, 3) : 0.1 + 2.6 * dice(i, 3), far: 1.32 + 0.55 * dice(i, 4) ** 2, size: 0.42 + 0.30 * dice(i, 5), seed: dice(i, 6) * 6.283 }; });
-    const { fishMesh } = this.environment; this.pilots.userData.fine = () => { const k = this.environment.kinds?.[1]; return k ? [k.geometry, k.material] : [fishMesh.geometry, fishMesh.material]; };   // Tiefsee: echte Füsiliere statt der einfachen Form
+    this.mates = Array.from({ length: count }, (_, i) => { this.pilots.setColorAt(i, tone.set('#d9e8ea').multiplyScalar(0.8 + 0.4 * dice(i, 1))); const under = i < 12; return { along: under ? 0.14 + 0.35 * dice(i, 2) : 0.02 + 0.62 * dice(i, 2), turn: under ? -1.9 + 1.0 * dice(i, 3) : 0.1 + 2.6 * dice(i, 3), far: 1.32 + 0.55 * dice(i, 4) ** 2, size: 0.42 + 0.30 * dice(i, 5), seed: dice(i, 6) * 6.283 }; });
+    const { fishMesh } = this.environment; this.pilots.userData.fine = () => { const k = this.environment.kinds?.[1]; return k ? [named('pilot') ?? k.geometry, k.material] : [fishMesh.geometry, fishMesh.material]; };   // Tiefsee: gebänderte Lotsenfische mit der Haut der Füsiliere
     this.pilots.visible = false; this.pilots.frustumCulled = false; this.group.add(this.pilots);
   }
 

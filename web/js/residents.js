@@ -321,7 +321,7 @@ export class Residents {
     this.add('first_move', crab(), crabs.length, (i, time, life, dt) => {
       const c = crabs[i], fear = this.fear(c.at.x, c.at.z, 2.4), near = this.near.reduce((a, b) => (a && Math.hypot(a[0] - c.at.x, a[1] - c.at.z) < Math.hypot(b[0] - c.at.x, b[1] - c.at.z) ? a : b), null);
       c.step(dt, fear, near && (near[0] - c.at.x) * c.to.x + (near[1] - c.at.z) * c.to.z > 0 ? -1 : 1);
-      dummy.position.set(c.at.x, ground(c.at.x, c.at.z) + (rich.on ? -0.007 : 0.012) - 0.055 * c.duck, c.at.z);
+      dummy.position.set(c.at.x, ground(c.at.x, c.at.z) + (rich.on ? -0.032 : 0.012) - 0.055 * c.duck, c.at.z);
       dummy.rotation.set((ground(c.at.x, c.at.z - 0.1) - ground(c.at.x, c.at.z + 0.1)) * 5, c.yaw, 0);
       life[0] = time * 15 + i * 3; life[1] = Math.min(1.4, c.speed * 2.6) + 10 * Math.round(c.wave * 10);
       return c.size;
@@ -376,7 +376,7 @@ export class Residents {
 
     this.octopus = new Octopus(env);   // hat eigene Felsen, siehe octopus.js
 
-    const eels = Array.from({ length: 15 }, (_, i) => { const a = i * 2.39996, r = 0.24 * Math.sqrt(i) + 0.05; return [4.16 + Math.cos(a) * r * 0.62, -6.42 + Math.sin(a) * r * 0.70, 0.72 + (i * 7 % 5) * 0.09, 0]; });
+    const eels = Array.from({ length: 15 }, (_, i) => { const a = i * 2.39996, r = 0.24 * Math.sqrt(i) + 0.05; return [4.25 + Math.cos(a) * r * 0.58, -6.42 + Math.sin(a) * r * 0.70, 0.72 + (i * 7 % 5) * 0.09, 0]; });
     const plain = eel(); plain.userData.better = spotted;
     this.add('radio_2', plain, eels.length, (i, time, life, dt) => {
       const e = eels[i], [x, z, size] = e, dive = Math.max(this.fear(x, z, 3.4), Math.sin(time * 0.31 + i * 1.9) > 0.96 ? 1 : 0);

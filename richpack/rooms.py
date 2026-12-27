@@ -212,6 +212,26 @@ def cage_lamp(x, y, z, power=12, d=(0, -1, 0)):
     turned([(0.055, 0.0), (0.055, 0.02), (0.042, 0.03), (0.042, 0.05)], BRASS(), (x, y, z), 'Y', 32); o = bulb(x, y - 0.085, z, 0.030, 45); lamp(x, y - 0.09, z, power)
     for i in range(6): a = i * pi / 3; c, s = math.cos(a), math.sin(a); tube([(x + 0.045 * c, y - 0.04, z + 0.045 * s), (x + 0.047 * c, y - 0.13, z + 0.047 * s), (x, y - 0.155, z)], 0.0028, BRASS(), 0.03)
 
+def onwall(s, y0, make):
+    """Baut etwas wie an der Rückwand (x an der Wand entlang, y = 0 die Wand, davor ist y negativ) und hängt es an die Seitenwand s (-1 links, 1 rechts) bei Tiefe y0"""
+    old = set(bpy.data.objects); make(); bpy.context.view_layer.update(); M = Matrix.Translation((s * W, y0, 0)) @ Matrix.Rotation(-s * pi / 2, 4, 'Z')
+    for o in [o for o in bpy.data.objects if o not in old]: o.matrix_world = M @ o.matrix_world
+def framed(path, x, z, w, h, mat, mount=0.028, tilt=0.0):
+    """Bild unter Rahmen mit Passepartout, nicht ganz gerade"""
+    old = set(bpy.data.objects); t = 0.016
+    for a in ((-w / 2 - t, w / 2 + t, h / 2, h / 2 + t), (-w / 2 - t, w / 2 + t, -h / 2 - t, -h / 2), (-w / 2 - t, -w / 2, -h / 2, h / 2), (w / 2, w / 2 + t, -h / 2, h / 2)): box(a[0], a[1], -0.024, -0.002, a[2], a[3], mat, 0.004)
+    box(-w / 2, w / 2, -0.010, -0.002, -h / 2, h / 2, plain((0.62, 0.56, 0.44), 0.8), 0); sheet(path, 0, -0.012, 0, w - 2 * mount, h - 2 * mount, 0, 0.0)
+    bpy.context.view_layer.update(); M = Matrix.Translation((x, 0, z)) @ Matrix.Rotation(tilt, 4, 'Y')
+    for o in [o for o in bpy.data.objects if o not in old]: o.matrix_world = M @ o.matrix_world
+def panels(mat, rail, high=0.94, step=0.135, thick=0.014):
+    """Verkleidung aus Brettern bis zur Hüfte, oben eine Leiste, unten der Sockel"""
+    n = round(D / step); w = D / n
+    for i in range(n): box(-D / 2 + i * w + 0.0018, -D / 2 + (i + 1) * w - 0.0018, -thick, 0, 0.09, high, mat, 0.004)
+    box(-D / 2, D / 2, -0.034, 0, high, high + 0.024, rail, 0.006); box(-D / 2, D / 2, -0.022, 0, high - 0.05, high, rail, 0.005); box(-D / 2, D / 2, -0.024, 0, 0.0, 0.11, rail, 0.005)
+def ledge(x0, x1, z, mat, deep=0.13):
+    box(x0, x1, -deep, 0, z, z + 0.018, mat, 0.004)
+    for x in (x0 + 0.05, x1 - 0.05): tube([(x, -0.004, z - 0.09), (x, -deep * 0.86, z - 0.002)], 0.0055, BRASS(), 0)
+
 # ---------- Die Zimmer
 def engine():
     green = stuff('green_metal_rust', 1.1, (0.34, 0.48, 0.40, 4.2)); shell(stuff('metal_plate', 0.7, (0.30, 0.30, 0.29, 2.6), metal=0.6), green, green, plain((0.52, 0.53, 0.47), 0.45, 0, 0, 0.5, 0.2))
@@ -285,11 +305,28 @@ def lab():
         x = -0.80 + i * 0.20; c = ((0.20, 0.55, 0.45), (0.65, 0.42, 0.12), (0.30, 0.50, 0.18), (0.60, 0.20, 0.12))[i % 4]; h = 0.13 + 0.03 * (i % 3); turned([(0.040, 0), (0.042, 0.006), (0.042, h), (0.036, h + 0.008)], plain(c, 0.08, 0, 0.10, 0, 1.0), (x, D - 0.215, 1.262)); turned([(0.043, h + 0.004), (0.043, h + 0.026), (0.036, h + 0.030)], BRASS() if i % 2 else DARK(), (x, D - 0.215, 1.262))
     put('potted_plant_04', 0.95, 1.92, 0.76, 0.5, 1.15); put('wall_clock', 0.0, D - 0.05, 1.08, 0, 0.0001); put('metal_stool_01', 0.24, 1.06, 0, 0.2, 0.64); put('old_gas_mask', -0.95, 0.86, 0.72, pi / 2, 0.7); put('medical_box', -0.36, 1.92, 0.76, 0.1, 0.0001)
     put('hanging_industrial_lamp', 0.12, 1.12, 1.44, 0, 0.36); bulb(0.12, 1.12, 1.47, 0.025); lamp(0.12, 1.12, 1.42, 24, 0.03, (1.0, 0.72, 0.44)); lamp(-0.2, 1.75, 1.20, 5, 0.2, (0.85, 0.95, 1.0))
+    rail = plain((0.20, 0.27, 0.27), 0.42, 0.1, 0, 0.4, 0.3)
+    def left():
+        panels(metal, rail, 0.90, 0.34, 0.006); framed('karte', 0.02, 1.27, 0.46, 0.34, DARK(), 0.02, 0.012); gauge(-0.36, -0.02, 1.36, 0.075, 0.9); gauge(-0.36, -0.02, 1.16, 0.060, -0.6); pipe([(-0.36, -0.03, 0.0), (-0.36, -0.03, 1.10)], 0.013, COPPER()); pipe([(0.50, -0.05, 0.0), (0.50, -0.05, 2 * H - 0.1)], 0.028, CREAM()); pipe([(0.58, -0.04, 0.0), (0.58, -0.04, 2 * H - 0.1)], 0.016, COPPER())
+        put('utility_box_01', -0.66, -0.055, 1.22, 0, 0.32)
+    def right():
+        panels(metal, rail, 0.90, 0.34, 0.006); ledge(-0.62, 0.20, 1.12, STEEL())
+        for i in range(7):
+            x = -0.56 + i * 0.105; c = ((0.55, 0.30, 0.08), (0.16, 0.42, 0.40), (0.50, 0.46, 0.30), (0.26, 0.42, 0.14))[i % 4]; h = 0.10 + 0.035 * (i * 3 % 4) / 3; turned([(0.030, 0), (0.032, 0.005), (0.032, h), (0.014, h + 0.020), (0.014, h + 0.034)], plain(c, 0.08, 0, 0.06, 0, 1.0), (x, -0.065, 1.138)); turned([(0.017, h + 0.030), (0.017, h + 0.046), (0.012, h + 0.050)], DARK(), (x, -0.065, 1.138))
+        sheet('zettel', -0.44, -0.004, 1.46, 0.15, 0.20, 0.05); sheet('zettel', -0.24, -0.004, 1.44, 0.15, 0.20, -0.06); framed('karte', 0.02, 1.47, 0.24, 0.18, BRASS(), 0.012, -0.02); cage_lamp(0.42, -0.012, 1.36, 5); pipe([(0.62, -0.045, 0.0), (0.62, -0.045, 2 * H - 0.1)], 0.022, CREAM())
+    onwall(-1, D / 2, left); onwall(1, D / 2, right)
 def commons():
     wall = stuff('wood_floor_worn', 1.0, (0.62, 0.55, 0.42, 2.2)); shell(stuff('wood_table_worn', 1.2), wall, stuff('painted_plaster_wall', 1.2, (0.42, 0.30, 0.18, 1.6)), stuff('wood_table_001', 0.8), CREAM(), (-0.98, 0.98), True)
     put('vintage_cabinet_01', 0.0, D - 0.24, 0.0, 0, 0.66); put('tea_set_01', 0.02, 1.02, 0.60, 0.4, 0.66); turned([(0.18, 0), (0.18, 0.02), (0.035, 0.06), (0.03, 0.56), (0.42, 0.575), (0.43, 0.59), (0.42, 0.60)], stuff('wood_table_001', 0.6), (0.02, 1.02, 0), n=72)
     put('wooden_stool_01', -0.66, 0.96, 0, 0.3, 0.92); put('wooden_stool_01', 0.68, 1.18, 0, 1.3, 0.92); put('potted_plant_02', -0.78, 1.62, 0.0, 2.2, 0.92); put('potted_plant_04', 0.24, 1.10, 0.60, 0.4, 0.8); put('wall_clock', 0.86, D - 0.05, 1.02, 0, 0.85); sheet('karte', 0.86, D - 0.045, 0.66, 0.30, 0.22, 0.02)
     shade_lamp(0.02, 1.02, 1.36, (0.55, 0.13, 0.06), 24); lamp(0.8, 1.7, 1.45, 3)
+    board, rail = stuff('lacquered_cherry_wood', 0.9), stuff('wood_table_001', 0.8)
+    def left():
+        panels(board, rail); put('fancy_picture_frame_01', -0.36, -0.04, 1.10, 0, 0.72); framed('karte', 0.10, 1.30, 0.42, 0.30, rail, 0.03, -0.012); put('industrial_wall_lamp', 0.52, -0.10, 1.22, 0, 0.55); lamp(0.52, -0.16, 1.26, 4)
+        for i in range(4): x = -0.74 + i * 0.09; tube([(x, 0, 1.02), (x, -0.045, 1.015), (x, -0.050, 1.045)], 0.005, BRASS(), 0.01)
+    def right():
+        panels(board, rail); ledge(-0.50, 0.24, 1.16, rail, 0.15); put('book_encyclopedia_set_01', -0.30, -0.085, 1.178, 0, 0.72); mug(0.02, -0.08, 1.178, (0.62, 0.20, 0.08)); mug(0.13, -0.075, 1.178, (0.16, 0.34, 0.36), 2.2); put('hanging_picture_frame_01', 0.56, -0.03, 1.06, 0, 0.5); framed('zettel', -0.14, 1.03, 0.17, 0.13, BRASS(), 0.01)
+    onwall(-1, D / 2, left); onwall(1, D / 2, right)
 
 ROOMS = {f.__name__: f for f in (engine, bunks, galley, study, bridge, library, lab, commons)}
 def render(name):

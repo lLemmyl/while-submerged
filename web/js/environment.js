@@ -42,6 +42,16 @@ const GROUND = /* glsl */`
         s.color = mix(s.color, s.color * (0.55 + 0.9 * f.high), 0.7 * (1.0 - k)); s.slope += f.slope * 0.35 * (1.0 - k);
         float was = dot(diffuseColor.rgb, vec3(0.33)) / 0.16;
         diffuseColor.rgb = s.color * mix(1.0, clamp(was, 0.35, 1.5), 0.55) * mix(1.0, s.shade, 0.8);
+        // Aus nächster Nähe reicht kein Foto mehr: Dann liegt dort Korn neben Korn, grobe Bröckchen zwischen feinem Sand, jedes mit eigener Farbe, Wölbung und Schatten
+        { float step_ = max(length(dFdx(stuck.xz)), length(dFdy(stuck.xz))), close_ = smoothstep(0.0012, 0.0005, step_) * (1.0 - bareRock);
+          if (close_ > 0.0) { vec3 tone_ = vec3(0.0); vec2 tilt_ = vec2(0.0); float left_ = 1.0, cast_ = 1.0;
+            for (int i = 0; i < 3; i++) { float size_ = i == 0 ? 0.0105 : i == 1 ? 0.0050 : 0.0024; vec2 q = (i == 1 ? mat2(0.80, 0.60, -0.60, 0.80) : i == 2 ? mat2(0.28, 0.96, -0.96, 0.28) : mat2(1.0)) * stuck.xz / size_, at = floor(q); q += 0.10 * sin(q.yx * 5.3 + float(i)); float one_ = 9.0, two_ = 9.0; vec2 mine = vec2(0.0), dice = vec2(0.0);
+              for (int y = -1; y < 2; y++) for (int x = -1; x < 2; x++) { vec2 c = at + vec2(x, y), h = fract(sin(vec2(dot(c, vec2(127.1, 311.7)), dot(c, vec2(269.5, 183.3))) + float(i) * 7.0) * 43758.5453); vec2 d = c + 0.15 + 0.70 * h - q; float a_ = h.x * 6.28, l = length(mat2(cos(a_), sin(a_), -sin(a_), cos(a_)) * d * vec2(0.82, 1.20)); if (l < one_) { two_ = one_; one_ = l; mine = d; dice = h; } else two_ = min(two_, l); }
+              float some_ = i == 0 ? step(0.72, dice.x) : i == 1 ? step(0.35, dice.y) : 1.0, body_ = smoothstep(0.0, 0.16, two_ - one_) * (i == 2 ? 1.0 : smoothstep(0.62, 0.50, one_)) * some_, take_ = left_ * body_;
+              vec3 kind_ = mix(vec3(0.95, 0.90, 0.80), vec3(1.40, 1.38, 1.32), smoothstep(0.35, 0.8, fract(dice.x * 9.7))); kind_ = mix(kind_, vec3(1.20, 0.86, 0.60), step(0.84, fract(dice.y * 7.3))); kind_ = mix(kind_, vec3(0.42, 0.40, 0.40), step(0.90, fract(dice.x * 5.1 + dice.y * 3.7))); kind_ = mix(kind_, vec3(1.30, 0.92, 0.88), step(0.94, fract(dice.x * 3.3 + dice.y * 11.9)));
+              tone_ += take_ * kind_ * (0.78 + 0.34 * fract(dice.y * 23.0)) * (1.06 - 0.55 * one_ * one_) * cast_; tilt_ += take_ * (i == 1 ? mat2(0.80, -0.60, 0.60, 0.80) : i == 2 ? mat2(0.28, -0.96, 0.96, 0.28) : mat2(1.0)) * mine * -1.15; left_ *= 1.0 - body_; cast_ *= i == 2 ? 1.0 : 1.0 - 0.45 * smoothstep(0.85, 0.55, one_) * some_; }
+            tone_ += left_ * vec3(0.30, 0.28, 0.26); vec3 even_ = mix(s.color, vec3(dot(s.color, vec3(0.33))), 0.25) * mix(1.0, clamp(was, 0.35, 1.5), 0.55);
+            diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb, even_, 0.45) * tone_, close_ * 0.92); s.slope = mix(s.slope, s.slope * 0.35 + vec3(tilt_.x, 0.0, tilt_.y), close_); } }
         nw = normalize(nw + s.slope * mix(0.95, 0.5, k)); roughnessFactor = 0.97; high = s.high; }`;
 const ROCKY = /* glsl */`{
       // Riffgestein: Wie groß die Zeichnung ist, richtet sich nach dem Brocken. Darauf wachsen Algenrasen, Krusten und Schwämme, jedes mit zerfranstem Rand
@@ -66,6 +76,10 @@ const ROCKY = /* glsl */`{
       // Feiner Schlick bleibt nur in Mulden und auf wirklich Flachem liegen, das Körnige schaut heraus
       Skin d = skin(SAND, p * 1.3, sides); float lies = smoothstep(0.96, 1.10, up_ * 0.80 + nw.y * 0.10 + 0.55 * (0.5 - high) * (1.0 - turf) + 0.45 * (low_.b - 0.5) + 0.35 * (mid_.a - 0.5) + 0.35 * dent_); col = mix(col, d.color * 0.70, lies * 0.80); slope_ = mix(slope_, d.slope, lies * 0.6);
       col *= 1.0 - 0.62 * dent_ * (1.0 - 0.5 * lies);
+      // Ganz nah: poröser Kalk mit Krümeln, Nadelstichen und hellen Splittern. Von weitem kostet das nichts
+      { float step_ = max(length(dFdx(p)), length(dFdy(p))), close_ = smoothstep(0.0026, 0.0010, step_); if (close_ > 0.0) {
+        vec4 crumb = speck(p * 21.0 + 0.3, sides), dust_ = speck(p.zxy * 57.0, sides.zxy), pin_ = speck(p.yzx * 38.0 + 0.7, sides.yzx); float hole_ = smoothstep(0.60, 0.70, pin_.a) * (1.0 - 0.6 * lies), chip_ = smoothstep(0.66, 0.74, dust_.b);
+        col *= mix(1.0, (0.52 + 0.62 * crumb.a + 0.36 * dust_.a) * (1.0 - 0.60 * hole_), close_); col = mix(col, vec3(0.34, 0.31, 0.26), chip_ * 0.42 * close_); slope_ += ((crumb.xyz - 0.5) * 1.25 + (dust_.xyz - 0.5) * 0.80) * close_; } }
       diffuseColor.rgb = col * mix(vec3(1.0), clamp(diffuseColor.rgb / 0.10, 0.6, 1.5), 0.35); nw = normalize(nw + vTurned * slope_ * 1.45); roughnessFactor = mix(0.93, 0.70, crust * (1.0 - lies)); metalnessFactor = 0.0; }`;
 const dress = (layer, scale, own, deep) => `dress(${layer}, ${scale}, ${own}, ${deep}, diffuseColor, nw, roughnessFactor, high);`;
 

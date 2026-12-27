@@ -478,8 +478,8 @@ export class Station {
   /** Alle runden Scheiben als ein Netz. aRoom: Platz auf der Scheibe, wann das Licht angeht, welches Zimmer */
   windows(rooms) {
     const position = [], normal = [], side = [], room = [], step = [], kind = [], index = [], n = 26;
-    // Welches der echten Zimmer (quarters.js): im Labor das Labor, sonst Wohnzimmer, Bücherei, Küche, Kojen. + 0.5: gespiegelt
-    const homes = [[7, 5, 2, 1, 7.5, 5.5], [6, 3.5, 6.5, 6, 3], [0, 7.5, 5, 0.5]];
+    // Welches der echten Zimmer (quarters.js): im Labor das Labor, sonst Wohnzimmer, Bücherei, Küche, Kojen. + 0.5: gespiegelt, aber nie die Räume mit Schrift an den Geräten (Maschine, Labor, Kartentisch)
+    const homes = [[7, 5, 2, 1, 7.5, 5.5], [6, 3, 6, 6, 3], [0, 7.5, 5, 0]];
     for (const [nth, { at: [x, y, z], a, r, order, seed, turn, module }] of rooms.entries()) {
       const from = position.length / 3, s = Math.sin(a), c = Math.cos(a);
       for (let i = 0; i <= n; i++) {

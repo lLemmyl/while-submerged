@@ -57,7 +57,13 @@ function shape({ high, lobes, threads: [threads, reach, thin], arms: [arms, long
     const a = i / 4 * TAU + 0.4;
     grid(fine ? 90 : 18, fine ? 18 : 7, (t, u) => { const b = (t - 0.5) * 4.6, r = 0.072 + (fine ? 0.006 * Math.sin(b * 11 + i) + 0.004 * Math.sin(b * 23) : 0), o = u * TAU, tube = (fine ? 0.019 * (0.8 + 0.3 * Math.sin(b * 19 + i * 2) * Math.sin(o + b * 5)) : 0.019) * Math.sin(Math.PI / 2 * Math.min(1, Math.min(t, 1 - t) * 6 + 0.05)), x = 0.150 + Math.cos(b) * r, z = Math.sin(b) * r * 1.05, out = Math.cos(o) * tube; return [[Math.cos(a) * (x + Math.cos(b) * out) - Math.sin(a) * (z + Math.sin(b) * out), high * 0.58 + Math.sin(o) * tube, Math.sin(a) * (x + Math.cos(b) * out) + Math.cos(a) * (z + Math.sin(b) * out)], [2, t, a, u]]; });
   }
-  grid(10, 20, (t, u) => { const a = u * TAU, r = 0.115 * Math.sin(t * Math.PI) * (0.75 + 0.25 * Math.cos(a * 4)) + 0.02; return [[Math.cos(a) * r, high * (0.70 - 0.36 * t), Math.sin(a) * r], [2, t, a, 0.5]]; });
+  // Kristallqualle: ein breiter, runder Magen dicht unter der Glocke, in Falten gelegt, unten ein kurzer Mund mit gekräuselten Lippen
+  if (fine && lobes === 1) grid(56, 240, (t, u) => {
+    const a = u * TAU, lip = smooth(t, 0.80, 1), pleat = Math.sin(a * 22 + 1.6 * Math.sin(a * 3)) * 0.6 + 0.4 * Math.sin(a * 41 + 2 * Math.sin(a * 5)), body = 0.150 * Math.sqrt(Math.max(0, 1 - (t / 1.02) ** 2)) + 0.030;
+    const r = body * (1 + 0.035 * pleat * smooth(t, 0.05, 0.5)) + lip * (0.022 + 0.014 * Math.sin(a * 17 + 2 * Math.sin(a * 4)) + 0.006 * pleat);
+    return [[Math.cos(a) * r, high * (0.745 - 0.10 * t - 0.17 * t * t) - 0.012 * lip * (1 + Math.sin(a * 13 + 1)), Math.sin(a) * r], [2, t, a, 0.5]];
+  });
+  else grid(fine ? 40 : 10, fine ? 80 : 20, (t, u) => { const a = u * TAU, r = 0.115 * Math.sin(t * Math.PI) * (0.75 + 0.25 * Math.cos(a * 4)) + 0.02; return [[Math.cos(a) * r, high * (0.70 - 0.36 * t), Math.sin(a) * r], [2, t, a, 0.5]]; });
   // Glocke: innen und außen, dazwischen ein klein wenig Gallerte
   for (const inner of [1, 0]) grid(fine ? 84 : 26, fine ? 384 : 96, (t, u) => {
     const a = u * TAU, [r, y] = dome(t), lap = lobes > 1 ? 0.35 / (lobes + 8) * smooth(t, 0.86, 1) * (Math.abs(Math.sin(a * lobes / 2)) ** 0.8 * -1 + 0.6) : 0, thick = inner * 0.05 * (1 - t) ** 0.8;
