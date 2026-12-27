@@ -1,7 +1,7 @@
 // Die Tiefseestation, das große Ziel des Spiels: Adas Entwurf mit Garten, Labor und Werft. Was sie zeigt, muss zum Text am
 // Ende von Kapitel 2 passen (game/story.py) und zur Zeichnung an der Tafel neben der Meridian (plan() unten).
 import * as T from '../vendor/three.js';
-import { garden, grown, sprout, twigs } from './garden.js';
+import { garden, grown, SHEET, sprout, twigs } from './garden.js';
 import { cylinder, part, random, strut, toyDrone, weld } from './models.js';
 import { tube } from './nature.js';
 import { furnished, PANE, PANE_HEAD, QUARTERS, quarters } from './quarters.js';
@@ -65,6 +65,23 @@ const hung = (at, r, color, drop) => [mark(part(berry(r), color, { at: [at.x, at
   ...around(5, (s, c, a) => [leaf(r * 0.95, r * 0.42, 1.7, '#35591c', '#5d7a2c').rotateX(1.25).rotateY(a).translate(at.x, at.y - drop - r * 0.12, at.z)])];
 /** Abfotografierte Pflanzen, siehe garden.js. Tomaten ranken am Stab */
 const SPROUTS = { salad: ['salad1', 'salad2', 'salad3', 'salad2'], fern: ['fern1', 'fern3', 'fern2', 'fern4'], tomato: ['tomato1', 'tomato2', 'tomato3'], '#e85a8a': ['pink1', 'pink2', 'pink3'], '#8a6ae0': ['purple1', 'purple2', 'purple3'], '#e8a03a': ['orange1', 'orange3', 'orange2'] };
+/** Feines Beet: krümelige Erde, Rand aus einzelnen Brettern, Dielen auf dem Weg. Bilder 11 und 12 in garden.webp */
+function soiled(y) {
+  const quads = (rows, sheet) => {   // Gitter aus [x, y, z, u, v]
+    const position = [], at = []; for (let i = 0; i + 1 < rows.length; i++) for (let j = 0; j + 1 < rows[i].length; j++) for (const [a, b] of [[0, 0], [1, 0], [0, 1], [0, 1], [1, 0], [1, 1]]) { const v = rows[i + a][j + b]; position.push(v[0], v[1], v[2]); at.push(v[3], v[4], SHEET + sheet + 0.25); }
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(position, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(new Float32Array(position.length), 3)); g.setAttribute('color', new T.Float32BufferAttribute(new Float32Array(position.length).fill(1), 3)); g.setAttribute('aLeaf', new T.Float32BufferAttribute(at, 3)); return g; };
+  const smooth_ = (g) => { const w = weld(g.deleteAttribute('normal')); w.computeVertexNormals(); return w.toNonIndexed(); }, flat_ = (g) => { g.computeVertexNormals(); return g; };
+  const lump = (x, z) => 0.5 * Math.sin(x * 23 + 3 * Math.sin(z * 9)) * Math.sin(z * 27 + 2 * Math.sin(x * 11)) + 0.32 * Math.sin(x * 61 + z * 17) * Math.sin(z * 57 - x * 23) + 0.18 * Math.sin(x * 131 - z * 71) * Math.sin(z * 149 + x * 37);
+  const annulus = (from, to, rings, sides, make, sheet, size) => quads(Array.from({ length: sides + 1 }, (_, i) => Array.from({ length: rings + 1 }, (_, j) => { const a = (i % sides) / sides * TAU, r = from + (to - from) * j / rings, x = Math.sin(a) * r, z = Math.cos(a) * r; return [x, y + make(x, z, (r - from) / (to - from)), z, x / size, z / size]; })), sheet);
+  const heap = (h) => (x, z, t) => h + 0.012 * Math.sin(t * Math.PI) ** 0.5 + 0.011 * lump(x, z), out = [smooth_(annulus(0.75, 1.04, 16, 220, heap(0.106), 11, 0.62)), smooth_(annulus(0.0, 0.28, 12, 72, heap(0.150), 11, 0.62)), flat_(annulus(0.31, 0.71, 1, 96, () => 0.0085, 12, 0.62)), flat_(annulus(1.08, 1.185, 1, 120, () => 0.0085, 12, 0.62))];
+  const wall = (r, high, n, side) => { for (let i = 0; i < n; i++) {   // Bretter hochkant im Kreis, jedes etwas anders
+    const a = i / n * TAU, wide = TAU * r / n * 0.485, w = (k) => 0.5 + 0.5 * Math.sin(i * k + r * 9), h = high + 0.007 * (w(2.7) - 0.5), lean = 0.004 * (w(4.1) - 0.5), v = (Math.floor(w(7.3) * 12.99) + 0.06) / 13, s = Math.sin(a), c = Math.cos(a), u = w(5.9);
+    const at = (x, d, up) => [s * (r + d) + c * x, y + up, c * (r + d) - s * x], row = [[0.004, 0], [0.010 + lean, 0.003], [0.010 + lean, h - 0.004], [0.006 + lean, h], [-0.006 + lean, h], [-0.010 + lean, h - 0.004], [-0.010, 0.003]].map(([d, up], k) => [d * side, up, u + k * 0.03 + up * 1.6]);
+    for (const rows of [[-wide, wide].map((x, e) => row.map(([d, up, uu]) => [...at(x, d, up), uu, v + e * 0.066]))]) out.push(flat_(quads(side > 0 ? rows : rows.toReversed(), 12)));
+    for (const e of [-1, 1]) { const face = [[0.010 + lean, 0.003], [0.010 + lean, h - 0.004], [0.006 + lean, h]].map(([d, up]) => [[...at(wide * e, d * side, up), u + up * 1.6, v], [...at(wide * e, -d * side, up), u + up * 1.6, v + 0.02]]); out.push(flat_(quads(e * side > 0 ? face : face.toReversed(), 12))); } } };
+  wall(1.10, 0.136, 62, 1); wall(1.035, 0.134, 58, -1); wall(0.765, 0.134, 44, 1); wall(0.70, 0.136, 40, -1); wall(0.315, 0.176, 20, 1); wall(0.275, 0.174, 17, -1);
+  return out;
+}
 let row = 0;
 function scanned(kind, rnd) {
   const list = SPROUTS[kind], n = ++row, one = (i, x, z, size) => sprout(list[(n + i) % list.length]).scale(size, size, size).rotateY(rnd() * TAU).translate(x, 0, z);
@@ -209,6 +226,11 @@ function build(ground) {
       lathe([[1.09, 0.02], [1.09, 0.12], [1.06, 0.135], [1.03, 0.12], [1.03, 0.08]], wood, [0, y, 0]), lathe([[0.76, 0.08], [0.76, 0.12], [0.73, 0.135], [0.70, 0.12], [0.70, 0.02]], wood, [0, y, 0]), lathe([[1.04, 0.105], [0.75, 0.105]], soil, [0, y, 0]),
       lathe([[0.30, 0.0], [0.32, 0.16], [0.30, 0.175], [0.27, 0.16], [0.27, 0.12]], wood, [0, y, 0], 28), lathe([[0.28, 0.145], [0, 0.155]], soil, [0, y, 0], 20));
     out.leaf.push(...moved(tree(rnd), 0, y + 0.13, 0, 0.92, 0.4));
+    if (fine && grown()) {
+      out.leaf.push(...soiled(y));   // zwischen den großen Pflanzen wächst überall etwas
+      for (let i = 0; i < 46; i++) { const a = i * 2.39996, r = 0.80 + 0.21 * ((i * 0.618) % 1), s = 0.42 + 0.5 * ((i * 0.377) % 1); out.leaf.push(sprout(['low2', 'salad1', 'purple2', 'low1', 'salad3', 'purple3'][i % 6]).scale(s, s, s).rotateY(i).translate(Math.sin(a) * r, y + 0.108, Math.cos(a) * r)); }
+      for (let i = 0; i < 9; i++) { const a = i * 2.39996, r = 0.12 + 0.10 * ((i * 0.618) % 1), s = 0.40; out.leaf.push(sprout(['low2', 'purple2', 'salad1'][i % 3]).scale(s, s, s).rotateY(i).translate(Math.sin(a) * r, y + 0.150, Math.cos(a) * r)); }
+    }
     const beds = ['tomato', '#e85a8a', 'salad', 'corn', 'fern', 'salad', 'tomato', '#8a6ae0', 'corn', 'salad', 'fern', 'tomato', '#e8a03a', 'salad', 'corn', 'fern', 'salad', '#e85a8a'];
     beds.forEach((kind, i) => { const a = i / beds.length * TAU + 0.12, r = 0.82 + (i % 2) * 0.13; out.leaf.push(...under(moved(plant(kind, rnd), Math.sin(a) * r, y + 0.11, Math.cos(a) * r, 0.86 + rnd() * 0.25, rnd() * 6), GARDEN, y, 1.20, 1.10)); });
   });
@@ -359,9 +381,10 @@ export class Station {
       { // Echtes Grün: Mittelrippe, Adern, gezackter Rand, Flecken; das Licht scheint durch das Blatt
         int what = int(vLeaf.z + 0.01); float seed = fract(vLeaf.z) * 12.0, e = abs(vLeaf.x), t = vLeaf.y, spots = texture2D(tRock, vPart.xz * 3.1 + vPart.y * 2.3).a, fine_ = texture2D(tRock, vPart.xy * 11.0 + vPart.z * 9.0).a; vec3 v = normalize(cameraPosition - vWorld);
         if (what >= 10) {   // abfotografiert: Farbe und Umriss aus dem Bild, dazu Wölbung aus der Helligkeit und Licht, das durch das Blatt scheint
-          float sheet = float(what - 10); bool wood = what == 11; vec4 c = texture(tGarden, vec3(vLeaf.xy, sheet));
+          float sheet = float(what - 10); bool wood = what == 11, laid = what > 20; wood = wood || laid; vec4 c = texture(tGarden, vec3(vLeaf.xy, sheet));
           if (!wood && c.a < 0.42) discard;
           vec3 g = c.rgb; float l = dot(g, vec3(0.3, 0.6, 0.1)), high = dot(texture(tGarden, vec3(vLeaf.xy + vec2(0.0016, 0.0), sheet)).rgb, vec3(0.3, 0.6, 0.1)) - l, up = dot(texture(tGarden, vec3(vLeaf.xy + vec2(0.0, 0.0016), sheet)).rgb, vec3(0.3, 0.6, 0.1)) - l;
+          if (laid) { high = (texture(tGarden, vec3(vLeaf.xy + vec2(0.002, 0.0), sheet)).a - c.a) * 0.30; up = (texture(tGarden, vec3(vLeaf.xy + vec2(0.0, 0.002), sheet)).a - c.a) * 0.30; g = mix(vec3(l), g, 0.72) * (what == 21 ? 0.62 : 0.80) * (0.55 + 0.6 * smoothstep(0.0, 0.5, c.a)); }
           vec3 px = dFdx(vWorld), py = dFdy(vWorld); vec2 ux = dFdx(vLeaf.xy), uy = dFdy(vLeaf.xy); vec3 t1 = normalize(px * uy.y - py * ux.y + 1e-9), t2 = normalize(py * ux.x - px * uy.x + 1e-9);
           nw = normalize(nw - (t1 * high + t2 * up) * (ux.x * uy.y - ux.y * uy.x < 0.0 ? -1.0 : 1.0) * (wood ? 5.0 : 3.0));
           diffuseColor.rgb = g * (wood ? 0.9 : 0.95); roughnessFactor = wood ? 0.9 : mix(0.52, 0.36, smoothstep(0.02, 0.20, l));
@@ -383,7 +406,7 @@ export class Station {
           float f = 1.0 - max(0.0, dot(v, nw)); diffuseColor.rgb *= 0.62 + 0.45 * spots; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.25, 0.30, 0.04), 0.30 * smoothstep(0.2, 0.9, nw.y)); diffuseColor.rgb *= 1.0 - 0.15 * smoothstep(0.6, 0.7, fine_); roughnessFactor = 0.24 + 0.2 * fine_; totalEmissiveRadiance += diffuseColor.rgb * diffuseColor.rgb * (0.10 + 0.55 * f * f) + diffuseColor.rgb * uLit * 0.07;
         } else if (what == 7) { vec2 k = vec2(atan(vPart.x * 57.0, vPart.z * 57.0) * 3.0, vPart.y * 150.0); float corn = length(fract(k) - 0.5); diffuseColor.rgb *= 0.35 + 0.8 * smoothstep(0.60, 0.20, corn); roughnessFactor = 0.35; totalEmissiveRadiance += diffuseColor.rgb * uLit * 0.10; }
         else if (what == 8) { float ridge = texture2D(tRock, vec2(atan(vPart.x, vPart.z) * 0.9, vPart.y * 1.1)).a; diffuseColor.rgb *= 0.35 + 1.1 * ridge; roughnessFactor = 0.92; nw = normalize(nw + (ridge - 0.5) * vec3(0.7, 0.2, 0.7)); totalEmissiveRadiance += diffuseColor.rgb * uLit * 0.10; }
-        else { diffuseColor.rgb *= 0.55 + 0.5 * spots; roughnessFactor = 0.6; totalEmissiveRadiance += diffuseColor.rgb * uLit * 0.12; }
+        else { diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))) * vec3(1.05, 1.0, 0.70), 0.45) * (0.45 + 0.5 * spots) * (0.85 + 0.15 * sin(atan(vPart.x * 80.0, vPart.z * 80.0) * 9.0)); roughnessFactor = 0.6; totalEmissiveRadiance += diffuseColor.rgb * uLit * 0.12; }
       }
       #else
       totalEmissiveRadiance += diffuseColor.rgb * vec3(1.05, 0.90, 0.95) * uLit * 0.30;

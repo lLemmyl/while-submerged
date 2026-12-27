@@ -37,6 +37,8 @@ export function bulbs(material) {
       vec3 hot = mix(tone * tone * vec3(1.0, 0.86, 0.80), mix(tone, vec3(1.0), 0.45), smoothstep(0.55, 1.0, f));
       vec3 lamp = hot * power * (0.16 + 0.55 * f + 1.9 * pow(f, 9.0));
       vec3 up = normalize((vec4(reflect(-v, n), 0.0) * viewMatrix).xyz); lamp += vec3(0.05, 0.16, 0.18) * pow(1.0 - f, 3.0) + vec3(0.5, 0.8, 0.8) * smoothstep(0.93, 0.98, dot(up, normalize(vec3(-0.7, 2.4, -0.5))));
+      float asleep = 1.0 - smoothstep(0.10, 0.35, power); if (asleep > 0.0) {   // aus: mattes Glas, das nur das Meer einfängt, innen grau der Faden
+        vec3 w = normalize((vec4(n, 0.0) * viewMatrix).xyz); lamp = mix(lamp, vec3(0.055, 0.105, 0.105) * (0.45 + 0.75 * smoothstep(-0.8, 0.9, w.y)) * (1.0 - 0.45 * smoothstep(0.75, 0.98, f)) + vec3(0.10, 0.24, 0.26) * pow(1.0 - f, 2.5) + vec3(0.45, 0.65, 0.62) * smoothstep(0.93, 0.985, dot(up, normalize(vec3(-0.7, 2.4, -0.5)))), asleep); }
       float line = smoothstep(0.10, 0.05, distance(tone, vec3(0.651, 0.892, 1.0))); if (line > 0.5 && chalk(vLampP * 230.0) * 0.6 + chalk(vLampP * 95.0) * 0.5 + chalk(vLampP * 14.0) * 0.35 < 0.62) discard;   // Kreide haftet nur auf den Körnern der Tafel
       lamp = mix(lamp, mix(tone, vec3(1.0), 0.5) * power * (0.09 + 0.08 * chalk(vLampP * 60.0)), line);   // die hellblauen Striche auf der Bautafel sind Kreide, kein Licht
       outgoingLight = lamp; }

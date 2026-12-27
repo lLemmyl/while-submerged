@@ -80,6 +80,9 @@ for sheet in SHEETS:
         full[seen < 0.5] = c[solid > 0.5].mean(0); color = Image.fromarray(np.dstack([full.clip(0, 255), a * 255]).astype("u1"), "RGBA")
     else: color.putalpha(255)
     print(sheet, os.path.exists(mask)); sheets.append(np.asarray(color)[::-1])   # unten zuerst, wie es die Grafikkarte erwartet
+for name in ("brown_mud_leaves_01", "weathered_brown_planks"):   # Erde und Bretter der Beete, statt des Umrisses steht die Höhe daneben
+    h = np.asarray(Image.open(f"{source}/boden/{name}_h.png")).astype("f4"); h = h[..., 0] if h.ndim == 3 else h; lo, hi = np.percentile(h, (1, 99)); c = np.asarray(Image.open(f"{source}/boden/{name}_d.jpg").convert("RGB"))
+    sheets.append(np.dstack([c, (((h - lo) / (hi - lo)).clip(0, 1) * 255).astype("u1")])[::-1])
 Image.fromarray(np.concatenate(sheets)).save(f"{target}/garden.webp", quality=90, method=6, exact=True)
 with open(f"{target}/garden.bin", "wb") as f: f.write(blob)
 with open(f"{target}/garden.json", "w") as f: json.dump(index, f, separators=(",", ":"))
