@@ -87,9 +87,11 @@ def grid(n, m, closed=False): return [(i * m + k, i * m + (k + 1) % m, (i + 1) *
 
 def sheet(out, root, tip, rays, color, rim=None, rows=7, curve=(0, 0, 0), thick=0.0010, notch=0.10, ragged=0.0, dark=0.62):
     """Flosse: Haut zwischen Strahlen. root(u), tip(u) -> Ort; color(u, v) -> Farbe. Am Rand steht die Haut zwischen den Strahlen ein wenig zurück"""
-    cols = rays * 4 + 1; u = np.linspace(0, 1, cols); v = np.linspace(0, 1, rows); ray = 0.5 + 0.5 * np.cos(u * rays * TAU); a, b = np.array([root(x) for x in u]), np.array([tip(x) for x in u]); length = 1 - notch * (1 - ray) - ragged * np.abs(np.sin(u * 17.3) * np.sin(u * 41.1)); b = a + (b - a) * length[:, None]; side = np.cross(np.gradient(a, axis=0), b - a); side /= np.linalg.norm(side, axis=1, keepdims=True) + 1e-12
-    p = (a[:, None] + (b - a)[:, None] * v[None, :, None] + side[:, None] * ((ray[:, None] - 0.5) * thick * (1 - 0.6 * v[None]))[..., None] + np.asarray(curve) * (v ** 2)[None, :, None]); U, V = np.meshgrid(u, v, indexing="ij"); c = np.array([color(x, y) for x, y in zip(U.ravel(), V.ravel())]); shade_ = dark + (1 - dark) * np.repeat(ray ** 0.7, rows); c = c * shade_[:, None]
-    out.add(Mesh(p.reshape(-1, 3), grid(cols, rows)), c)
+    cols = rays * 8 + 1; u = np.linspace(0, 1, cols); v = np.linspace(0, 1, rows); ray = 0.5 + 0.5 * np.cos(u * rays * TAU); a, b = np.array([root(x) for x in u]), np.array([tip(x) for x in u]); length = 1 - 0.5 * notch * (1 - ray) ** 1.6 - ragged * np.abs(np.sin(u * 17.3) * np.sin(u * 41.1)) - 0.035 * np.abs(noise(np.stack([u * 13, u * 0, u * 0 + rays], 1), 5)); b = a + (b - a) * length[:, None]; side = np.cross(np.gradient(a, axis=0), b - a); side /= np.linalg.norm(side, axis=1, keepdims=True) + 1e-12
+    # Jeder Strahl ist ein dünner Stab, der sich nach außen gabelt. Dazwischen spannt sich glatte, durchscheinende Haut, siehe SCALY in shaders.js
+    f = (u * rays + 0.5) % 1 - 0.5; split = 0.17 * smooth(v, 0.30, 1.0); far = np.minimum(np.abs(f[:, None] - split[None]), np.abs(f[:, None] + split[None])); line = np.exp(-(far / 0.115) ** 2) * (1 - 0.45 * v[None] ** 2); sag = np.sin(u * 5.1 + rays)[:, None] * v[None] ** 2 * thick * 2.2
+    p = (a[:, None] + (b - a)[:, None] * v[None, :, None] + side[:, None] * (line * thick * 0.55 * (1 - 0.7 * v[None]) + sag)[..., None] + np.asarray(curve) * (v ** 2)[None, :, None]); U, V = np.meshgrid(u, v, indexing="ij"); c = np.array([color(x, y) for x, y in zip(U.ravel(), V.ravel())]); c = c * (0.80 + 0.20 * line.ravel() + 0.10 * noise(np.stack([U.ravel() * 9, V.ravel() * 5, U.ravel() * 0 + rays], 1), 6))[:, None]
+    out.add(Mesh(p.reshape(-1, 3), grid(cols, rows)), c, line.ravel() * 0.0078)   # höchstens zwei Stufen von 255: dünne Haut 0, Strahl 2
 
 
 def body(outline, rings, sides, nose, end, gill, mouth, eye, flat=0.20, power=2.15, dents=1.0, jaw=1.0):
@@ -204,7 +206,7 @@ def make_clown(key):
     # Bewegung nach derselben Formel wie im Spiel (clown() in residents.js): Nur die Brustflossen fächeln. Vom nächsten Nachbarn abgeschaut gerieten sie sonst in den Körper
     d = dict(np.load(f"{TARGET}/{key}.npz")); x, y, z = d["p"].astype(float).T; wing = (np.abs(x) > 0.0485) & (z < 0.06) & (z > -0.08); far = np.abs(x) - 0.048; still = np.zeros_like(x)
     d["a_aBend"] = np.where(wing[:, None], np.stack([np.sign(x) * 0.35 * far, still, 0.9 * far, np.where(x > 0, 0, 2.6)], 1), np.stack([0.045 * smooth(z, 0.10, -0.22) + 0.010 * smooth(z, 0.08, 0.17), still, still, -z * 8], 1)).astype(np.float32)
-    d["scaly"] = d["scaly"] * 0.5; np.savez(f"{TARGET}/{key}.npz", **d)
+    d["scaly"] = np.where(d["scaly"] < 0.01, 0.0045 + 0.5 * d["scaly"], d["scaly"] * 0.5); np.savez(f"{TARGET}/{key}.npz", **d)
 
 
 

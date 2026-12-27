@@ -1,6 +1,7 @@
 // Wahrzeichen am Rand des Spielfelds, eins nach dem anderen (siehe surroundings.js). Boden bei y = 0, die Kamera schaut von +z.
 import * as T from '../vendor/three.js';
 import { cylinder, part, strut, weld } from './models.js';
+import { rich } from './shaders.js';
 import { anemone as stings, branching as twigs, fbm, sponge as pipes, table as plates, tube } from './nature.js';
 
 const V = (x, y, z) => new T.Vector3(x, y, z);
@@ -19,12 +20,16 @@ function grown(g, color, x, y, z, size, lean = 0, tilt = 0) {
 /** Felsbogen, von Korallen und Schwämmen bewachsen */
 function arch() {
   const curve = new T.CatmullRomCurve3([V(-2.9, -0.8, 0.2), V(-2.6, 1.1, 0.1), V(-1.5, 2.7, -0.1), V(0.3, 3.2, 0), V(1.9, 2.5, 0.2), V(2.6, 0.9, 0), V(3.0, -0.8, -0.2)]);
-  let g = new T.TubeGeometry(curve, 84, 1, 26);
+  const long = rich.on ? 300 : 84, round = rich.on ? 110 : 26; let g = new T.TubeGeometry(curve, long, 1, round);
   const p = g.attributes.position, n = g.attributes.normal;
   for (let i = 0; i < p.count; i++) {
-    const t = Math.floor(i / 27) / 84, q = curve.getPointAt(t), foot = Math.abs(t - 0.5) * 2;
+    const t = Math.floor(i / (round + 1)) / long, q = curve.getPointAt(t), foot = Math.abs(t - 0.5) * 2;
     const x = q.x + n.getX(i) * 0.7, y = q.y + n.getY(i) * 0.7, z = q.z + n.getZ(i) * 0.7;
-    const r = 0.58 + 0.62 * foot ** 3 + fbm(x * 0.8, y * 0.8, z * 0.8) * 0.7 + fbm(x * 3, y * 3, z * 3, 3) * 0.16 + Math.sin(y * 9 + x) * 0.018;
+    let r = 0.58 + 0.62 * foot ** 3 + fbm(x * 0.8, y * 0.8, z * 0.8) * 0.7 + fbm(x * 3, y * 3, z * 3, 3) * 0.16 + Math.sin(y * 9 + x) * 0.018;
+    if (rich.on) {   // Tiefsee: Schichten, ausgewaschene Löcher, Risse und raue Kanten statt eines glatten Bogens
+      const bed = y * 3.1 + fbm(x * 1.3 + 7, y * 1.3, z * 1.3) * 4.4, step = bed - Math.floor(bed), crack = Math.abs(fbm(x * 1.5 + 9, y * 1.5, z * 1.5 + 4, 3) - 0.45);
+      r += (step < 0.78 ? step / 0.78 : (1 - step) / 0.22) * 0.055 - Math.max(0, 1 - crack / 0.022) * 0.10 - Math.max(0, fbm(x * 4.2 + 3, y * 4.2, z * 4.2, 3) - 0.54) * 0.9 + (fbm(x * 1.7 + 5, y * 1.7, z * 1.7, 3) - 0.45) * 0.42 + (fbm(x * 9, y * 9, z * 9, 3) - 0.45) * 0.085 + (fbm(x * 24, y * 24, z * 24, 2) - 0.45) * 0.05;
+    }
     p.setXYZ(i, q.x + n.getX(i) * r, q.y + n.getY(i) * r, q.z + n.getZ(i) * r * 1.15);
   }
   g.deleteAttribute('normal');

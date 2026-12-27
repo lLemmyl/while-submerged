@@ -7,7 +7,7 @@ import { FLOW } from './eruption.js';
 import { plume } from './plume.js';
 import { BERTHS, Meridian } from './meridian.js';
 import { random, weld } from './models.js';
-import { anemone, brain, branching, fish, grass, kelp, manta, rock, sponge, starfish, table }
+import { anemone, brain, branching, crag, fish, grass, kelp, manta, rock, sponge, starfish, table }
   from './nature.js';
 import { lush } from './lush.js';
 import { Flock } from './flock.js';
@@ -35,7 +35,8 @@ const GROUND = /* glsl */`
       { Skin a = skin(SAND, stuck * 0.50, sides), b = skin(RIPPLES, stuck * 0.33 + 0.2, sides), c = skin(SHELLS, stuck * 0.62, sides), d = skin(REEF, stuck * 0.45, sides), e = skin(ROCK, stuck * 0.30, sides), f = skin(SAND, stuck.zyx * 1.9, sides);
         float bareRock = smoothstep(0.84, 0.70, vWorldNormal.y), k = smoothstep(4.0, 26.0, distance(cameraPosition, vWorld));
         a.color *= vec3(1.10, 1.16, 1.32); b.color *= vec3(1.50, 1.58, 1.80); c.color *= vec3(0.95, 0.98, 1.06);   // heller Meeressand statt Strandboden
-        Skin s = blend(blend(a, b, smoothstep(0.44, 0.62, stain)), c, smoothstep(0.46, 0.64, blot * 0.55 + wide.b * 0.5));
+        float loose_ = (speck(stuck * 1.7, sides).a - 0.5) * 0.34 + (speck(stuck * 9.0, sides).a - 0.5) * 0.30; b.color *= 0.80 + 0.40 * f.high; b.high = mix(b.high, a.high, 0.6);   // der Übergang vom groben zum feinen Sand ist verstreut, keine Kante
+        Skin s = blend(blend(a, b, smoothstep(0.42, 0.66, stain + loose_) * 0.80), c, smoothstep(0.46, 0.64, blot * 0.55 + wide.b * 0.5));
         { vec4 once = texture2D(tRock, mat2(0.36, 0.93, -0.93, 0.36) * stuck.xz * 0.041), twice = texture2D(tRock, mat2(0.81, -0.59, 0.59, 0.81) * stuck.xz * 0.137 + 0.6); d.color *= vec3(0.86, 0.88, 0.92);   // drei Größen, gegeneinander gedreht: Kein Fleck sieht aus wie der nächste
           s = blend(s, d, 0.80 * smoothstep(0.53, 0.66, fine.a * 0.24 + twice.a * 0.36 + once.a * 0.40) * (1.0 - 0.65 * k)); } s = blend(s, e, bareRock);
         s.color = mix(s.color, s.color * (0.55 + 0.9 * f.high), 0.7 * (1.0 - k)); s.slope += f.slope * 0.35 * (1.0 - k);
@@ -57,8 +58,8 @@ const ROCKY = /* glsl */`{
       float lime_ = other_ + 0.07 * (0.5 - lit_) + 0.10 * (s.high - 0.5), crust = smoothstep(0.545, 0.560, lime_) * (1.0 - turf * 0.8), margin = crust * (1.0 - smoothstep(0.560, 0.580, lime_));
       vec3 shell_ = mix(vec3(0.205, 0.090, 0.105), vec3(0.260, 0.150, 0.130), low_.a) * (0.65 + 0.7 * s.high) * (0.85 + 0.3 * tiny_.b); shell_ = mix(shell_, vec3(0.34, 0.27, 0.25), margin * 0.7); col = mix(col, shell_, crust * 0.88);
       // Krustenschwämme: kleine, satte Flecken mit Poren, vor allem unter Überhängen
-      float sponge = smoothstep(0.600, 0.612, mid_.a * 0.45 + low_.b * 0.40 + far_.b * 0.15 + 0.05 * smoothstep(0.3, -0.3, up_)) * (1.0 - turf);
-      vec3 rich_ = far_.a > 0.5 ? vec3(0.330, 0.115, 0.030) : vec3(0.260, 0.205, 0.060); float pore_ = smoothstep(0.62, 0.70, speck(p * 15.0, sides).a); col = mix(col, rich_ * (0.75 + 0.5 * tiny_.a) * (1.0 - 0.7 * pore_), sponge * 0.85); slope_ *= 1.0 - 0.5 * sponge;
+      float sponge = smoothstep(0.618, 0.634, mid_.a * 0.26 + low_.b * 0.52 + far_.b * 0.10 + tiny_.a * 0.12 + 0.03 * smoothstep(0.3, -0.3, up_)) * (1.0 - turf);
+      vec3 rich_ = mix(vec3(0.150, 0.118, 0.062), mix(vec3(0.255, 0.098, 0.036), vec3(0.200, 0.062, 0.052), tiny_.b), smoothstep(0.42, 0.58, far_.a)) * (0.65 + 0.7 * low_.a); float pore_ = smoothstep(0.60, 0.72, speck(p.yzx * 23.0, sides.yzx).a) * 0.6; col = mix(col, rich_ * (0.75 + 0.5 * tiny_.a) * (1.0 - 0.7 * pore_), sponge * 0.74); slope_ *= 1.0 - 0.5 * sponge;
       // Kalkröhren und Seepocken: helle Punkte in kleinen Gruppen
       { vec3 w_ = abs(own); vec2 q = (w_.x > max(w_.y, w_.z) ? p.zy : w_.y > w_.z ? p.xz : p.xy) * 31.0, id = floor(q), dice = fract(sin(vec2(dot(id, vec2(127.1, 311.7)), dot(id, vec2(269.5, 183.3)))) * 43758.5453); float seen_ = smoothstep(0.7, 0.25, fwidth(q.x) + fwidth(q.y)), wide_ = 0.16 + 0.16 * dice.x, some_ = step(0.80, dice.y) * smoothstep(0.55, 0.60, low_.a * 0.5 + mid_.b * 0.5) * seen_ * smoothstep(0.22, 0.60, size_); vec2 o_ = (fract(q) - 0.3 - 0.4 * dice) / wide_; float turn_ = dice.y * 47.0, plate_ = cos(atan(o_.y, o_.x) * 6.0 + turn_), d_ = length(o_) * (1.0 + 0.10 * plate_); vec2 slit_ = vec2(cos(turn_) * o_.x + sin(turn_) * o_.y, 1.9 * (cos(turn_) * o_.y - sin(turn_) * o_.x));
         float cone_ = smoothstep(1.0, 0.75, d_) * some_, hole_ = smoothstep(0.44, 0.26, length(slit_)) * some_; col = mix(col, mix(col * 1.3, vec3(0.30, 0.27, 0.22), 0.65) * (0.72 + 0.28 * plate_) * (0.7 + 0.6 * tiny_.a), cone_ * 0.75) * (1.0 - 0.75 * hole_); slope_ += (w_.x > max(w_.y, w_.z) ? vec3(0.0, o_.y, o_.x) : w_.y > w_.z ? vec3(o_.x, 0.0, o_.y) : vec3(o_, 0.0)) * cone_ * (1.0 - hole_) * 0.55; }
@@ -81,6 +82,10 @@ const POLYPS = (size, tips) => `{ vec2 q = sides.x > max(sides.y, sides.z) ? stu
 /** Blätter unter Wasser: glatt und ledrig, mit Runzeln, das Licht scheint hindurch */
 const LEAF = `{ float a_ = texture2D(tRock, stuck.xy * vec2(3.1, 0.7) + stuck.z * 1.7).a, b_ = texture2D(tRock, stuck.zy * 11.0 + stuck.x * 7.0).a; diffuseColor.rgb *= (0.62 + 0.32 * a_ + 0.22 * b_) * vec3(1.02, 0.90, 0.86); nw = normalize(nw + (vec3(a_, b_, a_ * b_ * 2.0) - 0.5) * 0.25); roughnessFactor = 0.40 + 0.35 * b_; high = a_; }`;
 
+/** Seegras von nahem: feine Längsadern, eine Mittelrippe, zum Rand hin dünner, dazu braune Stellen und Kalkpünktchen. vWear.z = quer über das Blatt, vWear.y = am Blatt hinauf */
+const BLADE = `{ float u_ = vWear.z, t_ = vWear.y, seen_ = smoothstep(0.075, 0.018, fwidth(u_)), own_ = texture2D(tRock, floor(vStick.xz * 37.0) * 0.137).a, vein_ = 0.5 + 0.5 * cos(u_ * 56.55), grain_ = texture2D(tRock, vec2(u_ * 0.055 + own_, t_ * 0.55 + own_ * 3.0)).a, spot_ = texture2D(tRock, vec2(u_ * 0.030 + own_ * 5.0, t_ * 0.85 + own_)).b, dot_ = texture2D(tRock, vec2(u_ * 0.16 + own_ * 2.0, t_ * 5.2)).a, rib_ = exp(-pow((u_ - 0.5) / 0.055, 2.0));
+  diffuseColor.rgb *= 1.0 + seen_ * (0.26 * (vein_ - 0.5) - 0.30 * rib_ + 0.75 * (grain_ - 0.5)); diffuseColor.rgb = mix(diffuseColor.rgb, dot(diffuseColor.rgb, vec3(0.4, 0.5, 0.1)) * vec3(1.15, 0.72, 0.36), smoothstep(0.54, 0.66, spot_ + 0.10 * t_) * 0.75);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.30, 0.29, 0.23) * (0.7 + 0.5 * dot_), smoothstep(0.60, 0.68, dot_ * 0.75 + spot_ * 0.25 + 0.05 * t_) * smoothstep(0.15, 0.6, t_) * 0.7); roughnessFactor = mix(0.38, 0.62, grain_); nw = normalize(nw + (texture2D(tRock, vec2(u_ * 0.10 + own_, t_ * 1.6)).xyz - 0.5) * 0.5 * seen_); }`;
 const CLEAR = 5.6;   // Radius, der für das Spielfeld frei bleibt (bei Skalierung 1)
 const WRECK = BERTHS[0].at, STATION = [4.05, -9.75];
 // Hier wächst nichts: U-Boot mit seinem Hof, Station, Sicht der Kamera von vorn (x, z, Radius)
@@ -332,7 +337,7 @@ export class Environment {
     for (const c of this.crowds) c.refine(forms, on);
     this.meridian.refine(on);
     if (on && !this.bed.fine) this.tend(forms);
-    this.bed.reef.visible = !on; for (const mesh of this.bed.fine ?? []) mesh.visible = on;
+    this.bed.reef.visible = !on; if (on) this.bed.crags ??= this.bed.rough(); this.bed.stones.geometry = on ? this.bed.crags : this.bed.plain; for (const mesh of this.bed.fine ?? []) mesh.visible = on;
     this.species(on);
     if (on) this.flock ??= new Flock(this.group, this.crowds, this.kinds[0].material, (x, z) => ![...USED.map(([a, b, c, d]) => [(a + c) / 2, (b + d) / 2, Math.max(c - a, d - b) / 2]), [STATION[0], STATION[1], 3.2]].some(([a, b, r]) => Math.hypot(x - a, z - b) < r));
     this.flock?.show(on);
@@ -467,7 +472,7 @@ export class Environment {
     const tint = new T.Color();
     for (let kind = 0; kind < 2; kind++) {
       const meadow = new T.InstancedMesh(weld(grass(kind + 3)), seaMaterial(standard({ side: T.DoubleSide, roughness: 0.6 }),
-        { vertex: sway('0.22'), thin: '0.28', fine: '0.15', skin: LEAF }), 420);
+        { vertex: sway('0.22'), thin: '0.28', fine: '0.15', skin: LEAF + BLADE }), 420);
       scatter(meadow, 420, CLEAR + 0.2, 25, rnd, (o, i) => {
         const s = 0.55 + rnd() * 0.75;
         o.scale.set(s, s * (0.8 + rnd() * 0.6), s);
@@ -533,7 +538,7 @@ export class Environment {
         float rings = 0.5 + 0.5 * sin(vTip * 95.0 + r.y * 9.0); diffuseColor.rgb *= (0.30 + 0.75 * r.x) * (0.6 + 0.5 * rings);
         nw = normalize(nw + vec3(0.0, 0.0, cos(vTip * 95.0 + r.y * 9.0) * 0.12)); }`, thin: '0.05' } });
     add(sponge(4), 26, ['#d0a52e', '#b04a7c', '#4a78c8', '#c8582c'], near, 18, [0.7, 1.5], { tall: true, form: ['sponge'], extra: { caustics: '0.6' } });
-    add(starfish(), 34, ['#d8552c', '#c83a52', '#d89a3c', '#5a6fc0'], CLEAR - 0.4, 14, [0.6, 1.3], { sink: -0.02, cast: false, form: ['starfish'], extra: { caustics: '0.5', silt: '0.0', skin: '', vertex: '\n#ifdef RICH\ntransformed.y -= 0.0238;\n#endif\n' } });
+    add(starfish(), 34, ['#d8552c', '#c83a52', '#d89a3c', '#5a6fc0'], CLEAR - 0.4, 14, [0.6, 1.3], { sink: -0.02, cast: false, form: ['starfish'], extra: { caustics: '0.5', silt: '0.0', skin: '{ float up_ = above(); diffuseColor.rgb *= mix(0.12, 1.0, smoothstep(-0.55, 0.15, vWorldNormal.y)) * mix(0.35, 1.0, smoothstep(0.0, 0.030, up_)); roughnessFactor = mix(1.0, 0.62, smoothstep(-0.4, 0.2, vWorldNormal.y)); }', vertex: '\n#ifdef RICH\ntransformed.y -= 0.0330;\n#endif\n' } });
     const tentacles = (k) => ({ ...TIP, caustics: '0.7', silt: '0.0', skin: FLESH(2.2, 0.35), vertex: sway('0.35', 'vTip = color.r;'),
       fragment: `${pale} ${soft} diffuseColor.rgb = pow(max(diffuseColor.rgb, 0.0), vec3(1.5 - 0.5 * tip)) * (0.92 - 0.22 * smoothstep(0.75, 1.0, tip));   // unten satter, die Spitzen nicht weiß
         totalEmissiveRadiance += diffuseColor.rgb * tip * thin * ${k};
@@ -563,12 +568,11 @@ export class Environment {
   /** Kleines Riff rechts hinter dem Feld: ein paar bewachsene Steine */
   nook() {
     const [x, z] = [4.0, -5.05], parts = [], put = (g, dx, dz, size, turn, y = 0) => parts.push(g.scale(size, size, size).rotateY(turn).translate(x + dx, height(x + dx, z + dz) + y, z + dz));
-    const stones = T.mergeGeometries([[0, 0, 0.34, 0.6, 7], [0.42, 0.16, 0.22, 2.1, 12], [-0.40, 0.13, 0.19, 4.0, 23], [0.13, -0.36, 0.25, 1.2, 31]].map(([dx, dz, size, turn, seed]) => { const g = rock(seed, 3); g.deleteAttribute('uv'); return g.scale(size * 1.15, size * 0.85, size).rotateY(turn).translate(x + dx, height(x + dx, z + dz) + size * 0.18, z + dz); }));
-    this.group.add(Object.assign(new T.Mesh(stones, seaMaterial(standard({ roughness: 0.85 }), this.stone)), { receiveShadow: true }));
+    const pile = (made) => T.mergeGeometries([[0, 0, 0.34, 0.6, 7], [0.42, 0.16, 0.22, 2.1, 12], [-0.40, 0.13, 0.19, 4.0, 23], [0.13, -0.36, 0.25, 1.2, 31]].map(([dx, dz, size, turn, seed]) => { const g = made(seed); g.deleteAttribute('uv'); return g.scale(size * 1.15, size * 0.85, size).rotateY(turn).translate(x + dx, height(x + dx, z + dz) + size * 0.18, z + dz); })), plain = pile((seed) => rock(seed, 3)), stones = Object.assign(new T.Mesh(plain, seaMaterial(standard({ roughness: 0.85 }), this.stone)), { receiveShadow: true }); this.group.add(stones);
     put(brain(), -0.04, 0.30, 0.30, 0.4, 0.02); put(branching(5, { depth: 4 }), 0.02, -0.02, 0.62, 1.0, 0.24); put(branching(9, { depth: 4 }), 0.44, 0.12, 0.42, 2.2, 0.15); put(sponge(3), -0.44, 0.10, 0.42, 0.7, 0.10); put(branching(14, { depth: 4, flat: 0.25 }), 0.16, -0.42, 0.60, 0.3, 0.16);
     const tones = ['#c98a5a', '#d8665a', '#e0a050', '#8a5ab0', '#5f7fc0'];
     parts.forEach((g, i) => { const c = g.attributes.color, a = new T.Color(tones[i]); for (let k = 0; k < c.count; k++) c.setXYZ(k, c.getX(k) * a.r, c.getY(k) * a.g, c.getZ(k) * a.b); });
-    const reef = new T.Mesh(T.mergeGeometries(parts.map((g) => { g = g.index ? g.toNonIndexed() : g; g.deleteAttribute('uv'); return g; })), this.coral); reef.castShadow = true; reef.name = 'nook'; this.group.add(reef); this.bed = { reef };
+    const reef = new T.Mesh(T.mergeGeometries(parts.map((g) => { g = g.index ? g.toNonIndexed() : g; g.deleteAttribute('uv'); return g; })), this.coral); reef.castShadow = true; reef.name = 'nook'; this.group.add(reef); this.bed = { reef, stones, plain, rough: () => pile((seed) => crag(seed, 34)) };   // auf „Tiefsee“ sind es schartige Brocken
   }
 
   /** Dasselbe Beet für „Tiefsee“: gewachsene Stöcke in den Farben von eben, dazwischen kleinere */

@@ -86,7 +86,7 @@ export class Eruption {
             width = (0.26 + 0.17 * age + 0.80 * bloom) * s; lit = exp(-rise * 1.5) * throb(born); vSpin = 0.16;
           }
           if (uRich > 0.5) {   // viele kleine Ballen statt weniger großer, dazu Wirbel, die durch die Wolke wandern
-            float h = p.y - position.y, wild = fract(aSeed.x * 53.7 + aSeed.y * 17.3); width *= 0.30 + 0.55 * wild * wild; if (roll < 0.5) lit = 0.62 * exp(-h / s * 2.1) * (0.35 + 0.65 * throb(uNow)); vec3 k = p / s * 1.7 + vec3(0.0, -uNow * 0.5, aSeed.x * 0.6);
+            float h = p.y - position.y, wild = fract(aSeed.x * 53.7 + aSeed.y * 17.3); width *= 0.42 + 0.72 * wild * wild; if (roll < 0.5) lit = 0.62 * exp(-h / s * 2.1) * (0.35 + 0.65 * throb(uNow)); vec3 k = p / s * 1.7 + vec3(0.0, -uNow * 0.5, aSeed.x * 0.6);
             p += (vec3(sin(k.y * 2.3 + k.z), sin(k.x * 1.9 + k.z * 1.3), cos(k.y * 2.1 + k.x)) * 0.16 + vec3(sin(k.y * 6.1 + k.x * 3.0), sin(k.z * 5.3 + 1.0), cos(k.x * 5.7 + k.y * 2.0)) * 0.06) * s * smoothstep(0.1, 1.2, age);
           }
           vec4 mv = modelViewMatrix * vec4(p, 1.0); if (aExtra > uRich) on = 0.0;
@@ -103,12 +103,12 @@ export class Eruption {
           // Jeder Ballen ist eine Kugel mit Knollen: oben trifft ihn das Licht aus dem Wasser, unten glüht die Lava durch, die Falten sind dunkel
           vec3 bulge = normalize(vec3(p.x, -p.y, ball + 0.25) + vec3(mid.xy - 0.5, 0.0) * 1.1); float up = bulge.y * 0.5 + 0.5, fold = smoothstep(0.30, 0.62, n);
           if (uRich > 0.5) {   // fransiger Rand, tiefe Falten, und das Licht bleibt oben, auch wenn sich der Ballen dreht
-            vec4 tiny = texture2D(tSand, q * 2.1 + vLook.z * 7.0); n = big.a * 0.40 + mid.a * 0.30 + fine.a * 0.19 + tiny.a * 0.11; body = smoothstep(0.34, 0.78, ball * 0.95 + (n - 0.5) * 2.4) * smoothstep(1.0, 0.45, d);
-            vec2 back = transpose(mat2(cos(turn), sin(turn), -sin(turn), cos(turn))) * (mid.xy - 0.5 + (fine.xy - 0.5) * 0.8 + (tiny.xy - 0.5) * 0.5); bulge = normalize(vec3(p.x, -p.y, ball + 0.22) + vec3(back.x, -back.y, 0.0) * 1.5); up = bulge.y * 0.5 + 0.5; fold = smoothstep(0.32, 0.60, n);
+            vec4 tiny = texture2D(tSand, q * 2.1 + vLook.z * 7.0); n = big.a * 0.40 + mid.a * 0.30 + fine.a * 0.19 + tiny.a * 0.11; body = smoothstep(0.26, 0.86, ball * 0.88 + (n - 0.5) * 3.6) * smoothstep(1.0, 0.12, d);
+            vec2 back = transpose(mat2(cos(turn), sin(turn), -sin(turn), cos(turn))) * (mid.xy - 0.5 + (fine.xy - 0.5) * 0.8 + (tiny.xy - 0.5) * 0.5); bulge = normalize(vec3(p.x, -p.y, ball + 0.22) + vec3(back.x, -back.y, 0.0) * 1.7); up = mix(0.52, bulge.y * 0.5 + 0.5, 0.55); fold = smoothstep(0.32, 0.60, n);
           }
           vec3 c = mix(vec3(0.006, 0.008, 0.010), vec3(0.150, 0.172, 0.170), up * up * fold) * (0.75 + 0.5 * vLook.w);
           c = mix(c, vec3(0.004, 0.040, 0.050) * uWater, 0.20) + vec3(2.0, 0.40, 0.05) * vLook.y * (1.0 - 0.85 * up) * smoothstep(0.36, 0.72, n);
-          gl_FragColor = vec4(c, body * vLook.x * vNear * mix(0.66, 0.78, uRich));
+          gl_FragColor = vec4(c, body * vLook.x * vNear * mix(0.66, 0.62, uRich));
         }` }));
     mesh.renderOrder = 4;
     return mesh;

@@ -5,6 +5,7 @@ import * as T from '../vendor/three.js';
 import { createDiver } from './diver.js';
 import { HATCH, swing } from './meridian.js';
 import { Daybreak, DOME, seaFragment, seaVertex } from './daybreak.js';
+import { flock } from './gull.js';
 import { BOIL, boiling, SPLASH, SPLASH_VERTEX, splash } from './splash.js';
 import { createDrone, random } from './models.js';
 import { rich, seaMaterial, SUITED, uniforms } from './shaders.js';
@@ -254,7 +255,7 @@ export class Horizon {
     this.boat = new T.Group();
     this.boat.rotation.order = 'YXZ';
     const drops = new T.Points(this.fine ? splash(HULL) : spray(), new T.ShaderMaterial({ uniforms: shared, vertexShader: this.fine ? SPLASH_VERTEX : SPRAY_VERTEX, fragmentShader: this.fine ? SPLASH : SPRAY_FRAGMENT, transparent: true, depthWrite: false }));
-    const birds = new T.Mesh(gulls(), new T.ShaderMaterial({ uniforms: shared, side: T.DoubleSide, vertexShader: GULL_VERTEX, fragmentShader: 'void main() { gl_FragColor = vec4(0.10, 0.095, 0.11, 1.0); }' }));
+    const birds = this.birds = this.fine ? flock(shared, random(5)) : new T.Mesh(gulls(), new T.ShaderMaterial({ uniforms: shared, side: T.DoubleSide, vertexShader: GULL_VERTEX, fragmentShader: 'void main() { gl_FragColor = vec4(0.10, 0.095, 0.11, 1.0); }' }));
     drops.frustumCulled = birds.frustumCulled = false;
     drops.renderOrder = 5;
     this.drone = createDrone(0);

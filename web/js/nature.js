@@ -36,6 +36,19 @@ function blob(detail, radius) {
   return g;
 }
 
+/** Derselbe Brocken für „Tiefsee“: viel feiner, mit Bruchstufen, Rissen und ausgewaschenen Löchern */
+export function crag(seed, detail) {
+  const cuts = [], r = random(seed + 40);
+  for (let i = 0; i < 7; i++) cuts.push([V(r() - 0.5, (r() - 0.4) * 0.8, r() - 0.5).normalize(), 0.62 + r() * 0.3]);
+  for (let i = 0; i < 9; i++) cuts.push([V(r() - 0.5, (r() - 0.3) * 0.9, r() - 0.5).normalize(), 0.78 + r() * 0.2]);
+  return blob(detail, (d) => {
+    let s = 1.05;
+    for (const [c, h] of cuts) { const k = d.dot(c); if (k > 0.05) s = Math.min(s, h / k + 0.05 * fbm(d.x * 3 + c.x * 9, d.y * 3, d.z * 3 + c.z * 9, 3)); }
+    const bed = d.y * 7 + fbm(d.x * 2 + seed, d.y * 2, d.z * 2) * 4, step = bed - Math.floor(bed), ledge = (step < 0.8 ? step / 0.8 : (1 - step) / 0.2) * 0.040;
+    const crack = Math.abs(fbm(d.x * 2.6 + seed, d.y * 2.6 + 4, d.z * 2.6, 3) - 0.44), split = Math.max(0, 1 - crack / 0.020) * 0.050, pit = Math.max(0, fbm(d.x * 7 + 3, d.y * 7 + seed, d.z * 7, 2) - 0.47) * 0.42;
+    return s * (0.92 + fbm(d.x * 1.7 + seed * 3, d.y * 1.7, d.z * 1.7) * 0.42 + fbm(d.x * 6 + seed, d.y * 6, d.z * 6, 3) * 0.13 + fbm(d.x * 21, d.y * 21 + seed, d.z * 21, 3) * 0.045) + ledge - split - pit;
+  });
+}
 export function rock(seed, detail) {
   const cuts = [], r = random(seed + 40);
   for (let i = 0; i < 7; i++) cuts.push([V(r() - 0.5, (r() - 0.4) * 0.8, r() - 0.5).normalize(), 0.62 + r() * 0.3]);

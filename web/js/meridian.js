@@ -10,8 +10,8 @@ import { bare, Finery, bunting, fitting, gathered, screw, settlers, towerFitting
 import { named } from './polish.js';
 import { ball, box, brass, can, cream, dark, flat, orange, red, ring, rope, side, steel, V, wood } from './forms.js';
 import { shellModel } from './shell.js';
-import { anemone, barnacles, branching, grass, handrail, rock, sponge, submarine, tube } from './nature.js';
-import { GEAR, seaMaterial, uniforms } from './shaders.js';
+import { anemone, barnacles, branching, crag, grass, handrail, rock, sponge, submarine, tube } from './nature.js';
+import { GEAR, rich, seaMaterial, uniforms } from './shaders.js';
 import { acrylic, hide, LEAN, propeller, PROPS, skiff, wreckage } from './skiff.js';
 import { plan } from './station.js';
 
@@ -201,7 +201,7 @@ function freight() {   // die ersten Lieferungen der Forschungsschiffe: gestapel
   p.push(strut([0.12, 0.94, 0.0], [0.12, 1.22, 0.0], 0.012, dark, 6)); light.push(ball(0.045, '#ffcf8a', [0.12, 1.25, 0]), ball(0.028, '#7dffb0', [1.12, 0.52, 0.16]));
   return { steel: p, light };
 }
-const boulders = {};   // dieselben Brocken in allen drei Schritten
+const boulders = {}, crags = {};   // dieselben Brocken in allen drei Schritten
 /** Hebeballon mit Leinen: top = Öse, an der die Last hängt */
 function lifter(p, light, [x, top, z], bag, color) {
   const up = top + 0.42 + bag;
@@ -210,6 +210,9 @@ function lifter(p, light, [x, top, z], bag, color) {
   for (let k = 0; k < 8; k++) { const a = k * 0.785; p.push(tube([V(x + Math.cos(a) * 0.55 * bag, up - 0.555 * bag, z + Math.sin(a) * 0.55 * bag), V(x + Math.cos(a) * 0.975 * bag, up + 0.1 * bag, z + Math.sin(a) * 0.975 * bag), V(x + Math.cos(a) * 0.62 * bag, up + 0.83 * bag, z + Math.sin(a) * 0.62 * bag), V(x, up + 1.03 * bag, z)], 0.008, 0.008, dark, dark, 4, 9)); }
   light.push(ball(0.035, '#ff5a3a', [x, up + bag * 1.08, z]));
 }
+/** Am Fuß der Brocken hat die Strömung Sand angeweht, oben auf den Stufen liegt er dünn. Ein ausgefranster Rand, keine Linie */
+const BURIED = /* glsl */`{ float wave_ = texture2D(tRock, stuck.xz * 0.9).a * 0.6 + texture2D(tRock, stuck.xz * 3.7 + 0.4).a * 0.4, deep_ = above() - 0.01 - 0.11 * (wave_ - 0.35); float ledge_ = smoothstep(0.62, 0.92, vWorldNormal.y + 0.3 * (0.5 - high)) * smoothstep(0.46, 0.60, wave_) * 0.8, sand_ = max(smoothstep(0.045, -0.02, deep_ + 0.07 * (high - 0.5)), ledge_), wet_ = smoothstep(0.24, 0.02, deep_); Skin g_ = skin(SAND, stuck * 1.3, sides);
+      diffuseColor.rgb *= 1.0 - 0.35 * wet_ * (1.0 - sand_); diffuseColor.rgb = mix(diffuseColor.rgb, g_.color * 0.78, sand_ * 0.94); nw = normalize(mix(nw, normalize(vec3(0.0, 1.0, 0.0) + vTurned * g_.slope * 0.8), sand_ * 0.75)); roughnessFactor = mix(roughnessFactor, 0.95, sand_); }`;
 /** Der Bauplatz der Station, bevor er frei ist. stage 0: Felsen und alte Träger, 1: abgesteckt, die ersten Brocken heben ab, 2: fast alles hängt an Hebeballons */
 function rubble(stage) {
   const stone = [], p = [], light = [], rnd = random(21);
@@ -217,8 +220,8 @@ function rubble(stage) {
   spots.forEach(([x, z, r], i) => {
     const lift = stage === 2 ? (i % 5 === 4 ? -1 : [1.35, 2.1, 0.75, 2.75, 0, 1.6, 3.3, 0.5, 1.1, 0][i]) : stage === 1 && (i === 0 || i === 5) ? 0.45 + i * 0.12 : 0;
     if (lift < 0) return;
-    const y = (lift ? lift : 0) + r * 0.32;
-    stone.push(part((boulders[i] ??= rock(i + 3, 8)).clone(), ['#6b6252', '#5c5a50', '#756a58'][i % 3], { at: [x, y, z], scale: [r, r * 0.78, r * 0.92], turn: [rnd() * 0.5, rnd() * 6, 0] }));
+    const y = (lift ? lift : 0) + r * (rich.on && !lift ? 0.24 : 0.32);
+    stone.push(part((rich.on ? crags[i] ??= crag(i + 3, 30) : boulders[i] ??= rock(i + 3, 8)).clone(), ['#6b6252', '#5c5a50', '#756a58'][i % 3], { at: [x, y, z], scale: [r, r * 0.78, r * 0.92], turn: [rnd() * 0.5, rnd() * 6, 0] }));
     if (!lift) return;
     // Netz um den Brocken, darüber ein gelber Hebeballon
     const top = y + r * 1.25, bag = 0.30 + r * 0.42;
@@ -504,7 +507,7 @@ export class Meridian {
     boat.add(ship, this.glass);
     env.group.add(boat, yard);
     // Fest gebaut ist alles Alte in je einem Netz pro Material, Neues wächst daneben kurz heran und kommt dann dazu
-    this.materials = { steel: env.steel, rust: env.rust, light: env.light, stone: env.coral, beam: this.shine(), glass: new T.MeshStandardMaterial({ color: '#8fd0dc', transparent: true, opacity: 0.20, roughness: 0.04, metalness: 0.1, envMapIntensity: 3, depthWrite: false }), rock: seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), env.stone), hide: hide(), dome: acrylic(), cleft: cleft(env.stone), gem: gemstone() };
+    this.materials = { steel: env.steel, rust: env.rust, light: env.light, stone: env.coral, beam: this.shine(), glass: new T.MeshStandardMaterial({ color: '#8fd0dc', transparent: true, opacity: 0.20, roughness: 0.04, metalness: 0.1, envMapIntensity: 3, depthWrite: false }), rock: seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), { ...env.stone, skin: env.stone.skin + BURIED }), hide: hide(), dome: acrylic(), cleft: cleft(env.stone), gem: gemstone() };
     this.fixed = Object.fromEntries(['boat', 'yard'].map((where) => [where, Object.fromEntries(Object.keys(this.materials).map((name) => {
       const mesh = new T.Mesh(new T.BufferGeometry(), this.paint(name, where));
       mesh.castShadow = false; mesh.receiveShadow = !['light', 'beam', 'glass', 'dome'].includes(name); mesh.renderOrder = ['beam', 'glass', 'dome'].includes(name) ? 4 : 0; mesh.visible = false;

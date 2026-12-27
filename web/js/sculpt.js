@@ -11,6 +11,8 @@ export const loadForms = () => loading ??= (async () => {
     const g = new T.BufferGeometry();
     g.setAttribute('position', new T.BufferAttribute(position, 3)); g.setAttribute('normal', new T.BufferAttribute(normals, 3)); g.setAttribute('color', new T.BufferAttribute(color, 3));
     g.setIndex(new T.BufferAttribute(n < 65536 ? Uint16Array.from(new Uint32Array(data, f, i)) : new Uint32Array(data, f, i).slice(), 1)); g.computeBoundingSphere();
+    // Seegras: jedes Blatt hat 19 Reihen mit je drei Ecken. Quer und längs braucht der Shader für die Adern, siehe BLADE in environment.js
+    if (name.startsWith('grass')) { const wear = new Uint8Array(n * 4); for (let k = 0; k < n; k++) { wear[k * 4 + 1] = Math.floor(k % 57 / 3) / 18 * 255; wear[k * 4 + 2] = k % 3 / 2 * 255; } g.setAttribute('aWear', new T.BufferAttribute(wear, 4, true)); }
     forms[name] = g;
     if (position.length > 1e5) await new Promise((done) => { setTimeout(done); });
   }

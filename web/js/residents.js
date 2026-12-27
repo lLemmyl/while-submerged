@@ -305,7 +305,7 @@ export class Residents {
     this.env = env;
     this.group = new T.Group();
     env.group.add(this.group);
-    this.material = seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.52, metalness: 0.05, side: T.DoubleSide }), { caustics: '0.6', skin: `if (vWear.z > 0.01) { ${SCALY(0.0062)} } else { ${FLESH(4.0, 0.7)} ${MARINE(2.4, 0.9)} }`,
+    this.material = seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.52, metalness: 0.05, side: T.DoubleSide }), { caustics: '0.6', skin: `if (vWear.z > 0.002) { ${SCALY(0.0062)} } else { ${FLESH(4.0, 0.7)} ${MARINE(2.4, 0.9)} }`,
       vertexHead: `attribute vec4 aBend; attribute vec2 aLife;
         // Röhrenaal: ein weiches S in der Strömung, jeder anders, dazu eine Welle, die langsam an ihm hinaufläuft. h: Höhe über dem Sand
         vec3 lean(float h, float beat, float who) { float a = sin(who * 2.4), b = cos(who * 1.7), up = smoothstep(0.02, 0.30, h); return vec3(h * h * (0.20 + 0.16 * a) - 0.050 * up * sin(h * (7.0 + 1.6 * b) + 0.5 * a) + 0.020 * up * sin(beat * 0.8 - h * 7.0), -0.10 * h * h * h, up * (0.060 * a * sin(h * 7.5 + b * 2.0) + 0.030 * sin(beat * 0.55 - h * 6.0 + who))); }`, vertex: 'transformed += aBend.w < -90.0 ? lean(-aBend.w * 0.1 - 10.0, aLife.x, floor(aLife.y * 0.1)) : aBend.w > 90.0 ? aBend.xyz * floor(aLife.y * 0.1) * 0.1 * (0.6 + 0.4 * sin(aLife.x * 0.42 + aBend.w)) : aBend.w > 45.0 ? aBend.xyz * sin(uTime * 31.0 + aBend.w) : aBend.xyz * sin(aLife.x + aBend.w) * mod(aLife.y, 10.0);' });   // um 60 herum flattern feine Flossen, ab 90 sind es die Scheren einer Krabbe, die sie zum Winken hebt
