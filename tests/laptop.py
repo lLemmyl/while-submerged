@@ -6,7 +6,7 @@ testet GitHub bei jedem Pull Request. Hier deshalb nur:
      Start und Wechsel der Grafikstufe ohne Hänger, Neustart nach einem Absturz der Grafik
   2. Die ersten Missionen mit echter Grafikkarte, also mit allen 3D-Bildern
   3. Logbuch, die Szene über Wasser und die Urkunde
-  4. Die Langzeitbelichtung in „Ultra Ultra“, wenn das Bildpaket hier liegt
+  4. Die Langzeitbelichtung in „Tiefsee“, wenn das Bildpaket hier liegt
   5. Die gebaute App (dist/) als normaler Benutzer: Fenster und Grafikkarte
 Die Installation auf diesem Rechner und der Spielstand werden nicht angefasst.
 """
@@ -89,7 +89,7 @@ def main():
     if os.path.isfile(os.path.join(ROOT, "web", "rich", "models.json")):   # das große Bildpaket liegt nur auf dem Rechner, der es baut
         for mission in ("first_run", "part_make"):   # ganz am Anfang hat die Drohne noch kein einziges Upgrade, am Ende alle
             okay, gpu, errors = node(os.path.join(CLICKS, "exposure.mjs"), "de", "1100x700", mission)
-            check(f"Langzeitbelichtung in Ultra Ultra, {mission}", okay, errors)
+            check(f"Langzeitbelichtung in Tiefsee, {mission}", okay, errors)
     app()
     print(f"\n{len(problems)} FEHLER (Bilder und Protokolle in tests/results/)" if problems else "\nALLES OK")
     sys.exit(bool(problems))

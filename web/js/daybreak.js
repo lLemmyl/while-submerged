@@ -1,4 +1,4 @@
-// Die Szene über Wasser (horizon.js) in der Stufe „Ultra Ultra“: ein echtes Foto des Morgenhimmels, das Meer aus ocean.js und das Boot, das sich darin spiegelt.
+// Die Szene über Wasser (horizon.js) in der Stufe „Tiefsee“: ein echtes Foto des Morgenhimmels, das Meer aus ocean.js und das Boot, das sich darin spiegelt.
 import * as T from '../vendor/three.js';
 import { loadSky, Ocean } from './ocean.js';
 import { uniforms } from './shaders.js';

@@ -29,7 +29,7 @@ function porthole(out, module, a, y, r, order, seed) {
 }
 
 /** Ein gebogenes Blatt entlang +z, in der Mitte am breitesten */
-let fine = false;   // Stufe „Ultra Ultra“: runde Blätter mit welligem Rand, dazu aLeaf = Platz quer und längs im Blatt und was es ist
+let fine = false;   // Stufe „Tiefsee“: runde Blätter mit welligem Rand, dazu aLeaf = Platz quer und längs im Blatt und was es ist
 const LEAVES = { plain: 0, fern: 1, corn: 2, petal: 3, tomato: 4 }, OTHERS = { stem: 5, fruit: 6, cob: 7, bark: 8 };
 const mark = (g, what) => { g.userData.what = OTHERS[what]; return g; }, berry = (r) => new T.SphereGeometry(r, ...(fine ? [26, 18] : [9, 7]));
 function leaf(length, width, bend, low, high, what = 'plain') {

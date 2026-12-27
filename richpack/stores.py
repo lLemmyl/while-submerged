@@ -1,4 +1,4 @@
-"""Der Lagerplatz für die Stufe „Ultra Ultra“: alle zwölf Behälter aus web/js/traces.js mit ihrem Inhalt neu gebaut. Plätze, Reihenfolge und Drehpunkte wie dort.
+"""Der Lagerplatz für die Stufe „Tiefsee“: alle zwölf Behälter aus web/js/traces.js mit ihrem Inhalt neu gebaut. Plätze, Reihenfolge und Drehpunkte wie dort.
 blender -b -P richpack/stores.py -- FEINE_FORMEN ZIEL [nodule ore crystal …]     FEINE_FORMEN: Ordner mit dem ganzen Netz aus polish.py, daraus bleiben die Geräte"""
 import math
 import os

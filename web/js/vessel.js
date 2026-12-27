@@ -30,7 +30,7 @@ function planks() {
   const g = new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(position, 3)).setAttribute('color', new T.Float32BufferAttribute(color, 3)); g.computeVertexNormals(); return g;
 }
 
-/** Ultra Ultra: dasselbe Schiff aus Platten, Relings und Fenstern (richpack/ship.py), dazu nur noch die Lampen */
+/** Tiefsee: dasselbe Schiff aus Platten, Relings und Fenstern (richpack/ship.py), dazu nur noch die Lampen */
 function fineVessel(radar) {
   const paint = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0 }), glass = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.06, metalness: 0.25 }), lamps = [], group = new T.Group();
   for (const s of [-1, 1]) { for (let i = 0; i < 7; i++) lamps.push(ball(0.022, '#ffd9a0', [-6.0 + i * 0.95, 1.30, s * 1.18])); for (let i = 0; i < 4; i++) lamps.push(ball(0.020, '#ffe2b4', [1.0 + i * 1.2, 1.98, s * 1.17])); }

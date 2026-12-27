@@ -257,7 +257,7 @@ const LOOK = (n) => ({ vertexHead: `attribute vec3 aHave, aRoot, aPush; uniform 
       transformed = aRoot + (transformed - aRoot) * max(0.0, 1.0 + 2.2 * q * left + 1.2 * left);
       transformed.y += aHave.z * left * step(0.001, k); transformed.xz += abs(aPush.x) > 1.5 ? aPush.xz * 0.5 * uShift.z : aPush.xz * uShift.yx; vPhase = aPush.y; }` });
 
-// Ultra Ultra: woraus eine Stelle besteht, sagt vWear.z (richpack/stores.py). 0 = Stahl, 0,1 bis 0,3 = Holz (quer, längs, aufrecht), 0,4 = Stein, 0,5 = Sand, 0,6 = blankes Metall, 0,8 = Ton, Papier, Gummi, 1 = Perle und glatter Kunststoff
+// Tiefsee: woraus eine Stelle besteht, sagt vWear.z (richpack/stores.py). 0 = Stahl, 0,1 bis 0,3 = Holz (quer, längs, aufrecht), 0,4 = Stein, 0,5 = Sand, 0,6 = blankes Metall, 0,8 = Ton, Papier, Gummi, 1 = Perle und glatter Kunststoff
 const GOODS = /* glsl */`else if (vWear.z > 0.25 && vWear.z < 0.35) ${TIMBER.replace('vWear.z', '0.5')} else if (vWear.z > 0.05 && vWear.z < 0.35) ${TIMBER}
   else if (vWear.z > 0.9) { vec3 n_ = normalize(vWorldNormal), look_ = normalize(cameraPosition - vWorld); float facing = clamp(dot(n_, look_), 0.0, 1.0), pearl = smoothstep(0.18, 0.34, min(vColor.r, vColor.b)); vec3 sheen = 0.5 + 0.5 * cos(6.283 * (facing * 0.8 + vec3(0.05, 0.36, 0.68)));
     nw = normalize(mix(nw, n_, 0.8)); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * (0.88 + 0.14 * sheen), pearl); totalEmissiveRadiance += pearl * sheen * vec3(0.016, 0.014, 0.014) * (0.3 + pow(1.0 - facing, 2.0)) * uDim; roughnessFactor = mix(0.34 + 0.25 * blot, 0.20 + 0.10 * blot, pearl); metalnessFactor = 0.0; }

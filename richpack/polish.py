@@ -1,4 +1,4 @@
-"""Verfeinert jede gebaute Form des Spiels für die Stufe „Ultra Ultra“: gebrochene Kanten, runde Umrisse, Schatten in den Ecken, abgewetzte Kanten.
+"""Verfeinert jede gebaute Form des Spiels für die Stufe „Tiefsee“: gebrochene Kanten, runde Umrisse, Schatten in den Ecken, abgewetzte Kanten.
 blender -b -P richpack/polish.py -- ORDNER_MIT_FORMEN ZIEL TEIL TEILE [Schlüssel …]     Die Formen holt ein Werkzeug vorher aus dem laufenden Spiel."""
 import glob
 import json

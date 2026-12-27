@@ -1,4 +1,4 @@
-// Stufe „Ultra Ultra“: Aus den Schloten quillt ununterbrochen schwarzer Rauch, wie bei echten Schwarzen Rauchern in der Tiefsee.
+// Stufe „Tiefsee“: Aus den Schloten quillt ununterbrochen schwarzer Rauch, wie bei echten Schwarzen Rauchern in der Tiefsee.
 // Er schießt dicht und eng aus der Öffnung, wird vom Wasser gebremst, rollt sich zu Ballen auf und treibt mit der Strömung davon.
 import * as T from '../vendor/three.js';
 import { random } from './models.js';

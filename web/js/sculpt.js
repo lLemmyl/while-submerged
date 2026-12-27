@@ -1,4 +1,4 @@
-// Die fein ausgearbeiteten Formen für die Stufe „Ultra Ultra“, gebaut von richpack/forms.py. Geladen wird erst, wenn jemand die Stufe wählt.
+// Die fein ausgearbeiteten Formen für die Stufe „Tiefsee“, gebaut von richpack/forms.py. Geladen wird erst, wenn jemand die Stufe wählt.
 import * as T from '../vendor/three.js';
 
 let loading = null;

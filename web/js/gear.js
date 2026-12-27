@@ -26,7 +26,7 @@ export function turning(g, motion) {
   return g;
 }
 
-/** fine: so viel mal runder als sonst, für die Stufe „Ultra Ultra“ */
+/** fine: so viel mal runder als sonst, für die Stufe „Tiefsee“ */
 export function gear(levels, fine = 1) {
   const cylinder = (a, b, h, sides = 20, ...more) => round(a, b, h, sides > 6 ? sides * fine : sides, ...more), lathe = (rows, sides = 18) => turnedOn(rows, sides * fine);
   const parts = [], count = (key, most) => Math.min(levels[key] ?? 0, most), has = (key, least = 1) => (levels[key] ?? 0) >= least;

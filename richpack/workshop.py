@@ -1,4 +1,4 @@
-"""Der Hof der Meridian für die Stufe „Ultra Ultra“: Werkbank mit Werkzeug, Regal mit Blechkästen, Zeichentafel auf der Staffelei, Container.
+"""Der Hof der Meridian für die Stufe „Tiefsee“: Werkbank mit Werkzeug, Regal mit Blechkästen, Zeichentafel auf der Staffelei, Container.
 blender -b -P richpack/workshop.py -- FORMEN ZIEL [bench shelf board container]     Maße wie workbench(), shelf(), drawingBoard() und cargo() in web/js/meridian.js"""
 import math
 import os

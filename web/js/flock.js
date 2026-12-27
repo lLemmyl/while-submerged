@@ -1,4 +1,4 @@
-// Stufe „Ultra Ultra“: Über jedem größeren Korallenstock steht ein kleiner Schwarm Riffbarsche in der Strömung, schnappt nach Plankton und weicht der Kamera aus.
+// Stufe „Tiefsee“: Über jedem größeren Korallenstock steht ein kleiner Schwarm Riffbarsche in der Strömung, schnappt nach Plankton und weicht der Kamera aus.
 import * as T from '../vendor/three.js';
 import { random } from './models.js';
 import { named } from './polish.js';

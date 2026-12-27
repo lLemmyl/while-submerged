@@ -1,4 +1,4 @@
-// „Ultra Ultra“ auswählen: Nachfrage, Laden mit Anzeige, Abbrechen, kaputtes Paket, fertig, wieder löschen.
+// „Tiefsee“ auswählen: Nachfrage, Laden mit Anzeige, Abbrechen, kaputtes Paket, fertig, wieder löschen.
 // node tests/clicks/scenery.mjs de [Größe]
 import { execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';

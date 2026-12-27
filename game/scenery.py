@@ -1,4 +1,4 @@
-"""Das große Bildpaket für die Grafikstufe „Ultra Ultra“: Fotos, Scans und fein ausgearbeitete Formen.
+"""Das große Bildpaket für die Grafikstufe „Tiefsee“: Fotos, Scans und fein ausgearbeitete Formen.
 
 Es ist mehrmals so groß wie das ganze Spiel. Deshalb liegt es nicht im Setup, sondern wird erst geladen,
 wenn jemand die Stufe wählt. Wie groß es ist und sein Fingerabdruck stehen hier im Programm (die drei Zeilen
@@ -15,10 +15,10 @@ import urllib.request
 
 from . import desktop
 
-NAME = "While-Submerged-Ultra-Ultra-c605331d6d99.tar.xz"
+NAME = "While-Submerged-Deep-Sea-c605331d6d99.tar.xz"
 SIZE = 153852076
 SHA256 = "c605331d6d99a47b0091c464612be8bca0a36cfc705f7391cc99cb5f3400772c"
-SOURCE = "https://github.com/lLemmyl/while-submerged/releases/download/ultra-ultra"
+SOURCE = "https://github.com/lLemmyl/while-submerged/releases/download/deep-sea"
 ROOM = 3   # so viel mehr Platz braucht es ausgepackt, das Paket selbst eingerechnet
 
 

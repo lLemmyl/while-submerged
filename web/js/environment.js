@@ -128,7 +128,7 @@ class Crowd {
     this.shown = -1;
   }
 
-  /** Stufe „Ultra Ultra“: Was nah ist, bekommt die feine Form, dahinter kommt die mittlere und ganz weit weg die alte */
+  /** Stufe „Tiefsee“: Was nah ist, bekommt die feine Form, dahinter kommt die mittlere und ganz weit weg die alte */
   refine(forms, on) {
     const { form, forms: own, reach = [6.5, 17] } = this.mesh.userData, names = own ?? form;
     if (!names) return;
@@ -253,7 +253,7 @@ export class Environment {
     this.flock?.step(uniforms.uTime.value, Math.min(0.1, Math.max(0, uniforms.uTime.value - (this.seen ?? 0))), eye, frustum); this.seen = uniforms.uTime.value;
   }
 
-  /** Stufe „Ultra Ultra“ an oder aus. forms: siehe sculpt.js */
+  /** Stufe „Tiefsee“ an oder aus. forms: siehe sculpt.js */
   refine(forms, on) {
     this.forms ??= forms;
     if (on && !this.wild) {
@@ -428,7 +428,7 @@ export class Environment {
     const pale = 'diffuseColor.rgb = mix(dot(diffuseColor.rgb, vec3(0.34, 0.50, 0.16)) * vec3(1.18, 1.08, 0.92), diffuseColor.rgb, uReef);';
     const porous = `{ vec2 r = rockRelief(vWorld * 1.7, nw, 0.7); diffuseColor.rgb *= 0.65 + 0.7 * r.x; ${pale} }`;
     const tint = new T.Color(), young = random(29);
-    // Ultra Ultra: Alles ist im Grund verwachsen. Unten liegt Sand in unregelmäßigen Zungen an, darüber setzt sich Schmutz ab
+    // Tiefsee: Alles ist im Grund verwachsen. Unten liegt Sand in unregelmäßigen Zungen an, darüber setzt sich Schmutz ab
     const rooted = ` { float grit_ = texture2D(tRock, vWorld.xz * 1.3 + vRaw.y).a * 0.6 + texture2D(tRock, vWorld.xz * 5.1 + vRaw.y * 3.0).a * 0.4, root_ = smoothstep(-0.012, 0.020, 0.085 * (grit_ - 0.18) - vRaw.y); vec3 out_ = pow(abs(vWorldNormal), vec3(4.0)); Skin sand_ = skin(SAND, vWorld * 1.1, out_ / (out_.x + out_.y + out_.z));
       diffuseColor.rgb *= mix(0.50, 1.0, smoothstep(0.0, 0.17, vRaw.y)); diffuseColor.rgb = mix(diffuseColor.rgb, sand_.color * 0.80, root_ * 0.95); nw = normalize(mix(nw, vec3(0.0, 1.0, 0.0) + sand_.slope, root_ * 0.65)); roughnessFactor = mix(roughnessFactor, 0.96, root_); }`;
     const add = (geometry, first, colors, near, far, scale, { extra = {}, material = {}, group = {}, sink = 0, cast = true, tall = false, form = null, polyps = 0 } = {}) => {
@@ -503,7 +503,7 @@ export class Environment {
     const reef = new T.Mesh(T.mergeGeometries(parts.map((g) => { g = g.index ? g.toNonIndexed() : g; g.deleteAttribute('uv'); return g; })), this.coral); reef.castShadow = true; reef.name = 'nook'; this.group.add(reef); this.bed = { reef };
   }
 
-  /** Dasselbe Beet für „Ultra Ultra“: gewachsene Stöcke in den Farben von eben, dazwischen kleinere */
+  /** Dasselbe Beet für „Tiefsee“: gewachsene Stöcke in den Farben von eben, dazwischen kleinere */
   tend(forms) {
     const [x, z] = [4.0, -5.05], own = (name) => this.crowds.find((c) => c.mesh.userData.form?.includes(name))?.mesh.material ?? this.coral;
     this.bed.fine = [['brain', -0.04, 0.32, 0.34, 0.4, 0.00, '#c9a070'], ['branch1', 0.02, -0.02, 0.62, 1.0, 0.22, '#d86a50'], ['branch2', 0.46, 0.12, 0.44, 2.2, 0.13, '#d8a868'], ['sponge', -0.46, 0.10, 0.44, 0.7, 0.08, '#8c7486'], ['branch2', 0.16, -0.46, 0.52, 0.3, 0.14, '#7a8fc8'], ['star', 0.62, -0.26, 0.26, 1.7, -0.01, '#a09a5a'], ['table', -0.34, -0.36, 0.36, 2.9, 0.02, '#a88a5a'], ['star', -0.62, 0.36, 0.17, 0.2, -0.01, '#b07a50'], ['branch1', 0.34, 0.46, 0.24, 4.1, 0.00, '#c890b0'], ['fan', -0.14, -0.60, 0.40, 0.25, 0.02, '#a8506a']].map(([name, dx, dz, size, turn, y, tone]) => {

@@ -1,4 +1,4 @@
-// Stufe „Ultra Ultra“: tauscht jede gebaute Form gegen ihre verfeinerte Fassung (siehe richpack/polish.py) und auf den anderen Stufen wieder zurück.
+// Stufe „Tiefsee“: tauscht jede gebaute Form gegen ihre verfeinerte Fassung (siehe richpack/polish.py) und auf den anderen Stufen wieder zurück.
 import * as T from '../vendor/three.js';
 import { looks, uniforms } from './shaders.js';
 

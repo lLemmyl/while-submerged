@@ -1000,7 +1000,7 @@ class Game:
             self.updater.stop()
 
     def cmd_scenery(self, wish):
-        """Bildpaket für „Ultra Ultra“: load, stop oder remove"""
+        """Bildpaket für „Tiefsee“: load, stop oder remove"""
         {"load": self.scenery.start, "stop": self.scenery.stop, "remove": self.scenery.remove}[wish]()
 
     def cmd_open_scripts(self):

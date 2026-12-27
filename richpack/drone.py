@@ -1,4 +1,4 @@
-"""Die Drohne für die Stufe „Ultra Ultra“, ganz neu gebaut. Maße und Plätze wie droneParts() in web/js/models.js, damit jedes Upgrade aus gear.js weiter genau sitzt.
+"""Die Drohne für die Stufe „Tiefsee“, ganz neu gebaut. Maße und Plätze wie droneParts() in web/js/models.js, damit jedes Upgrade aus gear.js weiter genau sitzt.
 blender -b -P richpack/drone.py -- FORMEN ZIEL     schreibt yard-drone_hull, yard-drone_gear und yard-drone_blades"""
 import math
 import os

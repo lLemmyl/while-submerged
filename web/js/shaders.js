@@ -360,7 +360,7 @@ export const CRYSTAL = /* glsl */`vec3 eye = normalize(vViewPosition); float rim
         float vein = texture2D(tRock, vWorld.xy * 0.45 + deep.xy * 0.22).b * texture2D(tRock, vWorld.zy * 0.3 - deep.yx * 0.3).b;
         totalEmissiveRadiance += vColor.rgb * (0.06 + rim * 0.42 + vein * vein * 0.8);`;
 
-/** Echter Quarz für die Stufe „Ultra Ultra“, braucht CRYSTAL davor. Der Sehstrahl geht wirklich hinein: Er bricht, spiegelt sich innen bis zu viermal an den sechs Seiten, wird unterwegs gefärbt und zeigt, was dahinter liegt */
+/** Echter Quarz für die Stufe „Tiefsee“, braucht CRYSTAL davor. Der Sehstrahl geht wirklich hinein: Er bricht, spiegelt sich innen bis zu viermal an den sechs Seiten, wird unterwegs gefärbt und zeigt, was dahinter liegt */
 export const QUARTZ = /* glsl */`vec4 fog_ = texture2D(tRock, vStick.xy * 1.9 + vStick.z * vec2(1.1, 0.7)); float line = texture2D(tRock, vec2(vStick.x + vStick.z, vStick.y * 7.0) * 1.6).a;   // Wachstumsstreifen quer, Nebel und Risse im Inneren, unten trüb
         vec3 face_ = own; nw = normalize(nw + vTurned * vec3(0.0, (line - 0.5) * 0.16, 0.0)); vec3 look_ = normalize(vWorld - cameraPosition), go = normalize(refract(look_, nw, 0.65) * vTurned), at_ = vStick; float mist = 0.0;
         for (int k = 0; k < 4; k++) { at_ += go * 0.022; mist += smoothstep(0.27, 0.40, texture2D(tRock, at_.xy * 2.1 + at_.z * 1.7).a * texture2D(tRock, at_.zy * 4.7 + at_.x * 2.3).a) * (1.0 - 0.17 * float(k)); }   // Schleier in vier Tiefen verschieben sich beim Vorbeischwimmen

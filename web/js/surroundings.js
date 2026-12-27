@@ -7,7 +7,7 @@ import { CHAPTERS } from './meridian.js';
 import { rich, seaMaterial, uniforms } from './shaders.js';
 
 const SECONDS = 8, RISE = 3.2;   // so lange dauern der Wechsel und das Auftauchen eines Wahrzeichens
-/** Echtes Wasser ist nie bunt wie gemalt: Auf „Ultra Ultra“ rückt jede Färbung ein Stück zum eigenen Grau */
+/** Echtes Wasser ist nie bunt wie gemalt: Auf „Tiefsee“ rückt jede Färbung ein Stück zum eigenen Grau */
 const muted = (list, much) => { const l = 0.3 * list[0] + 0.55 * list[1] + 0.15 * list[2]; return list.map((v) => v + (l - v) * much); };
 const MUTE = { water: 0.46, sun: 0.30, sky: 0.36, beam: 0.30, snow: 0.45, tint: 0.45 };
 const clamp = T.MathUtils.clamp, DARK = new T.Vector3(0.44, 0.60, 0.60), BRIGHT = new T.Vector3(1.3, 1.1, 1.08);   // auch nachts in der Tiefe bleibt das Feld gut zu sehen
@@ -58,7 +58,7 @@ export class Surroundings {
     return { group, meshes, make, ground, height: height * size, up: 0, block };
   }
 
-  /** Stufe „Ultra Ultra“ an oder aus, siehe relics.js */
+  /** Stufe „Tiefsee“ an oder aus, siehe relics.js */
   refine(forms, on) {
     for (const m of this.marks) {
       if (on && !m.fine) { m.fine = relic(m, forms, this.environment.crowds, this.environment.steel); m.group.add(m.fine.all); }

@@ -571,7 +571,7 @@ export class Meridian {
 
   fitted(fine) { return Boolean(this.things?.some((thing) => thing.fine === fine)); }
 
-  /** Ultra Ultra: Muscheln und Segeltuch in echt, siehe finery.js */
+  /** Tiefsee: Muscheln und Segeltuch in echt, siehe finery.js */
   refine(on) {
     if (on && !this.finery) { this.finery = new Finery(this.yard, this.env.steel, (thing) => this.raw(thing)); if (this.things) this.finery.set(this.things); }
     if (on && !this.fins) { this.stand = { legs: fitting('legs', this.fittings), saddles: fitting('saddles', this.fittings) }; this.boat.add(this.fins = fitting('planes', this.hull), ...Object.values(this.stand)); const { ship, propeller } = this; ship.geometry.userData.better = () => trimmed(ship.geometry); propeller.geometry.userData.better = screw; }

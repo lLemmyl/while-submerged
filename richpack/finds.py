@@ -1,4 +1,4 @@
-"""Von Hand neu gebaute Formen für die Stufe „Ultra Ultra“: was auf dem Feld liegt und was darüber schwimmt. Jede ersetzt genau eine Form aus dem Spiel und trägt ihren Schlüssel.
+"""Von Hand neu gebaute Formen für die Stufe „Tiefsee“: was auf dem Feld liegt und was darüber schwimmt. Jede ersetzt genau eine Form aus dem Spiel und trägt ihren Schlüssel.
 blender -b -P richpack/finds.py -- FORMEN ZIEL name=SCHLÜSSEL [name=SCHLÜSSEL …]"""
 import json
 import math

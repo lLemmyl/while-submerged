@@ -1,4 +1,4 @@
-"""Das Forschungsschiff für die Stufe „Ultra Ultra“. Maße wie in web/js/vessel.js: eine Einheit sind vier Meter, Bug nach +x, Wasserlinie bei 0.
+"""Das Forschungsschiff für die Stufe „Tiefsee“. Maße wie in web/js/vessel.js: eine Einheit sind vier Meter, Bug nach +x, Wasserlinie bei 0.
 blender -b -P richpack/ship.py -- FORMEN ZIEL"""
 import math
 import os

@@ -1,4 +1,4 @@
-"""Die Geräte hinter dem Feld für die Stufe „Ultra Ultra“ (Plätze ab 12 in web/js/traces.js): Verteilerkasten, Trafos, Strahler, Nährstoffzylinder, Kühler, Funkmast, Lauschhorn, Stimmgabeln, Fernrohr, Schiffsuhr, Ladeplätze.
+"""Die Geräte hinter dem Feld für die Stufe „Tiefsee“ (Plätze ab 12 in web/js/traces.js): Verteilerkasten, Trafos, Strahler, Nährstoffzylinder, Kühler, Funkmast, Lauschhorn, Stimmgabeln, Fernrohr, Schiffsuhr, Ladeplätze.
 blender -b -P richpack/gear.py -- FEINE_FORMEN ZIEL     nach stores.py, weil beide in dasselbe Netz schreiben"""
 import math
 import os

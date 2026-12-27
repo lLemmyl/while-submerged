@@ -50,10 +50,10 @@ for (const at of new Governor('auto', 2).steps.keys()) { const g = new Governor(
 for (const name of ['low', 'medium', 'high', 'ultra']) assert.equal(new Governor(name, 2).trim, 0);
 assert.ok(new Governor('auto', 2).steps.every(([level, , trim]) => trim === 0 || level === 'low' || (level === 'medium' && trim === 1)));
 for (const key of ['fine', 'lush', 'reach', 'crowd']) for (let i = 1; i < TRIM.length; i++) assert.ok(TRIM[i][key] <= TRIM[i - 1][key], key);
-// „Ultra Ultra“ gibt es nur, wo der Rechner es wirklich schafft. Sonst geht es schnell und endgültig zurück auf „Ultra“
+// „Tiefsee“ gibt es nur, wo der Rechner es wirklich schafft. Sonst geht es schnell und endgültig zurück auf „Ultra“
 for (const timer of [true, false]) {
   const best = play({ name: 'beyond', power: 14, timer }), fair = play({ name: 'beyond', power: 2.2, timer }), poor = play({ name: 'beyond', power: 1, timer }), hopeless = play({ name: 'beyond', power: 0.1, timer, seconds: 60 });
-  console.log('Ultra Ultra', [best, fair, poor, hopeless].map((r) => `${r.id} (${r.changes} Wechsel, ${r.slow.toFixed(0)} s langsam)`).join('  '));
+  console.log('Tiefsee', [best, fair, poor, hopeless].map((r) => `${r.id} (${r.changes} Wechsel, ${r.slow.toFixed(0)} s langsam)`).join('  '));
   assert.equal(best.id, 'beyond:2');
   for (const r of [best, fair]) { assert.equal(r.level, 'beyond'); assert.ok(!r.failed && !r.late, 'pendelt hin und her'); }
   for (const r of [poor, hopeless]) { assert.ok(r.failed && r.level === 'ultra' && r.changes === 1, 'bleibt auf einer Stufe, die ruckelt'); assert.ok(r.bottom < 9, 'zu spät aufgegeben'); }

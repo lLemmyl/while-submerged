@@ -1,4 +1,4 @@
-// Gischt der Stufe „Ultra Ultra“, wenn die Meridian durchbricht: Wasser reißt in Strahlen und Bahnen auf, die Spitzen
+// Gischt der Stufe „Tiefsee“, wenn die Meridian durchbricht: Wasser reißt in Strahlen und Bahnen auf, die Spitzen
 // zerfallen zu Tropfen, dahinter hängt Dunst in Fetzen. Rund um den Rumpf kocht die Oberfläche. Siehe horizon.js
 import * as T from '../vendor/three.js';
 import { HEAVEN } from './daybreak.js';

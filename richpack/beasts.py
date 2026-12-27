@@ -1,4 +1,4 @@
-"""Krabbe und Krake für die Stufe „Ultra Ultra“: aus Abständen (SDF) geformt wie der Taucher in diver.py.      blender -b -P richpack/beasts.py -- FORMEN ZIEL [crab octopus]"""
+"""Krabbe und Krake für die Stufe „Tiefsee“: aus Abständen (SDF) geformt wie der Taucher in diver.py.      blender -b -P richpack/beasts.py -- FORMEN ZIEL [crab octopus]"""
 import math
 import os
 import sys

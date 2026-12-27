@@ -1,4 +1,4 @@
-// Fotomodus: eine Langzeitbelichtung in „Ultra Ultra“, auch auf Rechnern, die diese Stufe im Spiel nie schaffen. Das Meer hält an, viele um
+// Fotomodus: eine Langzeitbelichtung in „Tiefsee“, auch auf Rechnern, die diese Stufe im Spiel nie schaffen. Das Meer hält an, viele um
 // weniger als einen Bildpunkt versetzte Bilder werden gemittelt. Man sieht dabei zu, wie das Foto klarer wird.
 export const SHOTS = 24;
 const LONG = 2560, SETTLE = 8;   // lange Seite des Fotos in Bildpunkten, Bilder zum Einschwingen (Schwärme, Schatten, neue Formen)

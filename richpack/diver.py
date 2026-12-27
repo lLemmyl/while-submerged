@@ -1,4 +1,4 @@
-"""Der Taucher für die Stufe „Ultra Ultra“: Jeder Körperteil aus web/js/diver.js bekommt eine echte Gestalt. Gerechnet wird mit Abständen (SDF), daraus wird ein Netz,
+"""Der Taucher für die Stufe „Tiefsee“: Jeder Körperteil aus web/js/diver.js bekommt eine echte Gestalt. Gerechnet wird mit Abständen (SDF), daraus wird ein Netz,
 Gurte und Bänder legen sich an den Körper an, Flasche, Regler und Schläuche kommen als eigene Teile dazu.      blender -b -P richpack/diver.py -- FORMEN ZIEL [torso head …]"""
 import math
 import os

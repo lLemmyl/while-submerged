@@ -11,7 +11,11 @@ const text = (selector) => ev(`document.querySelector(${JSON.stringify(selector)
 const save = () => JSON.parse(fs.readFileSync(path.join(data, 'save.json'), 'utf8'));
 const calm = () => ev(`(() => { for (const d of document.querySelectorAll('dialog[open]')) d.close(); document.querySelector('#tour:not([hidden]) button')?.click(); })()`);
 /** Klick in die Leiste. Fenster mit Erklärungen gehen nach einem Sprung erst etwas später auf */
-const tap = async (selector) => { await until(async () => { await calm(); return ev(`!document.querySelector('dialog[open]')`); }, 3000); return click(selector); };
+const tap = async (selector) => {
+  let still = 0;   // erst wenn eine Weile keins mehr kam. Ein langsamer Rechner braucht dafür schon mal ein paar Sekunden
+  await until(async () => { still = await ev(`Boolean(document.querySelector('dialog[open]'))`) ? 0 : still + 1; await calm(); return still > (process.env.NO_GPU ? 6 : 2); }, 9000, 150);
+  return click(selector);
+};
 const chosen = () => ev(`document.querySelector('#dev select').value`);
 /** Knopf der Leiste mit dieser Aufschrift, mit der Maus */
 const press = async (label) => {
@@ -61,7 +65,7 @@ if (only !== 'buttons') {
   const power = [];
   for (const [key, title] of missions) {
     await ev(`(() => { const s = document.querySelector('#dev select'); s.value = ${JSON.stringify(key)}; s.dispatchEvent(new Event('change')); })()`);
-    if (!(await until(async () => (await text('#mission')).includes(title), 6000, 40))) wrong.push([key, (await text('#mission')).slice(0, 80)]);
+    if (!(await until(async () => (await text('#mission')).includes(title), process.env.NO_GPU ? 25000 : 6000, 40))) wrong.push([key, (await text('#mission')).slice(0, 80)]);
     power.push([key, parseInt(await ev(`document.querySelector('#power .value').textContent`))]);
   }
   T('Jeder Sprung zeigt seine Mission', !wrong.length, wrong);

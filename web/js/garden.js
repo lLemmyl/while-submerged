@@ -1,4 +1,4 @@
-// Stufe „Ultra Ultra“: der Garten der Station aus abfotografierten Pflanzen (Poly Haven, CC0), gepackt von richpack/garden.py.
+// Stufe „Tiefsee“: der Garten der Station aus abfotografierten Pflanzen (Poly Haven, CC0), gepackt von richpack/garden.py.
 import * as T from '../vendor/three.js';
 
 export const garden = { tGarden: { value: null } };

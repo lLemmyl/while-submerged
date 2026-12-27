@@ -1,4 +1,4 @@
-// Stufe „Ultra Ultra“: echte Zimmer hinter den Bullaugen. In Blender ausgeleuchtete Räume mit Farbe und Tiefe (siehe richpack/rooms.py).
+// Stufe „Tiefsee“: echte Zimmer hinter den Bullaugen. In Blender ausgeleuchtete Räume mit Farbe und Tiefe (siehe richpack/rooms.py).
 // Der Blick läuft durch die Scheibe und trifft in der Tiefe auf Möbel und Wände, deshalb verschiebt sich alles wie in einem echten Raum.
 import * as T from '../vendor/three.js';
 

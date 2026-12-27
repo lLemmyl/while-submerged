@@ -1,4 +1,4 @@
-"""Packt fotografierte Oberflächen (Poly Haven, CC0) für die Stufe „Ultra Ultra“: je Schicht Farbe, Gefälle mit Höhe, Rauheit mit Verdeckung.
+"""Packt fotografierte Oberflächen (Poly Haven, CC0) für die Stufe „Tiefsee“: je Schicht Farbe, Gefälle mit Höhe, Rauheit mit Verdeckung.
 py -3.11 richpack/skins.py ORDNER_MIT_FOTOS"""
 import json
 import os

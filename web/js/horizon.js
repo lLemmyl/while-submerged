@@ -209,7 +209,7 @@ const GULL_VERTEX = /* glsl */`
   }`;
 
 export class Horizon {
-  /** photos: Himmel und Schaum für „Ultra Ultra“, siehe loadDaybreak. Ohne sie bleibt alles, wie es auf den anderen Stufen ist */
+  /** photos: Himmel und Schaum für „Tiefsee“, siehe loadDaybreak. Ohne sie bleibt alles, wie es auf den anderen Stufen ist */
   constructor(renderer, photos = null) {
     this.fine = photos && rich.on ? new Daybreak(renderer, photos) : null;
     this.scene = new T.Scene();

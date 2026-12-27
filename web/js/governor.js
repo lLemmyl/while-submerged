@@ -20,7 +20,7 @@ const LADDER = [
 const SOFT = [['low', 0.35, 4], ['low', 0.5, 4]];
 /** Wer eine Stufe fest wählt, behält sie. Nur die Auflösung gibt dann noch nach, ganz unten auch Einzelheiten. */
 const FIXED = { low: [[0.7, 4], [0.7, 3], [0.8, 2], [1, 1], [1, 0]], medium: [0.8, 0.95, 1.1, 1.25], high: [1, 1.15, 1.35, 1.55, 1.75], ultra: [1.5, 1.75, 2], beyond: [1, 1.25, 1.5, 1.75, 2] };
-/** „Ultra Ultra“ darf ruhiger laufen als alles andere. Schafft ein Rechner selbst das nicht, bekommt er „Ultra“ (siehe failed) */
+/** „Tiefsee“ darf ruhiger laufen als alles andere. Schafft ein Rechner selbst das nicht, bekommt er „Ultra“ (siehe failed) */
 const CALM = 27, EASY = 48;
 const START = 'high:1.15';
 const SLOW = 50, SMOOTH = 55;     // Bilder pro Sekunde

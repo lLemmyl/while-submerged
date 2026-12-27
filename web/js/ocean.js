@@ -1,4 +1,4 @@
-// Das Meer der Stufe „Ultra Ultra“: Tausende Wellen auf einmal, wie im Kino gerechnet. Aus einem Seegang (wie viel Kraft in welcher Wellenlänge steckt)
+// Das Meer der Stufe „Tiefsee“: Tausende Wellen auf einmal, wie im Kino gerechnet. Aus einem Seegang (wie viel Kraft in welcher Wellenlänge steckt)
 // macht die Grafikkarte in jedem Bild mit einer schnellen Fouriertransformation ein Stück Wasser, das sich nahtlos aneinanderlegen lässt.
 import * as T from '../vendor/three.js';
 

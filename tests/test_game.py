@@ -4479,7 +4479,7 @@ class OtherWaysTests(CodeCase):
 
 
 class SceneryPack(unittest.TestCase):
-    """Das Bildpaket für „Ultra Ultra“ lädt sich nur auf Wunsch, und nur genau das richtige wird ausgepackt."""
+    """Das Bildpaket für „Tiefsee“ lädt sich nur auf Wunsch, und nur genau das richtige wird ausgepackt."""
 
     def load(self, change=lambda data: data, files=(("models.json", b"{}"), ("0-color.webp", b"bild")), free=None, server=True):
         import tarfile

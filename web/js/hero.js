@@ -1,4 +1,4 @@
-// Stufe „Ultra Ultra“: die Drohne in echt (richpack/drone.py). Hier werden ihr neues Gehäuse, die Upgrades und die Aufkleber zu einem Netz.
+// Stufe „Tiefsee“: die Drohne in echt (richpack/drone.py). Hier werden ihr neues Gehäuse, die Upgrades und die Aufkleber zu einem Netz.
 import * as T from '../vendor/three.js';
 import { named } from './polish.js';
 

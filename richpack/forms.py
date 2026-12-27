@@ -1,4 +1,4 @@
-"""Baut die feinen Formen für die Stufe „Ultra Ultra“: Korallen, Schwämme, Pflanzen und Felsen mit allen Poren und Polypen.
+"""Baut die feinen Formen für die Stufe „Tiefsee“: Korallen, Schwämme, Pflanzen und Felsen mit allen Poren und Polypen.
 blender -b -P richpack/forms.py -- ZIELORDNER FELSENORDNER name [name …]     danach: py -3.11 richpack/pack.py ZIELORDNER"""
 import json
 import math

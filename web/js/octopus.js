@@ -150,7 +150,7 @@ export class Octopus {
     return g;
   }
 
-  /** Stufe „Ultra Ultra“: Arme mit flacher Unterseite und zwei Reihen echter Saugnäpfe. Die Form steht fest, die Karte tArm sagt dem Shader in jedem Bild nur, wo jeder Arm entlangläuft.
+  /** Stufe „Tiefsee“: Arme mit flacher Unterseite und zwei Reihen echter Saugnäpfe. Die Form steht fest, die Karte tArm sagt dem Shader in jedem Bild nur, wo jeder Arm entlangläuft.
       aOff: Lage im Querschnitt in Armdicken [oben, seitlich, längs], aArm: [Arm, Stelle] */
   sleeves() {
     const LONG = 190, ROUND = 30, position = [], off = [], arm = [], normal = [], pale = [], id = [], thick = (t) => 0.047 * (1 - t) ** 0.8 + 0.0065, wide = (r) => thick(r / RINGS) * (r < 4 ? Math.sqrt(1 - (1 - r / 4) ** 2) : 1);

@@ -301,7 +301,7 @@ export function manta(fine) {
   return T.mergeGeometries(parts);
 }
 
-/** Der Rochen für „Ultra Ultra“ aus einem Guss: Rückgrat, Schultern, Augenhöcker, Muskelstränge in den Flügeln, Rückenflosse und Schwanz wachsen weich aus dem Körper */
+/** Der Rochen für „Tiefsee“ aus einem Guss: Rückgrat, Schultern, Augenhöcker, Muskelstränge in den Flügeln, Rückenflosse und Schwanz wachsen weich aus dem Körper */
 function ray() {
   const merged = (g) => {   // gleiche Ecken nur einmal, damit die Haut überall weich weiterläuft
     const p = g.attributes.position, seen = new Map(), at = [], index = new Uint32Array(g.index?.count ?? p.count);

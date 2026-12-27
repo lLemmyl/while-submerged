@@ -1,4 +1,4 @@
-// Die Sturmnacht (storm.js) in der Stufe „Ultra Ultra“: dasselbe Boot auf denselben großen Wellen, dazu Tausende kleine (ocean.js), ein echtes Foto der
+// Die Sturmnacht (storm.js) in der Stufe „Tiefsee“: dasselbe Boot auf denselben großen Wellen, dazu Tausende kleine (ocean.js), ein echtes Foto der
 // Sturmwolken, die über den Himmel ziehen, echter Schaum und das Boot, das sich mit seinen Lampen im Wasser spiegelt.
 import * as T from '../vendor/three.js';
 import { FROTH, loadFoam, SURFACE, Twin } from './daybreak.js';

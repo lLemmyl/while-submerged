@@ -1,4 +1,4 @@
-"""Die Wahrzeichen der Abschnitte für die Stufe „Ultra Ultra“. Maße und Plätze wie in web/js/landmarks.js.
+"""Die Wahrzeichen der Abschnitte für die Stufe „Tiefsee“. Maße und Plätze wie in web/js/landmarks.js.
 blender -b -P richpack/marks.py -- FORMEN ZIEL [plane bones clam clam_mantle rig anchor buoys]"""
 import math
 import os

@@ -1,4 +1,4 @@
-// Langzeitbelichtung in „Ultra Ultra“ im Fotomodus: abbrechen, belichten, zurück zur alten Stufe. Braucht das echte Bildpaket (web/rich) und eine Grafikkarte.
+// Langzeitbelichtung in „Tiefsee“ im Fotomodus: abbrechen, belichten, zurück zur alten Stufe. Braucht das echte Bildpaket (web/rich) und eine Grafikkarte.
 // node tests/clicks/exposure.mjs de [Größe] [Mission]
 import { open, sleep, until } from './browser.mjs';
 const [, , lang = 'de', size = '1100x700', mission = 'part_make'] = process.argv;

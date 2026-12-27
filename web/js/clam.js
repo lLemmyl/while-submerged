@@ -1,4 +1,4 @@
-// Stufe „Ultra Ultra“: die Muscheln wie echte Riesenmuscheln. Dicke, krustige Schalen, deren Zuwachsringe als Schuppen abstehen, und ein fleischiger
+// Stufe „Tiefsee“: die Muscheln wie echte Riesenmuscheln. Dicke, krustige Schalen, deren Zuwachsringe als Schuppen abstehen, und ein fleischiger
 // Mantel, der sich über den Rand wölbt. Grundform und Maße kommen aus shell.js, damit Deckel, Perle und Größe gleich bleiben.
 import * as T from '../vendor/three.js';
 import { fbm } from './nature.js';

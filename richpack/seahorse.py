@@ -1,4 +1,4 @@
-"""Seepferdchen und das Seegras, an dem sie sich festhalten, für die Stufe „Ultra Ultra“. Gelenke und Halme wie in web/js/residents.js.
+"""Seepferdchen und das Seegras, an dem sie sich festhalten, für die Stufe „Tiefsee“. Gelenke und Halme wie in web/js/residents.js.
 blender -b -P richpack/seahorse.py -- FORMEN ZIEL [body head stalks]"""
 import math
 import os

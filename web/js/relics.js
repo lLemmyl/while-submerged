@@ -1,4 +1,4 @@
-// Stufe „Ultra Ultra“: die Wahrzeichen in echt (richpack/marks.py), bewachsen mit denselben Korallen wie das Riff.
+// Stufe „Tiefsee“: die Wahrzeichen in echt (richpack/marks.py), bewachsen mit denselben Korallen wie das Riff.
 import * as T from '../vendor/three.js';
 import { named, refined } from './polish.js';
 import { FLESH, seaMaterial } from './shaders.js';

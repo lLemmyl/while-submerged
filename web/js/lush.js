@@ -1,4 +1,4 @@
-// Was es nur auf der Stufe „Ultra Ultra“ gibt: Schutt, abgebrochene Korallen, Muscheln und dichter Bewuchs auf den Felsen.
+// Was es nur auf der Stufe „Tiefsee“ gibt: Schutt, abgebrochene Korallen, Muscheln und dichter Bewuchs auf den Felsen.
 import * as T from '../vendor/three.js';
 import { random } from './models.js';
 

@@ -153,7 +153,7 @@ function eel() {
   return bend(weld(T.mergeGeometries(parts)), (x, y) => { const h = Math.max(0, y); return [0.10 * h * h, 0, 0.13 * h * h, -h * 3]; });
 }
 
-/** Für „Ultra Ultra“ der Gefleckte Röhrenaal: hell und ledrig, über und über fein getupft, drei große dunkle Flecken, an den Kiemen, darunter und in der Mitte */
+/** Für „Tiefsee“ der Gefleckte Röhrenaal: hell und ledrig, über und über fein getupft, drei große dunkle Flecken, an den Kiemen, darunter und in der Mitte */
 function spotted() {
   const SIDES = 36, dice = (a, b) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); }, top = new T.Color('#cfc6ab'), belly = new T.Color('#e4dfd0'), ink = new T.Color('#2b211b'), out = new T.Color();
   const nose = (t) => Math.sqrt(Math.max(0, 1 - (Math.max(0, t - 0.945) / 0.055) ** 2)), thick = (t) => (0.0165 + 0.0075 * smooth(t, 0.80, 0.905) - 0.0085 * smooth(t, 0.905, 0.985) + 0.0005 * Math.sin(t * 260)) * nose(t) + 0.0003;
@@ -405,7 +405,7 @@ export class Residents {
     });
   }
 
-  /** Ultra Ultra: Seepferdchen in den Farben, die es im Meer wirklich gibt */
+  /** Tiefsee: Seepferdchen in den Farben, die es im Meer wirklich gibt */
   refine(on) {
     const wild = ['#f6c670', '#d8a888', '#c9bba0', '#efe3b8', '#cf9276', '#bfb98e'];
     for (const { mesh, count, name, colors } of this.kinds) if (name === 'Seepferdchen') { for (let i = 0; i < count; i++) mesh.setColorAt(i, tone.set((on ? wild : colors)[i % 6])); mesh.instanceColor.needsUpdate = true; }

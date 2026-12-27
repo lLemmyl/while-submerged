@@ -5,7 +5,7 @@ import { anemone as stings, branching as twigs, fbm, sponge as pipes, table as p
 
 const V = (x, y, z) => new T.Vector3(x, y, z);
 
-/** Jede Pflanze weiß, was sie ist: Auf „Ultra Ultra“ steht dort die echte aus dem Riff, siehe relics.js */
+/** Jede Pflanze weiß, was sie ist: Auf „Tiefsee“ steht dort die echte aus dem Riff, siehe relics.js */
 const known = (make, kind) => (...how) => { const g = make(...how); g.userData.kind = kind(...how); return g; };
 const anemone = known(stings, () => 'anemone'), sponge = known(pipes, () => 'sponge'), table = known(plates, () => 'table'), branching = known(twigs, (seed, { flat } = {}) => (flat ? 'fan' : seed % 2 ? 'branch1' : 'branch2'));
 /** Graue Form aus nature.js einfärben und hinstellen */

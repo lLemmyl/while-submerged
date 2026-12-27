@@ -48,7 +48,7 @@ function ligament() {
   g.setAttribute('aShell', new T.Float32BufferAttribute(new Float32Array(n * 3).fill(3), 3)); g.setAttribute('aAlong', new T.Float32BufferAttribute(Array.from({ length: n }, () => [1, 0, 0]).flat(), 3));
   return g;
 }
-/** Auf „Ultra Ultra“ steht dort die Riesenmuschel aus clam.js */
+/** Auf „Tiefsee“ steht dort die Riesenmuschel aus clam.js */
 const worn = (g) => g.setAttribute('aWear', new T.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 4), 4));
 export const fineBowl = () => T.mergeGeometries([crusty(point, FOLDS, -1), flesh(point, PEARL), worn(ligament())]), fineLid = () => crusty(point, FOLDS, 1);
 const known = (g, better) => { g.userData.better = better; return g; };

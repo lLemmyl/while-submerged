@@ -1,4 +1,4 @@
-// Fotografierte Oberflächen für die Stufe „Ultra Ultra“, gepackt von richpack/skins.py. Alles zusammen sind zwei Stapel von Texturen:
+// Fotografierte Oberflächen für die Stufe „Tiefsee“, gepackt von richpack/skins.py. Alles zusammen sind zwei Stapel von Texturen:
 // tSkin = Farbe und Höhe, tBump = Gefälle, Rauheit und Verdeckung. Geladen wird erst, wenn jemand die Stufe wählt.
 import * as T from '../vendor/three.js';
 import { uniforms } from './shaders.js';

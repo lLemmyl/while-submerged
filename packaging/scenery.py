@@ -1,6 +1,6 @@
-"""Packt web/rich zum Bildpaket für „Ultra Ultra“ und schreibt Name, Größe und Fingerabdruck in game/scenery.py.
+"""Packt web/rich zum Bildpaket für „Tiefsee“ und schreibt Name, Größe und Fingerabdruck in game/scenery.py.
 
-Aufruf: python packaging/scenery.py. Das Paket liegt danach in dist/ und gehört in die Veröffentlichung „ultra-ultra“.
+Aufruf: python packaging/scenery.py. Das Paket liegt danach in dist/ und gehört in die Veröffentlichung „deep-sea“.
 """
 import hashlib
 import os
@@ -25,7 +25,7 @@ def main():
             pack.add(os.path.join(RICH, name), name, filter=plain)
     with open(rough, "rb") as f:
         digest = hashlib.file_digest(f, "sha256").hexdigest()
-    size, name = os.path.getsize(rough), f"While-Submerged-Ultra-Ultra-{digest[:12]}.tar.xz"
+    size, name = os.path.getsize(rough), f"While-Submerged-Deep-Sea-{digest[:12]}.tar.xz"
     os.replace(rough, os.path.join(DIST, name))
     path = os.path.join(ROOT, "game", "scenery.py")
     with open(path, encoding="utf-8", newline="") as f:

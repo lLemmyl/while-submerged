@@ -93,7 +93,7 @@ const BODY = /* glsl */`{
     transformed.x += hang * down * (0.10 * sin(uTime * 0.55 + uSeed * 9.0 - down * 1.7) + 0.045 * sin(uTime * 1.1 - down * 4.2 + way));
     transformed.z += hang * down * (0.10 * cos(uTime * 0.43 + uSeed * 7.0 - down * 1.4) + 0.045 * cos(uTime * 0.9 - down * 3.7 + way * 1.7));
   } }`;
-// Ultra Ultra: Gallerte statt Seifenblase. Je flacher man hindurchsieht, desto mehr davon liegt im Weg, und Licht von oben und hinten bleibt darin hängen
+// Tiefsee: Gallerte statt Seifenblase. Je flacher man hindurchsieht, desto mehr davon liegt im Weg, und Licht von oben und hinten bleibt darin hängen
 const GEL = /* glsl */`{
   float t = vPart.y, a = vPart.z, turn_ = a / 6.28318, k = squeeze(uTime * uRate + uSeed), alpha, glow = 0.0; vec3 c, eye = normalize(vWorld - cameraPosition); if (dot(nw, eye) > 0.0) nw = -nw;
   vec4 soft_ = texture2D(tRock, vShape.xz * 0.9 + uSeed), fine_ = texture2D(tRock, vShape.xz * 5.3 + vShape.y * 1.7 + uSeed * 3.0); float near_ = smoothstep(9.0, 2.5, distance(vWorld, cameraPosition));
@@ -163,7 +163,7 @@ export function jellyfish() {
       fragmentHead: 'varying vec4 vPart; varying vec3 vShape; uniform vec3 uSkin, uMark, uInner, uThread; uniform float uSeed, uRate, uPattern, uFade, uDeep; float squeeze(float c) { c = fract(c); return smoothstep(0.0, 0.20, c) * (1.0 - smoothstep(0.22, 0.86, c)); }',
       uniforms: { uSeed: seed, uRate: { value: look.rate }, uPattern: { value: look.pattern }, uFade: fade, uDeep: { value: look.deep }, ...Object.fromEntries([['uSkin', 'skin'], ['uMark', 'mark'], ['uInner', 'inner'], ['uThread', 'thread']].map(([name, key]) => [name, { value: new T.Color(look[key]) }])) } });
     const mesh = new T.Mesh(shapes.get(kind), material), tints = looks.get(material).uniforms;
-    // Ultra Ultra: Schleier liegen hinter Schleiern, keiner darf den nächsten verdecken. Dazu die Farben echter Tiere statt der gemalten
+    // Tiefsee: Schleier liegen hinter Schleiern, keiner darf den nächsten verdecken. Dazu die Farben echter Tiere statt der gemalten
     mesh.onBeforeRender = () => { if (material.depthWrite !== rich.on) return; material.depthWrite = !rich.on; for (const [name, key] of [['uSkin', 'skin'], ['uMark', 'mark'], ['uInner', 'inner'], ['uThread', 'thread']]) tints[name].value.set((rich.on && TRUE_COLORS[kind][key]) || look[key]); };
     mesh.frustumCulled = false;   // die Fäden hängen weit aus der Form heraus
     mesh.renderOrder = 3;

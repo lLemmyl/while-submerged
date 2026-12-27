@@ -230,7 +230,7 @@ export class Scene {
       fragment: `float vein = sin(vRock.x * 9.0 + sin(vRock.y * 7.0) * 2.0) * sin(vRock.z * 8.0 + vRock.y * 5.0);
         vec2 grit = rockRelief(vRock * 0.5, nw, 0.8); diffuseColor.rgb *= 0.5 + grit.x;
         totalEmissiveRadiance += vec3(1.7, 0.72, 0.16) * smoothstep(0.80, 0.97, vein) * smoothstep(0.15, 0.25, vColor.r);`,
-      // Ultra Ultra: schwarzbraune Knollen aus Hunderten kleiner Kugeln. Reif glitzert Metall in den Fugen
+      // Tiefsee: schwarzbraune Knollen aus Hunderten kleiner Kugeln. Reif glitzert Metall in den Fugen
       skin: `float ripe = smoothstep(0.15, 0.25, vColor.r), spark = smoothstep(0.60, 0.66, dot(sides, vec3(texture2D(tRock, vStick.zy * 17.0).a, texture2D(tRock, vStick.xz * 17.0).a, texture2D(tRock, vStick.xy * 17.0).a))) * smoothstep(0.50, 0.64, dot(sides, vec3(texture2D(tRock, vStick.zy * 3.1).a, texture2D(tRock, vStick.xz * 3.1).a, texture2D(tRock, vStick.xy * 3.1).a))) * (1.0 - vWear.y * 0.5); totalEmissiveRadiance *= 0.0;
         diffuseColor.rgb = mix(vec3(0.030, 0.025, 0.022), vec3(0.075, 0.050, 0.032), blot) * (0.55 + 0.75 * stain); metalnessFactor = 0.22; roughnessFactor = 0.62; dress(STONE, 5.5, 0.0, 1.2, diffuseColor, nw, roughnessFactor, high); dress(CRUST, 9.0, 0.0, 0.7, diffuseColor, nw, roughnessFactor, high);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.80, 0.50, 0.20), spark * ripe); metalnessFactor = mix(metalnessFactor, 0.95, spark * ripe); roughnessFactor = mix(roughnessFactor, 0.25, spark * ripe); totalEmissiveRadiance += vec3(0.85, 0.42, 0.12) * spark * ripe * 0.55;`, silt: '0.25',

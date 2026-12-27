@@ -1,4 +1,4 @@
-"""Dinge aus dem Stationsbau für die Stufe „Ultra Ultra“, gebaut mit den Werkzeugen aus diver.py.      blender -b -P richpack/things.py -- FORMEN ZIEL [bag …]"""
+"""Dinge aus dem Stationsbau für die Stufe „Tiefsee“, gebaut mit den Werkzeugen aus diver.py.      blender -b -P richpack/things.py -- FORMEN ZIEL [bag …]"""
 import math
 import os
 import sys

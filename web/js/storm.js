@@ -245,7 +245,7 @@ const DRIFT_VERTEX = /* glsl */`
 const V = () => new T.Vector3(), glance = V();
 
 export class Storm {
-  /** photos: für „Ultra Ultra“, siehe loadTempest */
+  /** photos: für „Tiefsee“, siehe loadTempest */
   constructor(renderer, photos = null) {
     this.fine = photos && rich.on ? new Tempest(renderer, photos, G) : null;
     const sky = this.fine ? FINE : HEAVEN, plain = (shader) => (this.fine ? shader.replace(HEAVEN, FINE) : shader);

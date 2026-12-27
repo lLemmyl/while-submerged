@@ -275,7 +275,7 @@ export const droneDetails = () => droneParts().details;
 /** Eine Drohne als ein einziges Netz, für die Reihe neben der Meridian */
 /** Gewölbte Streuscheibe eines Scheinwerfers, schaut nach +z */
 export const lens = (r, color, at, turn = [0, 0, 0]) => part(new T.SphereGeometry(r, 30, 9, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI / 2).scale(1, 1, 0.22), color, { at, turn });
-/** Auf „Ultra Ultra“ steht dort die echte Drohne (hero.js). Beim Bauen bleibt dann nur ihr Platz: Nullpunkt und drei Achsen */
+/** Auf „Tiefsee“ steht dort die echte Drohne (hero.js). Beim Bauen bleibt dann nur ihr Platz: Nullpunkt und drei Achsen */
 export const toys = { mark: false, dome: () => [droneParts().dome, droneParts().domeMaterial], make: (color) => heroToy(color, holder()) };
 export function toyDrone(color) {
   if (toys.mark) { const g = new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute([0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1], 3)); g.setAttribute('normal', g.attributes.position.clone()); g.userData.toy = color; return g; }

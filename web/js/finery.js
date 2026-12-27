@@ -1,4 +1,4 @@
-// Stufe „Ultra Ultra“: Was im Hof der Meridian auf den anderen Stufen nur angedeutet ist, bekommt hier eine eigene Form.
+// Stufe „Tiefsee“: Was im Hof der Meridian auf den anderen Stufen nur angedeutet ist, bekommt hier eine eigene Form.
 // Adas Muscheln sind dieselben wie auf dem Feld, mit Perlmutt und Mantel, und über der Werkbank hängt richtiges Segeltuch.
 import * as T from '../vendor/three.js';
 import { brass, dark, ring, rope, steel, wood } from './forms.js';
