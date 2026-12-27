@@ -44,13 +44,14 @@ const TILES = [{ size: 27, long: 8.5, short: 0.42, steep: 0.105, wind: [0.45, 0.
 export const FIELDS = 'uniform sampler2D tMove[2], tSlope[2]; uniform float uTile[2];';
 
 export const seaVertex = (waves, wake) => /* glsl */`
-  uniform float uSwell; varying vec3 vPoint; varying vec2 vFrom; ${FIELDS} ${wake}
+  uniform float uSwell; uniform sampler2D tFoam; varying vec3 vPoint; varying vec2 vFrom; ${FIELDS} ${wake}
   vec3 waves(vec2 p, float t) { vec3 w = vec3(0.0); ${waves} return w; }
   void main() {
     vec3 p = position; float far = length(p.xz - cameraPosition.xz), hold = 1.0 - smoothstep(60.0, 260.0, far); vFrom = p.xz;
     vec3 a = textureLod(tMove[0], p.xz * uTile[0], clamp(log2(far * 0.05), 0.0, 6.0)).xyz * (1.0 - smoothstep(40.0, 120.0, far)), b = textureLod(tMove[1], p.xz * uTile[1], 1.0).xyz * smoothstep(12.0, 4.0, far);
     float calm = smoothstep(-0.2, 1.4, wake(p.xz).y);   // am Rumpf legt es sich an
-    p += vec3(0.0, waves(p.xz, uSwell).x * hold + wake(p.xz).x, 0.0) + (a + b) * vec3(calm, 1.0, calm);
+    vec2 wild = boil(p.xz); float mound = wild.y * (0.04 + 0.20 * smoothstep(0.35, 0.70, textureLod(tFoam, p.xz * 0.11 + uSwell * vec2(0.03, 0.02), 5.0).r)) * smoothstep(1.9, 0.1, wild.x);
+    p += vec3(0.0, waves(p.xz, uSwell).x * hold + wake(p.xz).x + mound, 0.0) + (a + b) * vec3(calm, 1.0, calm);
     vPoint = p;
     gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
   }`;
@@ -74,12 +75,12 @@ export const seaFragment = (waves, wake) => /* glsl */`
     vec3 sky = heaven(mirror, log2(max(1.0, sigma * 760.0)));
     // Das Boot, die Drohne und das Schiff spiegeln sich wirklich: Ein zweites Bild, von unter dem Wasser gesehen
     float reach = clamp(w0.y * 1.1 + 0.25, 0.15, 7.0); if (uShip.w > 0.0) { float s = length(vPoint.xz - uShip.xy) - 5.0; if (s < w0.y) reach = clamp(s, 0.5, 9.0); }
-    vec4 twin = uTwin * vec4(vPoint + mirror * reach, 1.0); vec2 t = twin.xy / twin.w; vec4 seen = textureLod(tTwin, t, log2(max(1.0, sigma * 90.0 * reach / max(1.0, away * 0.25)))); seen *= step(0.0, twin.w) * step(max(abs(t.x - 0.5), abs(t.y - 0.5)), 0.5);
+    vec4 twin = uTwin * vec4(vPoint + mirror * reach, 1.0); vec2 t = twin.xy / twin.w; vec4 seen = textureLod(tTwin, t, log2(max(1.0, sigma * 140.0 * reach / max(1.0, away * 0.25)))); seen *= step(0.0, twin.w) * step(max(abs(t.x - 0.5), abs(t.y - 0.5)), 0.5);
     sky = sky * (1.0 - seen.a) + seen.rgb;
     // Wasser selbst: dunkel und grünblau; Kämme gegen das Licht leuchten von innen
     vec3 air = heaven(vec3(0.03, 1.0, 0.02), 9.0); float back = pow(max(dot(-view, uSun), 0.0), 3.0), crest = smoothstep(-0.10, 0.62, vPoint.y + swell.x * 0.3) * smoothstep(0.0, 0.45, length(slope));
     vec3 deep = vec3(0.012, 0.070, 0.088) * air + vec3(0.006, 0.040, 0.038) * uSunlight * (0.05 + 1.0 * back) * crest;
-    float sheet = uWake.w * smoothstep(uWake.y + 0.8, uWake.y * 0.35, w0.y) * exp(-max(w0.y, 0.0) * 0.22);
+    float sheet = boil(at).y * 0.8 + uWake.w * smoothstep(uWake.y + 0.8, uWake.y * 0.35, w0.y) * exp(-max(w0.y, 0.0) * 0.22);
     deep = mix(deep, vec3(0.055, 0.29, 0.28) * (air * 0.9 + uSunlight * 0.10), 0.75 * sheet);   // aufgewühltes Wasser ist voller Luft: heller und grüner
     vec3 c = mix(deep, sky, fresnel);
     // Glanz der Sonne: Jede kleine Fläche, die gerade richtig steht, blitzt auf
@@ -89,6 +90,7 @@ export const seaFragment = (waves, wake) => /* glsl */`
     float t1 = texture2D(tSand, at * 0.21 + uSwell * 0.006).a, edge = w0.y + (t1 - 0.5) * 1.3; edge += (texture2D(tSand, at * 0.83).a - 0.5) * 0.5;
     float hem = smoothstep(0.34, 0.0, edge) * step(0.001, uWake.w) * 0.55, crown = uWake.z * exp(-pow(edge - uWake.y, 2.0) * 1.4) * 0.7, caps = smoothstep(0.52, 0.12, fold) * 0.55 * gust * smoothstep(90.0, 20.0, away);
     float cover = max(max(hem, uWake.w * smoothstep(uWake.y + 0.8, uWake.y * 0.35, edge) * exp(-max(edge, 0.0) * 0.22) * 0.85), max(crown, caps));
+    vec2 wild = boil(at + slope * 0.4); wild.y *= smoothstep(0.0, 0.5, wild.y + (t1 - 0.5) * 0.9 + (texture2D(tSand, at * 0.83 + uSwell * 0.02).a - 0.5) * 0.6); cover = max(cover, wild.y * 0.95);
     if (uShip.w > 0.0) {   // Bugwelle und Kielwasser des Schiffs
       vec2 q = vPoint.xz - uShip.xy; float a = uShip.z; q = vec2(q.x * cos(a) - q.y * sin(a), q.x * sin(a) + q.y * cos(a)); q.y += (t1 - 0.5) * 0.5;
       float aft = 7.4 - q.x, wide = abs(q.y), arm = exp(-pow((wide - 0.35 - aft * 0.30) / (0.22 + aft * 0.030), 2.0)) * smoothstep(-0.3, 0.4, aft) * exp(-aft * 0.085), hug = smoothstep(2.0, 1.25, wide) * smoothstep(-0.4, 0.3, aft) * smoothstep(16.5, 14.0, aft) * 0.62, tail = smoothstep(1.7, 0.6, wide) * smoothstep(14.2, 15.4, aft) * exp(-(aft - 15.0) * 0.045) * 0.8;
@@ -100,22 +102,6 @@ export const seaFragment = (waves, wake) => /* glsl */`
     c = mix(c, white, f.x * mix(0.72, 0.97, f.w));
     vec3 far = heaven(normalize(vec3(-view.x, 0.012, -view.z)), 4.0); c = mix(c, far, (1.0 - exp(-away * 0.0026)) * 0.9);   // Dunst über dem Meer
     gl_FragColor = vec4(c, 1.0);
-  }`;
-
-/** Gischt: Tropfen sind klare Kügelchen, durch die der helle Himmel leuchtet, Fetzen sind weißes Wasser aus lauter Tropfen, Dunst ist fast nur Licht */
-export const SPRAY = /* glsl */`
-  varying vec4 vLook; varying vec3 vWay; uniform sampler2D tFoam, tSand; uniform vec3 uSunlight; ${HEAVEN}
-  void main() {
-    vec2 p = gl_PointCoord * 2.0 - 1.0, way = vec2(vWay.x, -vWay.y); p = vec2(dot(p, way), dot(p, vec2(-way.y, way.x)) * vWay.z); float d = length(p);
-    if (d > 1.0) discard;
-    vec3 back = heaven(normalize(vec3(uSun.x, 0.22, uSun.z)), 7.0), air = heaven(vec3(0.03, 1.0, 0.02), 9.0);
-    if (vLook.x > 0.75) { float n = texture2D(tSand, p * 0.11 + vLook.w * 7.0).a * 0.6 + texture2D(tSand, p * 0.31 + vLook.w * 3.0).a * 0.4; gl_FragColor = vec4(back * 0.80 + air * 0.8 + uSunlight * 0.10, vLook.y * 0.75 * pow(1.0 - d, 1.5) * smoothstep(0.25, 0.70, n)); return; }
-    if (vLook.x > 0.25) {
-      vec2 at = p * vec2(0.05, 0.09) + vec2(vLook.w * 7.0, vLook.w * 13.7); float n = texture2D(tFoam, at).r * 0.55 + texture2D(tFoam, at * 2.7).r * 0.45, a = smoothstep(0.46, 0.80, n + 0.34 - d * 0.72);
-      gl_FragColor = vec4((back * 0.62 + air * 1.3 + uSunlight * 0.16) * (0.50 + 0.80 * n), vLook.y * 0.85 * a); return;
-    }
-    float rim = smoothstep(0.35, 0.95, d), core = smoothstep(0.55, 0.0, length(p + vec2(0.25, 0.25)));   // die Kugel dreht das Bild um: oben dunkles Wasser, unten heller Himmel
-    gl_FragColor = vec4(mix(back * 0.75 + air * 0.4, air * 0.35, clamp(rim * 0.8 + p.y * -0.25, 0.0, 1.0)) + uSunlight * core * 0.30, vLook.y * smoothstep(1.0, 0.7, d) * (0.35 + 0.45 * core + 0.2 * rim));
   }`;
 
 /** Zeichnet dieselben Dinge noch einmal, gespiegelt an der Wasserfläche */
