@@ -227,7 +227,7 @@ export const LANDMARKS = [
   { make: relay, sight: 'relay', from: 8, to: 10, at: [3.4, -10.8], turn: 0, size: 0.62, height: 5.6, keep: [3.2, 2.6, 1.4, -0.3, 0.3] },
   { make: rig, sight: 'rig', from: 10, to: 13, at: [3.5, -10.2], turn: 0.35, size: 0.56, height: 6.6, keep: [4.6, 2.2, 1.6, 0.3, 0] },
   { make: plane, sight: 'plane', from: 13, to: 15, at: [3.7, -11.7], turn: -0.75, size: 0.74, height: 4.4, keep: [2.4, 2.3, 2.3, -0.15, 0.2] },
-  { make: bones, sight: 'bones', from: 15, to: 18, at: [3.7, -11.7], turn: 0.2, size: 0.76, height: 3.6, keep: [2.9, 4.3, 1.3, -1.0, 0.4] },
+  { make: bones, sight: 'bones', from: 15, to: 18, at: [3.9, -11.7], turn: 0.06, size: 0.76, height: 3.6, keep: [2.9, 4.3, 1.3, -1.0, 0.4] },
   { make: clam, sight: 'clam', from: 18, to: 20, at: [3.6, -10.8], turn: -0.12, size: 0.80, height: 3.4, keep: [2.3, 2.6, 1.6, 0, 0.3] },
   { make: buoys, sight: 'buoys', from: 20, at: [0.7, -14.6], turn: 1.0, size: 0.75, height: 9.2, keep: [7.5, 2.1, 2.4, 0.35, 0.1] },
 ];

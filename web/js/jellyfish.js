@@ -29,7 +29,7 @@ function shape({ high, lobes, threads: [threads, reach, thin], arms: [arms, long
   const dome = (t) => { const a = t * 1.72; return [0.5 * Math.sin(Math.min(a, 1.5708)) - 0.045 * smooth(t, 0.9, 1), high * Math.cos(a) - 0.02 * smooth(t, 0.85, 1)]; };
   // Fäden hängen am Rand
   for (let i = 0; i < threads; i++) {
-    const a = (i + 0.5) / threads * TAU, l = reach * (0.72 + 0.5 * rnd()), [r, y] = dome(0.985), turn = rnd() * TAU, w = thin * (0.8 + 0.4 * rnd());
+    const a = (i + 0.5) / threads * TAU, l = reach * (fine ? 0.30 + 0.95 * rnd() ** 1.4 : 0.72 + 0.5 * rnd()), [r, y] = dome(0.985), turn = rnd() * TAU, w = thin * (0.8 + 0.4 * rnd());
     if (fine) {   // rund, unregelmäßig zusammengezogen, mit Knoten aus Nesselzellen
       const curl = rnd() * 0.022 * Math.min(1, l), turns = 5 + rnd() * 9;
       grid(Math.ceil(14 + l * 70), 6, (t, u) => { const b = u * TAU, k = w * 0.9 * (1 - 0.72 * t) * (1 + 0.35 * Math.max(0, Math.sin(t * l * 88 + turn)) ** 3), c = curl * smooth(t, 0.05, 0.5), x = Math.cos(t * turns * l + turn) * c, z = Math.sin(t * turns * l * 0.8 + turn) * c; return [[Math.cos(a) * r + x + Math.cos(b) * k, y - t * l, Math.sin(a) * r + z + Math.sin(b) * k], [0, t, a, l]]; });
@@ -62,7 +62,7 @@ function shape({ high, lobes, threads: [threads, reach, thin], arms: [arms, long
   for (const inner of [1, 0]) grid(fine ? 84 : 26, fine ? 384 : 96, (t, u) => {
     const a = u * TAU, [r, y] = dome(t), lap = lobes > 1 ? 0.35 / (lobes + 8) * smooth(t, 0.86, 1) * (Math.abs(Math.sin(a * lobes / 2)) ** 0.8 * -1 + 0.6) : 0, thick = inner * 0.05 * (1 - t) ** 0.8;
     if (fine) {   // Ringmuskel mit feinen Falten, weiche Dellen, und zwischen den Lappen ziehen Furchen ein Stück hinauf
-      const ring = 0.0022 * Math.sin(t * 150 + 1.5 * Math.sin(a * 5)) * smooth(t, 0.55, 0.70) * (1 - smooth(t, 0.86, 0.93)), soft = 0.006 * Math.sin(a * 3 + 1) * Math.sin(t * 5) + 0.004 * Math.sin(a * 7 + t * 4), rib = lobes > 1 ? -0.005 * Math.abs(Math.cos(a * lobes / 2)) ** 7 * smooth(t, 0.55, 0.95) : 0, k = 1 - thick + ring + soft * t + rib;
+      const ring = 0.0011 * (1 + 0.8 * Math.sin(a * 11 + t * 9)) * Math.sin(t * 150 + 2.6 * Math.sin(a * 5) + 1.4 * Math.sin(a * 13)) * smooth(t, 0.55, 0.70) * (1 - smooth(t, 0.86, 0.93)), soft = 0.006 * Math.sin(a * 3 + 1) * Math.sin(t * 5) + 0.004 * Math.sin(a * 7 + t * 4), rib = lobes > 1 ? -0.005 * Math.abs(Math.cos(a * lobes / 2)) ** 7 * smooth(t, 0.55, 0.95) : 0, k = 1 - thick + ring + soft * t + rib;
       return [[Math.cos(a) * r * k, y * (1 - inner * 0.24 * (1 - t)) + lap + soft * (1 - t) + ring, Math.sin(a) * r * k], [3 + inner * 0.25, t, a, u]];
     }
     return [[Math.cos(a) * r * (1 - thick), y * (1 - inner * 0.24 * (1 - t)) + lap, Math.sin(a) * r * (1 - thick)], [3 + inner * 0.25, t, a, u]];

@@ -275,7 +275,7 @@ const TWICE = Math.PI * 4;
 const STARRY = ` { float fleck_ = texture2D(tRock, vRaw.xz * 5.0 + vRaw.y).a, small_ = texture2D(tRock, vRaw.xz * 21.0 + vRaw.y * 9.0).a, out_ = smoothstep(0.03, 0.19, length(vRaw.xz)), top_ = smoothstep(0.0, 0.7, vWorldNormal.y); vec3 own_ = diffuseColor.rgb; float l_ = dot(own_, vec3(0.30, 0.59, 0.11));
       vec3 rich_ = mix(vec3(l_), own_, 1.10) * vec3(0.46, 0.40, 0.36); diffuseColor.rgb = max(mix(rich_, mix(vec3(l_), own_, 0.45) * vec3(0.62, 0.52, 0.42), 0.55 * smoothstep(0.52, 0.70, fleck_) + 0.25 * out_), 0.0) * mix(0.60, 1.30, small_);
       diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.42, 0.36, 0.40), smoothstep(0.50, 0.36, fleck_) * top_ * 0.8); roughnessFactor = 0.52 + 0.25 * small_; metalnessFactor = 0.0; nw = normalize(nw + vTurned * (texture2D(tRock, vRaw.xz * 34.0).xyz - 0.5) * 0.18);
-      float grit_ = texture2D(tRock, vWorld.xz * 5.1).a, root_ = smoothstep(0.0045, 0.0, vRaw.y - 0.004 * (grit_ - 0.4)) * 0.85; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.12, 0.095) * (0.6 + 0.8 * small_), root_); }`;
+      float grit_ = texture2D(tRock, vWorld.xz * 5.1).a, root_ = smoothstep(0.0080, 0.0015, vRaw.y - 0.005 * (grit_ - 0.4)) * 0.92; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.24, 0.225, 0.19) * (0.6 + 0.8 * small_), root_); }`;
 export class Environment {
   constructor(scene) {
     this.group = new T.Group();
@@ -477,7 +477,7 @@ export class Environment {
       meadow.userData.alive = true; Object.assign(meadow.userData, { form: [`grass${kind + 1}`], reach: [16] });
       this.group.add(meadow);
       const forest = new T.InstancedMesh(weld(kelp(kind + 1)), seaMaterial(standard({ side: T.DoubleSide, roughness: 0.5 }),
-        { vertex: sway('0.022'), thin: '0.35', fine: '0.13', skin: `${LEAF} { float old_ = smoothstep(0.40, 0.66, stain), l_ = dot(diffuseColor.rgb, vec3(0.45, 0.45, 0.10)); diffuseColor.rgb = l_ * mix(vec3(0.80, 0.60, 0.16), vec3(0.62, 0.40, 0.17), old_) * (0.72 + 0.45 * blot); roughnessFactor = max(roughnessFactor, 0.42); }` }), 34);   // Riesentang ist goldbraun bis oliv
+        { vertex: sway('0.022'), thin: '0.35', fine: '0.13', skin: `${LEAF} { float old_ = smoothstep(0.40, 0.66, stain), l_ = dot(diffuseColor.rgb, vec3(0.45, 0.45, 0.10)); diffuseColor.rgb = l_ * mix(vec3(0.80, 0.60, 0.16), vec3(0.62, 0.40, 0.17), old_) * (0.80 + 0.45 * blot); roughnessFactor = max(roughnessFactor, 0.36); vec4 fold_ = texture2D(tRock, stuck.xy * vec2(6.1, 1.9) + stuck.z * 3.7), pore_ = texture2D(tRock, stuck.zy * 17.0 + stuck.x * 9.0); nw = normalize(nw + (fold_.xyz - 0.5) * 0.55 + (pore_.xyz - 0.5) * 0.22); diffuseColor.rgb *= 0.70 + 0.42 * fold_.a + 0.22 * pore_.a; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.34, 0.32, 0.25), 0.55 * smoothstep(0.66, 0.74, pore_.a * 0.6 + stain * 0.4)); totalEmissiveRadiance += diffuseColor.rgb * vec3(1.05, 0.92, 0.42) * (0.10 + 0.62 * smoothstep(0.35, -0.75, nw.y)) * uDim; }` }), 34);   // Riesentang ist goldbraun bis oliv
       scatter(forest, 34, CLEAR + 4.2, 25, rnd, (o, i) => {
         const s = 0.7 + rnd() * 0.65;
         o.scale.set(s, s * (0.8 + rnd() * 0.6), s);
@@ -533,7 +533,7 @@ export class Environment {
         float rings = 0.5 + 0.5 * sin(vTip * 95.0 + r.y * 9.0); diffuseColor.rgb *= (0.30 + 0.75 * r.x) * (0.6 + 0.5 * rings);
         nw = normalize(nw + vec3(0.0, 0.0, cos(vTip * 95.0 + r.y * 9.0) * 0.12)); }`, thin: '0.05' } });
     add(sponge(4), 26, ['#d0a52e', '#b04a7c', '#4a78c8', '#c8582c'], near, 18, [0.7, 1.5], { tall: true, form: ['sponge'], extra: { caustics: '0.6' } });
-    add(starfish(), 34, ['#d8552c', '#c83a52', '#d89a3c', '#5a6fc0'], CLEAR - 0.4, 14, [0.6, 1.3], { sink: -0.02, cast: false, form: ['starfish'], extra: { caustics: '0.5', silt: '0.0', skin: '' } });
+    add(starfish(), 34, ['#d8552c', '#c83a52', '#d89a3c', '#5a6fc0'], CLEAR - 0.4, 14, [0.6, 1.3], { sink: -0.02, cast: false, form: ['starfish'], extra: { caustics: '0.5', silt: '0.0', skin: '', vertex: '\n#ifdef RICH\ntransformed.y -= 0.0238;\n#endif\n' } });
     const tentacles = (k) => ({ ...TIP, caustics: '0.7', silt: '0.0', skin: FLESH(2.2, 0.35), vertex: sway('0.35', 'vTip = color.r;'),
       fragment: `${pale} ${soft} diffuseColor.rgb = pow(max(diffuseColor.rgb, 0.0), vec3(1.5 - 0.5 * tip)) * (0.92 - 0.22 * smoothstep(0.75, 1.0, tip));   // unten satter, die Spitzen nicht weiß
         totalEmissiveRadiance += diffuseColor.rgb * tip * thin * ${k};
@@ -690,10 +690,10 @@ export class Environment {
   species(on) {
     if (on && !this.kinds) {
       const { array } = this.fishMesh.instanceMatrix; let from = 0;
-      const material = seaMaterial(standard({ metalness: 0.2, roughness: 0.32, envMapIntensity: 1.2, side: T.DoubleSide }), { relief: true, skin: `{ float grey_ = dot(diffuseColor.rgb, vec3(0.32, 0.52, 0.16)); diffuseColor.rgb = mix(vec3(grey_) * vec3(1.0, 1.02, 1.0), diffuseColor.rgb, 0.66) * mix(vec3(0.62, 0.70, 0.74), vec3(1.0), smoothstep(-0.055, 0.045, -vRaw.y)) ; }   // Farbe wie im Wasser gesehen, der Rücken dunkler als der Bauch\n${SCALY(0.0068)}`, vertex: `{ // Jeder schlägt in seinem Takt, legt ein paar Schläge zu und gleitet dann. Der Kopf hält fast still, die Welle wächst zum Schwanz hin
+      const skin = (size) => seaMaterial(standard({ metalness: 0.2, roughness: 0.32, envMapIntensity: 1.2, side: T.DoubleSide }), { relief: true, skin: `{ float grey_ = dot(diffuseColor.rgb, vec3(0.32, 0.52, 0.16)); diffuseColor.rgb = mix(vec3(grey_) * vec3(1.0, 1.02, 1.0), diffuseColor.rgb, 0.66) * mix(vec3(0.62, 0.70, 0.74), vec3(1.0), smoothstep(-0.055, 0.045, -vRaw.y)) ; }   // Farbe wie im Wasser gesehen, der Rücken dunkler als der Bauch\n${SCALY(size)}`, vertex: `{ // Jeder schlägt in seinem Takt, legt ein paar Schläge zu und gleitet dann. Der Kopf hält fast still, die Welle wächst zum Schwanz hin
         float who_ = float(gl_InstanceID), own_ = fract(who_ * 0.618), go_ = smoothstep(-0.55, 0.60, sin(uTime * (0.7 + 0.6 * own_) + who_ * 2.4)), back_ = smoothstep(0.17, -0.22, position.z);
         transformed.x += sin(uTime * (7.5 + 3.5 * own_) + who_ * 1.7 + position.z * 8.0) * (0.007 + 0.034 * go_) * back_ * back_ + 0.018 * sin(uTime * 0.45 + who_ * 1.3) * back_; }` });
-      this.kinds = this.schools.map(([count], k) => { const mesh = new T.InstancedMesh(named(['chromis', 'fusilier', 'anthias', 'tang', 'jewel'][k]), material, count), tone = new T.Color(); mesh.instanceMatrix = new T.InstancedBufferAttribute(array.subarray(from * 16, (from + count) * 16), 16); mesh.instanceMatrix.setUsage(T.DynamicDrawUsage); from += count;
+      this.kinds = this.schools.map(([count], k) => { const mesh = new T.InstancedMesh(named(['chromis', 'fusilier', 'anthias', 'tang', 'jewel'][k]), skin([0.0068, 0.0052, 0.0064, 0.0024, 0.0058][k]), count), tone = new T.Color(); mesh.instanceMatrix = new T.InstancedBufferAttribute(array.subarray(from * 16, (from + count) * 16), 16); mesh.instanceMatrix.setUsage(T.DynamicDrawUsage); from += count;
         for (let i = 0; i < count; i++) mesh.setColorAt(i, tone.setScalar(0.78 + 0.44 * ((i * 0.618) % 1))); mesh.frustumCulled = false; mesh.castShadow = this.fishMesh.castShadow; this.group.add(mesh); return mesh; });
     }
     for (const mesh of this.kinds ?? []) mesh.visible = on;
