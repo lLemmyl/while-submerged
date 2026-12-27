@@ -289,7 +289,10 @@ const WORLD_VERTEX = /* glsl */`{
  * Erweitert ein Standard-Material um Wasserlicht und eigene GLSL-Teile. `fragment` läuft direkt vor der Beleuchtung
  * und darf diffuseColor, roughnessFactor, metalnessFactor, totalEmissiveRadiance und die Weltnormale nw ändern.
  */
+/** Was ein Stoff an seinen Ecken bewegt. Daraus macht polish.js den passenden Schattenwerfer */
+export const looks = new WeakMap();
 export function seaMaterial(material, extra = {}) {
+  looks.set(material, extra);
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms, extra.uniforms);
     shader.vertexShader = shader.vertexShader

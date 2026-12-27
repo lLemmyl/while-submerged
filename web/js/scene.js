@@ -19,7 +19,7 @@ import { Studio } from './studio.js';
 import { Surroundings } from './surroundings.js';
 import { dressed, loadSkins } from './skins.js';
 import { loadForms } from './sculpt.js';
-import { loadModels, polish } from './polish.js';
+import { loadModels, polish, shade } from './polish.js';
 import { loadGarden } from './garden.js';
 import { loadQuarters } from './quarters.js';
 import { bakeTextures } from './textures.js';
@@ -338,7 +338,7 @@ export class Scene {
   enrich(on = false) { rich.on = on; uniforms.uRich.value = Number(on); }
 
   /** Setzt überall die verfeinerten Formen ein oder nimmt sie wieder heraus */
-  polish(on) { for (const root of new Set([this.scene, this.horizon?.scene, ...Object.values(this).filter((x) => x?.isScene)])) if (root) polish(root, on, (o) => this.coarse?.full(o) ?? o.geometry); }
+  polish(on) { for (const root of new Set([this.scene, this.horizon?.scene, ...Object.values(this).filter((x) => x?.isScene)])) if (root) polish(root, on, (o) => this.coarse?.full(o) ?? o.geometry); shade(this.scene, on); }
 
   applyQuality() {
     const { level, ratio, trim } = this.governor, q = QUALITY[level], less = TRIM[q.rich ? 0 : trim];   // auf der höchsten Stufe wird nichts weggelassen: Schafft ein Rechner sie nicht, bekommt er „Ultra“
@@ -523,9 +523,10 @@ export class Scene {
       this.post.focus(...lens);
     }
     this.post.shared.uShafts.value = mix(clamp(9 / (d + 2), 0.2, 0.9), 0.75);
-    const r = s * 0.8 + 2.2, c = this.sun.shadow.camera;
+    const r = QUALITY[this.level]?.rich ? Math.max(20, s * 0.8 + 2.2) : s * 0.8 + 2.2, c = this.sun.shadow.camera;   // auf der höchsten Stufe wirft auch alles ringsum Schatten
     this.sun.position.copy(SUN).multiplyScalar(r * 2.55);
     if (Math.abs(c.right - r) > 0.02) {
+      const fine = QUALITY[this.level]?.rich; this.sun.shadow.bias = fine ? -0.0016 / r : -0.0006; this.sun.shadow.normalBias = fine ? 0.010 : 0.025;   // auch ein Kiesel soll noch seinen Schatten haben
       Object.assign(c, { left: -r, right: r, top: r, bottom: -r, near: 0.1, far: r * 5 });
       c.updateProjectionMatrix();
     }

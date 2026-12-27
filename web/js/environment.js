@@ -336,7 +336,7 @@ export class Environment {
         float grain = texture2D(tSand, p * 1.9).b;
         totalEmissiveRadiance += vec3(0.5, 0.75, 0.7) * pow(max(grain, 0.0), 14.0) * (1.0 - bare) * caustic(vWorld).g * 0.5;
       }` }));
-    mesh.receiveShadow = true;
+    mesh.receiveShadow = mesh.userData.ground = true;
     mesh.renderOrder = 1;   // nach Steinen, Pflanzen und Spielfeld: Was davor steht, muss der Boden nicht mehr ausrechnen
     this.group.add(mesh);
   }

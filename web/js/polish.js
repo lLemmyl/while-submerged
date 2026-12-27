@@ -1,5 +1,6 @@
 // Stufe „Ultra Ultra“: tauscht jede gebaute Form gegen ihre verfeinerte Fassung (siehe richpack/polish.py) und auf den anderen Stufen wieder zurück.
 import * as T from '../vendor/three.js';
+import { looks, uniforms } from './shaders.js';
 
 let index = null, data = null, loading = null;
 const fine = new WeakMap(), plain = new WeakMap(), READ = { u2: Uint16Array, u1: Uint8Array, i1: Int8Array, u4: Uint32Array };
@@ -37,6 +38,23 @@ export function named(name) { if (!own.has(name)) own.set(name, index?.[name] ? 
 
 /** Die genaue Form von heute, auch wenn das Ding gerade die feine trägt */
 export const plainOf = (g) => plain.get(g) ?? g;
+
+/** Schatten für alles: Auf dieser Stufe wirft jedes Tier, jede Koralle und jeder Halm einen, und er bewegt sich genauso wie das Ding selbst */
+const depths = new WeakMap();
+function depthOf(material) {
+  let depth = depths.get(material); if (depth) return depth;
+  const { vertex = '', vertexHead = '', uniforms: own } = looks.get(material) ?? {}; depth = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking }); depth.vertexColors = material.vertexColors; depths.set(material, depth);
+  depth.customProgramCacheKey = () => `shade ${vertexHead} ${vertex}`;
+  depth.onBeforeCompile = (s) => { Object.assign(s.uniforms, uniforms, own); s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nuniform float uTime; uniform vec4 uGust; vec3 vNormal;\n${vertexHead}`).replace('#include <begin_vertex>', `#include <begin_vertex>\nvec3 objectNormal = normal;\n${vertex}`); };
+  return depth;
+}
+const lent = new WeakSet();
+export function shade(root, on) {
+  root?.traverse((o) => {
+    if (!o.isMesh || !o.material?.isMeshStandardMaterial || o.material.transparent || o.material.userData.glows || o.userData.ground) return;
+    if (on && !o.castShadow) { o.castShadow = true; lent.add(o); if (looks.get(o.material)?.vertex) o.customDepthMaterial ??= depthOf(o.material); } else if (!on && lent.delete(o)) o.castShadow = false;
+  });
+}
 
 /** Geht alles in dieser Szene durch. Schon Erledigtes kostet fast nichts, deshalb darf das oft geschehen */
 export function polish(root, on, full = (o) => o.geometry) {
