@@ -284,7 +284,8 @@ def make_sponge():
             top = 0.012 * np.sin(b * 3 + ph) * smooth(np.array([y]), 0.8, 1)[0]; p.append(np.stack([mid[0] + np.cos(b) * w, mid[1] + y * h + top, mid[2] + np.sin(b) * w], 1)); t += [(-0.0 if inner else y)] * sides
         k = len(ys); f = [(x * sides + c, x * sides + (c + 1) % sides, (x + 1) * sides + (c + 1) % sides, (x + 1) * sides + c) for x in range(k - 1) for c in range(sides)] + [tuple(range(sides))[::-1], tuple(range((k - 1) * sides, k * sides))]; parts.append(Mesh(np.concatenate(p), [q[::-1] for q in f], t))
     bump = ball(4); bump.p = bump.p * [0.24, 0.075, 0.24] + [0.02, -0.02, 0]; parts.append(bump); m = melt(join(parts), 0.0062)
-    a, b, _ = cells(m.p * [1, 0.45, 1] / 0.042, 3); ridge = smooth(b - a, 0.02, 0.30); push(m, (ridge - 0.6) * 0.011 + fbm(m.p * 22, 3, 4) * 0.010); c, _, mark = cells(m.p / 0.013, 9); pore = smooth(c, 0.30, 0.10) * (mark > 0.35); push(m, -pore * 0.004)
+    a, _, lot = cells(m.p * [1, 0.75, 1] / 0.026 + 0.35 * fbm(m.p * 30, 5, 2)[:, None], 3); knob = np.clip(1 - a / 0.62, 0, 1) ** 1.6 * (0.45 + 0.75 * lot); fold = fbm(m.p * [16, 3.2, 16], 7, 3); ridge = np.clip(0.35 + 0.9 * knob + 0.5 * fold, 0, 1); push(m, knob * 0.0085 + fold * 0.012 + fbm(m.p * 55, 3, 3) * 0.0035)   # weiche Höcker und Längsfalten, wie bei Röhrenschwämmen
+    c, _, mark = cells(m.p / 0.013, 9); pore = smooth(c, 0.30, 0.10) * (mark > 0.35); push(m, -pore * 0.004)
     m, deep = two(m, ridge * (1 - 0.7 * pore), 110000); finish("sponge", m, m.tip, 0.35 + 0.65 * deep, 0.34, 1.6, reach=0.22)
 
 
@@ -294,12 +295,15 @@ def make_starfish():
 
 
 def make_anemone():
-    rnd = random.Random(61); parts = [tube([(0, -0.05, 0), (0, 0.03, 0), (0, 0.10, 0), (0, 0.145, 0)], [0.21, 0.165, 0.17, 0.20], 40, [0, 0, 0.05, 0.1])]; count = 210
+    """Wirtsanemone: kurzer, wulstiger Fuß, der im Grund steckt. Die äußeren Arme hängen über ihn und liegen auf dem Sand"""
+    rnd = random.Random(61); foot = tube([(0, -0.09, 0), (0, -0.02, 0), (0.004, 0.035, 0.002), (0, 0.085, 0), (0, 0.115, 0)], [0.215, 0.185, 0.150, 0.160, 0.185], 64, [0, 0, 0, 0.03, 0.06]); a = np.arctan2(foot.p[:, 2], foot.p[:, 0]); foot.p[:, [0, 2]] *= (1 + 0.035 * np.sin(a * 5 + 1) + 0.020 * np.sin(a * 13) * np.cos(foot.p[:, 1] * 60))[:, None]; parts = [foot]; count = 330
     for i in range(count):
-        a, q = i * 2.39996 + (rnd.random() - 0.5) * 0.5, math.sqrt((i + 0.5) / count); r, h, o = q * 0.185, (0.33 - q * 0.10) * rnd.uniform(0.72, 1.2), (0.02 + q * 0.23) * rnd.uniform(0.7, 1.25); x, z = math.cos(a), math.sin(a); side = rnd.uniform(-0.10, 0.10); hang = q * q * rnd.uniform(0.02, 0.11)
-        spots = [(x * r, 0.13, z * r), (x * (r + o * 0.35) - z * side * 0.3, 0.13 + h * 0.5, z * (r + o * 0.35) + x * side * 0.3), (x * (r + o * 0.8) - z * side, 0.13 + h * 0.92, z * (r + o * 0.8) + x * side), (x * (r + o * 1.2) - z * side * 0.4, 0.13 + h - hang, z * (r + o * 1.2) + x * side * 0.4)]
-        s = np.array(spots); t = np.linspace(0, 1, 15)[:, None]; b = (1 - t) ** 3 * s[0] + 3 * (1 - t) ** 2 * t * s[1] + 3 * (1 - t) * t * t * s[2] + t ** 3 * s[3]; k = np.linspace(0, 1, 15); w = 0.0125 * (1 - 0.42 * k) * rnd.uniform(0.85, 1.15) * (1 + 0.42 * np.exp(-((k - 0.86) / 0.10) ** 2)); parts.append(tube(b, w, 10, 0.18 + 0.82 * k ** 1.3))
-    m = change(join(parts), ("TRIANGULATE", {})); a = shade(m, reach=0.16, samples=32); save("anemone", m, m.tip * (0.42 + 0.58 * a))
+        a, q = i * 2.39996 + (rnd.random() - 0.5) * 0.6, math.sqrt((i + 0.5) / count); x, z = math.cos(a), math.sin(a); r = q * 0.180; long = rnd.uniform(0.20, 0.34) * (1.12 - 0.15 * q); lean = 0.10 + 1.15 * q ** 1.5 + rnd.uniform(-0.18, 0.22); drop = q ** 3 * rnd.uniform(1.0, 2.6) + rnd.uniform(-0.3, 0.5); twist = rnd.uniform(-1.4, 1.4); n = 17
+        at = np.array([x * r, 0.105 + 0.012 * (1 - q), z * r]); pts = [at.copy()]; bow = rnd.uniform(0, TAU)
+        for k in range(1, n):   # Schritt für Schritt: erst nach außen und oben, dann holt ihn das Gewicht ein
+            t = k / (n - 1); tilt = lean + drop * t * t + 0.25 * math.sin(t * 5 + bow); turn = a + twist * t * t; at = at + np.array([math.cos(turn) * math.sin(tilt), math.cos(tilt), math.sin(turn) * math.sin(tilt)]) * long / (n - 1); at[1] = max(at[1], 0.008 + 0.008 * math.sin(i * 1.3)); pts.append(at.copy())
+        k = np.linspace(0, 1, n); w = 0.0112 * (1 - 0.40 * k) * rnd.uniform(0.80, 1.18) * (1 + rnd.uniform(0.2, 0.55) * np.exp(-((k - 0.87) / 0.09) ** 2)); parts.append(tube(np.array(pts), w, 9, 0.18 + 0.82 * k ** 1.3))
+    m = change(join(parts), ("TRIANGULATE", {})); a = shade(m, reach=0.14, samples=40); save("anemone", m, m.tip * (0.36 + 0.64 * a))
 
 
 # ---- Pflanzen
