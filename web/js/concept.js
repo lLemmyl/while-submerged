@@ -1,6 +1,7 @@
 // Das Fenster „Erklärung“: alles Neue einzeln erklärt, bevor die Mission es verlangt.
-import { drawing, turnPage } from './book.js';
+import { drawing } from './book.js';
 import { tr } from './lang.js';
+import { turnPage } from './leaf.js';
 
 /** Macht aus ‹so› eine farbige Lücke. paint färbt den Code dazwischen ein. */
 export function withSlots(text, paint = (part) => [part]) {
@@ -56,7 +57,7 @@ export class ConceptWindow {
     this.onpage?.();
     const page = this.pages[index], { box } = this, last = index + 1 === this.pages.length;
     const part = (selector) => box.querySelector(selector), place = index + 1 - this.told, count = this.pages.length - this.told;
-    box.classList.toggle('story', Boolean(page.story));
+    part('.folio').classList.toggle('story', Boolean(page.story));
     part('.concept-head small').textContent = page.story ? tr('Logbuch', 'Logbook') : this.kind + (count > 1 ? ` · ${tr(`${place} von ${count}`, `${place} of ${count}`)}` : '');
     part('h2').textContent = page.title;
     const picture = page.story ? this.sketch : this.picture;

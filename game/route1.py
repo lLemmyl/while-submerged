@@ -369,9 +369,9 @@ MISSIONS = [
     Mission(
         "ask",
         ("Stell eine Frage", "Ask a question"),
-        ("Vom Bullauge aus siehst du nicht, was unter der Drohne liegt. Lass dein Programm nachsehen, ob es dort etwas zum Einsammeln gibt, und "
+        ("Auf dem Schirm siehst du nicht, was unter der Drohne liegt. Lass dein Programm nachsehen, ob es dort etwas zum Einsammeln gibt, und "
          "zeig dir die Antwort an.",
-         "From the porthole you can’t see what is below the drone. Let your program check whether there is something to collect, and show you the "
+         "The screen does not show what is below the drone. Let your program check whether there is something to collect, and show you the "
          "answer."),
         [("Das geht wie beim Lager: Die Frage kommt in die Klammern von print().", "It works like checking your stock: the question goes inside the brackets of print()."),
          ("Auch die Frage hat eigene Klammern, sie bleiben leer. Am Ende stehen also drei Klammern.",

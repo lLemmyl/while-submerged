@@ -32,7 +32,7 @@ const fits = async name =>
 const downloads = fs.mkdtempSync(path.join(os.tmpdir(), 'submerged-saved-'));
 await command('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: downloads });
 await command('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: calm ? 'reduce' : 'no-preference' }] });
-await ev(`localStorage.setItem('tour','1');localStorage.setItem('pace','4')`);
+await api('desk', { seen: ['tour', 'tip:help', 'tip:book', 'tip:step', 'tip:look', 'tip:fast'] });
 await reloaded(() => command('Page.reload'));
 await click('#play');
 
@@ -67,20 +67,21 @@ await ev(`document.querySelector('#menu').hidden = true`);
 
 // --- Das Ende des Kapitels
 await api('grant', { keys: ['nodule', 'ore', 'crystal', 'data', 'relic', 'pearl', 'coin', 'alloy', 'glass', 'circuit', 'engine', 'module'] });
+await sleep(2500);   // die geschenkten Vorräte schieben die Knöpfe noch einmal um
 await click('#mission-news');   // ein Logbuch-Eintrag, der gerade noch offen ist
-await until(() => shows('#concept'), 5000);
+T('Eintrag ist noch offen', await until(() => shows('#concept'), 10000));
 await api('unlock', { key: end });
 T('Szene beginnt', await until(() => has('ending'), 15000));
 T('Nichts liegt über der Szene', !(await ev(`document.querySelector('dialog[open]') !== null`)));
-await sleep(calm ? 700 : one ? 3300 : 2500);
+await sleep(calm ? 700 : 2500);
 await shot('scene_1');
-if (!calm && one) {
-  await sleep(2600);
-  await shot('scene_2');
-  await sleep(3500);
-  await shot('scene_3');
+const film = Date.now();
+if (!calm) for (const [i, wait] of (one ? [8000, 7000, 8000, 7000, 7000, 8000, 7000] : [6000, 6000, 6000, 6000, 6000, 6000]).entries()) {   // aus jeder Einstellung ein Bild
+  await sleep(wait);
+  await shot(`scene_${i + 2}`);
 }
-T('Fenster am Ende', await until(() => shows('#ending'), 40000));
+T('Fenster am Ende', await until(() => shows('#ending'), 90000));
+if (!calm) T('Der Film ist nicht plötzlich vorbei', Date.now() - film > (one ? 45000 : 40000), Date.now() - film);
 await sleep(600);
 T('Geschichte zu Ende erzählt', (await text('#ending h2')) === (one ? L('Aufgetaucht!', 'Surfaced!') : L('Die Station steht!', 'The station is built!')), await text('#ending h2'));
 await fits('Seite 1 passt');
@@ -89,8 +90,8 @@ const behind = await light(await shot('ending_1'));
 T('Hinter dem Fenster sieht man die Welt', behind > 14, behind);
 await click('#ending .primary');
 await sleep(300);
-const facts = await ev(`[...document.querySelectorAll('.facts b')].map(n => n.textContent)`);
-T('vier Zahlen', facts.length === 4 && facts.every(Boolean) && Number(facts[1]) === (one ? 145 : 178), facts);
+const facts = await ev(`[...document.querySelectorAll('.facts b')].filter((n) => !n.closest('.leaf')).map(n => n.textContent)`);
+T('fünf Zahlen, zuerst die gespielte Zeit', facts.length === 5 && facts.every(Boolean) && Number(facts[2]) === (one ? 145 : 178), facts);
 T('gelernte Themen', (await ev(`document.querySelectorAll('.topics li').length`)) >= 11, await text('.topics'));
 await fits('Seite 2 passt');
 await shot('ending_2');

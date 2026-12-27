@@ -70,7 +70,19 @@ if (part === '1') {
 await api('grant', { keys: ['nodule', 'ore', 'crystal', 'data', 'relic', 'pearl', 'coin', 'alloy', 'glass', 'circuit', 'engine', 'module'] });
 await until(async () => (await ev(`document.querySelectorAll('.resource:not([hidden])').length`)) === 12, 8000);
 await sleep(1500);
-const cut = () => ev(`[...document.querySelectorAll('.resource:not([hidden])')].flatMap((box) => { const r = box.getBoundingClientRect(); return [...box.querySelectorAll('small, b')].filter((n) => n.getClientRects().length || !n.matches('.low small')).flatMap((n) => { const g = document.createRange(); g.selectNodeContents(n); const q = g.getBoundingClientRect(); return n.scrollWidth > n.clientWidth + 1 || q.right > r.right - 3 || q.left < r.left + 2 ? [n.textContent] : []; }); })`);
+/** Was an den Zählern abgeschnitten ist: erst die eine Reihe, dann die heruntergeklappte Tafel mit allen zwölf */
+const cut = async () => {
+  const found = [];
+  for (const open of [false, true]) {
+    if (open) { if (!(await ev(`document.querySelector('#all-counters').checkVisibility()`))) break; await ev(`document.querySelector('#all-counters').click()`); await sleep(450); }
+    const seen = await ev(`[...document.querySelectorAll('.resource')].filter((n) => n.checkVisibility()).length`), out = await ev(`(() => { const p = document.querySelector('#panel').getBoundingClientRect(), rows = new Set(); let out = 0; for (const n of document.querySelectorAll('.resource, #all-counters')) if (n.checkVisibility()) { const r = n.getBoundingClientRect(); rows.add(Math.round(r.top)); if (r.left < 0 || r.right > p.left + 1 || r.bottom > innerHeight) out++; } return [out, rows.size]; })()`);
+    if (out[0] || (open ? seen !== 12 : seen < 2 || out[1] > 1)) found.push([open ? 'offen' : 'zu', seen, ...out]);
+    found.push(...await names());
+    if (open) await ev(`document.querySelector('#all-counters').click()`);
+  }
+  return found;
+};
+const names = () => ev(`[...document.querySelectorAll('.resource')].filter((n) => n.checkVisibility()).flatMap((box) => { const r = box.getBoundingClientRect(); return [...box.querySelectorAll('small, b')].filter((n) => n.getClientRects().length || !n.matches('.low small')).flatMap((n) => { const g = document.createRange(); g.selectNodeContents(n); const q = g.getBoundingClientRect(); return n.scrollWidth > n.clientWidth + 1 || q.right > r.right - 3 || q.left < r.left + 2 ? [n.textContent] : []; }); })`);
 const narrow = [];
 for (const font of ['normal', 'dyslexic']) for (const letters of [1, 1.3]) {
   await pick('#font', font); await pick('#type', letters);
@@ -100,7 +112,8 @@ const lost = await ev(`(async () => { const out = [], a = document.querySelector
 T('Jedes Kapitel endet auf der letzten Seite', !lost.length, lost);
 await ev(`(i => { i.value = '${lang === 'de' ? 'Schleife' : 'loop'}'; i.dispatchEvent(new Event('input', { bubbles: true })); })(document.querySelector('#handbook input'))`);
 await until(() => ev(`Boolean(document.querySelector('#handbook-found button'))`), 4000);
-await click('#handbook-found button');
+await ev(`[...document.querySelectorAll('#handbook-found button')].find((b) => !/^(Ganzes Kapitel|Whole chapter)$/.test(b.querySelector('small').textContent)).id = 'inside'`);   // ein Treffer mitten im Kapitel
+await click('#inside');
 await still(pages);
 T('Treffer steht auf der aufgeschlagenen Seite', await ev(`(() => { const r = document.querySelector('#handbook article').getBoundingClientRect(), q = document.querySelector('#handbook .hit')?.getBoundingClientRect(); return Boolean(q) && q.left >= r.left && q.right <= r.right && q.top >= r.top && q.bottom <= r.bottom; })()`));
 await size(1400, 850);

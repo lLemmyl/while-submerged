@@ -23,7 +23,7 @@ const look = () => ev(`(() => {
       if (q.right > x + 1 && q.left < x + z - a - 1 && q.bottom > y + 2 && q.top < y + z - a - 2) wrong.push(box.id + ' auf einer Schraube: ' + what);
   }
   return wrong; })()`);
-const counters = () => ev(`[...document.querySelectorAll('.resource:not([hidden])')].flatMap((box) => { const r = box.getBoundingClientRect(); return [...box.querySelectorAll('small, b')].filter((n) => n.checkVisibility()).flatMap((n) => {
+const counters = () => ev(`[...document.querySelectorAll('.resource')].filter((n) => n.checkVisibility()).flatMap((box) => { const r = box.getBoundingClientRect(); return [...box.querySelectorAll('small, b')].filter((n) => n.checkVisibility()).flatMap((n) => {
   const g = document.createRange(); g.selectNodeContents(n); const q = g.getBoundingClientRect(); return n.scrollWidth > n.clientWidth + 1 || q.right > r.right || q.left < r.left ? [n.textContent] : []; }); })`);
 
 await click('#play');
@@ -83,11 +83,14 @@ for (const value of ['1', '1.15', '1.3']) {
   await letters(value);
   await sleep(700);
   T(`Zähler bei Schrift ${value}`, !(await counters()).length, await counters());
+  await click('#all-counters'); await sleep(500);
+  T(`Alle zwölf Zähler bei Schrift ${value}`, !(await counters()).length && (await ev(`[...document.querySelectorAll('.resource')].filter((n) => n.checkVisibility()).length`)) === 12, await counters());
   await shot(`zaehler_${value}`);
+  await click('#all-counters');
 }
 await click('#open-upgrades');
 await sleep(500);
-const font = await ev(`(n => n.getBoundingClientRect().height / n.offsetHeight * parseFloat(getComputedStyle(n).fontSize))(document.querySelector('.node p'))`);
+const font = await ev(`(n => n.getBoundingClientRect().height / n.offsetHeight * parseFloat(getComputedStyle(n).fontSize))(document.querySelector('.node h3'))`);
 T('Upgrades bei sehr großer Schrift lesbar', font >= 15, font);
 T('Wand dahinter ist leer', await ev(`!document.querySelector('#mission').checkVisibility({ visibilityProperty: true })`));
 await shot('upgrades_gross');

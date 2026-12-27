@@ -17,12 +17,14 @@ CLICKS = r"tests/clicks/(browser\.mjs|server\.py)"
 APP = r"packaging/|main\.py|game/(desktop|place|engine|runner|server|update|lang)\.py"
 # Teil -> Muster der Dateien, die ihn betreffen
 AFFECTS = {
-    "rules": rf"game/|web/|docs/|README|main\.py|{CLICKS}|tests/(test_game|solution_bot)\.py|tests/governor\.mjs|tests/clicks/slowpc\.mjs",
+    "rules": rf"game/|web/|docs/|README|main\.py|{CLICKS}|tests/(test_game|solution_bot|attempts)\.py|tests/(governor|played|search|shrink|score|say)\.mjs|tests/clicks/slowpc\.mjs",
     "missions": rf"(?!{TEXTS})game/|web/|{CLICKS}|tests/clicks/missions\.mjs",
     "features": rf"game/|web/|{CLICKS}|tests/clicks/features\.mjs",
     "hints": rf"game/|web/|{CLICKS}|tests/clicks/hints\.mjs",
-    "safety": rf"game/|web/|{CLICKS}|tests/clicks/(safety|comfort|windows|layout|learn|desk|progress)\.mjs",
-    "extras": rf"game/|web/|{CLICKS}|tests/clicks/(riddles|projects|crash|headstart|takeaway|voice|sound|reader|drone|freeplay|surroundings|events|developer|moments)\.mjs",
+    "safety": rf"game/|web/|{CLICKS}|tests/clicks/(safety|comfort|windows|layout|learn|desk|progress|steady|details|tips)\.mjs",
+    "extras": rf"game/|web/|{CLICKS}|tests/clicks/(riddles|projects|crash|headstart|takeaway|voice|sound|reader|freeplay|events|developer|moments)\.mjs",
+    "views": rf"game/|web/|{CLICKS}|tests/clicks/(drone|surroundings|sights|apart|topbar|board|moving|leaf|lens)\.mjs",
+    "projects": rf"(?!{TEXTS})game/|web/|{CLICKS}|tests/clicks/allprojects\.mjs",
     "story": rf"(?!{TEXTS})game/|web/|{CLICKS}|tests/clicks/(story|opening)\.mjs",
     "app": rf"{APP}|game/news\.py|tests/clicks/app\.py",
     "systems": rf"{APP}|tests/test_game\.py|tests/clicks/window\.py",
@@ -38,7 +40,7 @@ def parts():
         for first in FIRST:
             yield "missions", "missions", f"Missions {first}+ ({lang})", {"first": first, "count": 999 if first == FIRST[-1] else 29, "size": SIZES[lang], "lang": lang}
     for lang in SIZES:
-        for part in ("features", "hints", "safety", "extras", "story"):
+        for part in ("features", "hints", "safety", "extras", "views", "projects", "story"):
             yield "features", part, f"{part.capitalize()} ({lang})", {"part": part, "lang": lang}
     yield "app", "app", "Setup, app and update", {}
     # Linux: älteres System, damit die App auch auf älteren läuft

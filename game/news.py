@@ -160,6 +160,20 @@ NEWS = {
         ("Die Hilfe erkennt viel mehr Tippfehler, und ein gelöschtes Skript lässt sich zurückholen.",
          "Help recognises many more typing mistakes, and a deleted script can be brought back."),
     ],
+    "1.2.0": [
+        ("Du sitzt jetzt am Steuerpult eines alten U-Boots: Tasten, Schalter, Lampen und Zeiger sind ganz neu gebaut. Am Anfang bist du in deinem eigenen kleinen Boot.",
+         "You now sit at the control desk of an old submarine: keys, switches, lamps and needles have been built from scratch. At the start you are in your own small boat."),
+        ("Neue, längere Filme mit eigener Musik. Den ersten findest du unter „Alle Missionen“, ganz oben im ersten Kapitel.",
+         "New, longer films with their own music. You find the first one under “All missions”, at the very top of the first chapter."),
+        ("Die Upgrades sind eine große Schalttafel: Mausrad zoomt, Ziehen verschiebt. Was du kaufst, sieht man deiner Drohne genau an.",
+         "The upgrades are a large switchboard: the mouse wheel zooms, dragging moves it. What you buy shows clearly on your drone."),
+        ("Das Meer lebt: Wale, riesige Schwärme, ein Krake und Meeresleuchten. Zeig auf etwas am Meeresgrund, und du liest, was es ist.",
+         "The sea is alive: whales, huge swarms, an octopus and sea sparkle. Point at anything on the seabed to read what it is."),
+        ("Die Hilfe zeigt auf die genaue Zeile, und auch andere richtige Wege zählen bei einer Mission.",
+         "Help points at the exact line, and other correct ways to solve a mission count, too."),
+        ("Vorlesen mit natürlicherer Stimme: Der Satz, der gerade dran ist, ist markiert. Stimme und Tempo wählst du in den Einstellungen.",
+         "Reading aloud with a more natural voice: the sentence being read is marked. Choose the voice and speed in the settings."),
+    ],
 }
 
 

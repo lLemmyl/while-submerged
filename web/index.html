@@ -4,18 +4,24 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>While Submerged</title>
-  <link rel="icon" href="icon.png">
+  <link rel="icon" sizes="32x32" href="icon-32.png">
+  <link rel="icon" sizes="512x512" href="icon.png">
   <script src="js/boot.js"></script>
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="surfaces.css">
   <script type="module" src="js/main.js"></script>
 </head>
 <body class="menu wide">
-  <canvas id="world" aria-label="Meeresgrund mit deiner Drohne" data-en-label="Seabed with your drone"></canvas>
+  <canvas id="world" role="application" tabindex="-1" aria-label="Meeresgrund mit deiner Drohne. Mit den Pfeiltasten siehst du dich um" data-en-label="Seabed with your drone. Look around with the arrow keys"></canvas>
   <div id="floaters" aria-hidden="true"></div>
   <div id="tip" hidden></div>
+  <i id="sight-pin" hidden></i>
+  <aside id="sight" role="status" hidden><h2></h2><p></p></aside>
 
-  <header id="resources" aria-label="Rohstoffe" data-en-label="Resources"></header>
+  <div id="deck" aria-hidden="true"></div>
+  <div id="seep" aria-hidden="true"></div>
+  <i id="bulkhead" aria-hidden="true"></i>
+  <header id="resources" aria-label="Rohstoffe" data-en-label="Resources"><button id="all-counters" type="button" hidden><span data-en="All">Alle</span><b></b><svg viewBox="0 0 24 14" aria-hidden="true"><path d="M5 3l7 7 7-7"/></svg></button></header>
   <button id="sea" type="button" title="Im Handbuch nachlesen" data-en-label="Read about it in the handbook" hidden><i></i><span role="status"></span></button>
   <button id="clock" type="button" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 3h10M5 17h10M6 3c0 4 4 5 4 7s-4 3-4 7M14 3c0 4-4 5-4 7s4 3 4 7"/></svg><span></span></button>
   <button id="power" type="button" hidden></button>
@@ -30,8 +36,8 @@
         <div id="file-tools"></div>
       </div>
       <div class="views">
-        <button id="open-upgrades" type="button">Upgrades<i id="badge" hidden></i></button>
-        <button id="open-handbook" type="button" data-en="Handbook">Handbuch</button>
+        <button id="open-upgrades" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.2 6.700a5.200 5.200 0 0 1-6.900 6.600l-6.700 6.700a1.900 1.900 0 0 1-2.700-2.700l6.700-6.700a5.200 5.200 0 0 1 6.600-6.900l-3.200 3.200.5 2.500 2.500.5z"/></svg><span>Upgrades</span><i id="badge" hidden></i></button>
+        <button id="open-handbook" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.200C10 4.600 7 4.200 3.500 4.500v13.700c3.500-.3 6.500.1 8.500 1.700 2-1.600 5-2 8.500-1.700V4.500C17 4.200 14 4.600 12 6.200zM12 6.200v13.700"/></svg><span data-en="Handbook">Handbuch</span></button>
         <button id="open-menu" type="button" aria-label="Menü" data-en-label="Menu">
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14"/></svg></button>
       </div>
@@ -44,7 +50,7 @@
       <div class="mission-body">
         <p></p>
         <div class="goals"></div>
-        <small id="mission-almost" role="status" hidden></small>
+        <div id="mission-almost" role="status" hidden><b></b><span></span></div>
         <small id="mission-note" hidden></small>
       </div>
       <div class="mission-actions">
@@ -64,9 +70,11 @@
     <div id="split" role="separator" tabindex="0" aria-orientation="horizontal" aria-label="Größe der Ausgabe ändern" data-en-label="Change output size"></div>
     <div id="console" class="console" role="log" aria-label="Ausgabe" data-en-label="Output"></div>
     <div id="console-lab" class="console" role="log" aria-label="Ausgabe der Übung" data-en-label="Exercise output" hidden></div>
+    <div id="tail" hidden><button type="button"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v11M5 9.500l5 5 5-5M4 17h12"/></svg><span data-en="To the end">Zum Ende</span><b></b></button></div>
     <div id="slow" hidden><button type="button"></button><span data-en="Runs line by line, all by itself">Läuft Zeile für Zeile von selbst</span></div>
     <form id="ask" hidden><label for="ask-field"></label><input id="ask-field" type="text" autocomplete="off" spellcheck="false"><button type="submit" data-en="Answer">Antworten</button></form>
     <div id="outdated" role="status" hidden><span></span><button type="button"><span></span><kbd>F5</kbd></button><button class="close" type="button" aria-label="Hinweis schließen" data-en-label="Close note">×</button></div>
+    <div id="earlier" class="bar" role="status" hidden><span data-en="Too far ahead? You can start a bit earlier and keep everything.">Zu weit vorn? Du kannst früher einsteigen und behältst alles.</span><button type="button" data-en="Start earlier">Früher einsteigen</button><button class="close" type="button" aria-label="Hinweis schließen" data-en-label="Close note">×</button></div>
     <div class="controls">
       <button id="run" class="primary" type="button"><svg viewBox="0 0 20 20" class="solid" aria-hidden="true"><path d="M5 3l12 7-12 7z"/></svg><span>Start</span><kbd>F5</kbd></button>
       <button id="step" type="button"><svg viewBox="0 0 20 20" class="solid" aria-hidden="true"><path d="M4 4l8 6-8 6zM13 4h3v12h-3z"/></svg><span data-en="Step">Schritt</span><kbd>F10</kbd></button>
@@ -83,15 +91,17 @@
   </section>
 
   <section id="handbook" hidden aria-label="Handbuch" data-en-label="Handbook">
-    <div class="sheet-head"><h2 data-en="Handbook">Handbuch</h2><button class="close" type="button" aria-label="Schließen" data-en-label="Close">×</button></div>
-    <div class="book"><div class="contents"><input id="handbook-search" type="search" spellcheck="false" autocomplete="off" placeholder="Suchen" data-en-label="Search" aria-label="Suchen"><nav></nav><div id="handbook-found" hidden></div></div><article tabindex="0"></article><div class="register" role="group" aria-label="Register" data-en-label="Index tabs"></div></div>
+    <button type="button" class="read" data-read="#handbook article" hidden></button><button class="close" type="button" aria-label="Schließen" data-en-label="Close">×</button>
+    <div class="book"><div class="contents"><h2 data-en="Handbook">Handbuch</h2><input id="handbook-search" type="search" spellcheck="false" autocomplete="off" placeholder="Suchen oder fragen" data-en-label="Search or ask" aria-label="Suchen oder fragen"><nav></nav><div id="handbook-found" hidden></div></div><div class="folio"><article tabindex="0"></article></div><div class="register" role="group" aria-label="Register" data-en-label="Index tabs"></div></div>
   </section>
 
   <section id="upgrades" hidden aria-label="Upgrades">
     <div class="sheet-head"><h2>Upgrades</h2><div id="wallet"></div>
       <div id="zoom" role="group" aria-label="Größe der Karten" data-en-label="Size of the cards"><button type="button" aria-label="Kleiner" data-en-label="Smaller">−</button><button type="button" data-en="Show all">Alles zeigen</button><button type="button" aria-label="Größer" data-en-label="Larger">+</button></div>
       <button class="close" type="button" aria-label="Schließen" data-en-label="Close">×</button></div>
-    <div class="tree-scroll"><div id="tree"><svg id="links" aria-hidden="true"></svg></div></div>
+    <div class="bench"><div class="tree-scroll"><div id="tree"><svg id="links" aria-hidden="true"></svg>
+      <div id="legend"><b data-en="Fitting plan">Ausbauplan</b><small data-en="Drone, all systems">Drohne, alle Systeme</small><span class="lit" data-en="fitted">eingebaut</span><span class="now" data-en="can be fitted">jetzt möglich</span><span data-en="still open">noch offen</span><button id="lamp-test" type="button" data-en="Lamp test">Lampentest</button></div></div></div>
+    <aside id="part" aria-label="Datenblatt" data-en-label="Data sheet"></aside></div>
   </section>
 
   <section id="menu" aria-label="Einstellungen" data-en-label="Settings" hidden>
@@ -129,6 +139,15 @@
         <option value="normal">Normal</option><option value="dyslexic" data-en="For dyslexia">Für Legasthenie</option>
       </select></label>
     <label><span data-en="Buttons for reading aloud">Knöpfe zum Vorlesen</span><input id="read" type="checkbox"></label>
+    <div id="read-more" hidden>
+      <label><span data-en="Voice">Stimme</span><select id="voice"></select></label>
+      <label><span data-en="Reading speed">Lesetempo</span>
+        <select id="read-pace">
+          <option value="0.82" data-en="Calm">Ruhig</option><option value="1">Normal</option><option value="1.22" data-en="Brisk">Zügig</option><option value="1.5" data-en="Fast">Schnell</option>
+        </select></label>
+      <button id="sample" type="button"></button>
+      <button id="more-voices" type="button" data-en="Better voices …">Bessere Stimmen …</button>
+    </div>
     <small id="read-note" role="status" hidden></small>
     <label><span data-en="Frames per second">Bilder pro Sekunde</span>
       <select id="limit">
@@ -140,9 +159,12 @@
     <label><span data-en="Music">Musik</span><input id="music" type="range" min="0" max="100" step="5"></label>
     <label><span data-en="Sounds">Effekte</span><input id="effects" type="range" min="0" max="100" step="5"></label>
     <h3 data-en="Game">Spiel</h3>
-    <label><span data-en="I can already program">Ich kann schon programmieren</span><input id="experienced" type="checkbox"></label>
+    <label class="noted"><span><span data-en="I can already program">Ich kann schon programmieren</span><small data-en="Applies to this game only">Gilt nur für dieses Spiel</small></span><input id="experienced" type="checkbox"></label>
     <button id="open-head" type="button" data-en="Skip ahead …">Weiter vorn einsteigen …</button>
-    <label><span data-en="Explain why nothing happened">Erklären, warum nichts passiert ist</span><input id="explain" type="checkbox"></label>
+    <button id="open-back" type="button" data-en="Start a bit earlier …" hidden>Früher einsteigen …</button>
+    <button id="open-tools" type="button" data-en="Your commands" hidden>Deine Befehle</button>
+    <label class="noted"><span><span data-en="Explain why nothing happened">Erklären, warum nichts passiert ist</span><small data-en="Applies to this game only">Gilt nur für dieses Spiel</small></span><input id="explain" type="checkbox"></label>
+    <label class="noted"><span><span data-en="Show short tips">Kleine Hinweise zeigen</span><small data-en="Applies to this game only">Gilt nur für dieses Spiel</small></span><input id="tips" type="checkbox"></label>
     <label><span data-en="Tell the story">Geschichte erzählen</span><input id="story" type="checkbox"></label>
     <label id="auto-update" hidden><span data-en="Automatic updates">Automatische Updates</span><input type="checkbox"></label>
     <button id="open-scripts" type="button" data-en="Open script folder">Skript-Ordner öffnen</button>
@@ -157,7 +179,7 @@
   </section>
 
   <dialog id="dialog" aria-labelledby="dialog-title"><form method="dialog">
-    <h2 id="dialog-title"></h2><p></p><input type="text" spellcheck="false" autocomplete="off">
+    <h2 id="dialog-title"></h2><p></p><input type="text" spellcheck="false" autocomplete="off" aria-describedby="dialog-oops"><p id="dialog-oops" role="alert" hidden></p>
     <label class="check" hidden><input type="checkbox"><span></span></label>
     <div class="dialog-buttons"><button value="cancel" type="button" data-cancel>Abbrechen</button><button value="ok" class="primary">OK</button></div>
   </form></dialog>
@@ -183,15 +205,16 @@
     <div class="topics-list" tabindex="-1"></div>
   </dialog>
 
-  <dialog id="riddles" aria-labelledby="riddles-title">
+  <dialog id="riddles" aria-labelledby="riddles-title"><div class="folio">
     <div class="missions-head"><h2 id="riddles-title" data-en="Puzzles">Rätsel</h2><small></small><button class="close" type="button" aria-label="Schließen" data-en-label="Close">×</button></div>
-    <div class="riddle-body" tabindex="-1"><p class="question"></p><pre class="shows"></pre><pre class="source"></pre><div class="cards"></div><p class="verdict" role="status"></p></div>
+    <div class="riddle-body" tabindex="-1"><p class="question"></p><pre class="shows"></pre><pre class="source"></pre><div class="cards"></div><p class="verdict" role="status"></p><p class="next"></p><button type="button" class="aside" data-en="Stop suggesting these on the mission card">Auf der Missionskarte nicht mehr anbieten</button></div>
     <div class="dialog-buttons"><button type="button" data-back data-en="Back">Zurück</button><button type="button" data-next data-en="Next">Weiter</button><button type="button" class="primary"></button></div>
-  </dialog>
+  </div></dialog>
   <dialog id="projects" aria-labelledby="projects-title">
     <div class="missions-head"><h2 id="projects-title" data-en="Projects">Projekte</h2><small></small><button class="close" type="button" aria-label="Schließen" data-en-label="Close">×</button></div>
     <p data-en="Pages for your own ideas: there is no fixed way, only the result counts. They are voluntary and your farm carries on meanwhile.">Seiten für eigene Ideen: Es gibt keinen festen Weg, nur das Ergebnis zählt. Sie sind freiwillig, und deine Farm arbeitet weiter.</p>
     <div class="projects-list" tabindex="-1"></div>
+    <button type="button" class="aside" data-en="Stop suggesting these on the mission card">Auf der Missionskarte nicht mehr anbieten</button>
   </dialog>
   <dialog id="free" aria-labelledby="free-title">
     <div class="missions-head"><h2 id="free-title" data-en="Free play">Freies Spiel</h2><small></small><button class="close" type="button" aria-label="Schließen" data-en-label="Close">×</button></div>
@@ -211,8 +234,11 @@
   </dialog>
   <dialog id="look" aria-labelledby="look-title">
     <div class="missions-head"><h2 id="look-title" data-en="Your drone">Deine Drohne</h2><button class="close" type="button" aria-label="Schließen" data-en-label="Close">×</button></div>
+    <div class="look-stage">
+      <canvas width="600" height="600" tabindex="0" role="application" aria-label="So sieht deine Drohne aus. Mit den Pfeiltasten drehst du sie" data-en-label="This is what your drone looks like. Turn it with the arrow keys"></canvas>
+      <p><span data-en="Drag to turn it.">Zieh am Bild, dann dreht sie sich.</span> <button class="look-front" type="button" data-en="From the front">Von vorn</button></p>
+    </div>
     <div class="look-body" tabindex="-1">
-      <canvas width="900" height="400" role="img" aria-label="So sieht deine Drohne aus" data-en-label="This is what your drone looks like"></canvas>
       <p><span data-en="Every achievement unlocks something new. Bought upgrades show up on the drone by themselves.">Jeder Erfolg schaltet etwas Neues frei. Gekaufte Upgrades sieht man ihr von selbst an.</span> <b class="look-count"></b></p>
       <div class="look-groups"></div>
     </div>
@@ -262,12 +288,12 @@
     <div id="missions-total" class="total"><span></span><i></i></div>
     <p data-en="Everything done on board so far is listed here. You can do it again at any time, and your farm stays as it is.">Alles, was an Bord schon erledigt ist, steht hier. Du kannst es jederzeit noch einmal machen, deine Farm bleibt dabei, wie sie ist.</p>
     <div id="missions-find"><input type="search" spellcheck="false" autocomplete="off" placeholder="Suchen, zum Beispiel range" aria-label="Missionen suchen" data-en-label="Search, for example range">
-      <div role="group"><button type="button" data-en="All">Alle</button><button type="button" data-en="Think smart">Köpfchen</button><button type="button" data-en="Skipped">Übersprungen</button></div></div>
+      <div role="group"><button type="button" data-en="All">Alle</button><button type="button" data-en="Think smart">Köpfchen</button><button type="button" data-en="Another way">Geht auch so</button><button type="button" data-en="Skipped">Übersprungen</button></div></div>
     <div id="refresh" hidden><span></span><button type="button" data-yes data-en="Practise">Üben</button><button type="button" data-no data-en="Not today">Heute nicht</button></div>
     <div class="missions-list" tabindex="-1"></div>
   </dialog>
 
-  <dialog id="concept" aria-labelledby="concept-title">
+  <dialog id="concept" aria-labelledby="concept-title"><div class="folio">
     <div class="concept-head"><small></small><button type="button" class="read" data-read="#concept-title, #concept .what, #concept .how, #concept .words h3, #concept .words p, #concept .concept-end" hidden></button><button class="close" type="button" aria-label="Schließen" data-en-label="Close">×</button></div>
     <div class="concept-body" tabindex="-1">
       <div class="picture"></div><h2 id="concept-title"></h2><p class="what"></p>
@@ -278,10 +304,10 @@
     </div>
     <p class="concept-end" data-en="Enough reading, now it’s your turn. If you get stuck, “Help” gives you hints, and the solution only at the very end.">Genug gelesen, jetzt bist du dran. Kommst du nicht weiter, gibt dir „Hilfe“ Tipps und erst ganz am Ende die Lösung.</p>
     <div class="dialog-buttons"><button type="button" data-book data-en="Handbook">Handbuch</button><button type="button" data-back data-en="Back">Zurück</button><button type="button" class="primary"></button></div>
-  </dialog>
+  </div></dialog>
 
-  <dialog id="ending" aria-labelledby="ending-title">
-    <div class="concept-head"><small></small><button class="close" type="button" aria-label="Schließen" data-en-label="Close">×</button></div>
+  <dialog id="ending" aria-labelledby="ending-title"><div class="folio">
+    <div class="concept-head"><small></small><button type="button" class="read" data-read="#ending-title, #ending .story-end, #ending .facts, #ending .ending-body h3, #ending .topics, #ending .more" hidden></button><button class="close" type="button" aria-label="Schließen" data-en-label="Close">×</button></div>
     <h2 id="ending-title"></h2>
     <div class="ending-body" tabindex="-1">
       <div data-page><p class="story-end"></p></div>
@@ -291,7 +317,7 @@
       <div data-page><dl></dl><p class="more"></p></div>
     </div>
     <div class="dialog-buttons"><button type="button" data-back data-en="Back">Zurück</button><button type="button" class="primary"></button></div>
-  </dialog>
+  </div></dialog>
 
   <dialog id="feedback" aria-labelledby="feedback-title"><form method="dialog">
     <h2 id="feedback-title" data-en="Give feedback">Feedback geben</h2><div class="scroll" tabindex="-1">
@@ -307,10 +333,17 @@
     <div class="dialog-buttons"><button type="button" data-cancel data-en="Cancel">Abbrechen</button><button class="primary" data-en="Send">Senden</button></div>
   </form></dialog>
 
-  <dialog id="head" aria-labelledby="head-title">
+  <dialog id="head" aria-labelledby="head-title"><div class="folio">
     <div class="missions-head"><h2 id="head-title" data-en="Skip ahead">Weiter vorn einsteigen</h2><small></small><button class="close" type="button" aria-label="Schließen" data-en-label="Close">×</button></div>
     <div class="head-body riddle-body" tabindex="-1"></div>
     <div class="dialog-buttons"><button type="button" data-cancel></button><button type="button" class="primary"></button></div>
+  </div></dialog>
+  <dialog id="tools" aria-labelledby="tools-title">
+    <div class="missions-head"><h2 id="tools-title" data-en="Your commands">Deine Befehle</h2><small></small><button class="close" type="button" aria-label="Schließen" data-en-label="Close">×</button></div>
+    <p data-en="You would have used these by now. Skim through them and try whatever is new to you. You can find this page in the menu at any time.">Damit hättest du bis hierher schon gearbeitet. Überflieg es kurz und probier aus, was dir neu ist. Diese Seite findest du jederzeit im Menü wieder.</p>
+    <nav></nav>
+    <div class="tools-body" tabindex="-1"></div>
+    <div class="dialog-buttons"><button type="button" class="primary" data-en="Let’s go">Los geht’s</button></div>
   </dialog>
   <dialog id="crashed" aria-labelledby="crashed-title"><form method="dialog">
     <h2 id="crashed-title" data-en="Something went wrong last time">Beim letzten Mal ging etwas schief</h2><div class="scroll" tabindex="-1">
@@ -336,8 +369,9 @@
   </main>
   <div id="prologue" hidden><div class="veil"></div><b class="years"><span></span><small></small></b><p aria-live="polite"></p></div>
   <button id="skip" type="button" data-en="Skip">Überspringen</button>
+  <dl id="photo-keys" aria-live="polite"></dl>
   <div id="photo-bar">
-    <span data-en="Drag to turn, scroll to zoom">Ziehen dreht, das Mausrad zoomt</span>
+    <button id="photo-help" type="button" aria-expanded="false" aria-controls="photo-keys" data-en="Controls">Steuerung</button>
     <button id="photo-save" type="button" data-en="Save picture">Bild speichern</button>
     <button id="photo-close" type="button"><span data-en="Back">Zurück</span><kbd>Esc</kbd></button>
   </div>

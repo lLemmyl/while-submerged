@@ -4,7 +4,16 @@ import * as T from '../vendor/three.js';
 export const SUN = new T.Vector3(-0.7, 2.4, -0.5).normalize();   // Richtung zur Sonne
 export const uniforms = { uTime: { value: 0 }, uCaustics: { value: 1 }, tCaustic: { value: null },
   tSand: { value: null }, tRock: { value: null }, uSunDir: { value: SUN }, uGlow: { value: 1 }, uReef: { value: 1 }, uWake: { value: 1 }, uDim: { value: 1 },
-  uEmber: { value: new T.Vector4(0, 0, 0, 0) } };   // Schein der ausbrechenden Quelle: Ort und Stärke, siehe eruption.js
+  uEmber: { value: new T.Vector4(0, 0, 0, 0) },   // Schein der ausbrechenden Quelle: Ort und Stärke, siehe eruption.js
+  uQuake: { value: new T.Vector4(0, 0, 0, 0) },   // Beben: Ort des Ausbruchs und Stärke, Ringe laufen durch den Sand
+  uShade: { value: new T.Vector4(0, 0, 1, 0) }, uShadeSize: { value: new T.Vector3(1, 1, 0) },   // weicher Schatten des großen Wals: Ort, Richtung, halbe Länge und Breite, Stärke
+  uSpot: { value: [0, 1].map(() => new T.Vector4(0, 0, 0, 0)) }, uSpotWay: { value: [0, 1].map(() => new T.Vector3(0, 0, 1)) },   // Suchscheinwerfer an der Meridian: Ort, Stärke und Richtung, siehe fixtures.js
+  uTide: { value: [0, 1, 2, 3].map(() => new T.Vector4(0, 0, 0, 0)) }, uTidePart: { value: 1 }, uBloom: { value: 0 },   // Meeresleuchten: vier Lichtwellen (Ort, Halbmesser, Stärke), ihre Breite und wie viel leuchtet, siehe plankton.js
+  uFine: { value: 1e3 },   // bis zu welcher Entfernung schwache Rechner feine Steinmuster und Lichtnetze zeichnen, darüber hinaus nur noch ihren Mittelwert
+  uGust: { value: new T.Vector4(0, 0, 0, 0) } };   // Stoß seiner Fluke, in den Maßen der Umgebung: Pflanzen weichen ihm aus
+
+/** Auf der niedrigsten Stufe können die Shader Feines in der Ferne weglassen (uFine), siehe TRIM in governor.js. Alle anderen Stufen rechnen es ohne jede Abfrage */
+export const frugal = { on: false };
 
 // Farbe des offenen Wassers je Blickrichtung. Himmel, Nebel und Spiegelungen benutzen dieselbe Funktion,
 // deshalb lösen sich entfernte Dinge nahtlos im Wasser auf.
@@ -34,13 +43,38 @@ T.ShaderChunk.fog_fragment = /* glsl */`#ifdef USE_FOG
 #endif`;
 
 const SEA = /* glsl */`
-uniform float uTime, uCaustics, uGlow, uReef, uDim;
-uniform vec4 uEmber;
+uniform float uTime, uCaustics, uGlow, uReef, uDim, uTidePart, uBloom;
+uniform vec4 uEmber, uShade, uQuake; uniform vec3 uShadeSize; uniform vec4 uTide[4], uSpot[2]; uniform vec3 uSpotWay[2];
 uniform sampler2D tCaustic, tSand, tRock;
 uniform vec3 uSunDir;
 varying vec3 vWorld;
 varying vec3 vWorldNormal;
 // Zwei gegeneinander laufende Netze, das Minimum davon wirkt wie echtes gebrochenes Licht
+#ifdef FRUGAL
+uniform float uFine;
+float close(float far) { return uFine > 900.0 ? 1.0 : 1.0 - smoothstep(far * 0.55, far, distance(cameraPosition, vWorld)); }
+vec3 caustic(vec3 w) {
+  vec2 p = w.xz - uSunDir.xz / uSunDir.y * w.y, dx = dFdx(p), dy = dFdy(p); float k = close(uFine * 1.5), plain = textureLod(tCaustic, vec2(0.5), 9.0).r * 0.62;
+  if (k <= 0.0) return vec3(plain);
+  vec2 a = p * 0.21 + vec2(uTime * 0.012, 0.0); const mat2 turn = mat2(0.8, 0.6, -0.6, 0.8);
+  vec2 b = turn * p * 0.155 - vec2(0.0, uTime * 0.010), x = vec2(textureGrad(tCaustic, a, dx * 0.21, dy * 0.21).r, textureGrad(tCaustic, b, turn * dx * 0.155, turn * dy * 0.155).r), y = x;
+  if (uFine > 900.0) y = vec2(textureGrad(tCaustic, a + 0.005, dx * 0.21, dy * 0.21).r, textureGrad(tCaustic, b + 0.005, turn * dx * 0.155, turn * dy * 0.155).r);   // farbige Säume
+  float r = min(x.x, x.y) + 0.30 * x.x * x.x, g = min(y.x, y.y) + 0.30 * y.x * y.x;
+  float patches = 0.35 + 1.1 * smoothstep(0.3, 0.7, textureGrad(tSand, p * 0.031 + uTime * 0.0022, dx * 0.031, dy * 0.031).a);
+  return mix(vec3(plain), vec3(r, g, g * 0.75 + r * 0.25) * patches, k);
+}
+vec2 rockRelief(vec3 p, inout vec3 n, float strength) {
+  vec3 dx = dFdx(p), dy = dFdy(p); float k = close(uFine); vec2 plain = textureLod(tRock, vec2(0.5), 12.0).zw;
+  if (k <= 0.0) return plain;
+  vec3 w = pow(abs(n), vec3(4.0)); w /= w.x + w.y + w.z; vec3 d = vec3(0.0); vec2 sum = vec2(0.0); float all = 0.0;
+  // Seiten, die kaum beitragen, werden gar nicht erst nachgesehen
+  if (w.x > 0.06) { vec4 a = textureGrad(tRock, p.zy, dx.zy, dy.zy); d += w.x * vec3(0.0, a.y - 0.5, a.x - 0.5); sum += a.zw * w.x; all += w.x; }
+  if (w.y > 0.06) { vec4 b = textureGrad(tRock, p.xz, dx.xz, dy.xz); d += w.y * vec3(b.x - 0.5, 0.0, b.y - 0.5); sum += b.zw * w.y; all += w.y; }
+  if (w.z > 0.06) { vec4 c = textureGrad(tRock, p.xy, dx.xy, dy.xy); d += w.z * vec3(c.xy - 0.5, 0.0); sum += c.zw * w.z; all += w.z; }
+  n = normalize(n - d * strength * k);
+  return mix(plain, sum / all, k);
+}
+#else
 vec3 caustic(vec3 w) {
   vec2 p = w.xz - uSunDir.xz / uSunDir.y * w.y;
   vec2 a = p * 0.21 + vec2(uTime * 0.012, 0.0), b = mat2(0.8, 0.6, -0.6, 0.8) * p * 0.155 - vec2(0.0, uTime * 0.010);
@@ -56,7 +90,8 @@ vec2 rockRelief(vec3 p, inout vec3 n, float strength) {
   vec3 d = w.x * vec3(0.0, a.y - 0.5, a.x - 0.5) + w.y * vec3(b.x - 0.5, 0.0, b.y - 0.5) + w.z * vec3(c.xy - 0.5, 0.0);
   n = normalize(n - d * strength);
   return a.zw * w.x + b.zw * w.y + c.zw * w.z;
-}`;
+}
+#endif`;
 
 const WORLD_VERTEX = /* glsl */`{
   vec4 wp = vec4(transformed, 1.0);
@@ -79,12 +114,12 @@ export function seaMaterial(material, extra = {}) {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
         varying vec3 vWorld; varying vec3 vWorldNormal;
-        uniform float uTime;
+        uniform float uTime; uniform vec4 uGust;
         ${extra.vertexHead || ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${extra.vertex || ''}\n${WORLD_VERTEX}`);
     const sun = 'getDirectionalLightInfo( directionalLight, directLight );';
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${SEA}\n${extra.fragmentHead || ''}`)
+      .replace('#include <common>', `#include <common>\n${frugal.on ? '#define FRUGAL' : ''}\n${SEA}\n${extra.fragmentHead || ''}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         vec3 nw = normalize(vWorldNormal);
         #ifdef DOUBLE_SIDED
@@ -93,46 +128,46 @@ export function seaMaterial(material, extra = {}) {
         ${extra.fragment || ''}
         ${extra.relief ? 'normal = normalize(mat3(viewMatrix) * nw);' : ''}
         vec3 sunTint = mix(vec3(1.0), 0.15 + caustic(vWorld) * 7.5 * ${extra.caustics ?? '1.0'}, uCaustics);
-        if (uEmber.w > 0.0) { vec3 ember = uEmber.xyz - vWorld; float far = dot(ember, ember); totalEmissiveRadiance += diffuseColor.rgb * vec3(3.6, 0.95, 0.20) * uEmber.w * max(0.0, 0.35 + 0.65 * dot(nw, ember * inversesqrt(far + 0.01))) / (1.0 + far * 0.55) * smoothstep(46.0, 6.0, far); }
+        if (uShadeSize.z > 0.0) { vec2 to = vWorld.xz - uShade.xy; to = vec2(dot(to, uShade.zw), dot(to, vec2(-uShade.w, uShade.z))) / uShadeSize.xy; float shade = uShadeSize.z * exp(-dot(to, to)) * smoothstep(-1.0, 0.0, 3.0 - vWorld.y); sunTint *= 1.0 - 0.80 * shade; diffuseColor.rgb *= 1.0 - 0.35 * shade; }
+        if (uEmber.w > 0.0) { vec3 ember = uEmber.xyz - vWorld; float far = dot(ember, ember); totalEmissiveRadiance += diffuseColor.rgb * vec3(3.6, 0.95, 0.20) * uEmber.w * max(0.0, 0.35 + 0.65 * dot(nw, ember * inversesqrt(far + 0.01))) / (1.0 + far * 0.30) * smoothstep(150.0, 12.0, far); }
+        for (int i = 0; i < 2; i++) if (uSpot[i].w > 0.0) {   // Suchscheinwerfer: ein heller Fleck mit weichem Rand
+          vec3 to = vWorld - uSpot[i].xyz; float far = length(to); to /= far; float round_ = dot(to, uSpotWay[i]);
+          if (round_ > 0.985) totalEmissiveRadiance += diffuseColor.rgb * vec3(2.5, 2.2, 1.6) * smoothstep(0.9880, 0.9955, round_) * (0.75 + 0.25 * smoothstep(0.9955, 0.9985, round_)) * max(0.0, 0.12 - 0.88 * dot(nw, to)) / (1.0 + far * far * uSpot[i].w * 0.030);
+        }
+        if (uBloom > 0.0) {   // Meeresleuchten: Boden und Pflanzen fangen das Licht auf, unter jeder Welle glimmen sie selbst
+          float front = 0.0, tail = 0.0; for (int i = 0; i < 4; i++) { float d = (distance(vWorld.xz, uTide[i].xy) + 0.35 * sin(vWorld.x * 0.9 + vWorld.z * 0.6 + float(i)) - uTide[i].z) / uTidePart; front += uTide[i].w * exp(d > 0.0 ? -d * d * 9.0 : -d * d * 1.6); tail += uTide[i].w * exp(d > 0.0 ? -d * d * 9.0 : -d * d * 0.13); }
+          float drift = texture2D(tSand, vWorld.xz * 0.045 + vec2(uTime * 0.006, uTime * -0.004)).a;
+          vec2 grid = (vWorld.xz + vWorld.y * vec2(0.71, 0.43)) * 5.5, cell = floor(grid), dice = fract(sin(vec2(dot(cell, vec2(127.1, 311.7)), dot(cell, vec2(269.5, 183.3)))) * 43758.5453);   // einzelne Körner, die auf dem Sand liegen
+          float grain = smoothstep(0.17, 0.02, distance(fract(grid), 0.25 + 0.5 * dice)) * smoothstep(0.45, 0.10, fwidth(grid.x) + fwidth(grid.y)) * step(0.45, dice.x) * smoothstep(0.30, 0.62, drift + 0.25 * dice.y) * (0.45 + 0.9 * dice.y) * (0.55 + 0.45 * sin(uTime * (0.6 + dice.y) + dice.x * 40.0));
+          grain *= smoothstep(0.45, 0.85, nw.y); totalEmissiveRadiance += uBloom * vec3(0.05, 0.55, 1.0) * (0.45 + 0.55 * nw.y) * (min(diffuseColor.rgb, vec3(0.30)) * (0.03 + 0.10 * drift + 1.1 * front + 0.16 * tail) + 0.028 * front + grain * (0.10 + 1.9 * tail));
+        }
         ${extra.thin ? `totalEmissiveRadiance += diffuseColor.rgb * sunTint * uDim * ${extra.thin};` : ''}`)
       .replace('#include <lights_fragment_begin>', T.ShaderChunk.lights_fragment_begin
         .replace(sun, `${sun} directLight.color *= sunTint;`));
   };
-  material.customProgramCacheKey = () => JSON.stringify({ ...extra, uniforms: 0 });
+  material.customProgramCacheKey = () => JSON.stringify({ ...extra, uniforms: 0, frugal: frugal.on });
   return material;
 }
 
-// Das Auge der Drohne: eine Kameralinse mit Blende, leuchtender Iris und Spiegelungen. Ab und zu blinzelt es, und die Blende regelt nach
-export const EYE_VERTEX = /* glsl */`varying vec3 vPart, vN, vV; void main() { vPart = normalize(position); vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`;
-export const EYE_FRAGMENT = /* glsl */`varying vec3 vPart, vN, vV; uniform float uTime, uWake;
+// Kristall: Schlieren im Inneren und ein heller Rand. Auf dem Feld und in der Kristallspalte (crevice.js) derselbe Stoff
+export const CRYSTAL = /* glsl */`vec3 eye = normalize(vViewPosition); float rim = pow(clamp(1.0 - abs(dot(normalize(normal), eye)), 0.0, 1.0), 2.0);
+        vec3 deep = refract(-eye, normalize(normal), 0.65);   // Schlieren im Inneren wandern mit dem Blickwinkel
+        float vein = texture2D(tRock, vWorld.xy * 0.45 + deep.xy * 0.22).b * texture2D(tRock, vWorld.zy * 0.3 - deep.yx * 0.3).b;
+        totalEmissiveRadiance += vColor.rgb * (0.06 + rim * 0.42 + vein * vein * 0.8);`;
+
+// Die Arbeitslampe vorn in der Drohne: sieben LEDs, jede in einem verspiegelten Trichter, siehe cluster() in models.js. aLed: welche LED, 0 = Chip bis 1 = Rand des Trichters
+export const LED_VERTEX = /* glsl */`attribute vec2 aLed; varying vec2 vLed; varying vec3 vN, vV, vAxis, vPart;
+void main() { vLed = aLed; vPart = position; vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vAxis = normalize(normalMatrix * vec3(0.0, 0.0, 1.0)); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`;
+export const LED_FRAGMENT = /* glsl */`varying vec2 vLed; varying vec3 vN, vV, vAxis, vPart; uniform float uTime, uWake;
 void main() {
-  float a = atan(vPart.y, vPart.x), r = acos(clamp(vPart.z, -1.0, 1.0)) / 1.5708, facing = max(dot(normalize(vN), normalize(vV)), 0.0);
-  float open = 0.27 + 0.035 * sin(uTime * 0.7) + 0.025 * sin(uTime * 1.9), blade = abs(fract(a / 6.2832 * 7.0 + r * 1.4) - 0.5);   // sieben Lamellen
-  float fibre = 0.55 + 0.45 * sin(a * 46.0 + sin(r * 30.0) * 1.5) * (0.6 + 0.4 * sin(a * 17.0));
-  vec3 iris = mix(vec3(0.02, 0.42, 0.46), vec3(0.35, 1.75, 1.65), smoothstep(0.72, 0.30, r)) * (0.55 + 0.6 * fibre) * (0.72 + 0.28 * smoothstep(0.03, 0.10, blade));
-  vec3 c = mix(vec3(0.004, 0.012, 0.018), iris, smoothstep(open, open + 0.035, r) * smoothstep(0.76, 0.70, r));
-  c += vec3(0.30, 1.40, 1.35) * smoothstep(0.035, 0.0, abs(r - open - 0.025)) * 0.9 + vec3(0.10, 0.55, 0.60) * smoothstep(0.02, 0.0, abs(r - 0.80));   // Rand der Blende, Ring außen
-  c = mix(c, vec3(0.030, 0.045, 0.055) * (0.5 + facing), smoothstep(0.84, 0.88, r));   // Fassung
-  float lid = max(pow(max(0.0, sin(uTime * 0.43 + 1.0)), 90.0), 1.0 - uWake);   // uWake: im Einstiegsfilm geht es zum ersten Mal auf
-  c *= 0.04 + 0.96 * smoothstep(0.0, 0.25, uWake); c *= 1.0 - 0.92 * lid * smoothstep(0.02, 0.0, abs(vPart.y) - 1.0 + lid * 1.02);
-  vec3 h = normalize(normalize(vV) + normalize(vec3(-0.35, 0.8, 0.45))); c += vec3(1.6, 1.9, 1.9) * pow(max(dot(normalize(vN), h), 0.0), 130.0) + vec3(0.10, 0.28, 0.30) * pow(1.0 - facing, 3.0);
+  vec3 n = normalize(vN), v = normalize(vV); if (dot(n, v) < 0.0) n = -n;
+  float start = vLed.x * 0.11, on = smoothstep(start, start + 0.14, uWake) * (0.88 + 0.12 * sin(uTime * 0.9 + vLed.x * 1.05));   // uWake: im Einstiegsfilm gehen sie nacheinander an
+  float into = max(dot(normalize(vAxis), v), 0.0), k = vLed.y, facet = 0.80 + 0.20 * sin(k * 21.0) * (0.6 + 0.4 * sin(atan(n.y, n.x) * 10.0));
+  vec3 cold = vec3(0.05, 0.065, 0.075) * (0.6 + 0.9 * max(n.y, 0.0)) + vec3(0.55, 0.75, 0.80) * pow(max(dot(reflect(-v, n), normalize(vec3(-0.35, 0.8, 0.45))), 0.0), 18.0) * 0.7;   // aus: blankes Metall
+  vec3 warm = mix(vec3(0.95, 2.05, 1.90), vec3(0.06, 0.42, 0.46), smoothstep(0.0, 0.85, k)) * facet * pow(into, 1.3);
+  vec3 c = k < 0.02 ? mix(vec3(0.30, 0.27, 0.10), vec3(2.6, 3.7, 3.4) * (0.45 + 0.55 * into), on) : cold + warm * on;
   gl_FragColor = vec4(c, 1.0);
 }`;
-
-// Haut des Wals: Kehlfurchen, Mundlinie, helle Sprenkel und Narben. Dazu gehört vPart = position
-export const WHALE = /* glsl */`{ vec2 r = rockRelief(vPart * 0.55, nw, 0.10); vec2 fine = texture2D(tRock, vPart.zy * vec2(0.45, 1.3)).ba; float s = abs(vPart.x), front = smoothstep(-0.9, 0.2, vPart.z);
-  float around = atan(vPart.y + 0.02, s), pleat = front * smoothstep(-0.28, -0.42, around) * smoothstep(2.95, 2.4, vPart.z), groove = 0.5 + 0.5 * cos(around * 40.0);
-  float lip = -0.10 - 0.16 * smoothstep(2.4, 1.6, vPart.z) + 0.05 * smoothstep(2.2, 3.0, vPart.z), mouth = smoothstep(0.022, 0.006, abs(vPart.y - lip)) * smoothstep(1.62, 1.72, vPart.z) * smoothstep(3.10, 2.98, vPart.z) * step(0.10, s);
-  diffuseColor.rgb *= (0.74 + 0.42 * r.y) * (0.90 + 0.22 * fine.y) * (1.0 - pleat * 0.62 * smoothstep(0.55, 0.95, groove)) * (1.0 - 0.8 * mouth);
-  nw = normalize(nw + vec3(0.0, -sin(around * 40.0) * 0.16 * pleat, 0.0));
-  float fleck = smoothstep(0.80, 0.88, texture2D(tRock, vPart.zy * vec2(0.9, 1.1) + 0.37).a) * smoothstep(0.1, -0.35, vPart.y), scar = 0.0;
-  for (int i = 0; i < 2; i++) {   // Kratzer: je Feld höchstens einer, fein und an beiden Enden auslaufend
-    vec2 q = vPart.zy * (1.5 + float(i) * 1.3) + float(i) * 5.3 + sign(vPart.x) * 2.7, id = floor(q), h = fract(sin(vec2(dot(id, vec2(127.1, 311.7)), dot(id, vec2(269.5, 183.3)))) * 43758.5453);
-    float turn = (h.x - 0.5) * 2.4; q = mat2(cos(turn), -sin(turn), sin(turn), cos(turn)) * (fract(q) - 0.5 - (h - 0.5) * 0.3); q.y += q.x * q.x * (h.y - 0.5) * 1.4;
-    scar += step(0.45, h.y) * smoothstep(0.011, 0.002, abs(q.y)) * smoothstep(0.32, 0.12, abs(q.x)) * smoothstep(-0.45, 0.1, vPart.y);
-  }
-  scar *= smoothstep(0.022, 0.008, length(fwidth(vPart.zy)));   // am Rand und in der Ferne nur noch Flimmern, also weg
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.48, 0.50), clamp(fleck * 0.55 + scar * 0.32, 0.0, 0.7)); }`;
 
 // Feld: Leuchtkante, Ringanzeige (Temperatur/Reife) und Punkte für die Frequenz
 export const TILE = {

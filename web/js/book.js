@@ -1,53 +1,14 @@
 // Das Logbuch als Buch: Seiten, die sich umblättern, und Tuschezeichnungen (aus packaging/drawings.mjs).
 
 import { tr } from './lang.js';
+import { turnPage } from './leaf.js';
 
 export const drawing = (name) => Object.assign(new Image(), { className: 'drawing', loading: 'lazy', decoding: 'async', alt: '', src: `drawings/${name}.webp` });
 
-const copy = (page) => {
-  const leaf = page.cloneNode(true);
-  leaf.removeAttribute('id');
-  leaf.removeAttribute('tabindex');
-  for (const node of leaf.querySelectorAll('[id]')) node.removeAttribute('id');
-  leaf.classList.add('leaf');
-  leaf.ariaHidden = 'true';
-  leaf.inert = true;
-  Object.assign(leaf.style, { left: `${page.offsetLeft}px`, top: `${page.offsetTop}px`, width: `${page.offsetWidth}px`, height: `${page.offsetHeight}px` });
-  page.parentNode.append(leaf);
-  leaf.scrollTop = page.scrollTop;
-  leaf.scrollLeft = page.scrollLeft;
-  return leaf;
-};
-
-/** Blättert um: change() setzt den neuen Inhalt. Vorwärts dreht sich die alte Seite weg, rückwärts legt sich die neue darüber. */
-export function turnPage(page, change, forward = true) {
-  for (const leaf of page.parentNode.querySelectorAll(':scope > .leaf')) leaf.remove();
-  if (!page.offsetParent || document.documentElement.classList.contains('still')) return change();
-  const old = copy(page);
-  if (page.classList.contains('spread')) return turnSpread(page, old, change, forward);
-  change();
-  const turning = forward ? old : copy(page);
-  turning.classList.add(forward ? 'away' : 'back');
-  const done = () => { old.remove(); turning.remove(); };
-  turning.onanimationend = (e) => { if (e.target === turning) done(); };
-  setTimeout(done, 900);   // falls die Bewegung nie endet, zum Beispiel im Hintergrund
-}
-
-/** Doppelseite: Nur das eine Blatt dreht sich um die Mitte, die andere Hälfte bleibt liegen, bis es darüber ist. */
-function turnSpread(page, turning, change, forward) {
-  const resting = copy(page);
-  change();
-  resting.classList.add('rest', forward ? 'left' : 'right');
-  turning.classList.add(forward ? 'right' : 'left', 'turn');
-  const done = () => { resting.remove(); turning.remove(); };
-  turning.onanimationend = (e) => { if (e.target === turning) done(); };
-  setTimeout(done, 900);
-}
-
 /** Auf breiten Bildschirmen liegt das Buch aufgeschlagen da: zwei Seiten nebeneinander, und man blättert, statt zu rollen. */
 export class Pages {
-  constructor(page, turned) {
-    Object.assign(this, { page, turned, on: false, at: 0, last: 0 });
+  constructor(page) {
+    Object.assign(this, { page, on: false, at: 0, last: 0 });
     const button = (className, step) => { const b = Object.assign(document.createElement('button'), { type: 'button', className }); b.onclick = () => this.turn(step); return b; };
     this.bar = Object.assign(document.createElement('div'), { className: 'pages', hidden: true });
     this.label = document.createElement('span');
@@ -55,6 +16,8 @@ export class Pages {
     page.after(this.bar);
     new ResizeObserver(() => this.fit()).observe(page);
     page.addEventListener('toggle', () => this.draw(), true);   // eine Frage klappt auf: Der Text wird länger
+    this.sizes = new ResizeObserver(() => this.draw());         // eine Zeichnung ist da und braucht ihren Platz: Jetzt können es mehr Seiten sein. Das Ereignis „load“ käme zu spät
+    document.fonts?.addEventListener('loadingdone', () => this.draw());
     let sum = 0;
     page.addEventListener('wheel', (e) => {
       if (!this.on || e.ctrlKey || e.target.closest('pre')?.scrollWidth > e.target.closest('pre')?.clientWidth && Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
@@ -97,7 +60,6 @@ export class Pages {
     if (goal === this.at) return;
     this.last = performance.now();
     turnPage(this.page, () => { this.at = goal; this.draw(); }, step > 0);
-    this.turned();
   }
 
   /** Blättert zu der Seite, auf der dieses Stück Text steht. */
@@ -109,6 +71,7 @@ export class Pages {
   draw() {
     this.bar.hidden = !this.on;
     if (!this.on) return;
+    for (const image of this.page.querySelectorAll('img')) this.sizes.observe(image);
     const count = this.count;
     this.at = Math.min(this.at, count - 1);
     this.page.scrollLeft = Math.round(this.at * this.step);

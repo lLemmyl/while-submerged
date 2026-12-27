@@ -20,6 +20,7 @@ const seen = (selector) => ev(`Boolean(document.querySelector(${JSON.stringify(s
 const isOpen = () => ev(`document.querySelector('#free').open`);
 const field = () => ev(`document.querySelector('#free .free-own .goals')?.innerText ?? ''`);
 const fits = async (name) => {
+  await until(() => ev(`document.querySelector('#free').getAnimations().every((a) => a.playState !== 'running')`), 8000);   // erst wenn das Fenster steht
   const over = await ev(`(() => { const d = document.querySelector('#free').getBoundingClientRect(), b = document.querySelector('.free-body');
     return [b.scrollWidth - b.clientWidth, d.bottom - innerHeight, -d.top, 36 - Math.min(...[...document.querySelectorAll('#free .free-body :is(button, input, select)')].filter((n) => n.checkVisibility()).map((n) => n.getBoundingClientRect().height))]; })()`);
   T(`Passt: ${name}`, over.every((n) => n <= 1), over);
@@ -84,7 +85,7 @@ await ev(`[...document.querySelectorAll('#tree .node')].at(-1).scrollIntoView({ 
 await shot('baum');
 for (const level of [1, 2]) {
   T(`Stufe ${level} gekauft`, await until(async () => (await ev(`[...document.querySelectorAll('#tree .node')].at(-1).querySelectorAll('.on').length`)) >= level
-    || (await ev(`(() => { const b = [...document.querySelectorAll('#tree .node')].at(-1).querySelector('button'); if (!b.disabled) b.click(); return false; })()`)), 8000));
+    || (await ev(`(() => { const b = [...document.querySelectorAll('#tree .node')].at(-1).querySelector('.buy'); if (!b.disabled) b.click(); return false; })()`)), 8000));
 }
 await click('#upgrades .close');
 T('Kein Platz mehr zu kaufen', await until(async () => { await click('#mission-free'); await sleep(300); const gone = !(await seen('.free-room')); await click('#free .close'); return gone; }, 8000));

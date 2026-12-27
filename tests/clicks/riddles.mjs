@@ -10,6 +10,7 @@ const press = async (name, code) => { for (const type of ['keyDown', 'keyUp']) a
 const verdict = (wanted) => until(async () => wanted.test(await text('#riddles .verdict')), 8000);
 const card = async (words) => { await ev(`(() => { document.querySelectorAll('[data-hit]').forEach((n) => n.removeAttribute('data-hit')); [...document.querySelectorAll('#riddles .cards button')].find((n) => n.textContent === ${JSON.stringify(words)}).setAttribute('data-hit', ''); })()`); await click('[data-hit]'); };
 const fits = async (name) => {
+  await until(() => ev(`document.querySelector('#riddles').getAnimations().every((a) => a.playState !== 'running')`), 8000);   // erst wenn das Fenster steht
   const over = await ev(`(() => { const d = document.querySelector('#riddles').getBoundingClientRect(), b = document.querySelector('.riddle-body'), m = document.querySelector('#riddles .dialog-buttons').getBoundingClientRect();
     return [b.scrollWidth - b.clientWidth, d.bottom - innerHeight, m.bottom - d.bottom, Math.min(...[...document.querySelectorAll('#riddles button')].filter((n) => n.checkVisibility()).map((n) => n.getBoundingClientRect().height))]; })()`);
   T(`Passt: ${name}`, over[0] <= 1 && over[1] <= 0 && over[2] <= 0 && over[3] >= 30, over);
@@ -26,9 +27,9 @@ const goTo = async (key) => {
   await sleep(150);
 };
 
-// --- Knopf auf der Karte: nur, wenn die Mission davor ein Rätsel hat
+// --- Knopf auf der Karte: bleibt, bis das Rätsel gelöst oder weggelegt ist, auch wenn es schon eine Weile offen ist
 const here = missions.findIndex((m) => m.key === 'either');
-T('Auf der Karte nur zur Mission davor', (await ev(`document.querySelector('#mission-riddle').checkVisibility()`)) === riddles.some((r) => r.after === here - 1));
+T('Auf der Karte steht das offene Rätsel', !riddles.some((r) => r.after === here - 1) && (await ev(`document.querySelector('#mission-riddle').checkVisibility()`)));
 
 // --- Ausgabe vorhersagen
 await click('#open-menu');

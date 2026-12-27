@@ -58,7 +58,7 @@ export class DeveloperBar {
         row(button(tr('+1 Minute', '+1 minute'), act('forward', 60)), button(tr('+10 Minuten', '+10 minutes'), act('forward', 600))),
         el('label', {}, this.rush, tr('Programme laufen 20× so schnell', 'Programs run 20× as fast'))),
       part(tr('Fortschritt', 'Progress'), row(button(tr('Alles geschafft', 'Everything done'), act('done', true)), button(tr('Alles offen', 'Everything open'), act('done', false))),
-        row(button(tr('Andere Tagesaufgabe', 'Different daily task'), act('daily')), button(tr('Auffrischung anbieten', 'Offer refresher'), act('refresher')))),
+        row(button(tr('Andere Tagesaufgabe', 'Different daily task'), act('daily')), button(tr('Auffrischung anbieten', 'Offer refresher'), act('refresher')), button(tr('Rätsel und Projekte wieder offen', 'Puzzles and projects open again'), actions.puzzles))),
       part(tr('Zeigen', 'Show'), row(...Object.entries(actions.scenes).map(([name, open]) => button(name, open)))),
       part(tr('Töne', 'Sounds'), row(sounds, button(tr('Abspielen', 'Play'), () => actions.sounds[sounds.value]()))),
       button(tr('Zurück zu meinem Spiel', 'Back to my game'), actions.leave));

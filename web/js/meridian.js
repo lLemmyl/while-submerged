@@ -1,23 +1,23 @@
 // Die Meridian: das alte U-Boot neben dem Spielfeld. Mit jedem Abschnitt der Missionen verändert sich hier genau das, was
 // der Logbuch-Eintrag in game/story.py erzählt. Wer dort einen Abschnitt ändert, ändert ihn hier mit (test_the_meridian_knows_every_chapter).
 import * as T from '../vendor/three.js';
-import { crystalGeometry, cylinder, musselShell, part, random, strut, toyDrone, weld } from './models.js';
+import { cylinder, part, random, strut, toyDrone, weld } from './models.js';
 import { cabins, panes } from './cabins.js';
-import { anemone, branching, grass, rock, sponge, submarine, tube, wing } from './nature.js';
+import { cleft, crevice, gemstone } from './crevice.js';
+import { DISH, dishHead, dishMount, lampBeam, lampGlass, lampHead, lampMounts, LAMPS, patch, sweep } from './fixtures.js';
+import { ball, box, brass, can, cream, dark, flat, orange, red, ring, rope, side, steel, V, wood } from './forms.js';
+import { shellModel } from './shell.js';
+import { anemone, barnacles, branching, grass, rock, sponge, submarine, tube } from './nature.js';
 import { seaMaterial, uniforms } from './shaders.js';
+import { acrylic, hide, LEAN, propeller, PROPS, skiff, wreckage } from './skiff.js';
 import { plan } from './station.js';
 
-const V = (x, y, z) => new T.Vector3(x, y, z), flat = [Math.PI / 2, 0, 0], side = [0, 0, Math.PI / 2];
-const steel = '#8f9ea4', dark = '#27343c', brass = '#c2913f', orange = '#e8892b', red = '#b8432e', wood = '#7d5a38', cream = '#cfc6b0', rope = '#8d8468';
-const box = (w, h, d, color, at, turn = [0, 0, 0], round = 0.02) => part(new T.RoundedBoxGeometry(w, h, d, Math.min(w, h, d) > 0.2 ? 2 : 1, Math.min(round, w / 3, h / 3, d / 3)), color, { at, turn });
-const ball = (r, color, at, scale = [1, 1, 1]) => part(new T.SphereGeometry(r, 16, 12), color, { at, scale });
-const ring = (r, thick, color, at, turn = [0, 0, 0], arc = Math.PI * 2) => part(new T.TorusGeometry(r, thick, 8, Math.max(12, Math.round(arc * 6)), arc), color, { at, turn });
-const can = (top, bottom, h, color, at, turn = [0, 0, 0], sides = 20) => part(cylinder(top, bottom, h, sides), color, { at, turn });
 const place = (parts, x, z, { turn = 0, size = 1, y = 0 } = {}) => parts.map((g) => g.scale(size, size, size).rotateY(turn).translate(x, y, z));
 /** Graue Form aus nature.js einfärben und hinstellen */
 function grown(g, color, x, y, z, size, turn = [0, 0, 0]) {
   const c = new T.Color(color), p = g.attributes.color;
   for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) * c.r, p.getY(i) * c.g, p.getZ(i) * c.b);
+  g.userData.root = [x, y, z];   // von hier aus wächst sie im Film
   return g.applyMatrix4(new T.Matrix4().compose(V(x, y, z), new T.Quaternion().setFromEuler(new T.Euler(...turn)), V(size, size, size)));
 }
 /** Punkt auf dem Rumpf: x längs, a = Winkel von oben zur Kamera hin */
@@ -63,28 +63,19 @@ function posts() {   // die alte Reihe Pfosten, mit einem Seil verbunden
   for (let i = 0; i < 5; i++) if (i !== 3) p.push(tube([tops[i], tops[i].clone().lerp(tops[i + 1], 0.5).add(V(0, -0.16, 0)), tops[i + 1]], 0.012, 0.012, rope, rope, 6, 10));
   return { rust: p };
 }
-function crystals() {   // die Kristalle in der Felsspalte
-  const light = [], stone = [];
-  [[0, 0, 1.25, '#4fe0ff', 0], [0.42, 0.16, 0.8, '#a06bff', 1.3], [-0.4, 0.12, 0.7, '#5fb8ff', 2.6], [0.12, 0.4, 0.55, '#c78bff', 4]].forEach(([x, z, size, color, turn]) =>
-    light.push(part(crystalGeometry(), new T.Color(color).multiplyScalar(0.62), { at: [x, 0.05, z], scale: [size, size, size], turn: [0, turn, 0] })));
-  for (const [x, z, s] of [[-0.55, -0.2, 0.34], [0.62, -0.12, 0.38], [0.1, -0.42, 0.42], [-0.62, 0.36, 0.2], [0.66, 0.42, 0.22]]) stone.push(part(new T.IcosahedronGeometry(s, 3), '#4f5458', { at: [x, 0.02, z], scale: [1, 0.8, 1], turn: [s * 9, s * 21, 0] }));
-  return { light, stone };
+/** Vom Boot kommt der Strom über einen kleinen Kasten im Hof. [px, py, pz]: wo die Leitung aus dem Rumpf kommt, vom Kasten aus gesehen, way: wo sie danach im Sand liegt */
+const BOX = [-3.3, -7.95];
+function lead(env, [px, py, pz], way) {
+  const p = [box(0.26, 0.24, 0.20, '#6f7f86', [0, 0.17, 0]), box(0.30, 0.03, 0.24, orange, [0, 0.30, 0]), box(0.30, 0.05, 0.24, dark, [0, 0.04, 0]), can(0.035, 0.045, 0.06, dark, [0, 0.34, -0.03]), ring(0.045, 0.011, brass, [0, 0.17, 0.105])];
+  const low = env.height(...BOX), lie = way.map(([x, z]) => V(x, env.height(BOX[0] + x, BOX[1] + z) - low + 0.045, z));
+  p.push(tube([V(px, py, pz), V(px, py - 0.10, pz + 0.08), ...lie, V(0, 0.12, -0.20), V(0, 0.18, -0.08)], 0.034, 0.034, dark, dark, 9, 60), can(0.055, 0.065, 0.07, brass, [px, py - 0.02, pz + 0.01]));
+  return { steel: p, light: [ball(0.022, '#8dff9a', [0.08, 0.22, 0.105])] };
 }
 function buoyBody(y = 0) {
   return [can(0.26, 0.3, 0.12, dark, [0, y + 0.06, 0]), can(0.24, 0.26, 0.26, orange, [0, y + 0.24, 0]), can(0.23, 0.24, 0.06, cream, [0, y + 0.4, 0]), can(0.1, 0.23, 0.1, orange, [0, y + 0.48, 0]),
     ...[0, 1, 2].map((i) => strut([Math.cos(i * 2.094) * 0.17, y + 0.46, Math.sin(i * 2.094) * 0.17], [Math.cos(i * 2.094) * 0.05, y + 0.95, Math.sin(i * 2.094) * 0.05], 0.013, steel, 6)), ring(0.1, 0.01, steel, [0, y + 0.76, 0], flat),
     // Die Tauchtanks des eigenen Boots tragen sie, siehe skiff()
     ...[-1, 1].flatMap((s) => [part(new T.CapsuleGeometry(0.112, 0.60, 8, 22), '#1f6472', { at: [0, y + 0.14, s * 0.35], turn: side }), ...[-0.22, 0.22].flatMap((x) => [ring(0.115, 0.012, dark, [x, y + 0.14, s * 0.35], [0, Math.PI / 2, 0]), strut([x, y + 0.20, s * 0.26], [x * 0.7, y + 0.32, s * 0.20], 0.013, steel, 7)])])];
-}
-/** Was vom eigenen Boot übrig ist, während aus ihm die Boje wird: eine halbe Hülle voller Teile, ein Schutzring, der Sitz */
-function wreckage() {
-  const shell = '#cfd0c2', p = [], hull = (points, color) => part(new T.LatheGeometry(points.map(([r, x]) => new T.Vector2(r, x)), 26, 0, Math.PI), color, { at: [0, 0.42, 0], turn: [0, Math.PI / 2, -Math.PI / 2] });
-  p.push(hull([[0.475, -0.42], [0.475, 0.42], [0.448, 0.42], [0.448, -0.42], [0.475, -0.42]], shell), hull([[0.4751, -0.24], [0.482, -0.22], [0.482, -0.06], [0.4751, -0.04]], '#1f6472'));
-  for (const x of [-0.30, 0, 0.30]) p.push(hull([[0.449, x - 0.018], [0.425, x - 0.018], [0.425, x + 0.018], [0.449, x + 0.018]], '#6d7269'));
-  // Darin liegen Rohre, der Sitz und eine Kufe, daneben lehnt ein Schutzring vom Antrieb
-  p.push(box(0.09, 0.34, 0.28, '#7a3b26', [0.12, 0.36, 0.05], [0.25, 0.4, 1.15], 0.04), strut([-0.52, 0.30, -0.16], [0.46, 0.62, 0.22], 0.026, dark, 10), strut([-0.34, 0.62, 0.20], [0.30, 0.16, -0.08], 0.013, '#a8552a', 8), strut([-0.40, 0.50, -0.06], [0.40, 0.24, 0.12], 0.012, steel, 8),
-    part(new T.TorusGeometry(0.185, 0.030, 10, 34), orange, { at: [0.62, 0.17, 0.30], turn: [0.32, 0.5, 0], scale: [1, 1, 2.0] }), ...[0, 1, 2].map((k) => strut([0.62, 0.17, 0.30], [0.62 + Math.cos(k * 2.09 + 0.5) * 0.17 * 0.88, 0.17 + Math.sin(k * 2.09 + 0.5) * 0.17, 0.30 - Math.cos(k * 2.09 + 0.5) * 0.17 * 0.48], 0.010, steel, 6)));
-  return { steel: p };
 }
 function yardFrame() {   // Gerüst, in dem die Funkboje entsteht
   const p = [...buoyBody(0.12)];
@@ -95,7 +86,7 @@ function yardFrame() {   // Gerüst, in dem die Funkboje entsteht
   return { steel: p, light: [ball(0.04, '#ffcf8a', [-0.46, 1.36, 0.38])] };
 }
 function radioBuoy() {   // schwebt am Seil über dem Boot
-  return { steel: [...buoyBody(3.0), tube([V(0, -0.1, 0), V(0.1, 1.2, 0.05), V(-0.06, 2.2, 0), V(0, 3.05, 0)], 0.014, 0.014, rope, rope, 6, 24), can(0.2, 0.27, 0.2, dark, [0, 0.05, 0]), ring(0.07, 0.018, steel, [0, 0.2, 0])], light: [ball(0.055, '#ff6a4a', [0, 4.0, 0])] };
+  return { steel: [...buoyBody(1.9), tube([V(0, -0.1, 0), V(0.08, 0.7, 0.05), V(-0.05, 1.4, 0), V(0, 1.95, 0)], 0.014, 0.014, rope, rope, 6, 24), can(0.2, 0.27, 0.2, dark, [0, 0.05, 0]), ring(0.07, 0.018, steel, [0, 0.2, 0])], light: [ball(0.055, '#ff6a4a', [0, 2.9, 0])] };
 }
 /** Ein Auftriebstank für die Meridian, liegend auf zwei Böcken: erst nur Spanten, dann halb beplankt. done: 0 bis 1 */
 function tank(done) {
@@ -118,12 +109,22 @@ function tank(done) {
         p.push(part(g, inner ? '#6d7b80' : (row * 3 + k * 5) % 7 < 2 ? '#a9b4b6' : cream, { at: [x0 + 0.383, y, 0], turn: side }));
       }
     }
-    p.push(box(0.70, 0.025, 0.42, cream, [0.2, 0.25, 0.86], [-1.15, 0.05, 0.03], 0.008), box(0.62, 0.025, 0.40, '#a9b4b6', [0.34, 0.21, 0.94], [-1.10, -0.08, -0.04], 0.008));
+    p.push(...[[0.02, cream, 0], [0.16, '#a9b4b6', 0.032]].map(([x, color, d]) => { const low = [0.02, 0.74 + d * 1.6], high = [0.66, 0.495 + d], a = Math.atan2(low[1] - high[1], high[0] - low[0]), long = Math.hypot(low[1] - high[1], high[0] - low[0]) + 0.10; return box(0.66, long, 0.022, color, [x, (low[0] + high[0]) / 2, (low[1] + high[1]) / 2], [-a, 0, 0], 0.008); }));
   }
   p.push(can(0.15, 0.18, 0.34, '#4d8fae', [-1.75, 0.17, 0.55], [0, 0, 0], 22), can(0.03, 0.03, 0.10, brass, [-1.75, 0.39, 0.55]), ring(0.05, 0.012, brass, [-1.75, 0.45, 0.55], flat),   // Pressluftflasche mit Schlauch
     tube([V(-1.75, 0.38, 0.55), V(-1.95, 0.62, 0.42), V(-1.85, 0.92, 0.14), V(-1.56, y, 0)], 0.02, 0.02, dark, dark, 7, 22));
   p.push(strut([1.75, -0.1, -0.35], [1.75, 1.72, -0.35], 0.03, steel, 8), strut([1.75, 1.72, -0.35], [1.25, 1.66, -0.10], 0.022, steel, 8), can(0.05, 0.12, 0.09, dark, [1.22, 1.60, -0.08])); light.push(can(0.09, 0.10, 0.015, '#ffe0a0', [1.22, 1.55, -0.08]));
   return { steel: p, light };
+}
+/** Die Landebeine: vier Stelzen mit Federbein und Teller, damit das Boot nicht wieder im Sand liegt */
+function legs() {
+  const p = [], foot = -0.88;
+  for (const x of [-1.55, 1.62]) for (const s of [-1, 1]) {
+    const hip = [x, -0.46, s * 0.42], knee = [x + Math.sign(x) * 0.16, -0.70, s * 0.78], toe = [x + Math.sign(x) * 0.24, foot + 0.05, s * 1.04];
+    p.push(ball(0.085, dark, hip), strut(hip, knee, 0.062, orange, 12), strut(knee, toe, 0.038, '#c9d2d5', 12), ball(0.066, dark, knee), strut([x - Math.sign(x) * 0.42, -0.56, s * 0.46], knee, 0.026, steel, 9), strut([knee[0], knee[1], knee[2]], [toe[0], toe[1] + 0.09, toe[2]], 0.050, brass, 12));
+    p.push(can(0.20, 0.24, 0.045, dark, [toe[0], foot + 0.02, toe[2]], [0, 0, 0], 26), ring(0.215, 0.014, orange, [toe[0], foot + 0.042, toe[2]], flat), ball(0.055, steel, toe));
+  }
+  return { steel: p };
 }
 /** Die beiden fertigen Tanks unten am Rumpf, mit Schellen, Ventilen und Leitungen */
 function saddles() {
@@ -155,14 +156,17 @@ function garland(a, b, sag, n, bulb) {
   for (let i = 1; i < n; i++) { const [body, glow] = bulb(i, at(i / n)); steel.push(...body); light.push(...glow); }
   return { steel, light };
 }
-function lights() {   // in der Meridian brennt wieder Licht, und eine Kette reicht bis hinüber zum Felsbogen
-  return garland([0.45, 2.42, 0], [6.15, 2.42, -1.0], 0.62, 17, (i, q) => [[can(0.022, 0.030, 0.05, dark, [q.x, q.y - 0.035, q.z], [0, 0, 0], 10)], [ball(0.052, i % 3 ? '#ffc56a' : '#ffe6b0', [q.x, q.y - 0.09, q.z], [1, 1.2, 1])]]);
+/** Wo die Ketten am Turm festgemacht sind */
+const masthead = (env, berth) => { const [x, z] = beside(berth, 0.45, 0); return [x, env.height(...berth.at) + berth.lift + 1.8, z]; };
+function lights(env) {   // in der Meridian brennt wieder Licht, und eine Kette reicht bis hinüber zum Felsbogen
+  return garland(masthead(env, BERTHS[0]), [2.05, 3.0, -11.5], 0.62, 17, (i, q) => [[can(0.022, 0.030, 0.05, dark, [q.x, q.y - 0.035, q.z], [0, 0, 0], 10)], [ball(0.052, i % 3 ? '#ffc56a' : '#ffe6b0', [q.x, q.y - 0.09, q.z], [1, 1.2, 1])]]);
 }
+const MASTS = [[-0.42, -8.50, 1.75, -0.42], [3.42, -7.02, 1.32, -0.47]];   // Platz, Höhe des Seils, Boden
 const LAMPIONS = ['#e2503a', '#f0a03a', '#3fb8a8', '#8a6be0', '#e87a9a'];
-function lampions() {   // bunte Papierlaternen vom Turm bis zu einem Mast vor der Muschelbank
+function lampions(env) {   // bunte Papierlaternen vom Turm bis zu einem Mast bei der Muschelbank
   const paper = (i, q) => { const c = new T.Color(LAMPIONS[i % 5]).multiplyScalar(0.8), y = q.y - 0.17, r = 0.115; return [[can(0.045, 0.045, 0.02, dark, [q.x, y + r * 0.86, q.z], [0, 0, 0], 12), can(0.045, 0.045, 0.02, dark, [q.x, y - r * 0.86, q.z], [0, 0, 0], 12), ...[-0.5, 0, 0.5].map((k) => ring(Math.sqrt(1 - k * k * 0.8) * r * 1.02, 0.004, dark, [q.x, y + k * r * 1.2, q.z], flat))], [ball(r, c, [q.x, y, q.z], [1, 0.92, 1])]]; };
-  const a = garland([0.45, 2.42, 0], [3.45, 1.66, 1.35], 0.32, 8, paper), b = garland([3.45, 1.66, 1.35], [6.3, 1.72, 1.15], 0.34, 8, (i, q) => paper(i + 2, q));
-  for (const [x, z, h] of [[3.45, 1.35, 1.72], [6.3, 1.15, 1.78]]) a.steel.push(strut([x, -0.1, z], [x, h, z], 0.028, wood, 8), ball(0.045, brass, [x, h + 0.02, z]), can(0.11, 0.15, 0.09, dark, [x, 0.03, z]));
+  const m = MASTS.map(([x, z, h]) => [x, h, z]), a = garland(masthead(env, BERTHS[1]), m[0], 0.32, 8, paper), b = garland(m[0], m[1], 0.34, 8, (i, q) => paper(i + 2, q));
+  for (const [x, z, h, low] of MASTS) a.steel.push(strut([x, low - 0.1, z], [x, h + 0.06, z], 0.028, wood, 8), ball(0.045, brass, [x, h + 0.08, z]), can(0.11, 0.15, 0.09, dark, [x, low + 0.03, z]));
   return { steel: [...a.steel, ...b.steel], light: [...a.light, ...b.light] };
 }
 function nook() {   // Feierabend: ein Liegestuhl, Tee, ein Buch, und für die Drohne ein Platz gleich daneben
@@ -221,7 +225,11 @@ function mussels() {   // Adas Garten: Muscheln auf Gestellen
     const z = r * 0.72;
     for (const x of [-1.05, 0, 1.05]) p.push(strut([x, -0.12, z], [x, 0.34, z], 0.026, wood, 7));
     p.push(box(2.3, 0.04, 0.34, wood, [0, 0.35, z]));
-    for (let i = 0; i < 4; i++) shells.push(part(musselShell(), ['#b98fc9', '#7fb3c9', '#d9a08a', '#93bf9a'][(i + r) % 4], { at: [-0.83 + i * 0.55, 0.37, z + 0.02], scale: [0.72, 0.72, 0.72], turn: [0, 0.3 - i * 0.2, 0] }));
+    for (let i = 0; i < 5; i++) {
+      const large = ((i * 3 + r) % 5) / 4, s = 0.33 + 0.15 * large, at = [-0.90 + i * 0.45, 0.37, z + 0.01];
+      shells.push(shellModel(large, 0.35 + 0.2 * ((i + r) % 3)).scale(s, s, s).rotateY(0.3 - i * 0.15).translate(...at));
+      if ((i + r) % 3) shells.push(ball(0.085 * s, '#e6dcd6', [at[0], at[1] + 0.165 * s, at[2] + 0.03 * s]));
+    }
   }
   return { steel: [...p, ...shells] };
 }
@@ -234,62 +242,6 @@ function shelf() {   // jede Schublade hat ihren Platz und ihr Schild
   }
   light.push(box(1.2, 0.02, 0.03, '#ffe2a8', [0, 1.16, 0.2], [0, 0, 0], 0.004));
   return { steel: p, light };
-}
-/** Das eigene Boot, mit dem alles anfing: ein kleines Tauchboot für eine Person, Bug bei +x. lean: so liegt es im Sand */
-const LEAN = [0.17, -0.10];
-function skiff(lean = true) {
-  const shell = '#cfd0c2', petrol = '#1f6472', coal = '#1c262c', p = [], cabin = [], light = [], glass = [], side = [Math.PI / 2, 0, 0], across = [0, 0, Math.PI / 2], up = 0.72;
-  const hull = (points, color, sides = 40) => part(new T.LatheGeometry(points.map(([r, y]) => new T.Vector2(r, y)), sides), color, { at: [0, up, 0], turn: [0, 0, -Math.PI / 2] });
-  p.push(hull([[0, -1.18], [0.10, -1.17], [0.24, -1.06], [0.37, -0.82], [0.455, -0.45], [0.475, -0.10], [0.475, 0.34], [0.468, 0.37]], shell), hull([[0.480, -0.30], [0.4845, -0.28], [0.4845, -0.12], [0.480, -0.10]], petrol),
-    hull([[0.478, 0.33], [0.505, 0.345], [0.505, 0.415], [0.478, 0.43], [0.44, 0.43], [0.44, 0.33]], coal));
-  cabin.push(hull([[0.44, 0.36], [0.34, 0.345], [0.22, 0.325], [0.10, 0.305], [0, 0.30]], '#4d534e'));
-  // Rückwand: Spanten, Rohre, ein Druckmesser, die Luftflasche und ein Fach mit dem Logbuch
-  for (const y of [-0.16, 0.13]) cabin.push(box(0.022, 0.028, 0.70 - Math.abs(y) * 0.5, '#6d7269', [0.352, up + y, 0], [0, 0, 0], 0.006));
-  for (const [z, color] of [[-0.255, '#a8552a'], [-0.215, '#8f9a98'], [0.275, '#a8552a']]) cabin.push(tube([V(0.375, up - 0.30, z), V(0.375, up, z), V(0.372, up + 0.24, z * 0.86), V(0.36, up + 0.33, z * 0.5)], 0.011, 0.011, color, color, 7, 18));
-  cabin.push(can(0.052, 0.052, 0.022, '#b08a3c', [0.368, up + 0.055, -0.235], across, 22), can(0.042, 0.042, 0.024, '#e9e2cc', [0.370, up + 0.055, -0.235], across, 22), strut([0.384, up + 0.055, -0.235], [0.384, up + 0.082, -0.215], 0.004, red, 5),
-    can(0.040, 0.040, 0.25, '#c8871f', [0.40, up - 0.03, 0.245], [0, 0, 0], 16), ball(0.040, '#c8871f', [0.40, up + 0.095, 0.245]), can(0.014, 0.014, 0.05, brass, [0.40, up + 0.145, 0.245], [0, 0, 0], 8),
-    box(0.05, 0.016, 0.20, wood, [0.372, up + 0.205, 0.10], [0, 0, 0], 0.004), box(0.036, 0.085, 0.026, '#7a2f22', [0.378, up + 0.256, 0.055], [0, 0, 0], 0.004), box(0.036, 0.075, 0.022, '#2c5a68', [0.378, up + 0.251, 0.084], [0, 0, 0], 0.004), box(0.036, 0.08, 0.028, '#c9b98c', [0.378, up + 0.252, 0.118], [0.16, 0, 0], 0.004));   // Rumpf, Streifen, Ring der Kuppel, Rückwand
-  for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8; p.push(part(cylinder(0.012, 0.012, 0.018, 6), brass, { at: [0.437, up + Math.cos(a) * 0.473, Math.sin(a) * 0.473], turn: across })); }
-  glass.push(part(new T.SphereGeometry(0.455, 40, 20, 0, Math.PI * 2, 0, 1.72), '#ffffff', { at: [0.50, up, 0], turn: [0, 0, -Math.PI / 2] }));
-  // Innen: Sitz, Pult mit Anzeigen, zwei Hebel
-  cabin.push(box(0.09, 0.36, 0.30, '#7a3b26', [0.40, up - 0.02, 0], [0, 0, 0.18], 0.04), box(0.26, 0.08, 0.30, '#7a3b26', [0.50, up - 0.20, 0], [0, 0, 0.05], 0.03), box(0.12, 0.16, 0.44, coal, [0.72, up - 0.24, 0], [0, 0, -0.5], 0.025));
-  for (const z of [-0.13, 0, 0.13]) light.push(part(cylinder(0.034, 0.034, 0.012, 16), '#ffd59a', { at: [0.692, up - 0.165, z], turn: [0, 0, 1.07] }));
-  for (const z of [-0.19, 0.19]) cabin.push(strut([0.62, up - 0.25, z], [0.60, up - 0.08, z], 0.011, steel, 8), ball(0.024, red, [0.60, up - 0.07, z]));
-  light.push(part(new T.SphereGeometry(0.030, 12, 8), '#ffe7bd', { at: [0.42, up + 0.33, 0] }));
-  if (!lean) {   // Solange das Boot fährt, sitzt man am Steuer: im Taucheranzug mit Haube, beide Hände an den Hebeln
-    const suit = '#c9622a', hood = '#22424c', skin_ = '#b98463', limb = (points, r, color) => cabin.push(tube(points.map(([x, y, z]) => V(x, up + y, z)), r, r * 0.86, color, color, 10, 18));
-    cabin.push(part(new T.CapsuleGeometry(0.078, 0.15, 8, 20), suit, { at: [0.485, up - 0.045, 0], turn: [0, 0, 0.10], scale: [0.86, 1, 1.22] }), ring(0.052, 0.017, hood, [0.474, up + 0.085, 0], [Math.PI / 2, 0.1, 0]),
-      part(new T.SphereGeometry(0.066, 26, 20), hood, { at: [0.478, up + 0.150, 0], scale: [1, 1.12, 0.96] }), part(new T.SphereGeometry(0.056, 24, 18), skin_, { at: [0.497, up + 0.144, 0], scale: [0.92, 1.05, 0.80] }),
-      box(0.020, 0.030, 0.082, coal, [0.545, up + 0.160, 0], [0, 0, 0], 0.012), box(0.012, 0.019, 0.068, '#8fd0dc', [0.552, up + 0.160, 0], [0, 0, 0], 0.006), box(0.012, 0.022, 0.158, cream, [0.548, up - 0.055, 0], [0, 0, 0.1], 0.004));
-    for (const s of [-1, 1]) {
-      limb([[0.478, 0.045, s * 0.088], [0.505, -0.035, s * 0.158], [0.560, -0.075, s * 0.185], [0.598, -0.062, s * 0.190]], 0.027, suit); cabin.push(ball(0.027, hood, [0.600, up - 0.060, s * 0.190]));
-      limb([[0.480, -0.135, s * 0.055], [0.590, -0.130, s * 0.075], [0.640, -0.170, s * 0.075], [0.650, -0.27, s * 0.070]], 0.038, suit);
-    }
-  }
-  // Tauchtanks links und rechts mit Bändern, Kufen, Streben
-  for (const s of [-1, 1]) {
-    p.push(part(new T.CapsuleGeometry(0.165, 1.16, 8, 20), petrol, { at: [-0.12, up - 0.22, s * 0.545], turn: across }), part(new T.CapsuleGeometry(0.042, 1.72, 6, 12), coal, { at: [0.02, 0.045, s * 0.46], turn: across }));
-    for (const x of [-0.52, -0.02, 0.36]) p.push(ring(0.169, 0.014, coal, [x, up - 0.22, s * 0.545], [0, Math.PI / 2, 0]));
-    for (const x of [-0.55, 0.45]) p.push(strut([x, 0.06, s * 0.46], [x * 0.92, up - 0.36, s * 0.30], 0.024, steel, 9), strut([x, 0.06, s * 0.46], [x * 0.92 + 0.16, up - 0.34, s * 0.30], 0.016, steel, 8));
-    // Antrieb im Schutzring
-    p.push(part(new T.TorusGeometry(0.185, 0.028, 10, 32), orange, { at: [-1.02, up + 0.02, s * 0.44], turn: [0, Math.PI / 2, 0], scale: [1, 1, 2.0] }), can(0.050, 0.038, 0.24, coal, [-1.02, up + 0.02, s * 0.44], across, 14), strut([-0.80, up, s * 0.30], [-0.98, up + 0.02, s * 0.40], 0.030, steel, 9));
-    for (let k = 0; k < 3; k++) p.push(strut([-1.05, up + 0.02, s * 0.44], [-1.05, up + 0.02 + Math.cos(k * 2.09) * 0.18, s * 0.44 + Math.sin(k * 2.09) * 0.18], 0.010, steel, 6));
-    for (let k = 0; k < 4; k++) p.push(part(new T.BoxGeometry(0.018, 0.135, 0.055), brass, { at: [0, 0.088, 0], turn: [0, 0.6, 0] }).applyMatrix4(new T.Matrix4().makeRotationX(k * 1.571 + s)).translate(-0.94, up + 0.02, s * 0.44));
-    // Scheinwerfer am Bügel über der Kuppel, Haltegriffe
-    p.push(can(0.064, 0.048, 0.10, coal, [0.44, up + 0.60, s * 0.20], across, 16)); light.push(can(0.054, 0.054, 0.012, '#fff2d2', [0.496, up + 0.60, s * 0.20], across, 18));
-    p.push(tube([V(-0.55, up + 0.40, s * 0.20), V(-0.52, up + 0.49, s * 0.23), V(-0.22, up + 0.52, s * 0.24), V(-0.18, up + 0.43, s * 0.20)], 0.013, 0.013, steel, steel, 7, 14));
-  }
-  p.push(tube([V(0.38, up + 0.36, -0.33), V(0.39, up + 0.58, -0.30), V(0.40, up + 0.60, 0), V(0.39, up + 0.58, 0.30), V(0.38, up + 0.36, 0.33)], 0.020, 0.020, orange, orange, 9, 26));
-  // Luke, Halterung für die Drohne, Leitwerk, Antenne, Kiste
-  p.push(can(0.185, 0.205, 0.10, coal, [0.06, up + 0.49, 0], [0, 0, 0], 28), part(new T.SphereGeometry(0.178, 28, 9, 0, Math.PI * 2, 0, 1.2), shell, { at: [0.06, up + 0.478, 0], scale: [1, 0.55, 1] }), ring(0.062, 0.013, steel, [0.06, up + 0.605, 0], flat), strut([0.06, up + 0.56, 0], [0.06, up + 0.605, 0], 0.014, steel, 7));
-  for (const z of [-0.17, 0.17]) p.push(strut([-0.78, up + 0.235, z * 0.9], [-0.78, up + 0.40, z], 0.018, steel, 8), strut([-0.28, up + 0.40, z * 0.9], [-0.28, up + 0.43, z], 0.018, steel, 8));
-  p.push(wing(10, 10, (t) => { const front = 0.17 - 0.12 * t; return [t * 0.42, front, front - 0.34 + 0.10 * t, 0.020, 0.020]; }).rotateZ(Math.PI / 2).rotateY(Math.PI / 2).translate(-1.02, up + 0.12, 0));
-  p.push(strut([-0.62, up + 0.36, -0.24], [-0.66, up + 1.00, -0.28], 0.008, steel, 6), ball(0.018, red, [-0.66, up + 1.01, -0.28]), box(0.34, 0.17, 0.24, wood, [0.80, 0.14, 0], [0, 0, 0], 0.02), box(0.36, 0.025, 0.05, coal, [0.80, 0.16, 0.10]), box(0.36, 0.025, 0.05, coal, [0.80, 0.16, -0.10]));
-  const plain = (g) => { if (!g.attributes.color) g.setAttribute('color', new T.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(0.6), 3)); return g; };
-  if (lean) for (const g of light) { const c = g.attributes.color; for (let i = 0; i < c.count; i++) c.setXYZ(i, 0.20, 0.23, 0.22); }   // kein Strom: Die Lampen sind nur noch Glas
-  const out = lean ? { steel: [...p, ...cabin, ...light].map(plain), glass } : { steel: p.map(plain), cabin: cabin.map(plain), light, glass };
-  if (lean) { const m = new T.Matrix4().makeRotationFromEuler(new T.Euler(LEAN[0], 0, LEAN[1])).setPosition(0, -0.05, 0); for (const parts of Object.values(out)) for (const g of parts) g.applyMatrix4(m); }
-  return out;
 }
 function cargo() {   // Handel: ein Container schwebt am Hebeballon herab, der andere steht schon
   const p = [], light = [ball(0.04, '#ffcf8a', [0, 2.72, 0])], hang = (x, y, color, turn) => {
@@ -332,9 +284,12 @@ function drawingBoard() {   // der eigene Bauplan, groß an der Tafel
 }
 function site() {   // der freigeräumte Platz für die Station
   const p = [], light = [];
-  for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2, x = Math.cos(a) * 3.7, z = Math.sin(a) * 2.2; p.push(can(0.09, 0.13, 0.16, dark, [x, 0.05, z], [0, 0, 0], 10), can(0.07, 0.09, 0.05, orange, [x, 0.15, z], [0, 0, 0], 10)); light.push(ball(0.05, i % 2 ? '#ffd48a' : '#7fe8ff', [x, 0.21, z])); }
-  // Das Schiff über uns leuchtet herunter, vier Seile mit Haken warten schon auf die Räume
-  const beam = [];
+  for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2, x = Math.cos(a) * 3.7, z = Math.sin(a) * 1.8; p.push(can(0.09, 0.13, 0.16, dark, [x, 0.05, z], [0, 0, 0], 10), can(0.07, 0.09, 0.05, orange, [x, 0.15, z], [0, 0, 0], 10)); light.push(ball(0.05, i % 2 ? '#ffd48a' : '#7fe8ff', [x, 0.21, z])); }
+  return { steel: p, light };
+}
+/** Das Schiff über uns leuchtet herunter, drei Seile mit Haken warten auf die Räume. Steht die Station, ist das wieder weg */
+export function hoist() {
+  const p = [], light = [], beam = [];
   for (const [x, z, sx] of [[-2.25, 0.35, -0.9], [0, -0.45, 0.2], [2.3, 0.40, 1.0]]) {
     const cone = part(new T.CylinderGeometry(0.16, 1.15, 13, 48, 24, true), '#ffeec8', { at: [x + sx * 0.5, 6.4, z - 0.6], turn: [0.09, 0, sx * 0.075] }), { position, color } = cone.attributes;
     for (let i = 0; i < position.count; i++) {   // Wasser schluckt Licht: Nach unten wird es schwächer und kühler
@@ -345,63 +300,83 @@ function site() {   // der freigeräumte Platz für die Station
     p.push(tube([V(x, 1.5, z), V(x + 0.05, 5, z - 0.1), V(x + sx * 0.4, 13, z - 0.6)], 0.030, 0.030, rope, '#b3a987', 8, 30), can(0.07, 0.09, 0.16, orange, [x, 1.46, z]), ring(0.075, 0.022, steel, [x, 1.28, z], [0, 0.4, 0], 5.0));
     light.push(ball(0.045, '#ff8a5a', [x, 1.60, z + 0.05]));
   }
-  p.push(...Array.from({ length: 3 }, (_, i) => ring([1.32, 0.86, 0.78][i], 0.022, orange, [[0, 2.3, -2.25][i], 0.05, [-0.4, 0.38, 0.32][i]], flat)), ...[0, 1, 2, 3].map((i) => box(0.9, 0.05, 0.16, '#5d6d73', [-0.6 + i * 0.4, 0.04 + i * 0.05, 1.75], [0, 0.08 * i, 0])));   // hier kommt jeder Raum hin
   return { steel: p, light, beam };
+}
+/** Ringe und Bretter am Boden: Hier kommt jeder Raum hin */
+export function marks() {
+  return { steel: [...Array.from({ length: 3 }, (_, i) => ring([1.32, 0.86, 0.78][i], 0.022, orange, [[0, 2.3, -2.25][i], 0.05, [-0.4, 0.38, 0.32][i]], flat)), ...[0, 1, 2, 3].map((i) => box(0.9, 0.05, 0.16, '#5d6d73', [-0.6 + i * 0.4, 0.04 + i * 0.05, 1.75], [0, 0.08 * i, 0]))] };
 }
 
 /** Was auch als Tuschezeichnung im Logbuch steht, siehe packaging/drawings.mjs. Nach einer Änderung hier die Zeichnung neu machen. */
 export const YARD = { lantern, plans, posts, yard: yardFrame, buoy: radioBuoy, tank: () => tank(0.55), tanks: saddles, shelf, cargo, bench: () => workbench(true), oldbench: () => workbench(false), board: drawingBoard };
 
+/** Kleines, das flach auf dem Rumpf sitzt, dem Blech nach gebogen. Jedes Stück wächst an seinem eigenen Platz */
+function stuck(parts, color, x, a) {
+  return parts.map((g) => { const [u, , w] = g.userData.middle, [px, py, pz] = skin(x + u, a + w / 0.8); return grown(g.translate(-u, 0, -w), color, px, py, pz, 1, [a + w / 0.8, 0, 0]); });
+}
+/** Seepocken [x, Winkel, wie viele, wie weit längs und um den Rumpf herum]: an Nähten und am Bauch, nie auf Namen oder Bullaugen */
+const POCKS = [[1.90, 1.12, 34, 0.13, 0.42], [2.58, 0.92, 24, 0.12, 0.34], [-1.86, 1.36, 26, 0.12, 0.30], [-2.55, 0.80, 18, 0.10, 0.22], [0.21, 1.72, 32, 0.40, 0.16], [-0.52, 1.80, 28, 0.13, 0.30], [1.24, 1.70, 30, 0.14, 0.34], [1.62, 0.34, 18, 0.24, 0.11], [-1.52, 0.30, 15, 0.22, 0.10], [2.22, 1.74, 22, 0.32, 0.14]];
+
 // ------------------------------------------------------------------------------------------------ Was am Boot hängt
 const deck = {
   weeds: () => { const p = []; const rnd = random(5); for (let i = 0; i < 15; i++) { const x = -2.4 + i * 0.35, tall = rnd(), a = Math.abs(x) < 1.75 ? -0.15 - Math.abs(tall - 0.45) * 1.1 : (tall - 0.45) * 1.5; p.push(grown(i % 3 ? grass(i % 2 + 3) : branching(i + 2, { depth: 3 }), i % 3 ? '#4f8a35' : '#7a7a46', ...skin(x, a, -0.03), 0.55 + rnd() * 0.5, [a * 0.9, rnd() * 6, 0])); } return { stone: p }; },
-  crust: () => ({ stone: [grown(sponge(4), '#c9983a', ...skin(2.1, 0.5), 0.75, [0.5, 0, -0.2]), grown(anemone(), '#c86a9a', ...skin(-1.95, 0.35), 0.8, [0.35, 0, 0.2]), grown(branching(6), '#c9583a', 0.45, 1.5, 0.35, 0.55, [0.4, 0, 0]), grown(sponge(9), '#8a63b8', ...skin(1.5, -0.2), 0.7)] }),
-  hatchOpen: () => ({ steel: [can(0.24, 0.26, 0.05, dark, [0.45, 1.585, 0]), can(0.23, 0.23, 0.05, brass, [0.12, 1.82, 0], [0, 0, 1.25]), ring(0.08, 0.014, steel, [0.09, 1.86, 0], [0, 1.571, 0.32])], light: [can(0.2, 0.2, 0.01, '#ffc56a', [0.45, 1.615, 0])] }),
+  crust: () => ({ stone: [grown(sponge(4), '#c9983a', ...skin(2.1, 0.5), 0.75, [0.5, 0, -0.2]), grown(anemone(), '#c86a9a', ...skin(-1.95, 0.35), 0.8, [0.35, 0, 0.2]), grown(branching(6), '#c9583a', 0.45, 1.5, 0.35, 0.55, [0.4, 0, 0]), grown(sponge(9), '#8a63b8', ...skin(1.5, -0.2), 0.7), ...POCKS.flatMap(([x, a, count, long, wide], i) => stuck(barnacles(i + 3, count, long, wide), ['#a08556', '#8c7049', '#ab9370'][i % 3], x, a))] }),
+  hatchOpen: () => ({ steel: [can(0.225, 0.245, 0.05, dark, [0.50, 1.585, 0], [0, 0, 0], 32), ring(0.196, 0.020, brass, [0.50, 1.622, 0], flat), box(0.13, 0.05, 0.05, dark, [0.50, 1.610, -0.225])], light: [can(0.185, 0.185, 0.01, '#ffc56a', [0.50, 1.612, 0], [0, 0, 0], 28)] }),
   chain: () => { const steel = [], light = [], at = (i) => V(-2.0 + i * 0.36, 1.16 - 0.05 * Math.sin((i % 3) * 1.05), 0.3); steel.push(tube(Array.from({ length: 13 }, (_, i) => at(i)), 0.008, 0.008, dark, dark, 5, 48)); for (let i = 0; i < 13; i++) { const q = at(i); light.push(ball(0.034, i % 2 ? '#ffc56a' : '#ffe6b0', [q.x, q.y - 0.045, q.z])); } return { steel, light }; },
   antenna: () => ({ steel: [strut([0.1, 1.5, -0.12], [0.1, 3.1, -0.12], 0.018, steel, 7), ...[2.4, 2.7, 2.95].map((y, i) => strut([0.1, y, -0.42 + i * 0.07], [0.1, y, 0.18 - i * 0.07], 0.009, steel, 5)), strut([0.1, 2.9, -0.12], [-1.9, 0.9, 0.1], 0.005, rope, 4), strut([0.1, 2.9, -0.12], [2.3, 0.7, 0.05], 0.005, rope, 4)], light: [ball(0.045, '#ff5a40', [0.1, 3.14, -0.12])] }),
-  patches: () => { const p = []; for (const [x, a, w, h] of [[-1.95, 0.75, 0.4, 0.34], [1.78, 0.5, 0.36, 0.3], [2.3, 1.0, 0.3, 0.32]]) { const q = skin(x, a, 0.012), t = [a - Math.PI / 2, 0, 0]; p.push(box(w, h, 0.03, '#66747a', q, t, 0.02)); for (let i = 0; i < 8; i++) { const u = (i % 4 - 1.5) / 1.6 * w * 0.5, v = (i < 4 ? 0.42 : -0.42) * h; p.push(part(new T.SphereGeometry(0.014, 8, 6), steel, { at: [q[0] + u, q[1] + v * Math.sin(a), q[2] - v * Math.cos(a) + 0.016] })); } } return { steel: p }; },
-  dish: () => ({ steel: [strut([0.95, 1.5, -0.1], [0.95, 1.95, -0.1], 0.03, steel, 8), ring(0.05, 0.016, dark, [0.95, 1.95, -0.1], flat)] }),
+  patches: () => ({ steel: [[-1.94, 0.72, 0.20, 0.17, '#47545a', 3], [1.87, 0.50, 0.17, 0.16, '#5d4c3a', 8], [2.44, 0.98, 0.14, 0.13, '#42575a', 5], [-2.46, 0.38, 0.12, 0.11, '#55483c', 11]].flatMap((shape) => patch(skin, shape)) }),   // neben Namen und Bullaugen
+  dish: () => ({ steel: dishMount() }),
   flags: () => { const p = [], colors = [red, cream, '#3f86c4', brass, '#6f9a5b', cream, red, '#3f86c4', brass]; const from = V(0.8, 2.45, 0.02), to = V(3.0, 0.62, 0.05), at = (t) => from.clone().lerp(to, t).add(V(0, -0.22 * Math.sin(t * Math.PI), 0)); p.push(tube(Array.from({ length: 9 }, (_, i) => at(i / 8)), 0.006, 0.006, rope, rope, 5, 20)); colors.forEach((color, i) => { const q = at((i + 0.8) / 10.2); p.push(part(new T.BoxGeometry(0.17, 0.15, 0.01), color, { at: [q.x, q.y - 0.09, q.z], turn: [0, 0.25 * Math.sin(i * 2), -0.66 + 0.9 * i / 9 * 0.4] })); }); return { steel: p }; },
-  searchlight: () => ({ steel: [strut([0.45, 1.55, 0.3], [0.45, 1.78, 0.34], 0.03, dark, 8), can(0.14, 0.1, 0.2, brass, [0.5, 1.88, 0.38], [1.1, 0, -0.5])], light: [can(0.125, 0.125, 0.012, '#fff4d8', [0.555, 1.93, 0.475], [1.1, 0, -0.5])] }),
+  searchlights: () => ({ steel: lampMounts() }),
 };
 
-/** Alles, was dazukommt: from/to = ab und bis vor welchem Abschnitt, make = Form, at = Platz neben dem Boot (x längs, z zur Kamera). Ohne at hängt es am Boot. */
+/** Alles, was dazukommt: from/to = ab und bis vor welchem Abschnitt, make = Form, at = Platz auf dem Meeresgrund (x, z). Ohne at hängt es am Boot.
+    sight = unter diesem Namen steht in game/sights.py, was es ist.
+    keep = Schutzkörper [Höhe, halbe Breite, halbe Tiefe, dazu wenn nötig verschoben um x, z]: Tiere schwimmen darum herum.
+    Nichts darf ineinanderstecken, bei keiner Feldgröße: tests/clicks/apart.mjs rechnet das nach und zeichnet mit PLAN= einen Lageplan. */
 export const CHAPTERS = ['first_run', 'first_move', 'ask', 'first_drill', 'edge', 'first_crystal', 'counting', 'part_nodules', 'first_signal', 'ping', 'directions', 'second_drone',
   'radio_2', 'cut', 'radio_3', 'places', 'mussel_bed', 'own_file', 'trade', 'ask_name', 'part_pearls', 'first_part', 'blueprint', 'part_make'];
+export const BOARD = [-0.85, -5.62];   // der Bauplan
 const when = (key) => CHAPTERS.indexOf(key);
-const THINGS = [
+/** Wo die Meridian liegt [x, z, Drehung, wie hoch über dem Grund]: erst das alte Wrack im Sand, im zweiten Kapitel ein Stück weiter hinten auf ihren eigenen Beinen */
+export const BERTHS = [{ from: 'first_run', at: [-3.7, -9.4], turn: -0.32, lift: 0.62 }, { from: 'mussel_bed', at: [-3.6, -10.3], turn: -0.15, lift: 0.90 }];
+/** Punkt am Boot (x längs, z zur Kamera) auf dem Meeresgrund, je nach Liegeplatz */
+const beside = ({ at: [x, z], turn }, a, b) => [x + a * Math.cos(turn) + b * Math.sin(turn), z - a * Math.sin(turn) + b * Math.cos(turn)];
+export const THINGS = [
   { to: 'counting', make: deck.weeds, old: true }, { to: 'cut', make: deck.crust, old: true },
-  { to: 'part_nodules', make: skiff, at: [3.88, 2.82], turn: -0.45 },   // danach steht dort das Gestell für die Funkboje
-  { from: 'first_move', make: lantern, at: [3.5, 1.0], turn: 2.6 },
-  { from: 'counting', make: deck.hatchOpen }, { from: 'first_drill', to: 'own_file', make: plans, at: [1.2, 1.75], turn: 0.3 },
-  { from: 'edge', make: floodlight, at: [-0.4, 2.7], turn: 0.1, size: 0.66 }, { from: 'edge', make: posts, at: [-3.1, 3.5], turn: 0.06, size: 0.9 },
-  { from: 'first_crystal', make: crystals, at: [2.45, 1.75], turn: 0.4 },
+  { to: 'part_nodules', make: skiff, sight: 'skiff', at: [0.35, -5.95], turn: -0.77, keep: [2.2, 1.6, 1.15] },   // danach steht dort das Gestell für die Funkboje
+  { from: 'first_move', to: 'mussel_bed', make: lantern, sight: 'lantern', at: [-0.58, -7.98], turn: -0.6, keep: [1.6, 0.35, 0.35] }, { from: 'mussel_bed', make: lantern, sight: 'lantern', at: [-0.98, -7.72], turn: 0.3, keep: [1.6, 0.35, 0.35] },
+  { to: 'mussel_bed', make: (env) => lead(env, [-0.05, 0.50, -0.52], [[-0.12, -0.33]]), at: BOX }, { from: 'mussel_bed', make: (env) => lead(env, [-0.62, 0.72, -1.38], [[-0.55, -1.02], [-0.20, -0.82], [-0.30, -0.55], [-0.12, -0.36]]), at: BOX },
+  { from: 'counting', make: deck.hatchOpen }, { from: 'first_drill', to: 'own_file', make: plans, sight: 'plans', at: [-4.25, -7.6], turn: 0.05 },
+  { from: 'edge', make: floodlight, sight: 'floodlight', at: [-5.15, -7.30], turn: -0.22, size: 0.66 },
+  { from: 'edge', to: 'part_pearls', make: posts, sight: 'posts', at: [-7.05, -6.55], turn: -0.08, size: 0.9 }, { from: 'part_pearls', make: posts, sight: 'posts', at: [-9.35, -6.65], turn: -0.05, size: 0.9 },   // die Werkbank braucht den Platz
+  { from: 'first_crystal', make: crevice, sight: 'crevice', at: [-1.78, -7.10], turn: 0.08, keep: [1.3, 1.2, 0.9] },
   { from: 'counting', make: deck.chain },
-  { from: 'counting', to: 'first_signal', make: lights, at: [0, 0] },
-  { from: 'part_nodules', to: 'first_signal', make: yardFrame, at: [4.0, 2.35], turn: 0.3, size: 1.2 },
-  { from: 'part_nodules', to: 'first_signal', make: wreckage, at: [5.05, 1.30], turn: 0.5 },
-  { from: 'first_signal', make: radioBuoy, at: [-2.6, 1.7] }, { from: 'first_signal', make: deck.antenna },
-  { from: 'ping', make: deck.dish },
-  { from: 'directions', to: 'radio_3', make: () => tank(0), at: [4.75, 0.55], turn: -0.5, size: 0.9 },
-  { from: 'radio_3', to: 'places', make: () => tank(0.55), at: [4.75, 0.55], turn: -0.5, size: 0.9 },
-  { from: 'places', make: saddles },
-  { from: 'second_drone', make: drones, at: [-1.35, 1.65], turn: 0.05, size: 0.85 },
+  { from: 'counting', to: 'first_signal', make: lights, at: [0, 0], flat: true },
+  { from: 'part_nodules', to: 'first_signal', make: yardFrame, sight: 'yard', at: [-0.35, -5.75], turn: -0.02, size: 1.2, keep: [2.2, 1.4, 0.8] },
+  { from: 'part_nodules', to: 'first_signal', make: wreckage, sight: 'wreckage', at: [1.45, -7.15], turn: 0.18 },
+  { from: 'first_signal', to: 'mussel_bed', make: radioBuoy, sight: 'buoy', at: [0.35, -9.75], keep: [3.9, 0.65, 0.65] }, { from: 'mussel_bed', make: radioBuoy, sight: 'buoy', at: [1.75, -13.2], keep: [3.9, 0.65, 0.65] }, { from: 'first_signal', make: deck.antenna },
+  { from: 'ping', make: deck.dish, sight: 'sonar' },
+  { from: 'directions', to: 'radio_3', make: () => tank(0), sight: 'tank', at: [1.5, -7.35], turn: -0.40, size: 0.9, keep: [2.1, 2.1, 1.0] },
+  { from: 'radio_3', to: 'places', make: () => tank(0.55), sight: 'tank', at: [1.5, -7.35], turn: -0.40, size: 0.9, keep: [2.1, 2.1, 1.0] },
+  { from: 'places', make: saddles, sight: 'tanks' }, { from: 'mussel_bed', make: legs },
+  { from: 'second_drone', to: 'mussel_bed', make: drones, sight: 'fleet', at: [-5.50, -8.26], turn: -0.27, size: 0.85 }, { from: 'mussel_bed', make: drones, sight: 'fleet', at: [-2.25, -8.22], turn: -0.10, size: 0.80 },
   { from: 'radio_2', make: deck.patches },
-  { from: 'mussel_bed', make: mussels, at: [4.5, 0.5], turn: -0.12, size: 0.95 },
-  { from: 'own_file', make: shelf, at: [1.15, 1.75], turn: 0.12 },
-  { from: 'trade', make: cargo, at: [-3.6, 2.1], turn: 0.2, size: 0.9 },
-  { from: 'trade', to: 'blueprint', make: freight, at: [5.15, 2.45], turn: 0.32, size: 0.92 },
-  { from: 'ask_name', make: deck.flags }, { from: 'ask_name', to: 'first_part', make: lampions, at: [0, 0] }, { from: 'part_make', make: lampions, at: [0, 0] },
-  { from: 'ask_name', to: 'blueprint', make: nook, at: [2.35, 3.15], turn: 0.32, size: 1.05 },
-  { from: 'part_pearls', to: 'first_part', make: () => rubble(0), station: true }, { from: 'first_part', to: 'blueprint', make: () => rubble(1), station: true }, { from: 'blueprint', to: 'part_make', make: () => rubble(2), station: true },
-  { from: 'part_pearls', to: 'first_part', make: () => workbench(false), at: [0.5, 3.1], turn: 0.1 },
-  { from: 'first_part', make: () => workbench(true), at: [0.5, 3.1], turn: 0.1, sparks: [0.28, 0.9, 0.18] },
-  { from: 'blueprint', make: drawingBoard, at: [2.75, 3.0], turn: -0.15, size: 0.95 }, { from: 'blueprint', make: deck.searchlight },
-  { from: 'part_make', make: site, station: true },
+  { from: 'mussel_bed', make: mussels, sight: 'mussels', at: [2.10, -7.28], turn: -0.12, size: 0.95, keep: [1.0, 1.4, 0.9] },
+  { from: 'own_file', make: shelf, sight: 'shelf', at: [-0.02, -7.30], turn: 0.05, keep: [1.8, 0.95, 0.5] },
+  { from: 'trade', make: cargo, sight: 'cargo', at: [0.45, -10.95], turn: -0.12, size: 0.9, keep: [4.8, 0.85, 0.8] },
+  { from: 'trade', to: 'blueprint', make: freight, sight: 'freight', at: [0.20, -5.65], turn: 0.05, size: 0.81, keep: [1.4, 1.4, 0.6] },
+  { from: 'ask_name', make: deck.flags }, { from: 'ask_name', to: 'first_part', make: lampions, sight: 'lampions', at: [0, 0], flat: true, keep: [2.2, 0.45, 0.45, 3.42, -7.02] }, { from: 'part_make', make: lampions, sight: 'lampions', at: [0, 0], flat: true, keep: [2.2, 0.45, 0.45, 3.42, -7.02] },
+  { from: 'ask_name', to: 'blueprint', make: nook, sight: 'nook', at: [-2.58, -5.60], turn: 0.0, size: 1.0 },
+  { from: 'part_pearls', to: 'first_part', make: () => rubble(0), sight: 'ground', station: true, keep: [1.5, 3.7, 2.3] }, { from: 'first_part', to: 'blueprint', make: () => rubble(1), sight: 'ground', station: true, keep: [5.2, 4.4, 3.2] }, { from: 'blueprint', to: 'part_make', make: () => rubble(2), sight: 'ground', station: true, keep: [7.6, 4.1, 2.9] },
+  { from: 'part_pearls', to: 'first_part', make: () => workbench(false), sight: 'bench', at: [-4.72, -6.25], turn: 0.04, keep: [2.4, 1.4, 1.0] },
+  { from: 'first_part', make: () => workbench(true), sight: 'bench', at: [-4.72, -6.25], turn: 0.04, keep: [2.4, 1.4, 1.0], sparks: [0.28, 0.9, 0.18] },
+  { from: 'blueprint', make: drawingBoard, sight: 'board', at: BOARD, turn: -0.12, size: 0.88, keep: [1.9, 0.9, 0.6] }, { from: 'blueprint', make: deck.searchlights },
+  { from: 'part_make', make: site, sight: 'ground', station: true, keep: [20, 4.2, 2.6] }, { from: 'part_make', make: hoist, sight: 'ground', station: true, until: true }, { from: 'part_make', make: marks, sight: 'ground', station: true, until: true },
 ];
 // Wie der Rumpf aussieht: [Abschnitt, Bewuchs, Rost, neue Farbe, Schräglage, brennende Bullaugen]. Dazwischen wird gemittelt.
 const HULL = [['first_run', 1, 1, 0, 1, 0], ['ask', 0.95, 1, 0, 1, 1], ['counting', 0.7, 0.95, 0, 0.95, 2], ['directions', 0.45, 0.85, 0, 0.85, 2], ['cut', 0.12, 0.7, 0.18, 0.75, 4],
-  ['places', 0.05, 0.5, 0.35, 0.6, 5], ['mussel_bed', 0, 0.35, 0.5, 0.15, 5], ['first_part', 0, 0.12, 0.85, 0.05, 5], ['blueprint', 0, 0, 1, 0, 5], ['part_make', 0, 0, 1, 0, 5]].map(([key, ...v]) => [when(key), ...v]);
+  ['places', 0.05, 0.5, 0.35, 0.6, 5], ['mussel_bed', 0, 0.35, 0.5, 0, 5], ['first_part', 0, 0.12, 0.85, 0, 5], ['blueprint', 0, 0, 1, 0, 5], ['part_make', 0, 0, 1, 0, 5]].map(([key, ...v]) => [when(key), ...v]);
 const SHINE = [3, 1, 0, 4, 2];   // in dieser Reihenfolge gehen die Bullaugen an
 function hullAt(chapter) {
   const next = HULL.findIndex(([at]) => at >= chapter), b = HULL[next < 0 ? HULL.length - 1 : next], a = HULL[Math.max(0, next - 1)], t = b[0] === a[0] ? 1 : T.MathUtils.clamp((chapter - a[0]) / (b[0] - a[0]), 0, 1);
@@ -422,14 +397,31 @@ function nameplate() {
   return map;
 }
 
+const clamp01 = (v) => T.MathUtils.clamp(v, 0, 1);
 const GROW = 1.6;   // so viele Sekunden braucht etwas Neues, bis es steht
+/** Der Deckel der Luke. Er dreht sich um x, sein Scharnier ist der Nullpunkt. Auf der Unterseite das Handrad und die Riegel */
+export const HATCH = [0.50, 1.645, -0.225];
+function lid() {
+  const p = [can(0.198, 0.212, 0.030, dark, [0, 0.022, 0.225], [0, 0, 0], 36), can(0.150, 0.190, 0.020, '#3a4850', [0, 0.046, 0.225], [0, 0, 0], 36), can(0.182, 0.182, 0.010, brass, [0, 0.003, 0.225], [0, 0, 0], 36), box(0.10, 0.028, 0.10, dark, [0, 0.020, 0.030]), can(0.014, 0.014, 0.16, steel, [0, 0, 0], side, 12),
+    can(0.012, 0.012, 0.050, steel, [0, -0.022, 0.225], [0, 0, 0], 10), ring(0.074, 0.009, red, [0, -0.044, 0.225], flat), ring(0.050, 0.010, steel, [0, 0.062, 0.225], [0, 0.5, 0], 3.2)];
+  for (let i = 0; i < 3; i++) p.push(strut([0, -0.044, 0.225], [0.074 * Math.cos(i * 2.094), -0.044, 0.225 + 0.074 * Math.sin(i * 2.094)], 0.006, red, 6));
+  for (let i = 0; i < 6; i++) { const a = i * 1.047 + 0.5; p.push(box(0.050, 0.014, 0.020, steel, [0.150 * Math.cos(a), -0.008, 0.225 + 0.150 * Math.sin(a)], [0, -a, 0], 0.004)); }
+  return weld(T.mergeGeometries(p.map((g) => { const q = g.index ? g.toNonIndexed() : g; q.deleteAttribute('uv'); return q; })));
+}
+/** Wie weit die Luke offen steht, 0 bis 1 */
+export const swing = (mesh, open) => { mesh.rotation.x = -2.45 * open; };
+
+/** Pflanzen, die von ihrer Wurzel aus wachsen, Äste von innen nach außen. aGrow: Wurzel und wann sie anfangen, aFar: wie weit sie reichen. uAge 1: fertig */
+const sprouting = (age) => seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, metalness: 0, side: T.DoubleSide }), { relief: true, uniforms: { uAge: age }, vertexHead: 'attribute vec4 aGrow; attribute float aFar; uniform float uAge;',
+  vertex: '{ float g = clamp((uAge - aGrow.w) / max(0.001, 0.98 - aGrow.w) * 1.35, 0.0, 1.0); g = g * g * (3.0 - 2.0 * g); vec3 way = transformed - aGrow.xyz; transformed = aGrow.xyz + way * min(1.0, g * 1.001 * aFar / max(length(way), 0.0001)); }', fragment: '{ vec2 r = rockRelief(vWorld * 1.7, nw, 0.7); diffuseColor.rgb *= 0.65 + 0.7 * r.x; }' });
+
 export class Meridian {
-  /** env: die Umgebung mit height, group und den gemeinsamen Materialien. at: Platz, station: Platz der Station */
-  constructor(env, [x, z], station, turn) {
-    Object.assign(this, { env, x, z, station, turn, chapter: null, now: hullAt(0), t: 1, news: [] });
-    this.look = { uMoss: { value: 1 }, uRust: { value: 1 }, uPaint: { value: 0 }, uFray: { value: 0 }, uName: { value: 0 }, uFlood: { value: 0 }, uWet: { value: 0 }, tName: { value: nameplate() } };
+  /** env: die Umgebung mit height, group und den gemeinsamen Materialien. station: Platz der Station */
+  constructor(env, station) {
+    Object.assign(this, { env, station, chapter: null, now: hullAt(0), t: 1, news: [] });
+    this.look = { uMoss: { value: 1 }, uRust: { value: 1 }, uPaint: { value: 0 }, uFray: { value: 0 }, uName: { value: 0 }, uFlood: { value: 0 }, uWet: { value: 0 }, uWash: { value: 0 }, uCreep: { value: 1 }, tName: { value: nameplate() } };
     this.hull = seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, metalness: 0.35 }), { relief: true, uniforms: this.look, vertexHead: 'varying vec3 vPart;', vertex: 'vPart = position;',
-      fragmentHead: 'varying vec3 vPart; uniform float uMoss, uRust, uPaint, uFray, uName, uFlood, uWet; uniform sampler2D tName;', fragment: /* glsl */`
+      fragmentHead: 'varying vec3 vPart; uniform float uMoss, uRust, uPaint, uFray, uName, uFlood, uWet, uWash, uCreep; uniform sampler2D tName;', fragment: /* glsl */`
       { float up = nw.y, a = atan(vPart.z, vPart.y), body = step(length(vPart.yz), 0.9); vec3 plain = nw; vec2 r = rockRelief(vPart * 0.72, nw, mix(0.22, 0.65, uRust));   // am Boot festgemacht, denn es bewegt sich auch
         // Neue Farbe wächst vom Bug nach hinten: unten Rostschutz, darüber ein heller Streifen, oben Creme. Der Turm wird orange
         float front = smoothstep(-0.25, 0.25, (vPart.x + 3.4) / 6.8 - 1.0 + uPaint * 1.5 - 0.25 + (r.y - 0.5) * 0.35) * step(0.001, uPaint);
@@ -451,50 +443,83 @@ export class Meridian {
         vec2 ink = body * step(0.0, vPart.z) * step(0.0, uv.x) * step(uv.x, 1.0) * step(0.0, uv.y) * step(uv.y, 1.0) * texture2D(tName, uv).rg * uName;
         float wipe = body * smoothstep(1.55, 1.15, length(vec2(vPart.x * 0.95, (a - 0.81) * 3.2))) * uName;   // hier wurde gewischt
         float moss = smoothstep(0.35, 0.9, up + (r.x - 0.5) * 0.7 + (uMoss - 1.0) * 1.1) * (1.0 - wipe) * step(0.01, uMoss);
+        float isle = smoothstep(0.38, 0.62, texture2D(tSand, vPart.xy * 0.13 + vPart.z * 0.09).a * 0.7 + texture2D(tSand, vPart.zx * 0.47 + vPart.y * 0.31).a * 0.3), reach = uCreep * 1.35 - 0.47, edge = min(seam, abs(up - 0.72) * 0.9) + (isle - 0.5) * 0.7 + (r.y - 0.5) * 0.16, spread = uCreep >= 1.0 ? 1.0 : smoothstep(reach + 0.05, reach - 0.05, edge), rim = spread * smoothstep(reach - 0.14, reach, edge) * (1.0 - uCreep);   // im Zeitraffer kriecht der Bewuchs aus Nähten und Kanten hervor, vorn frisch und hellgrün
+        moss *= spread;
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.085, 0.125, 0.070) * (0.5 + r.x), moss * 0.72);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.075, 0.125, 0.045) * (0.45 + 1.1 * r.x), max(rim, spread * (1.0 - uCreep) * 0.7) * smoothstep(-0.9, 0.3, up) * (1.0 - wipe) * 0.75);
         // Helle Buchstaben auf Rost, dunkle auf neuer Farbe, dazwischen nichts Halbes. Der Name kommt zuletzt: Kein Moos und kein Rost deckt ihn zu
         float navy = smoothstep(0.42, 0.58, front);
         diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb * 0.42, vec3(0.42, 0.37, 0.27), navy), ink.g * mix(0.85, 0.25, navy));
         diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.70, 0.62, 0.43), vec3(0.006, 0.020, 0.042), navy), ink.r * (0.86 + 0.14 * r.x));
         moss *= 1.0 - ink.g; worn *= 1.0 - ink.r * 0.8;
         metalnessFactor *= 1.0 - max(worn, moss); roughnessFactor = mix(mix(0.5, 0.34, front), 0.95, max(worn, moss));
+        metalnessFactor *= 1.0 - ink.r * navy; roughnessFactor = mix(roughnessFactor, 1.0, ink.r * navy);   // Buchstaben matt, sonst verschwinden sie im Glanz der neuen Farbe
         // Die Scheinwerfer im Hof strahlen den Rumpf von vorn an
         totalEmissiveRadiance += diffuseColor.rgb * vec3(1.25, 1.05, 0.72) * mix(0.62, 0.4, front) * uFlood * max(0.0, nw.z * 0.8 + 0.25) * smoothstep(3.1, 0.3, length(vec2(vPart.x + 0.4, vPart.y * 1.3))) * 0.8;
-        diffuseColor.rgb *= 1.0 - 0.22 * uWet; roughnessFactor = mix(roughnessFactor, 0.13, uWet * 0.8); }` });
+        diffuseColor.rgb *= 1.0 - 0.22 * uWet; roughnessFactor = mix(roughnessFactor, 0.13, uWet * 0.8);
+        if (uWash > 0.01) {   // im Sturm: Wasser läuft in Schleiern vom Deck
+          float down = a * 1.1, run = texture2D(tSand, vec2(vPart.x * 0.55, abs(down) * 0.16 - uTime * 0.16)).a * 0.55 + texture2D(tSand, vec2(vPart.x * 1.9, abs(down) * 0.42 - uTime * 0.31)).a * 0.45, sheet = smoothstep(0.66 - 0.30 * uWash, 0.80 - 0.22 * uWash, run) * uWash * smoothstep(2.6, 1.2, abs(a));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.55, 0.66, 0.70), sheet * 0.75); roughnessFactor = mix(roughnessFactor, 0.45, sheet); metalnessFactor *= 1.0 - sheet; } }` });
     this.fittings = seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.45 }), { relief: true, uniforms: this.look, vertexHead: 'varying vec3 vPart;', vertex: 'vPart = position;',   // wie env.steel, nur am Boot festgemacht
       fragmentHead: 'varying vec3 vPart; uniform float uWet;', fragment: '{ vec2 r = rockRelief(vPart, nw, 0.12); diffuseColor.rgb *= (0.55 + 0.7 * r.x) * (1.0 - 0.2 * uWet); roughnessFactor = mix(roughnessFactor, 0.12, uWet * 0.8); }' });
     const boat = this.boat = new T.Group(), yard = this.yard = new T.Group();
-    this.tower = [x + 0.45 * Math.cos(turn), env.height(x, z) + 0.62 + 1.75, z - 0.45 * Math.sin(turn)];   // Spitze des Turms, siehe frameField in scene.js
-    const ship = new T.Mesh(weld(submarine()), this.hull);
+    this.solids = [{ at: [0, 0, 0], r: [4.0, 1.25, 1.35], turn: 0 }, { at: [0, 0, 0], r: [2.3, 3.7, 0.9], turn: 0 }];   // Rumpf und Turm mit Antenne: Davor weichen Kamera und Tiere aus
+    env.solids.push(...this.solids);
+    this.blocks = THINGS.filter((thing) => thing.keep).map((thing) => {
+      const [x, z] = thing.station ? [station[0], station[1] + 0.4] : thing.at, [high, wide, deep, dx = 0, dz = 0] = thing.keep;   // sie stehen auf dem Boden, deshalb drückt keiner ein Tier in den Sand
+      return { thing, at: [x + dx, env.height(x + dx, z + dz), z + dz], r: [wide, high, deep], turn: thing.turn ?? 0, k: 0 };
+    });
+    env.solids.push(...this.blocks);
+    this.moor(BERTHS[0]);
+    const ship = this.ship = new T.Mesh(weld(submarine()), this.hull);
     this.lamps = { uTone: { value: [0, 0, 0, 0, 0] }, uCrew: { value: 0 } };
     this.glass = new T.Mesh(panes(), cabins(this.lamps));
     this.tones = Array.from({ length: 5 }, () => ({ now: 0, goal: 0 }));
     ship.receiveShadow = true;
     boat.add(ship, this.glass);
-    this.ground = env.height(x, z) + 0.62;
-    boat.position.set(x, this.ground, z);
-    yard.position.set(x, 0, z);
-    yard.rotation.y = turn;
     env.group.add(boat, yard);
     // Fest gebaut ist alles Alte in je einem Netz pro Material, Neues wächst daneben kurz heran und kommt dann dazu
-    this.materials = { steel: env.steel, rust: env.rust, light: env.light, stone: env.coral, beam: this.shine(), glass: new T.MeshStandardMaterial({ color: '#8fd0dc', transparent: true, opacity: 0.20, roughness: 0.04, metalness: 0.1, envMapIntensity: 3, depthWrite: false }), rock: seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), env.stone) };
+    this.materials = { steel: env.steel, rust: env.rust, light: env.light, stone: env.coral, beam: this.shine(), glass: new T.MeshStandardMaterial({ color: '#8fd0dc', transparent: true, opacity: 0.20, roughness: 0.04, metalness: 0.1, envMapIntensity: 3, depthWrite: false }), rock: seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), env.stone), hide: hide(), dome: acrylic(), cleft: cleft(env.stone), gem: gemstone() };
     this.fixed = Object.fromEntries(['boat', 'yard'].map((where) => [where, Object.fromEntries(Object.keys(this.materials).map((name) => {
       const mesh = new T.Mesh(new T.BufferGeometry(), this.paint(name, where));
-      mesh.castShadow = false; mesh.receiveShadow = name !== 'light' && name !== 'beam' && name !== 'glass'; mesh.renderOrder = name === 'beam' || name === 'glass' ? 4 : 0; mesh.visible = false;
+      mesh.castShadow = false; mesh.receiveShadow = !['light', 'beam', 'glass', 'dome'].includes(name); mesh.renderOrder = ['beam', 'glass', 'dome'].includes(name) ? 4 : 0; mesh.visible = false;
       this[where].add(mesh);
       return [name, mesh];
     }))]));
-    const p = [], dish = new T.SphereGeometry(0.3, 28, 10, 0, 6.2832, 0, 1.05);   // die drehende Sonarschüssel
-    p.push(part(dish, cream, { at: [0, 0.18, 0.2], turn: [-1.25, 0, 0] }), strut([0, 0, 0], [0, 0.2, 0], 0.025, dark, 8), strut([0, 0.2, 0], [0, 0.28, 0.34], 0.012, steel, 6), ball(0.035, orange, [0, 0.29, 0.37]));
-    this.dish = new T.Mesh(weld(T.mergeGeometries(p)), this.fittings);
-    this.dish.position.set(0.95, 1.95, -0.1);
+    this.dish = new T.Mesh(dishHead(), this.fittings);   // die drehende Sonarschüssel
+    this.dish.position.set(...DISH);
     boat.add(this.dish);
+    this.lid = new T.Mesh(lid(), this.fittings);
+    this.lid.position.set(...HATCH);
+    boat.add(this.lid);
+    // Die beiden Suchscheinwerfer: Kopf, leuchtendes Glas und Lichtkegel schwenken zusammen, siehe sweep() in fixtures.js
+    const head = lampHead(), glass = lampGlass(), cone = lampBeam(), rays = this.shine();
+    this.heads = LAMPS.map((at) => { const mesh = new T.Mesh(head, this.fittings), beam = Object.assign(new T.Mesh(cone, rays), { renderOrder: 5 }); mesh.position.set(...at); mesh.visible = false; mesh.add(new T.Mesh(glass, env.light), beam); boat.add(mesh); return mesh; });
     const blades = [ball(0.1, brass, [0, 0, 0], [1.3, 1, 1])];
     for (let i = 0; i < 5; i++) blades.push(part(new T.BoxGeometry(0.05, 0.46, 0.17), brass, { at: [0, 0.24, 0], turn: [0, 0.6, 0] }).applyMatrix4(new T.Matrix4().makeRotationX(i * 1.2566)));
     this.propeller = new T.Mesh(weld(T.mergeGeometries(blades)), this.fittings);
     this.propeller.position.set(-3.37, 0, 0);
     boat.add(this.propeller);
     this.show();
+  }
+
+  /** Steht die Station? Dann braucht niemand mehr Seile und Haken auf ihrem Platz */
+  settled(stands) {
+    if (stands === Boolean(this.stands)) return;
+    this.stands = stands;
+    if (this.chapter === null) return;
+    const rest = this.after.filter(({ until }) => !until);
+    this.finish(); this.after = stands ? rest : [...rest, ...THINGS.filter(({ until, from }) => until && when(from) <= this.chapter)]; this.build(this.after);
+  }
+  /** Seile, Haken, Lichtkegel und was am Boden liegt (mark) als eigene Netze, die der Film bewegen kann: [Netz, Name] */
+  rigging() { return THINGS.filter(({ until }) => until).flatMap((thing) => Object.entries(this.shapes(thing)).map(([name, g]) => [Object.assign(new T.Mesh(g.clone(), name === 'beam' ? this.shine() : this.materials[name]), { renderOrder: name === 'beam' ? 4 : 0, frustumCulled: false }), thing.make === marks ? 'mark' : name])); }
+
+  /** Legt das Boot an einen Liegeplatz. Alle anderen fragen hier nach: x, z, turn, ground und tower */
+  moor(berth) {
+    const [x, z] = berth.at, { turn } = berth, ground = this.env.height(x, z) + berth.lift, [a, b] = beside(berth, 0.45, 0), [hull, top] = this.solids;
+    Object.assign(this, { berth, x, z, turn, ground, tower: [a, ground + 1.75, b] });   // tower: Spitze des Turms, siehe frameField in scene.js
+    this.env.hollow.value = Number(berth !== BERTHS[0]);   // die Mulde am alten Platz
+    hull.at = [x, ground, z]; top.at = [a, ground, b]; hull.turn = top.turn = turn;
   }
 
   /** Lichtkegel: oben hell, nach unten und zum Rand hin aufgelöst */
@@ -509,10 +534,7 @@ export class Meridian {
   /** Formen einer Sache, fertig verschoben: am Boot, im Hof oder am Platz der Station */
   shapes(thing) {
     if (thing.shapes) return thing.shapes;
-    const made = thing.make(), out = {}, c = Math.cos(this.turn), s = Math.sin(this.turn);
-    let x = 0, z = 0, y = 0;
-    if (thing.station) { const dx = this.station[0] - this.x, dz = this.station[1] + 0.4 - this.z; x = dx * c - dz * s; z = dx * s + dz * c; } else if (thing.at) [x, z] = thing.at;
-    if (thing.at || thing.station) y = this.env.height(this.x + x * c + z * s, this.z - x * s + z * c);
+    const made = thing.make(this.env), out = {}, [x, z] = thing.station ? [this.station[0], this.station[1] + 0.4] : thing.at ?? [0, 0], y = (thing.at || thing.station) && !thing.flat ? this.env.height(x, z) : 0;   // flat: Höhen stehen schon in der Form
     thing.where = thing.at || thing.station ? 'yard' : 'boat';
     thing.root = [x, y, z];
     for (const [name, parts] of Object.entries(made)) if (parts.length) out[name] = weld(T.mergeGeometries(place(parts.map((g) => (g.index ? g.toNonIndexed() : g)).map((g) => { g.deleteAttribute('uv'); return g; }), x, z, { turn: thing.turn ?? 0, size: thing.size ?? 1, y })));
@@ -534,16 +556,20 @@ export class Meridian {
   /** Beim ersten Mal steht gleich alles, danach wächst das Neue heran. Gibt true zurück, wenn es etwas zu sehen gibt. */
   set(chapter) {
     if (chapter === this.chapter) return false;
-    const first = this.chapter === null, has = (at) => THINGS.filter(({ from, to }) => (!from || when(from) <= at) && (!to || when(to) > at)), after = has(chapter), before = first ? after : has(this.chapter);
+    const first = this.chapter === null, has = (at) => THINGS.filter(({ from, to, until }) => (!from || when(from) <= at) && (!to || when(to) > at) && !(until && this.stands)), after = has(chapter), before = first ? after : has(this.chapter);
     this.finish();
     this.from = structuredClone(this.now);
     this.to = hullAt(chapter);
+    const berth = BERTHS.findLast(({ from }) => when(from) <= chapter), moved = !first && berth !== this.berth;
+    this.moor(berth);
+    if (moved) this.landing = { t: 0, down: false };   // sie ist aufgetaucht und kommt jetzt zurück: Das sieht man, siehe land()
     this.chapter = chapter;
     this.t = first ? 1 : 0;
-    const old = after.filter((thing) => before.includes(thing));
+    if (moved) this.from.tilt = this.now.tilt = this.to.tilt;
+    const old = after.filter((thing) => before.includes(thing) || (moved && !thing.at && !thing.station));   // was am Rumpf hängt, bringt sie schon mit
     this.build(first ? after : old);
     this.after = after;
-    this.news = first ? [] : after.filter((thing) => !before.includes(thing)).flatMap((thing) => Object.entries(this.shapes(thing)).map(([name, g]) => {
+    this.news = first ? [] : after.filter((thing) => !old.includes(thing)).flatMap((thing) => Object.entries(this.shapes(thing)).map(([name, g]) => {
       const mesh = new T.Mesh(g.clone().translate(...thing.root.map((v) => -v)), this.paint(name, thing.where));
       mesh.position.set(...thing.root);
       mesh.scale.setScalar(0.001);
@@ -551,11 +577,16 @@ export class Meridian {
       return mesh;
     }));
     this.sparks = after.find((thing) => thing.sparks);
+    for (const block of this.blocks) block.on = after.includes(block.thing);
+    this.env.replan();
+    if (first) this.guard(1);
     this.spot = null;
     // Wohin die Kamera schaut, wenn sie Neues zeigt: zwischen das Boot und das, was dazukam
-    const fresh = after.findLast((thing) => !before.includes(thing) && thing.where === 'yard')?.root ?? [0.3, 0, 0.6], c = Math.cos(this.turn), s = Math.sin(this.turn), [x, z] = [fresh[0] * 0.62, fresh[2] * 0.62];
-    this.focus = [this.x + x * c + z * s, this.ground + 0.35, this.z - x * s + z * c];
-    if (first) { this.now = structuredClone(this.to); this.show(); }
+    const fresh = after.findLast((thing) => !before.includes(thing) && thing.where === 'yard' && !thing.flat)?.root ?? [this.x + 0.3, 0, this.z + 0.7];
+    this.focus = [(this.x + fresh[0] * 1.6) / 2.6, this.ground + 0.35, (this.z + fresh[2] * 1.6) / 2.6];
+    this.far = moved ? 4.2 : 0;   // bei der Landung schaut die Kamera von weiter weg zu
+    if (moved) this.focus = [this.x + 1.5, this.ground + 0.1, this.z + 0.8];
+    if (first || moved) { if (first) { this.now = structuredClone(this.to); this.landing = null; } this.show(); }
     this.ahead(has(chapter + 1).filter((thing) => !thing.shapes));
     return !first;
   }
@@ -583,11 +614,39 @@ export class Meridian {
     this.lamps.uCrew.value = Number(this.chapter >= when('counting'));   // ab da wohnt jemand an Bord
     SHINE.forEach((i, k) => { this.tones[i].goal = Number(k < now.lit); });
     this.dish.visible = this.chapter >= when('ping');
+    this.lid.visible = this.chapter >= when('counting'); swing(this.lid, 1);
     this.propeller.visible = now.spin > 0;
   }
 
+  /** Zweites Kapitel: Sie kommt mit Licht von oben, sinkt langsam auf ihre Beine, wirbelt Sand auf, dann ist es still */
+  land(dt, reduced, time) {
+    const { landing: l, boat, env } = this;
+    l.t = reduced ? 1 : Math.min(1, l.t + dt / 8.5);
+    const k = clamp01(l.t / 0.80), left = 1 - k * k * k * (k * (k * 6 - 15) + 10), after = clamp01((l.t - 0.80) / 0.08), sway = left * 0.05;
+    boat.position.set(this.x - 1.9 * left, this.ground + 5.4 * left - 0.035 * Math.sin(after * Math.PI), this.z - 1.2 * left);
+    boat.rotation.set(Math.sin(time * 0.9) * sway, this.turn + 0.22 * left, Math.sin(time * 0.7 + 1) * sway - 0.10 * Math.sin(left * Math.PI) * left);
+    swing(this.lid, after);   // beim Tauchen ist die Luke zu
+    if (!this.beams) {
+      const cones = [-1, 1].map((s) => { const g = new T.CylinderGeometry(0.07, 1.15, 6.5, 30, 12, true).translate(0, -3.25, 0).rotateZ(0.62).translate(2.75, -0.30, 0.30 * s), p = g.attributes.position, tone = []; for (let i = 0; i < p.count; i++) { const q = 0.85 * Math.max(0, 1 - Math.hypot(p.getX(i) - 2.75, p.getY(i) + 0.3) / 6.6) ** 1.6; tone.push(q, q * 0.92, q * 0.74); } g.deleteAttribute('uv'); return g.setAttribute('color', new T.Float32BufferAttribute(tone, 3)); });
+      boat.add(this.beams = Object.assign(new T.Mesh(T.mergeGeometries(cones), this.shine()), { renderOrder: 5 }));
+    }
+    this.beams.material.uniforms.uPower.value = clamp01(l.t / 0.06) * (1 - clamp01((l.t - 0.88) / 0.10));
+    env.hollow.value = clamp01(l.t / 0.25);
+    env.movers = l.t < 1 ? [{ at: boat.position.toArray(), r: [3.9, 1.9, 1.6], turn: this.turn, k: 1 }] : [];   // Tiere machen Platz
+    if (l.t >= 0.80 && !l.down) { l.down = true; this.touched = !reduced; }
+    if (l.t < 1) return;
+    this.landing = null;
+    boat.remove(this.beams); this.beams.geometry.dispose(); this.beams.material.dispose(); this.beams = null;
+    this.show();
+  }
+
+  /** Schutzkörper kommen und gehen langsam mit ihrer Sache, so weichen die Tiere ohne Ruck aus. share: Anteil des Wegs in diesem Schritt */
+  guard(share) { for (const block of this.blocks) block.k = clamp01(block.k + (block.on ? share : -share)); }
+
   update(time, dt, reduced) {
-    if (this.t < 1) {
+    if (this.after) this.guard(dt / 3);
+    if (this.landing) this.land(dt, reduced, time);   // solange wartet alles andere
+    else if (this.t < 1) {
       this.t = Math.min(1, this.t + dt / 3);
       const k = this.t * this.t * (3 - 2 * this.t);
       for (const key of Object.keys(this.now)) this.now[key] = key === 'lit' ? (this.t > 0.5 ? this.to.lit : this.from.lit) : this.from[key] + (this.to[key] - this.from[key]) * k;
@@ -604,27 +663,35 @@ export class Meridian {
     });
     if (this.dish.visible) this.dish.rotation.y = time * 0.7;
     if (this.propeller.visible) this.propeller.rotation.x = time * 1.6;
+    sweep(this.heads, this.chapter >= when('blueprint') && !this.landing, time, this.env.group, this.station, BOARD, reduced, this.cheap);
   }
 
   /** Für den Film am Anfang (prologue.js): Tang und Krusten am Rumpf einzeln, damit sie wachsen können. young() räumt sie wieder weg */
   old() {
     const things = this.after.filter((thing) => thing.old);
     this.build(this.after.filter((thing) => !thing.old && thing.make !== skiff));
-    return things.flatMap((thing) => Object.entries(this.shapes(thing)).map(([name, g]) => { const mesh = new T.Mesh(g, this.paint(name, 'boat')); this.boat.add(mesh); return mesh; }));
+    this.age = { value: 1 }; const material = sprouting(this.age);
+    return things.flatMap((thing, k) => Object.values(thing.make(this.env)).map((parts) => {   // Krusten zuerst, der hohe Tang zuletzt. Jede Pflanze hat ihre eigene Zeit
+      const mesh = new T.Mesh(T.mergeGeometries(parts.map((part_, i) => {
+        const g = part_.index ? part_.toNonIndexed() : part_, p = g.attributes.position, root = part_.userData.root, from = (thing.make === deck.crust ? 0.34 : 0.50) + ((i * 0.618 + k * 0.3) % 1) * 0.26, data = new Float32Array(p.count * 4), far = new Float32Array(p.count); let most = 0; g.deleteAttribute('uv');
+        for (let j = 0; j < p.count; j++) { data.set([...root, from], j * 4); most = Math.max(most, Math.hypot(p.getX(j) - root[0], p.getY(j) - root[1], p.getZ(j) - root[2])); }
+        g.setAttribute('aGrow', new T.BufferAttribute(data, 4)); g.setAttribute('aFar', new T.BufferAttribute(far.fill(most), 1)); return g; })), material);
+      this.boat.add(mesh); return mesh; }));
   }
-  young(meshes) { for (const mesh of meshes) mesh.removeFromParent(); this.build(this.after); }
+  young(meshes) { for (const mesh of meshes) { mesh.removeFromParent(); mesh.geometry.dispose(); mesh.material.dispose(); } this.build(this.after); }
 
   /** Das eigene Boot als bewegliche Gruppe. home: sein Platz, lean: wie es dort liegt */
   loose() {
-    const thing = THINGS.find(({ make }) => make === skiff), [x, , z] = this.shapes(thing) && thing.root, c = Math.cos(this.turn), s = Math.sin(this.turn), group = new T.Group(), lamps = this.materials.light.clone(), glow = { value: 0 };
+    const thing = THINGS.find(({ make }) => make === skiff), [x, , z] = this.shapes(thing) && thing.root, group = new T.Group(), lamps = this.materials.light.clone(), glow = { value: 0 }, crash = { value: 0 }, coat = hide(crash);
     // Innen brennt eine kleine Lampe über dem Sitz
     const cabin = seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), { uniforms: { uCabin: glow }, vertexHead: 'varying vec3 vPart, vFace;', vertex: 'vPart = position; vFace = normal;', fragmentHead: 'varying vec3 vPart, vFace; uniform float uCabin;',
       fragment: '{ vec3 to = vec3(0.60, 1.03, 0.0) - vPart; float far = dot(to, to); totalEmissiveRadiance += diffuseColor.rgb * vec3(2.3, 1.55, 0.85) * uCabin * (0.12 + max(0.0, dot(normalize(vFace), to / sqrt(far)))) / (0.45 + far * 5.0); }' });
     for (const [name, parts] of Object.entries(skiff(false))) {
-      const mesh = new T.Mesh(weld(T.mergeGeometries(parts.map((g) => { g = g.index ? g.toNonIndexed() : g; g.deleteAttribute('uv'); return g; }))), name === 'light' ? lamps : name === 'cabin' ? cabin : name === 'steel' ? this.fittings : this.materials[name]);
-      mesh.renderOrder = name === 'glass' ? 4 : 0;
+      const mesh = new T.Mesh(weld(T.mergeGeometries(parts.map((g) => { g = g.index ? g.toNonIndexed() : g; g.deleteAttribute('uv'); return g; }))), name === 'light' ? lamps : name === 'cabin' ? cabin : name === 'hide' ? coat : name === 'steel' ? this.fittings : this.materials[name]);
+      mesh.renderOrder = name === 'dome' ? 4 : 0;
       group.add(mesh);
     }
+    const props = PROPS.map((at, i) => { const mesh = new T.Mesh(weld(T.mergeGeometries(propeller(i * 2 - 1))), this.fittings); mesh.position.set(...at); group.add(mesh); return mesh; });
     const rays = this.shine(), cones = [-1, 1].map((side_) => {   // die beiden Lichtkegel, nach vorn hin immer schwächer
       const g = new T.CylinderGeometry(0.06, 0.62, 4.2, 30, 14, true).translate(0, -2.1, 0).rotateZ(Math.PI / 2 - 0.16).rotateY(-0.07 * side_).translate(0.50, 1.32, 0.20 * side_), p = g.attributes.position, tone = [];
       for (let i = 0; i < p.count; i++) { const k = 1.35 * Math.max(0, 1 - (p.getX(i) - 0.5) / 4.2) ** 2.2; tone.push(k, k * 0.90, k * 0.68); }
@@ -632,18 +699,18 @@ export class Meridian {
     });
     const beam = new T.Mesh(T.mergeGeometries(cones), rays); beam.renderOrder = 5; group.add(beam);
     this.env.group.add(group);
-    const home = V(this.x + x * c + z * s, thing.root[1] - 0.05, this.z - x * s + z * c);
-    return { group, home, lamps, beam, cabin: glow, lean: LEAN, turn: this.turn + thing.turn, done: () => { group.removeFromParent(); for (const mesh of group.children) mesh.geometry.dispose(); lamps.dispose(); cabin.dispose(); rays.dispose(); } };
+    const home = V(x, thing.root[1] - 0.05, z);
+    return { group, home, lamps, beam, props, crash, cabin: glow, lean: LEAN, turn: thing.turn, done: () => { group.removeFromParent(); for (const mesh of group.children) mesh.geometry.dispose(); for (const m of [lamps, cabin, rays, coat]) m.dispose(); } };
   }
 
   /** Über Wasser ist der Rumpf nass und die Scheinwerfer vom Hof sind weit weg */
-  soak(on) { this.look.uWet.value = Number(on); this.look.uFlood.value = on ? 0 : this.now.flood; }
+  soak(on) { this.look.uWet.value = Number(on); this.look.uFlood.value = on ? 0 : this.now.flood; this.look.uWash.value = 0; }
 
   /** Noch einmal dasselbe Boot für eine andere Szene, mit denselben Formen und Farben. Nach jedem Umbau neu holen. */
   twin() {
     this.finish();
     const g = new T.Group();
-    for (const o of this.boat.children) if (o.visible) g.add(Object.assign(new T.Mesh(o.geometry, o.material), { name: o === this.propeller ? 'propeller' : o === this.dish ? 'dish' : '' }));
+    for (const o of this.boat.children) if (o.visible) g.add(Object.assign(new T.Mesh(o.geometry, o.material), { name: o === this.propeller ? 'propeller' : o === this.dish ? 'dish' : o === this.lid ? 'lid' : '' }));
     g.children.forEach((o, i) => { const from = this.boat.children.filter((q) => q.visible)[i]; o.position.copy(from.position); o.rotation.copy(from.rotation); });
     return g;
   }

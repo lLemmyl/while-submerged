@@ -1,19 +1,21 @@
 // Die Szene über Wasser am Ende von Kapitel 1: Die Meridian bricht mit dem Bug voran durch die Wellen, kracht zurück und
-// schaukelt sich aus, daneben taucht die Drohne auf. Davor Himmel, Morgensonne und Möwen.
+// schaukelt sich aus, daneben taucht die Drohne auf. Die Luke geht auf, du schaust hinaus, und aus der Morgensonne kommt das Schiff.
 // Eine eigene kleine Welt, die die Scene statt des Meeresgrunds zeichnet (siehe Scene.above).
 import * as T from '../vendor/three.js';
+import { createDiver } from './diver.js';
+import { HATCH, swing } from './meridian.js';
 import { createDrone, random } from './models.js';
 import { uniforms } from './shaders.js';
+import { createVessel } from './vessel.js';
 
-const SUN = new T.Vector3(-0.30, 0.17, -1).normalize();   // tief über dem Horizont, der Kamera gegenüber
+const SUN = new T.Vector3(-0.30, 0.17, -1).normalize();   // tief über dem Horizont, der Kamera gegenüber. Von Einstellung zu Einstellung steht sie höher
 
 // Himmel, Nebel über dem Meer und Spiegelung benutzen dieselbe Funktion, deshalb gehen sie nahtlos ineinander über
 const HEAVEN = /* glsl */`
-  uniform sampler2D tSand;
+  uniform sampler2D tSand; uniform vec3 uSun;
   vec3 heaven(vec3 d, float clouds) {
-    vec3 sun = normalize(vec3(-0.30, 0.17, -1.0));
-    float h = max(d.y, 0.0), s = max(dot(d, sun), 0.0);
-    vec3 c = mix(vec3(0.46, 0.27, 0.16), vec3(0.13, 0.24, 0.35), smoothstep(0.0, 0.22, h));
+    float h = max(d.y, 0.0), s = max(dot(d, uSun), 0.0), early = smoothstep(0.17, 0.05, uSun.y);
+    vec3 c = mix(mix(vec3(0.46, 0.27, 0.16), vec3(0.50, 0.185, 0.105), early), mix(vec3(0.13, 0.24, 0.35), vec3(0.15, 0.17, 0.30), early), smoothstep(0.0, 0.22, h));
     c = mix(c, vec3(0.022, 0.085, 0.215), smoothstep(0.12, 0.75, h));
     c += vec3(0.75, 0.30, 0.08) * pow(s, 9.0) * 0.30 + vec3(1.0, 0.58, 0.24) * pow(s, 90.0) * 0.55;
     if (clouds > 0.0) {   // flache Wolkenbänder, am Rand von der Sonne angestrahlt
@@ -60,7 +62,7 @@ const SEA_VERTEX = /* glsl */`
   }`;
 
 const SEA_FRAGMENT = /* glsl */`
-  uniform float uSwell; varying vec3 vPoint; ${WAKE}
+  uniform float uSwell; uniform vec4 uShip; varying vec3 vPoint; ${WAKE}
   ${HEAVEN}
   vec3 waves(vec2 p, float t) { vec3 w = vec3(0.0); ${GLSL_WAVES} return w; }
   /** Kleine Wellen mit spitzen Kämmen, jede etwas gegen die vorige gedreht und von ihr verschoben */
@@ -76,7 +78,7 @@ const SEA_FRAGMENT = /* glsl */`
     return sum;
   }
   void main() {
-    vec3 eye = cameraPosition - vPoint, view = normalize(eye), sun = normalize(vec3(-0.30, 0.17, -1.0));
+    vec3 eye = cameraPosition - vPoint, view = normalize(eye), sun = uSun;
     float away = length(eye), calm = 1.0 / (1.0 + away * 0.030);
     vec2 slope = waves(vPoint.xz, uSwell).yz * mix(0.35, 1.0, calm);
     slope += ripples(vPoint.xz, uSwell) * calm;
@@ -84,7 +86,7 @@ const SEA_FRAGMENT = /* glsl */`
     vec3 n = normalize(vec3(-slope.x, 1.0, -slope.y));
     vec3 mirror = reflect(-view, n);
     mirror.y = abs(mirror.y);
-    float fresnel = 0.02 + 0.98 * pow(1.0 - max(dot(n, view), 0.0), 5.0);
+    float fresnel = 0.02 + 0.98 * pow(clamp(1.0 - dot(n, view), 0.0, 1.0), 5.0);
     float crest = smoothstep(-0.25, 0.55, vPoint.y);
     vec3 deep = mix(vec3(0.004, 0.045, 0.070), vec3(0.015, 0.150, 0.165), crest * (0.35 + 0.65 * pow(max(dot(-view, sun), 0.0), 2.0)));
     vec3 c = mix(deep, heaven(normalize(mirror), 0.0), min(fresnel, 0.85));
@@ -97,16 +99,26 @@ const SEA_FRAGMENT = /* glsl */`
     float cover = clamp(max(hem, max(sheet, crown)), 0.0, 1.0), least = mix(0.80, 0.24, cover), foam = smoothstep(least, least + 0.24, lace) * smoothstep(0.0, 0.08, cover);
     vec3 froth = (vec3(0.30, 0.40, 0.46) + vec3(0.85, 0.55, 0.32) * pow(max(dot(-view, sun), 0.0), 3.0) * 0.6 + 0.25 * max(0.0, dot(n, sun))) * (0.42 + 0.75 * t3 + 0.25 * t2);
     c = mix(c, froth, foam * 0.85);
+    if (uShip.w > 0.0) {   // Bugwelle und Kielwasser des Schiffs
+      vec2 q = vPoint.xz - uShip.xy; float a = uShip.z; q = vec2(q.x * cos(a) - q.y * sin(a), q.x * sin(a) + q.y * cos(a));
+      float back = 7.4 - q.x, wide = abs(q.y), arm = exp(-pow((wide - 0.35 - back * 0.30) / (0.22 + back * 0.030), 2.0)) * smoothstep(-0.3, 0.4, back) * exp(-back * 0.085), hug = smoothstep(2.0, 1.25, wide) * smoothstep(-0.4, 0.3, back) * smoothstep(16.5, 14.0, back) * 0.62, tail = smoothstep(1.7, 0.6, wide) * smoothstep(14.2, 15.4, back) * exp(-(back - 15.0) * 0.045) * 0.8;
+      float torn = clamp(max(arm, max(hug, tail)), 0.0, 1.0), rag = texture2D(tSand, vPoint.xz * vec2(0.11, 0.16)).a * 0.6 + t1 * 0.4;
+      c = mix(c, froth * 1.25, smoothstep(0.85 - 0.62 * torn, 1.05 - 0.62 * torn, rag) * step(0.02, torn) * 0.9);
+    }
     c = mix(c, vec3(0.03, 0.26, 0.26), 0.55 * sheet * (1.0 - foam));   // aufgewühltes Wasser ist heller und grüner
     vec3 far = heaven(normalize(vec3(-view.x, 0.004, -view.z)), 0.0);
     c = mix(c, far, smoothstep(70.0, 420.0, away) * 0.92);
     gl_FragColor = vec4(c, 1.0);
   }`;
 
-/** Bewegung der Meridian: Sekunde, Höhe über dem Wasser, Neigung des Bugs nach oben, Strecke bis zu ihrem Platz */
+/** Drei Einstellungen in Sekunden seit dem Schnitt: weit und still, bis sie durchbricht; nah am Turm, die Luke geht auf; das Schiff. Bei „Weniger Bewegung“ sieht man nur das Ende */
+export const OVER = { wide: 0, near: 8.2, ship: 15.2, end: 23.4 }, BURST = 2.0, CRASH = 4.83, OPEN = [9.6, 11.2], OUT = [11.0, 13.0];
+/** Erst liegt das Meer still. Dann läuft alles langsamer als bei einem kleinen Boot, denn sie ist 26 Meter lang */
+const inner = (age) => (age - 0.9) / 1.5;
+/** Bewegung der Meridian: Sekunde (siehe inner), Höhe über dem Wasser, Neigung des Bugs nach oben, Strecke bis zu ihrem Platz */
 const WAY = [[0, -6.4, 0.74, -4.4], [0.7, -2.5, 0.72, -2.9], [1.5, 0.75, 0.56, -1.4], [2.05, 0.95, 0.33, -0.7], [2.75, -0.42, -0.10, -0.15], [3.7, 0.47, 0.055, 0.05], [4.8, 0.13, -0.022, 0.02], [6, 0.24, 0, 0]];
-const HEADING = -0.42, POP = 3.6, SLAM = 2.62;   // Richtung des Bugs, wann die Drohne auftaucht, wann der Rumpf aufschlägt
-const along = [Math.cos(HEADING), -Math.sin(HEADING)], smooth = T.MathUtils.smoothstep;   // zum Bug hin, als x und z
+const HEADING = -0.42, POP = 3.6, SLAM = (CRASH - 0.9) / 1.5;   // Richtung des Bugs, wann die Drohne auftaucht, wann der Rumpf aufschlägt
+const along = [Math.cos(HEADING), -Math.sin(HEADING)], smooth = T.MathUtils.smoothstep, { lerp } = T.MathUtils, AFT = -2.14;   // zum Bug hin, als x und z. AFT: so steht man in der Luke, wenn man zum Schiff schaut
 /** Weich durch alle Stützstellen */
 function pose(t) {
   const last = WAY.length - 1, i = Math.min(last - 1, Math.max(0, WAY.findLastIndex(([at]) => at <= t))), a = WAY[i], b = WAY[i + 1], u = Math.min(1, Math.max(0, (t - a[0]) / (b[0] - a[0]))), h = b[0] - a[0];
@@ -124,13 +136,13 @@ function spray() {
   const next = random(77), either = () => next() * 2 - 1, from = [], speed = [], born = [];
   const add = (at, v, time, life, size, mist = 0) => { from.push(...at); speed.push(...v); born.push(time, life, size, mist); };
   const out = (side, forward) => [along[0] * forward - along[1] * side, along[1] * forward + along[0] * side];
-  for (let i = 0; i < 5200; i++) {   // Der Bug stößt durch das Wasser und reißt eine Krone mit hoch
-    const t = 0.52 + next() ** 1.4 * 1.15, [height, pitch] = pose(t), x = Math.min(3.1, -height / Math.sin(Math.max(0.2, pitch))), a = next() * Math.PI * 2, r = 0.35 + 0.55 * next(), at = onHull(t, x, 0, 0), push = 0.8 + next() * 2.6, [dx, dz] = out(Math.sin(a) * push, Math.cos(a) * push + 0.7), mist = i % 30 === 0, clump = i % 5 < 2;
-    add([at[0] + Math.cos(a) * r, 0, at[2] + Math.sin(a) * r], [dx, mist ? 1 + next() * 1.8 : 1.6 + next() ** 1.7 * (clump ? 4.8 : 6.4), dz], t, mist ? 1.6 + next() : 2.4, mist ? 0.5 + next() * 0.8 : clump ? 0.05 + next() ** 2 * 0.16 : 0.008 + next() ** 5 * 0.042, mist ? 1 : clump ? 0.5 : 0);
+  for (let i = 0; i < 10000; i++) {   // Der Bug stößt durch das Wasser und reißt eine Krone mit hoch
+    const t = 0.52 + next() ** 1.4 * 1.15, [height, pitch] = pose(t), x = Math.min(3.1, -height / Math.sin(Math.max(0.2, pitch))), a = next() * Math.PI * 2, r = 0.35 + 0.55 * next(), at = onHull(t, x, 0, 0), push = 0.8 + next() * 2.6, [dx, dz] = out(Math.sin(a) * push, Math.cos(a) * push + 0.7), mist = i % 26 === 0, clump = i % 5 < 2;
+    add([at[0] + Math.cos(a) * r, 0, at[2] + Math.sin(a) * r], [dx, mist ? 1 + next() * 1.8 : 1.6 + next() ** 1.7 * (clump ? 4.8 : 6.4), dz], t, mist ? 1.6 + next() : 2.4, mist ? 0.5 + next() * 0.9 : clump ? 0.020 + next() ** 3 * 0.105 : 0.008 + next() ** 5 * 0.042, mist ? 1 : clump ? 0.5 : 0);
   }
-  for (let i = 0; i < 8200; i++) {   // Dann schlägt der Rumpf auf und wirft links und rechts eine Wand hoch
+  for (let i = 0; i < 17000; i++) {   // Dann schlägt der Rumpf auf und wirft links und rechts eine Wand hoch
     const t = SLAM - 0.22 + next() ** 1.5 * 0.75, side = i % 2 ? 1 : -1, x = -2.6 + next() * 5.6, at = onHull(SLAM, x, 0, side * (0.72 + 0.25 * next())), push = 1.0 + next() * 3.2, [dx, dz] = out(side * push, either() * 0.9 + (x > 2 ? 1.4 : 0)), mist = i % 40 === 0, clump = i % 5 < 2;
-    add([at[0], 0.02, at[2]], [dx, mist ? 0.8 + next() * 1.5 : 0.9 + next() ** 1.7 * (clump ? 4.2 : 5.2), dz], t, mist ? 1.8 + next() : 2.2, mist ? 0.6 + next() * 0.9 : clump ? 0.05 + next() ** 2 * 0.17 : 0.008 + next() ** 5 * 0.042, mist ? 1 : clump ? 0.5 : 0);
+    add([at[0], 0.02, at[2]], [dx, mist ? 0.8 + next() * 1.5 : 0.9 + next() ** 1.7 * (clump ? 4.2 : 5.2), dz], t, mist ? 1.8 + next() : 2.2, mist ? 0.6 + next() * 1.0 : clump ? 0.020 + next() ** 3 * 0.110 : 0.008 + next() ** 5 * 0.042, mist ? 1 : clump ? 0.5 : 0);
   }
   for (let i = 0; i < 6500; i++) {   // Das Wasser läuft in Strömen von ihr herunter, erst viel, dann tropft es nur noch
     const t = 0.95 + next() ** 2.2 * 6.5, tower = next() < 0.22, a = either() * 1.9, x = tower ? 0.45 + either() * 0.6 : -2.3 + next() * 5, at = onHull(t, x, tower ? 1.5 * next() + 0.3 : Math.cos(a) * 0.82, tower ? either() * 0.36 : Math.sin(a) * 0.84), [dx, dz] = out(Math.sign(a) * (0.2 + next() * 0.5), either() * 0.2);
@@ -197,14 +209,14 @@ export class Horizon {
   constructor(renderer) {
     this.scene = new T.Scene();
     this.camera = new T.PerspectiveCamera(34, 1, 0.3, 1200);
-    const shared = { tSand: uniforms.tSand, uSwell: this.swell = { value: 0 }, uAge: this.age = { value: 0 }, uScale: this.scale = { value: 800 },
+    const shared = { tSand: uniforms.tSand, uSwell: this.swell = { value: 0 }, uAge: this.age = { value: 0 }, uSun: this.sun = { value: SUN.clone() }, uShip: this.course = { value: new T.Vector4() }, uScale: this.scale = { value: 800 },
       uBoat: { value: new T.Vector4(0, 0, along[0], along[1]) }, uWake: this.wake = { value: new T.Vector4() } };
     const dome = new T.ShaderMaterial({ side: T.BackSide, depthWrite: false, uniforms: shared,
       vertexShader: 'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: `varying vec3 vDir; ${HEAVEN}
         void main() {
           vec3 d = normalize(vDir);
-          float s = dot(d, normalize(vec3(-0.30, 0.17, -1.0)));
+          float s = dot(d, uSun);
           gl_FragColor = vec4(heaven(d, 1.0) + vec3(7.0, 4.8, 2.6) * smoothstep(0.99955, 0.99985, s), 1.0);
         }` });
     this.sky = new T.Mesh(new T.SphereGeometry(900, 48, 32), dome);
@@ -215,7 +227,7 @@ export class Horizon {
     this.scene.environment = pmrem.fromScene(room, 0.02).texture;
     this.scene.environmentIntensity = 0.9;
     pmrem.dispose();
-    const sun = new T.DirectionalLight('#ffc98f', 2.6);
+    const sun = this.light = new T.DirectionalLight('#ffc98f', 2.6);
     sun.position.copy(SUN).multiplyScalar(20);
     const front = new T.DirectionalLight('#a9cbe6', 1.5);   // Himmelslicht von vorn, sonst wäre alles nur ein Schattenriss
     front.position.set(4, 6, 9);
@@ -236,28 +248,37 @@ export class Horizon {
     drops.renderOrder = 5;
     this.drone = createDrone(0);
     this.drone.body.traverse((o) => { if (o.material?.isShaderMaterial) o.visible = false; });   // Lichtkegel sieht man nur unter Wasser
-    this.scene.add(sea, this.boat, this.drone.group, drops, birds);
+    this.diver = createDiver(); this.diver.group.scale.setScalar(0.95);
+    this.vessel = createVessel();
+    this.scene.add(sea, this.boat, this.drone.group, drops, birds, this.vessel.group);
   }
 
   /** Holt die Meridian so, wie sie gerade am Grund liegt, siehe twin() in meridian.js */
   moor(meridian) {
     this.boat.clear();
     this.hull = meridian.twin();
-    this.boat.add(this.hull);
-    this.propeller = this.hull.getObjectByName('propeller'); this.dish = this.hull.getObjectByName('dish');
+    this.boat.add(this.hull, this.diver.group);
+    this.skin = meridian.look;
+    this.propeller = this.hull.getObjectByName('propeller'); this.dish = this.hull.getObjectByName('dish'); this.lid = this.hull.getObjectByName('lid');
   }
 
-  /** time steht bei „reduzierte Bewegung“ still: Dann ist es ein Bild statt eines Films. */
-  update(time, age, aspect) {
+  /** time steht bei „reduzierte Bewegung“ still: Dann ist es ein Bild statt eines Films. now: Sekunden seit dem Schnitt, siehe OVER */
+  update(time, now, aspect) {
+    const age = inner(now), near = now >= OVER.near, late = now >= OVER.ship;
     this.swell.value = time;
     this.age.value = age;
+    // Es wird Morgen: Mit jeder Einstellung steht die Sonne höher, ist heller und weniger rot
+    const day = late ? 0.72 + 0.28 * smooth(now, OVER.ship, OVER.end) : near ? 0.45 : 0.12 * smooth(now, 0, OVER.near);
+    this.sun.value.set(-0.30, lerp(0.062, 0.17, day), -1).normalize();
+    this.light.position.copy(this.sun.value).multiplyScalar(20); this.light.color.setRGB(1, lerp(0.42, 0.60, day), lerp(0.16, 0.29, day)); this.light.intensity = lerp(1.9, 2.7, day);
     const tip = (x, z, reach) => [Math.atan((swell(x, z + reach, time) - swell(x, z - reach, time)) / reach / 2) * 0.8, -Math.atan((swell(x + reach, z, time) - swell(x - reach, z, time)) / reach / 2) * 0.8];
     // Das Boot: erst sein eigener Schwung, dann trägt es die Dünung
     const [height, pitch, way] = pose(age), carried = smooth(age, 2.2, 4.6), [rx, rz] = tip(0, 0, 2.2), [bx, bz] = [along[0] * way, along[1] * way];
     this.boat.position.set(bx, height + swell(0, 0, time) * carried, bz);
-    this.boat.rotation.set((rx * 0.9 + Math.sin(time * 0.9) * 0.025 + 0.10 * Math.exp(-Math.max(0, age - SLAM) * 0.8) * Math.sin((age - SLAM) * 3.1) * Number(age > SLAM)) * carried, HEADING, pitch + rz * 0.6 * carried);
+    this.boat.rotation.set((rx * 0.9 + Math.sin(time * 0.9) * 0.025 + 0.12 * Math.exp(-Math.max(0, age - SLAM) * 0.7) * Math.sin((age - SLAM) * 3.1) * Number(age > SLAM)) * carried, HEADING, pitch + rz * 0.6 * carried);
     if (this.propeller) this.propeller.rotation.x = time * 1.6 + Math.min(age, 3) * 9;
     if (this.dish) this.dish.rotation.y = time * 0.7;
+    this.skin.uWash.value = 0.62 * smooth(age, 0.6, 1.0) * (1 - 0.35 * smooth(age, 2.8, 3.6)) * (1 - smooth(age, 4.2, 8.4));   // das Wasser läuft in Schleiern von ihr herunter
     const slam = Math.max(0, age - SLAM + 0.15);
     this.wake.value.set(0.75 * smooth(age, 0.05, 0.6) * (1 - smooth(age, 0.7, 1.5)) - 0.35 * smooth(age, 1.4, 2.2) * (1 - smooth(age, 2.4, 3.2)), slam * 2.4 + 0.4 + Math.max(0, age - 0.6) * 0.35, Math.min(1, slam * 3) * Math.exp(-slam * 0.42), smooth(age, 0.3, 1.0) * (0.62 + 0.38 * smooth(slam, 0, 0.4)) * Math.exp(-slam * 0.17));
     // Die Drohne schießt daneben hoch und schaukelt dann
@@ -268,11 +289,44 @@ export class Horizon {
     g.visible = age > POP - 0.3;
     this.drone.beacon.visible = Math.sin(time * 4) > 0.4;
     this.drone.propeller.rotation.z = time * 2;
-    // Der Blick wartet dicht über dem Wasser, zuckt beim Aufschlag und hebt sich dann langsam. Hochkant braucht es mehr Abstand
-    const t = Math.min(1, age / 10), far = Math.max(1, 1.5 / aspect), c = this.camera, ease = t * t * (3 - 2 * t), jolt = Math.exp(-slam * 2.6) * Number(slam > 0) * 0.07;
-    c.aspect = aspect;
-    c.position.set(3.4 - ease * 2.4 + Math.sin(age * 41) * jolt, 1.05 + ease * 1.75 + swell(2, 11, time) * 0.5 + Math.sin(age * 47 + 1) * jolt, (11.6 + ease * 1.2) * far);
-    c.lookAt(0.25 - ease * 0.3, 0.95 - ease * 0.05 + 0.5 * (1 - smooth(age, 1.8, 3.4)), 0);
+    this.crew(time, now);
+    this.arrive(time, now);
+    this.film(time, now, age, aspect, slam);
+  }
+
+  /** Die Luke geht auf, du kletterst hoch, schaust dich um und siehst das Schiff */
+  crew(time, now) {
+    const { diver, lid } = this, out = smooth(now, ...OUT), open = smooth(now, ...OPEN), found = smooth(now, 13.9, 14.7), wave = smooth(now, OVER.ship + 1.6, OVER.ship + 2.4);
+    if (lid) swing(lid, open + 0.035 * Math.sin(open * Math.PI * 3) * open);
+    diver.group.visible = Boolean(lid) && out > 0;
+    const look = 0.55 * Math.sin(Math.max(0, now - 12.4) * 1.25) * smooth(now, 12.4, 13.0) * (1 - found);
+    diver.group.position.set(HATCH[0], 1.24 + 0.335 * out + 0.012 * Math.sin(out * 14) * (1 - out), 0.015);
+    diver.group.rotation.set(0, AFT * found + 0.35 * (1 - found), 0);   // erst zur Sonne im Rücken der Drohne, dann zum Schiff
+    diver.pose(time, { rest: smooth(now, 11.7, 12.6), wave, yaw: look + 0.25 * found * (1 - wave), nod: 0.45 * (1 - smooth(now, 11.4, 12.6)) - 0.16 * smooth(now, 12.3, 13.1) * (1 - found) });
+  }
+
+  /** Das Schiff kommt vom Horizont, schräg auf uns zu */
+  arrive(time, now) {
+    const { group, radar } = this.vessel, on = now >= OVER.ship, gone = 14 * (1 - Math.exp((OVER.ship - now) / 17)), turn = -0.60, x = -20.4 + Math.cos(turn) * gone, z = -31.0 - Math.sin(turn) * gone;
+    group.visible = on; radar.rotation.y = time * 1.4;
+    group.position.set(x, 0.05 + swell(x, z, time) * 0.35, z); group.rotation.set(Math.sin(time * 0.52) * 0.016, turn, Math.sin(time * 0.61 + 1) * 0.013, 'YXZ');
+    this.course.value.set(x, z, turn, Number(on));
+  }
+
+  film(time, now, age, aspect, slam) {
+    const c = this.camera, far = Math.max(1, 1.5 / aspect), jolt = Math.exp(-slam * 2.6) * Number(slam > 0) * 0.07, rock = swell(2, 11, time) * 0.5;
+    c.aspect = aspect; c.fov = 34;
+    if (now < OVER.near) {   // dicht über dem Wasser, zuckt beim Aufschlag
+      const t = now / OVER.near, ease = t * t * (3 - 2 * t);
+      c.position.set(3.9 - ease * 1.6, 0.85 + ease * 0.55 + rock, (11.9 - ease * 1.2) * far); c.position.x += Math.sin(now * 41) * jolt; c.position.y += Math.sin(now * 47 + 1) * jolt;
+      c.lookAt(0.25 - ease * 0.2, 1.0 + 0.55 * smooth(age, 0.3, 1.5) * (1 - smooth(age, 1.9, 3.2)), 0);
+    } else if (now < OVER.ship) {   // auf Augenhöhe am Turm, die Kamera schwimmt ein Stück mit
+      const t = (now - OVER.near) / (OVER.ship - OVER.near), ride = this.boat.position.y * 0.7;
+      c.fov = 30; c.position.set(2.75 - 0.95 * t, 2.12 + 0.10 * t + ride, (3.55 - 0.35 * t) * Math.max(1, 1.1 / aspect)); c.lookAt(0.42, 1.74 + 0.06 * t + ride, 0);
+    } else {   // hinter dir: das Meer, die Sonne und das Schiff
+      const t = Math.min(1, (now - OVER.ship) / (OVER.end - OVER.ship)), ease = t * (2 - t);
+      c.position.set(1.5 + 0.5 * ease, 2.35 + 0.45 * ease + rock * 0.3, (6.6 + 2.0 * ease) * Math.max(1, 1.45 / aspect)); c.lookAt(-1.75 - 0.15 * ease, 1.95, -1.5);
+    }
     c.updateProjectionMatrix();
     this.sky.position.copy(c.position);
   }

@@ -36,11 +36,11 @@ export class Surroundings {
   constructor(scene, environment, post, sky, sun) {
     Object.assign(this, { scene, environment, post, sky, sun, index: null, part: null, mark: null, t: 1, murk: 0, light: null });
     this.now = structuredClone(SEAS[0]);
-    this.marks = LANDMARKS.map((mark) => this.build(mark));
+    this.marks = LANDMARKS.map((mark) => Object.assign(this.build(mark), { sight: mark.sight }));
     this.apply();
   }
 
-  build({ make, at: [x, z], turn, size, height, solid }) {
+  build({ make, at: [x, z], turn, size, height, keep: [high, wide, deep, dx, dz] }) {
     const group = new T.Group(), env = this.environment;
     const materials = { rust: env.rust, steel: env.steel, light: env.light, coral: env.coral, stone: this.stone ??= seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), env.stone) };
     for (const [name, parts] of Object.entries(make())) group.add(new T.Mesh(T.mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g))), materials[name]));
@@ -49,8 +49,8 @@ export class Surroundings {
     group.scale.setScalar(size);
     group.visible = false;
     env.group.add(group);
-    const ground = env.height(x, z), block = solid && { at: [x, ground, z], r: solid, k: 0 };
-    if (block) env.solids.push(block);
+    const ground = env.height(x, z), block = { at: [x + dx, ground, z + dz], r: [wide, high, deep], k: 0 };   // Tiere schwimmen darum herum
+    env.solids.push(block);
     return { group, ground, height: height * size, up: 0, block };
   }
 
@@ -63,6 +63,8 @@ export class Surroundings {
     this.index = index;
     this.goal = seaAt(part);
     this.mark = LANDMARKS.findIndex(({ from, to = 99 }) => chapter >= from && chapter < to);
+    this.marks.forEach((m, i) => { m.block.on = i === this.mark; });
+    this.environment.replan();
     this.environment.flourish(part);
     this.from = structuredClone(this.now);
     this.t = first ? 1 : 0;
@@ -101,7 +103,7 @@ export class Surroundings {
       const goal = Number(i === this.mark);
       if (m.up !== goal && !(goal && busy)) m.up = reduced ? (this.t > 0.5 ? goal : m.up) : T.MathUtils.clamp(m.up + (goal ? dt : -dt) / RISE, 0, 1);
       m.group.visible = m.up > 0;
-      if (m.block) m.block.k = m.up;
+      m.block.k = m.up;
       m.group.position.y = m.ground - m.height * (1 - T.MathUtils.smootherstep(m.up, 0, 1));
     });
   }

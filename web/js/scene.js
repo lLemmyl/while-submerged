@@ -1,22 +1,25 @@
 // Spielfeld, Drohnen, Effekte, Kamera und Rendering.
-import { Governor, guess, software } from './governor.js';
+import { Lens } from './lens.js';
+import { Coarse } from './coarse.js';
+import { Governor, guess, software, TRIM } from './governor.js';
 import { tr } from './lang.js';
 import * as T from '../vendor/three.js';
 import { Ascent } from './ascent.js';
 import { Environment } from './environment.js';
-import { Horizon } from './horizon.js';
-import { beaconBody, cornerPost, createDrone, crystalGeometry, dress, drillBit, drillBody, drillCore, droneDetails, hullColor, musselShell, noduleGeometry, random, weld }
+import { Horizon, OVER } from './horizon.js';
+import { beaconBody, cornerPost, createDrone, crystalGeometry, dress, drillBit, drillBody, drillCore, droneDetails, hullColor, noduleGeometry, random, weld }
   from './models.js';
 import { Particles } from './particles.js';
 import { Post } from './post.js';
-import { BASE, RAY_VERTEX, RING_FRAGMENT, SUN, TILE, WATER, seaMaterial, uniforms }
+import { CRYSTAL, BASE, RAY_VERTEX, RING_FRAGMENT, SUN, TILE, WATER, seaMaterial, frugal, uniforms }
   from './shaders.js';
 import { CHAPTERS } from './meridian.js';
 import { Residents } from './residents.js';
-import { LANDINGS } from './station.js';
+import { Studio } from './studio.js';
 import { Surroundings } from './surroundings.js';
 import { bakeTextures } from './textures.js';
 import { Visitors } from './visitors.js';
+import { DEEP, LOW, PEARL, pearlMaterial, shellBowl, shellLid, shellMaterial, shellTone } from './shell.js';
 import { Wonders } from './wonders.js';
 
 export const FREQ_COLORS = ['#ffffff', '#ff5fa2', '#4f9dff', '#4fe38a', '#ffc53d'];
@@ -29,17 +32,18 @@ const QUALITY = {
 };
 const clamp = T.MathUtils.clamp, damp = T.MathUtils.damp;
 const matrix = new T.Matrix4(), quaternion = new T.Quaternion(), euler = new T.Euler();
-const vector = new T.Vector3(), size3 = new T.Vector3(), color = new T.Color();
+const vector = new T.Vector3(), eyeAt = new T.Vector3(), size3 = new T.Vector3(), color = new T.Color();
 /** Größe der Umgebung zu einem Feld mit s Feldern Kantenlänge */
 const envScale = (s) => Math.max(0.6, (s + 1.2) / 7.9);
 const freqColors = FREQ_COLORS.map((c, i) => new T.Color(i ? c : '#b3c9d8'));   // reines Weiß würde im Licht der Lampe ausbrennen
-const SMALL = new T.Color('#2f8fb0'), LARGE = new T.Color('#ff7fa8');   // Muscheln nach Größe
 // Temperatur des Bohrers: türkis, grün, orange, rot. Hell genug zum Leuchten, aber nie weiß
 const HEAT = [[0, 0.01, 0.44, 0.52], [30, 0.10, 0.58, 0.10], [58, 1.10, 0.46, 0.015], [82, 1.90, 0.16, 0.012], [100, 2.2, 0.045, 0.012]];
 const heatColor = (heat, out) => {
   const i = Math.max(1, HEAT.findIndex(([h]) => heat <= h)), [h0, ...a] = HEAT[i - 1], [h1, ...b] = HEAT[i], t = (heat - h0) / (h1 - h0);
   return out.setRGB(...a.map((v, k) => v + (b[k] - v) * t));
 };
+
+const OVERLOAD = 14;   // Millisekunden je Bild: Braucht die Grafikkarte länger, ist sie es, die bremst
 
 /** Misst, wie lange die Grafikkarte für ein Bild braucht. Kann das Gerät das nicht, bleibt ms leer. */
 class Stopwatch {
@@ -91,8 +95,8 @@ class Batch {
 
   begin() { this.n = 0; }
 
-  add(x, y, z, rx, ry, rz, sx, sy, sz, tint) {
-    matrix.compose(vector.set(x, y, z), quaternion.setFromEuler(euler.set(rx, ry, rz)), size3.set(sx, sy, sz));
+  add(x, y, z, rx, ry, rz, sx, sy, sz, tint, order = 'XYZ') {
+    matrix.compose(vector.set(x, y, z), quaternion.setFromEuler(euler.set(rx, ry, rz, order)), size3.set(sx, sy, sz));
     this.mesh.setMatrixAt(this.n, matrix);
     tint.toArray(this.mesh.instanceColor.array, this.n * 3);
     this.n++;
@@ -118,9 +122,10 @@ export class Scene {
     this.glow = new Float32Array(CELLS);
     this.rings = [];
     this.hover = null;
+    this.refills = new Map();   // Felder, die der Server gleich wieder gefüllt hat, siehe refill()
     this.orbit = { yaw: 0, pitch: 0.6, zoom: 1, goalYaw: 0, goalPitch: 0.6, goalZoom: 1, own: false };   // own: Der Spieler hat den Blick selbst gedreht
     this.free = { x: 0, y: 90, w: 700, h: 600 };
-    this.distance = 26;
+    this.distance = 26; this.warming = 0; this.pending = false; this.prepared = new Set();
     this.span = 3;
     this.intro = 1;
     this.surface = 0;            // Sekunden seit Beginn des Auftauchens, 0 = gerade nicht, siehe ascent.js
@@ -168,7 +173,7 @@ export class Scene {
     this.residents = new Residents(this.environment, this.visitors.turtle);
     this.wonders = new Wonders(this.environment, this.particles);
     this.setQuality('auto');
-    this.controls(canvas);
+    this.lens = new Lens(this, canvas);
     // Gleich neu zeichnen, sonst blitzt ein leeres Bild auf
     new ResizeObserver(() => { this.resize(); if (this.state && this.ready) this.draw(); }).observe(canvas);
   }
@@ -228,19 +233,12 @@ export class Scene {
     this.bulbs = new Batch(this.scene, bulb(0.05), new T.MeshBasicMaterial({ vertexColors: true }), CELLS, false);
     this.crystals = new Batch(this.scene, crystalGeometry(), seaMaterial(standard({ vertexColors: true, roughness: 0.12,
       metalness: 0.05, flatShading: true, envMapIntensity: 2.2 }), { caustics: '0.3',
-      fragment: `vec3 eye = normalize(vViewPosition); float rim = pow(clamp(1.0 - abs(dot(normalize(normal), eye)), 0.0, 1.0), 2.0);
-        vec3 deep = refract(-eye, normalize(normal), 0.65);   // Schlieren im Inneren wandern mit dem Blickwinkel
-        float vein = texture2D(tRock, vWorld.xy * 0.45 + deep.xy * 0.22).b * texture2D(tRock, vWorld.zy * 0.3 - deep.yx * 0.3).b;
-        totalEmissiveRadiance += vColor.rgb * (0.06 + rim * 0.42 + vein * vein * 0.8);` }), CELLS);
-    this.shells = new Batch(this.scene, musselShell(), seaMaterial(standard({ vertexColors: true, roughness: 0.34,
-      envMapIntensity: 0.55, side: T.DoubleSide }), { caustics: '0.6', relief: true, fragment: /* glsl */`
-        { float v = clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);   // Perlmutt schillert innen
-          vec3 sheen = 0.5 + 0.5 * cos(6.28318 * (vec3(0.0, 0.33, 0.67) + v * 1.3 + vWorld.x * 0.35));
-          diffuseColor.rgb *= 0.75 + 0.45 * sheen;
-          vec2 r = rockRelief(vWorld * 1.3, nw, 0.25); diffuseColor.rgb *= 0.75 + 0.4 * r.x;
-          totalEmissiveRadiance += vColor.rgb * (0.05 + 0.22 * pow(1.0 - v, 2.0)); }` }), CELLS);
-    this.pearls = new Batch(this.scene, new T.SphereGeometry(0.085, 20, 14),
-      new T.MeshStandardMaterial({ roughness: 0.12, metalness: 0.25, envMapIntensity: 5 }), CELLS);
+      fragment: CRYSTAL }), CELLS);
+    const clam = shellMaterial();
+    this.shells = new Batch(this.scene, shellBowl(), clam, CELLS);
+    this.lids = new Batch(this.scene, shellLid(), clam, CELLS);   // eigene Deckel, weil sie sich öffnen und schließen
+    this.pearls = new Batch(this.scene, new T.SphereGeometry(0.092, 24, 16), pearlMaterial(), CELLS);
+    this.gape = new Float32Array(CELLS);   // wie weit jede Muschel gerade offen ist
     const base = this.base = new T.Mesh(new T.RoundedBoxGeometry(1, 0.34, 1, 3, 0.03),
       seaMaterial(standard({ color: '#1a2a33', roughness: 0.5, metalness: 0.65 }), BASE));
     base.receiveShadow = base.castShadow = true;
@@ -260,7 +258,8 @@ export class Scene {
   // --------------------------------------------------------------- Qualität
   /** "auto" sucht selbst die beste Stufe, saved ist die vom letzten Mal. */
   setQuality(name, saved) {
-    this.governor = new Governor(name, devicePixelRatio || 1, saved ?? guess(this.gpu));
+    this.quality = name; this.density = devicePixelRatio;
+    this.governor = new Governor(name, devicePixelRatio || 1, saved ?? guess(this.gpu), software(this.gpu));
     this.applyQuality();
   }
 
@@ -274,47 +273,65 @@ export class Scene {
       this.ring(0, 0, 0, color, 0.01, 0.01);
       this.rings[0].active = this.rings[0].mesh.visible = false;
     }
-    const first = this.compile(this.level).then(() => { this.ready = true; });
+    const first = this.compile(this.level).then(() => { this.ready = true; this.prepared.add(this.level); });
     // Die anderen Stufen erst, wenn das Bild schon läuft: Gleichzeitig übersetzt, würden sie es aufhalten
     first.then(() => new Promise((done) => { setTimeout(done, 4000); })).then(async () => {
-      for (const level of Object.keys(QUALITY)) if (level !== this.level) await this.compile(level);
+      this.warming = performance.now() + 15000;   // Solange sagt ein Ruckeln nichts über die Grafikkarte, siehe adapt
+      for (const level of Object.keys(QUALITY)) await this.prepare(level);
+      this.warming = 0;
     });
     return first;
+  }
+
+  /** Bereitet eine andere Stufe einmal vor. Wer sie inzwischen haben will, bekommt sie, sobald sie fertig ist. */
+  prepare(level) {
+    if (this.prepared.has(level)) return null;
+    return (this.preparing ??= {})[level] ??= this.compile(level).then(() => { this.prepared.add(level); if (this.governor.level === level) { this.applyQuality(); this.onQuality?.(this.governor); } });
   }
 
   /**
    * Legt die Shader einer Stufe in kleinen Portionen an, damit kein Bild hängt, und wartet, bis der Browser sie
    * nebenbei übersetzt hat. Die Stufe gilt dafür nur kurz, danach wird wieder mit der aktuellen gezeichnet.
    */
-  async compile(level, scene = this.scene, camera = this.camera) {
+  async compile(level, scene = this.scene, camera = this.camera, calm = level !== this.level) {
     const r = this.renderer, q = QUALITY[level], programs = new Set(), objects = [], post = this.post.materials(q);
+    const parallel = Boolean(r.extensions.get('KHR_parallel_shader_compile'));
     const sample = this.sample ??= createDrone(0).group;   // Drohnen kommen erst später dazu
     for (const root of scene === this.scene ? [scene, sample] : [scene]) root.traverse((o) => { if (o.material) objects.push(o); });
     // Danach muss jedes Material wieder die eigene Fassung bekommen. Materialien ohne Licht merken von selbst nicht, dass sie die
     // einer anderen Stufe haben, und das nächste Bild stünde, bis die übersetzt ist
     const add = (materials) => { for (const m of materials) { programs.add(r.properties.get(m).currentProgram); if (level !== this.level) m.needsUpdate = true; } };
+    // Auf eine Stufe, die gerade jemand haben will, warten die anderen
+    const wanted = () => this.pending && this.governor.level === level;
     for (let i = 0, k = 0; i < objects.length || k < post.length;) {
-      const shadows = r.shadowMap.enabled, end = performance.now() + 6;
-      r.shadowMap.enabled = this.sun.castShadow = q.shadow > 0;
+      while (this.pending && calm && !wanted() && level !== this.level) await new Promise((done) => { setTimeout(done, 50); });
+      const shadows = r.shadowMap.enabled, end = performance.now() + (calm && !wanted() ? 3 : 6);
+      r.shadowMap.enabled = this.sun.castShadow = q.shadow > 0; frugal.on = level === 'low';
       try {
         while (i < objects.length && performance.now() < end) add(r.compile(objects[i++], camera, scene));
         while (k < post.length && performance.now() < end) add(this.post.prepare(post[k++]));
       } finally {
-        r.shadowMap.enabled = this.sun.castShadow = shadows;
+        r.shadowMap.enabled = this.sun.castShadow = shadows; frugal.on = this.level === 'low';
       }
       await new Promise((done) => { setTimeout(done); });
+      // Wartet noch niemand darauf, übersetzt der Browser immer nur wenige zugleich. Sonst belegt er alle Kerne, und das Bild steht
+      while (calm && parallel && [...programs].filter((p) => p?.program && !p.isReady()).length > (wanted() ? 6 : 2)) await new Promise((done) => { setTimeout(done, 15); });
     }
     // Ohne diese Erweiterung kann der Browser nicht nebenbei übersetzen. Dann geschieht es eben beim ersten Bild.
-    if (!r.extensions.get('KHR_parallel_shader_compile')) return;
+    if (!parallel) return;
     // p.program fehlt, wenn der Shader inzwischen weggeräumt ist, etwa nach einem übersprungenen Film. Der würde nie mehr fertig
     while (![...programs].every((p) => !p?.program || p.isReady())) await new Promise((done) => { setTimeout(done, 25); });
   }
 
   applyQuality() {
-    const { level, ratio } = this.governor, q = QUALITY[level];
+    const { level, ratio, trim } = this.governor, q = QUALITY[level], less = TRIM[trim];
+    // Noch nicht vorbereitet: Bis es so weit ist, läuft das Bild wie bisher weiter, statt stillzustehen
+    this.pending = this.ready && this.level !== level && !this.prepared.has(level) && Boolean(this.renderer.extensions.get('KHR_parallel_shader_compile'));
+    if (this.pending) { this.prepare(level); return; }
     if (this.level !== level) {
       this.level = level;
-      this.environment.lush = { low: 0.42, medium: 0.7 }[level] ?? 1;
+      this.environment.meridian.cheap = level === 'low';
+      frugal.on = level === 'low';
       this.renderer.shadowMap.enabled = this.sun.castShadow = q.shadow > 0;
       this.turn = 0;
       if (q.shadow) {
@@ -325,6 +342,9 @@ export class Scene {
       for (const root of [this.scene, this.horizon?.scene]) root?.traverse((o) => { if (o.material?.isMeshStandardMaterial) o.material.needsUpdate = true; });
       this.post.configure(q);
     }
+    (this.coarse ??= new Coarse(this.scene)).set(less.dots);
+    uniforms.uFine.value = less.fine;
+    Object.assign(this.environment, { lush: ({ low: 0.42, medium: 0.7 }[level] ?? 1) * less.lush, reach: less.reach, crowd: less.crowd });
     this.ratio = ratio;
     this.resize();
   }
@@ -343,55 +363,25 @@ export class Scene {
 
   /** Passt die Grafik an den Rechner an, siehe governor.js. */
   adapt(dt) {
-    if (document.hidden || !this.governor.step(dt, this.timer.ms)) return;
+    // Auf einem anderen Bildschirm (oder nach dem Zoomen der Seite) hat ein Punkt andere Bildpunkte. Dann sofort so fein zeichnen, wie er zeigen kann
+    if (devicePixelRatio !== this.density) { this.setQuality(this.quality, this.governor.id); this.timer.ms = null; return; }
+    // Während im Hintergrund vorbereitet wird, sagt ein Ruckeln nichts. Braucht die Grafikkarte selbst zu lange, dagegen schon
+    if (document.hidden || this.pending || (dt < 0.25 && performance.now() < this.warming && !(this.timer.ms > OVERLOAD)) || !this.governor.step(dt, this.timer.ms)) return;
     this.applyQuality();
     this.timer.ms = null;
     this.onQuality?.(this.governor);
   }
 
   // ----------------------------------------------------------------- Kamera
-  controls(canvas) {
-    let drag = null, pinch = null;
-    const fingers = new Map();   // zwei Finger zoomen
-    const gap = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
-    canvas.addEventListener('pointerdown', (e) => {
-      if (e.pointerType === 'touch') fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      if (fingers.size === 2) { pinch = { gap: gap(), zoom: this.orbit.goalZoom }; drag = null; return; }
-      drag = { x: e.clientX, y: e.clientY, yaw: this.orbit.goalYaw, pitch: this.orbit.goalPitch };
-      canvas.setPointerCapture(e.pointerId);
-    });
-    canvas.addEventListener('pointermove', (e) => {
-      this.pointer = { x: e.clientX, y: e.clientY };
-      if (fingers.has(e.pointerId)) fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      if (pinch && fingers.size === 2) {
-        this.orbit.goalZoom = clamp(pinch.zoom * pinch.gap / Math.max(1, gap()), this.mode === 'photo' ? 0.2 : 0.45, 1.8);
-        return;
-      }
-      if (!drag) return;
-      this.orbit.own = true;
-      this.orbit.goalYaw = drag.yaw - (e.clientX - drag.x) * 0.006;
-      this.orbit.goalPitch = clamp(drag.pitch + (e.clientY - drag.y) * 0.005, this.mode === 'photo' ? 0.08 : 0.28, 1.45);
-    });
-    const stop = (e) => { fingers.delete(e.pointerId); drag = pinch = null; };
-    canvas.addEventListener('pointerup', stop);
-    canvas.addEventListener('pointercancel', stop);
-    canvas.addEventListener('pointerleave', () => { this.pointer = null; });
-    canvas.addEventListener('wheel', (e) => {
-      e.preventDefault();
-      this.orbit.goalZoom = clamp(this.orbit.goalZoom * Math.exp(e.deltaY * 0.0012), this.mode === 'photo' ? 0.2 : 0.45, 1.8);
-    }, { passive: false });
-    canvas.addEventListener('dblclick', () => (this.mode === 'photo' ? this.framePhoto() : this.lookHome()));
-  }
-
   /** Zurück zum gewohnten Blick auf das Feld */
-  lookHome() { Object.assign(this.orbit, { goalYaw: 0, goalPitch: this.frameField().pitch, goalZoom: 1, own: false }); }
+  lookHome() { Object.assign(this.orbit, { goalYaw: 0, goalPitch: this.frameField().pitch, goalZoom: 1, own: false }); this.lens.home(); }
 
   /**
    * Der gewohnte Blick im Spiel: das Feld so groß wie möglich und dahinter, frei von den Schildern der Rohstoffe, die Meridian mit
    * ihrem Turm. Wird der Platz knapp, schaut die Kamera etwas flacher, dann rücken die beiden zusammen.
    */
   frameField() {
-    const { width: w, height: h, free: f } = this, n = this.state?.size ?? 3, key = [w, h, f.x, f.y, f.w, f.h, n, this.state?.stands != null].map(Math.round).join();
+    const { width: w, height: h, free: f } = this, n = this.state?.size ?? 3, key = [w, h, f.x, f.y, f.w, f.h, f.dial ?? 0, n, this.state?.stands != null, this.environment.meridian.z * 10].map(Math.round).join();
     if (this.fit?.key === key) return this.fit;
     const c = new T.PerspectiveCamera(this.camera.fov, w / h, 0.5, 500), v = new T.Vector3(), half = n / 2, k = envScale(n), high = [this.environment.meridian.tower, ...(this.state?.stands != null ? [this.environment.summit] : [])];
     const at = (x, y, z) => { v.set(x, y, z).project(c); return [(v.x + 1) / 2 * w, (1 - v.y) / 2 * h]; }, left = f.x - 10, right = f.x + f.w + 10, top = f.y + 5;
@@ -406,16 +396,18 @@ export class Scene {
         c.updateMatrixWorld();
         const back = at(half, 0, -half), front = at(half, 0, half), rim = at(half + 0.34, -0.4, half + 0.34), other = at(-half - 0.34, -0.4, half + 0.34);
         // Vorn liegt die Uhr über dem Rahmen des Felds, aber nie über einem Feld
-        const shift = Math.min(f.y + f.h - 28 - front[1], f.y + f.h + 8 - rim[1]), okay = other[0] > left && rim[0] < right && high.every(([bx, by, bz]) => at(bx * k, by * k, bz * k)[1] + shift > top);
-        if (okay) { far = d; view = { key, pitch, distance: d, middle: h / 2 + shift, score: (back[0] - f.x - f.w / 2 + front[0] - f.x - f.w / 2) * (front[1] - back[1]) }; } else near = d;
+        // Und die Stromanzeige rechts unten verdeckt kein Feld: Dafür rückt alles etwas nach links
+        const shift = Math.min(f.y + f.h - 28 - front[1], f.y + f.h + 8 - rim[1]), side = f.dial ? Math.max(0, front[0] - f.dial) : 0, okay = other[0] - side > left && rim[0] < right && high.every(([bx, by, bz]) => at(bx * k, by * k, bz * k)[1] + shift > top);
+        if (okay) { far = d; view = { key, pitch, distance: d, middle: h / 2 + shift, side, score: (back[0] - f.x - f.w / 2 + front[0] - f.x - f.w / 2) * (front[1] - back[1]) }; } else near = d;
       }
       if (view && view.score > (best?.score ?? 0)) best = view;
     }
-    return (this.fit = best ?? { key, pitch: 0.6, distance: n * 2.4 + 2, middle: f.y + f.h / 2 });
+    return (this.fit = best ?? { key, pitch: 0.6, distance: n * 2.4 + 2, middle: f.y + f.h / 2, side: 0 });
   }
 
   /** Erster Blick im Fotomodus: Farm, Drohne und Meridian ganz im Bild, bei jeder Feldgröße und Fensterform. Danach dreht man sich um dieselbe Mitte. */
   framePhoto() {
+    this.resize();   // das Bild ist jetzt so groß wie das Fenster
     const boat = this.environment.meridian.boat, half = this.state.size / 2 + 0.3, points = [];
     boat.updateWorldMatrix(true, true);
     const b = new T.Box3().setFromObject(boat), low = -1 + 2 * 78 / this.height;   // unten liegt die Leiste mit den Knöpfen
@@ -433,7 +425,7 @@ export class Scene {
       c.updateMatrixWorld();
       if (points.every((p) => { v.set(...p).project(c); return Math.abs(v.x) < 0.93 && v.y < 0.9 && v.y > low && v.z < 1; })) break;
     }
-    this.far = d;
+    this.far = d; this.lens.frame(middle);
     Object.assign(this.orbit, { goalYaw: yaw, goalPitch: pitch, goalZoom: 1 });
   }
 
@@ -455,11 +447,13 @@ export class Scene {
     this.intro = damp(this.intro, 0, 1.5, dt);
     const sway = this.reduced ? 0 : 1;
     const yaw = o.yaw + Math.sin(time * 0.11) * 0.035 * sway + this.intro * 1.1;
-    const pitch = clamp(o.pitch + Math.sin(time * 0.17) * 0.012 * sway - this.intro * 0.45, 0.08, 1.5);
+    const pitch = clamp(o.pitch + Math.sin(time * 0.17) * 0.012 * sway - this.intro * 0.45, this.mode === 'photo' ? -0.55 : 0.08, 1.5);
     const d = this.distance * o.zoom * (1 + this.intro * 0.9);
     this.camera.position.set(Math.sin(yaw) * Math.cos(pitch) * d, Math.sin(pitch) * d,
       Math.cos(yaw) * Math.cos(pitch) * d);
     vector.set(0, 0, 0);
+    const free = this.mode === 'photo' && this.framed > 0.97;   // im Fotomodus geht man frei umher, siehe lens.js
+    if (this.mode === 'photo') this.lens.walk(dt, this.look); else this.lens.drift(dt, vector);
     if (this.look && this.framed > 0.001) { size3.copy(this.look).multiplyScalar(this.framed); vector.add(size3); this.camera.position.add(size3); }
     // Im Hauptmenü gleitet die Kamera dicht über dem Grund am Wrack entlang
     this.cinema = this.reduced ? Number(this.mode === 'menu') : damp(this.cinema, this.mode === 'menu' ? 1 : 0, 2.4, dt);
@@ -470,36 +464,46 @@ export class Scene {
     const v = this.visit * this.visit * (3 - 2 * this.visit);
     if (v > 0.001) {
       // So weit weg, dass die ganze Station in jedes Fenster passt
-      const [sx, sy, sz] = this.environment.summit, away = Math.max(2.05 / Math.tan(this.camera.fov * Math.PI / 360), 3.9 / Math.tan(this.camera.fov * Math.PI / 360) / (w / h)), a = -0.44 + 0.08 * Math.sin(time * 0.10) * sway;
-      this.camera.position.lerp(size3.set((sx + Math.sin(a) * away) * z, (sy + 0.3) * z, (sz + Math.cos(a) * away) * z), v);
-      vector.lerp(size3.set(sx * z, (sy - 1.05) * z, sz * z), v);
+      const [sx, sy, sz] = this.environment.summit, away = Math.max(2.05 / Math.tan(this.camera.fov * Math.PI / 360), 4.25 / Math.tan(this.camera.fov * Math.PI / 360) / (w / h)), a = -0.44 + 0.08 * Math.sin(time * 0.10) * sway;
+      this.camera.position.lerp(size3.set((sx + 0.22 + Math.sin(a) * away) * z, (sy + 1.0) * z, (sz + Math.cos(a) * away) * z), v);
+      vector.lerp(size3.set((sx + 0.22) * z, (sy - 1.12) * z, sz * z), v);
     }
     this.peek = damp(this.peek, Number(this.glance > 0), this.glance > 0 ? 2.1 : 3.4, dt);
     const g = this.peek * this.peek * (3 - 2 * this.peek);
     if (g > 0.001) {
-      this.camera.position.lerp(size3.set((this.environment.meridian.focus[0] * 0.8 + 1.3) * z, 4.8 * z, (this.environment.meridian.focus[2] + 9.6) * z), g);
+      this.camera.position.lerp(size3.set((this.environment.meridian.focus[0] * 0.8 + 1.3) * z, (4.8 + this.environment.meridian.far * 0.35) * z, (this.environment.meridian.focus[2] + 9.6 + this.environment.meridian.far) * z), g);
       vector.lerp(size3.fromArray(this.environment.meridian.focus).multiplyScalar(z), g);
     }
     if (this.surface) this.ascent.film(this.surface, z, w / h, this.camera.position, vector);
+    const yard = this.assembly?.film(z, w / h, this.camera.position, vector) ?? 0;   // der Bau der Station: ebenso
     const film = this.prologue?.active ? this.prologue.film(z, w / h, this.camera.position, vector) : 0;   // 1: Der Film bestimmt den Blick, 0: wieder wie immer
-    if (this.surface < 5 && !film) {   // um Felsen herum, aber weich, damit es beim Drehen nie ruckt
+    if (free) { this.lens.clear(this.camera.position, dt, vector); this.aside = null; }
+    else if (this.surface < 2.4 && !film) {   // um Felsen herum, aber weich, damit es beim Drehen nie ruckt
       const p = this.camera.position, raw = p.toArray();
       this.environment.keepClear(p);
-      const goal = p.toArray().map((q, k) => q - raw[k]);
+      const goal = p.toArray().map((q, k) => (q - raw[k]) * (1 - yard));
       this.aside = this.aside ? this.aside.map((q, k) => damp(q, goal[k], 7, dt)) : goal;
       p.fromArray(raw.map((q, k) => q + this.aside[k]));
     }
     this.camera.lookAt(vector);
-    const mx = f.x + f.w / 2, own = Math.max(this.turned, e, this.framed), my = fit.middle + (f.y + f.h / 2 + (1 - e) * h * 0.022 - fit.middle) * own;
+    const own = Math.max(this.turned, e, this.framed), mx = f.x + f.w / 2 - fit.side * (1 - own), my = fit.middle + (f.y + f.h / 2 + (1 - e) * h * 0.022 - fit.middle) * own;
     this.middle ??= [mx, my];
     this.middle = [damp(this.middle[0], mx, 5, dt), damp(this.middle[1], my, 5, dt)];
     // Im Hauptmenü rückt das Bild nach rechts, damit die Drohne nicht hinter Titel und Knöpfen schwebt. In schmalen Fenstern mehr
     this.camera.setViewOffset(w, h, w / 2 - this.middle[0] - e * w * clamp(0.13 + (1366 - w) * 0.00022, 0.13, 0.24), h / 2 - this.middle[1], w, h);
-    this.scene.fog.density = (0.4 / (d + 5)) * (1 - e) + e * 0.030 / z;
+    if (this.mode === 'play' && !(e > 0.01 || v > 0.01 || g > 0.01 || film)) this.lens.follow(); else this.lens.hold = null;
+    const close = free ? 1 - T.MathUtils.smoothstep(this.lens.sharp / this.far, 0.35, 0.85) : 0;   // je näher man etwas ist, desto mehr zählt nur noch das
+    this.shut = damp(this.shut ?? 0, close, 4, dt); this.camera.near = 0.5 - Math.max(0.44 * this.shut, 0.3 * yard); this.camera.updateProjectionMatrix();
+    this.scene.fog.density = (0.4 / (Math.max(d, this.framed * (this.far ?? 0) * 0.6) + 5)) * (1 - e) + e * 0.030 / z;
     if (this.surface) this.scene.fog.density = T.MathUtils.lerp(this.scene.fog.density, 0.024 / z, T.MathUtils.smoothstep(this.surface, 0, 2));
     if (film) this.scene.fog.density = T.MathUtils.lerp(this.scene.fog.density, 0.026 / z, film);
     const mix = (a, b) => a + (b - a) * e;
-    if (this.surface || film > 0.5) this.post.focus(0, 1e3, 1); else this.post.focus(mix(d - s * 0.85 - 0.8, 1) * (1 - v), mix(d + s * 0.8 + 0.5, 21 * z) + v * 12 * z, mix(d * 1.1 + 3, 26 * z));
+    if (this.surface || film > 0.5) this.post.focus(0, 1e3, 1); else {
+      const off = Math.hypot(this.lens.aim.x, this.lens.aim.z), lens = [mix(d - s * 0.85 - 0.8 - off, 1) * (1 - v), mix(d + s * 0.8 + 0.5 + off, 21 * z) + v * 12 * z, mix(d * 1.1 + 3, 26 * z)];
+      if (this.shut > 0.001 && this.lens.sharp) { const at = this.lens.sharp, near = [at * 0.62 - 0.1, at * 1.45 + 0.5, at * 1.6 + 1.2]; lens.forEach((q, i) => { lens[i] = q + (near[i] - q) * this.shut; }); }
+      if (yard) this.assembly.lens.forEach((q, i) => { lens[i] += (q * z - lens[i]) * yard; });
+      this.post.focus(...lens);
+    }
     this.post.shared.uShafts.value = mix(clamp(9 / (d + 2), 0.2, 0.9), 0.75);
     const r = s * 0.8 + 2.2, c = this.sun.shadow.camera;
     this.sun.position.copy(SUN).multiplyScalar(r * 2.55);
@@ -543,6 +547,8 @@ export class Scene {
         this.kinds[i] = null;
       }
     }
+    this.seen = first ? state.time : this.state.time;   // bis hierhin war die Zeit schon zu sehen
+    if (first) this.refills.clear();
     this.state = { ...this.state, ...state };
     this.times.nodule = state.grow;   // das Upgrade „Nährstoffe“ verkürzt die Zeit
     if (this.clock === null) this.clock = state.time;
@@ -572,25 +578,18 @@ export class Scene {
     }
   }
 
-  /** Malt die erste Drohne aus der Nähe in ein anderes Bild. Sie steht dafür, wo sie gerade ist. */
-  portrait(target) {
-    const d = this.drones.get(0), c = this.camera, { height: h, width: w } = this.canvas;
-    if (!d || !this.state || this.above || !w || !h) return;
-    // Ausgeschnitten wird die Mitte. Der Abstand richtet sich danach, damit die Drohne in jedem Fenster ganz hineinpasst
-    const share = target.width / target.height, take = Math.min(w, h * share), away = 0.84 / (2 * Math.tan(c.fov * Math.PI / 360) * (take / share / h));
-    const a = d.yaw + 0.85, at = d.group.position;
-    c.clearViewOffset();
-    c.position.set(at.x + Math.sin(a) * 0.88 * away, at.y + 0.47 * away, at.z + Math.cos(a) * 0.88 * away);
-    vector.set(at.x, at.y + 0.02, at.z);
-    c.lookAt(vector);
-    this.post.focus(0, 1e3, 1);
-    const marks = [...this.drones.values()].map((one) => one.mark).filter((mark) => mark.visible);
-    for (const mark of marks) mark.visible = false;   // der Ring hilft beim Finden, hier läge er quer durchs Bild
-    this.draw();
-    for (const mark of marks) mark.visible = true;
-    target.getContext('2d').drawImage(this.canvas, (w - take) / 2, (h - take / share) / 2, take, take / share, 0, 0, target.width, target.height);
-    this.moveCamera(0, uniforms.uTime.value);   // gleich wieder das gewohnte Bild, sonst blitzt es kurz auf
-    this.draw();
+  /** Was vom Meer durchs Bullauge auf den Stahl fällt: Farbe, wie hell es draußen ist (1: heller Tag) und der Schein eines Ausbruchs */
+  seep() {
+    const { water, sun } = this.environment.life, top = Math.max(...water) ** 0.55, [r, g, b] = [0.16, 0.62, 0.70].map((v, i) => Math.min(1, v * water[i] ** 0.55 / top ** 0.6)), ember = Math.min(1, uniforms.uEmber.value.w / 3.2);
+    return { color: [r + (1 - r) * ember * 0.9, g + (0.42 - g) * ember * 0.9, b + (0.10 - b) * ember * 0.9], bright: clamp((0.3 * sun[0] + 0.6 * sun[1] + 0.1 * sun[2]) / 2.4, 0.12, 1.25), ember };
+  }
+
+  /** Zeigt die erste Drohne aus der Nähe in einem anderen Bild, solange das offen ist. null: wieder nur das Meer. Siehe studio.js */
+  portrait(canvas) {
+    this.studio?.close();
+    this.studio = canvas ? new Studio(this, canvas, this.reduced) : null;
+    this.due = 0;
+    return this.studio;
   }
 
   effect([kind, x, y, text, tint]) {
@@ -603,6 +602,7 @@ export class Scene {
       return;
     }
     const flash = kind === 'flash', amount = flash ? 12 : 9;
+    if (kind === 'gain' && text.startsWith('+')) this.refill(y * this.state.size + x);
     for (let i = 0; i < amount; i++) {
       const a = Math.random() * 6.283, s = 0.4 + Math.random() * (flash ? 1.8 : 0.9);
       this.particles.spawn(wx, 0.3, wz, Math.cos(a) * s, 0.8 + Math.random() * 1.6, Math.sin(a) * s,
@@ -619,6 +619,25 @@ export class Scene {
           0.42, 0.13, c.clone().multiplyScalar(3), 1);
       }
     }
+  }
+
+  /**
+   * Nach der allerersten Ernte ist das Feld für den Server sofort wieder reif, damit collect() in Mission 2 nicht ins Leere greift.
+   * Zu sehen ist es trotzdem richtig: Die Knollen sind weg, und erst wenn die Einführung zu Ende ist, wachsen neue nach.
+   */
+  refill(i) {
+    const [kind, t0] = this.state.cells[i];
+    this.refills.delete(i);
+    if (kind === 'n' && t0 < this.seen - 1 && this.state.time - t0 >= this.times.nodule - 0.01) this.refills.set(i, { at: performance.now() / 1000, from: null });
+  }
+
+  refilled(i, now) {
+    const r = this.refills.get(i);
+    if (!r) return 1;
+    if (r.from === null && (this.state.running ? now - r.at > 1.5 : now - r.at > 2.2 && !this.patient?.())) r.from = now;
+    const part = r.from === null ? 0 : (now - r.from) / 2.4;
+    if (part >= 1) this.refills.delete(i);
+    return Math.min(1, part);
   }
 
   ring(x, y, z, tint, size, life, delay = 0) {
@@ -650,7 +669,7 @@ export class Scene {
       else if (dt >= 0.03) this.quick = 0;
     }
     if (this.governor.tired && now < this.resume) return;
-    const hidden = this.cover > 1, rate = hidden ? 10 : this.cover ? Math.min(this.limit || 30, 30) : this.limit, limited = rate && !this.governor.tired;
+    const hidden = this.cover > 1, rate = hidden ? 10 : this.studio ? Math.min(this.limit || 60, 60) : this.cover ? Math.min(this.limit || 30, 30) : this.limit, limited = rate && !this.governor.tired;
     if (limited) {   // Wunsch des Spielers. Gemessen wird trotzdem jedes Bild des Bildschirms, sonst hielte die Automatik die Pausen für Ruckeln
       if (!hidden) this.adapt(dt);
       if (now < this.due - 0.003) return;
@@ -672,7 +691,7 @@ export class Scene {
     this.showChapter(step);
     this.moveCamera(step, time);
     const scale = envScale(this.span);
-    this.wonders.update(step, time, scale, this.mode === 'play' && !this.cover && !this.visit, this.reduced);
+    this.wonders.update(step, time, scale, this.mode === 'play' && !this.cover && !this.visit, this.reduced, this.wonders.name ? [...this.drones.values()].filter((d) => d.group.visible).map((d) => [d.group.position.x / scale, d.group.position.y / scale, d.group.position.z / scale]) : []);
     this.surroundings.update(step, this.reduced, this.wonders.light);
     if (this.state) {
       this.tick(dt);
@@ -692,19 +711,25 @@ export class Scene {
     this.smoke(step, scale);
     this.environment.meridian.update(time, step, this.reduced);
     this.environment.meridian.spray(this.particles, step, scale, time);
+    if (this.environment.meridian.touched) {   // sie hat aufgesetzt
+      const m = this.environment.meridian, y = m.ground - 0.85; m.touched = false;
+      for (const [a, b] of [[-1.8, 1.0], [1.9, 1.0], [-1.8, -1.0], [1.9, -1.0], [0, 0.4]]) this.dust(m.x + a, y, m.z + b, a ? 0.8 : 1.9, a ? 150 : 220, scale);
+    }
     this.particles.update(step);
     this.ascent.update(this.surface, step, scale, time);
     this.residents.update(step, [...this.drones.values()].filter((d) => d.group.visible).map((d) => [d.group.position.x, d.group.position.z]), scale, this.reduced);
     this.environment.update(time, scale, step, this.state?.stands != null, this.camera);
-    this.land(scale);
+    this.ascent.meet(this.surface, step, time);
+    this.assembly?.update(step, scale, time);
     if (this.state?.yard) {
       this.environment.traces.set(this.state.yard);
-      this.environment.traces.update(step, this.span / 2 / scale, this.state.running && this.state.paused === null, this.reduced, (x, y, z) => this.dust(x, y, z, 0.32, 26, scale));
+      this.environment.traces.update(step, this.span / 2 / scale, scale, this.state.running && this.state.paused === null, this.reduced, (x, y, z) => this.dust(x, y, z, 0.32, 26, scale));
     }
     this.environment.still = this.reduced;
     if (this.prologue?.active) this.prologue.update(step, scale, time);
     this.environment.visit = this.visit > 0.002 ? this.visit : 0;
-    if (!hidden) this.draw();
+    if (hidden) return;
+    if (this.studio) this.studio.frame(step, time); else this.draw();
   }
 
   /**
@@ -719,15 +744,19 @@ export class Scene {
   /** Zeichnet, was gerade zu sehen ist: den Meeresgrund oder die Szene über Wasser. */
   draw() {
     const top = this.above;
+    if (!top) this.coarse?.update(this.camera, this.height * this.ratio);
     if (top) {
-      top.update(this.reduced ? 3 : uniforms.uTime.value, top.clock ?? (this.reduced ? 12 : this.age), this.width / this.height);
+      top.update(this.reduced ? 3 : uniforms.uTime.value, top.clock ?? (this.reduced ? OVER.end : this.age), this.width / this.height);
       top.scale.value = this.particles.material.uniforms.uScale.value;
       this.post.focus(0, 1e3, 1);
-      this.post.shared.uShafts.value = 0;
+      this.post.shared.uShafts.value = 0; this.post.shared.uCrease.value = top.crease ?? 1;   // Schatten in Ecken: nicht dort, wo dichter Dunst davor hängt, sonst scheinen sie hindurch
       this.post.shared.uTint.value.setScalar(1);
     }
+    else this.post.shared.uCrease.value = 1;
     uniforms.uCaustics.value = top ? 0 : 1;
     this.renderer.shadowMap.needsUpdate = this.turn++ % 2 === 0;   // Schatten in jedem zweiten Bild: sieht gleich aus und spart viel Arbeit
+    const { haze } = this.wonders.eruption, spot = this.post.shared.uHaze.value; spot.w = 0;   // flimmerndes Wasser über einem Ausbruch
+    if (haze.strength > 0 && !top) { vector.copy(haze.at).applyMatrix4(this.environment.group.matrixWorld).project(this.camera); const near = vector.z < 1; vector.multiplyScalar(0.5).addScalar(0.5); if (near) spot.set(vector.x, vector.y, 0.9 * this.environment.group.scale.x * this.camera.projectionMatrix.elements[5] / this.camera.position.distanceTo(eyeAt.copy(haze.at).applyMatrix4(this.environment.group.matrixWorld)), haze.strength); }
     this.timer.measure(() => this.post.render(top?.scene ?? this.scene, top?.camera ?? this.camera));
   }
 
@@ -755,18 +784,19 @@ export class Scene {
     this.calm = clear ? (this.calm ?? 0) + dt : 0;
     if (this.chapter !== undefined && this.chapter !== meridian.chapter && this.calm > (this.mode === 'play' ? 1.2 : 0)) {
       const news = meridian.set(this.chapter);
-      if (news && this.mode === 'play' && !this.reduced && performance.now() - this.touched > 2500) this.glance = 4.6;
+      if (news && this.mode === 'play' && !this.reduced && (meridian.landing || performance.now() - this.touched > 2500)) this.glance = meridian.landing ? 10 : 4.6;
     }
     this.glance = this.mode === 'play' && !this.cover ? Math.max(0, this.glance - dt) : 0;
   }
 
   /** Die Sturmnacht des Films schon im Hauptmenü bauen und übersetzen, solange noch niemand darauf wartet */
   async warmPrologue() {
-    const { Storm } = await import('./storm.js');
+    const { Storm, chart } = await import('./storm.js');
+    await chart();
     if (this.storm || this.prologue) return;
     this.storm = new Storm(this.renderer);
     this.storm.moor(this.environment.meridian);
-    await this.compile(this.level, this.storm.scene, this.storm.camera);
+    await this.compile(this.level, this.storm.scene, this.storm.camera, true);
   }
 
   coolPrologue() { this.storm?.done(); this.storm = null; }
@@ -788,6 +818,16 @@ export class Scene {
     this.environment.parade = null;
     this.restage(this.sea ?? 0);
   }
+
+  /** Der Bau der Station am Ende von Kapitel 2, siehe assembly.js. Er endet genau auf der Kamera, mit der man sie auch sonst ansieht */
+  async prepareAssembly() {
+    const { Assembly } = await import('./assembly.js');
+    if (this.assembly) return;
+    const film = new Assembly(this);
+    await this.compile(this.level);
+    this.assembly = film;
+  }
+  endAssembly() { this.assembly?.end(); this.assembly = null; }
 
   /** Setzt das Meer ohne Übergang auf den Stand part */
   restage(part) {
@@ -913,7 +953,7 @@ export class Scene {
   drawCells(dt, now, time) {
     const s = this.state, n = s.size, T0 = this.times, clock = this.clock;
     const batches = [this.tiles, this.nodules, this.drillBodies, this.drillBits, this.cores, this.beacons, this.bulbs,
-      this.crystals, this.shells, this.pearls];
+      this.crystals, this.shells, this.lids, this.pearls];
     for (const b of batches) b.begin();
     const hover = this.hover = this.pointer ? this.cellAt(this.pointer.x, this.pointer.y) : null;
     for (let i = 0; i < n * n; i++) {
@@ -935,7 +975,7 @@ export class Scene {
       const ring = color;
 
       if (kind === 'n') {
-        const ripe = clamp(age / T0.nodule, 0, 1);
+        const ripe = this.refills.size ? Math.min(clamp(age / T0.nodule, 0, 1), this.refilled(i, now)) : clamp(age / T0.nodule, 0, 1);
         for (const [k, [ox, oz, r, a, b]] of this.seeds[i].entries()) {
           const g = clamp(ripe * 1.6 - k * 0.15, 0, 1), size = r * (0.25 + 0.75 * g);
           if (g <= 0) continue;
@@ -969,13 +1009,19 @@ export class Scene {
         pips = freq;
       } else if (kind === 'm') {
         const ripe = clamp(age / T0.mussel, 0, 1), large = (freq - 1) / 8;
-        const size = (0.55 + 0.75 * large) * spring, breathe = 1 + Math.sin(time * 1.6 + i) * 0.015;
-        this.shells.add(wx, ty + TOP, wz, 0, 0, 0, size, size * breathe, size,
-          color.lerpColors(SMALL, LARGE, large).multiplyScalar(0.45 + 0.55 * ripe));
+        const size = (0.38 + 0.50 * large) * spring;   // auch die größte bleibt auf ihrem Feld
+        for (const d of this.drones.values()) near = Math.max(near, 1 - Math.hypot(d.x - x, d.y - y) / 1.3);
+        // Solange sie wächst, ist sie fast zu. Reif steht sie offen und regt sich langsam. Kommt eine Drohne, zieht sie sich zusammen
+        const rest = i * 2.4, idle = this.reduced ? 0 : 0.10 * Math.sin(time * 0.36 + rest) + 0.05 * Math.sin(time * 0.83 + rest * 1.7);
+        const open = ripe < 1 ? 0.05 + 0.10 * ripe : (0.74 + idle) * (1 - 0.62 * T.MathUtils.smoothstep(near, 0.05, 0.50));
+        const gape = this.gape[i] = pop < 1 && ripe < 0.1 ? 0.05 : damp(this.gape[i], open, open < this.gape[i] ? 5 : 1.1, dt);
+        const yaw = 0.16 * Math.sin(i * 12.9), back = DEEP / 2 * size, hx = wx - back * Math.sin(yaw), hz = wz - back * Math.cos(yaw), hy = ty + TOP + LOW * size;
+        shellTone(large, color).multiplyScalar(0.72 + 0.28 * ripe);
+        this.shells.add(hx, hy, hz, 0, yaw, 0, size, size, size, color);
+        this.lids.add(hx, hy, hz, -gape, yaw, 0, size, size, size, color, 'YXZ');
         if (ripe > 0.3) {
-          const pearl = size * (ripe - 0.3) / 0.7;
-          this.pearls.add(wx, ty + TOP + 0.16 * size, wz + 0.08 * size, 0, 0, 0, pearl, pearl, pearl,
-            vectorTint.setRGB(1, 0.9, 0.94));
+          const pearl = size * (ripe - 0.3) / 0.7, out = PEARL[2] * size;
+          this.pearls.add(hx + out * Math.sin(yaw), hy + PEARL[1] * size, hz + out * Math.cos(yaw), 0, 0, 0, pearl, pearl, pearl, vectorTint.setRGB(1, 1, 1));
         }
         gauge = ripe < 1 ? ripe : -1;
       } else {
@@ -1018,20 +1064,13 @@ export class Scene {
   }
 
   smoke(dt, scale) {
-    for (const v of this.environment.ventPositions) {
+    for (const { top: v } of this.environment.vents) {
       if (Math.random() > dt * 9) continue;
       const hot = Math.random() < 0.35;
       this.particles.spawn(v.x * scale, v.y * scale, v.z * scale, (Math.random() - 0.5) * 0.3, 1.1,
         (Math.random() - 0.5) * 0.3, hot ? 1.4 : 4, (hot ? 0.12 : 1) * scale,
         hot ? vectorTint.setRGB(3, 0.9, 0.2) : vectorTint.setRGB(0.22, 0.34, 0.36), hot ? 0.9 : 0.10, 0.9);
     }
-  }
-
-  /** Setzt in der Schlussszene ein Raum der Station auf, wirbelt rundherum Sand auf */
-  land(scale) {
-    const { built, station } = this.environment, before = this.landed ?? built;
-    this.landed = built;
-    if (this.mode === 'station' && !this.reduced) for (const [at, x, z, r] of LANDINGS) if (before < at && built >= at) this.dust(station.position.x + x, station.position.y + 0.08, station.position.z + z, r, 120, scale);
   }
 
   /** Aufgewirbelter Sand rund um etwas, das gerade aufsetzt. Platz und Radius in den Maßen der Umgebung */

@@ -14,7 +14,6 @@ await click('#play');
 await until(() => ev(`document.querySelector('#concept').open`), 30000);   // ohne Grafikkarte steht die Seite beim ersten Bild lange
 await shut();
 await ev(`document.head.append(Object.assign(document.createElement('style'), { textContent: '#dev { display: none !important }' }))`);
-await ev(`localStorage.setItem('pace', '4')`);   // sonst kommt mitten in die Tasten der Hinweis zum Zeitraffer
 await api('dev', { action: 'levels', value: 99, key: null });
 await until(async () => { await shut(); await type('for y in range(3):\n    print(y)\n'); await sleep(700); return ev(`document.querySelector('.cm-content').textContent.includes('range')`); }, 15000);
 
@@ -29,9 +28,14 @@ T('Tab rückt im Code ein', /cm-content/.test(await at()), await ev(`[document.a
 await press('Escape', 27); await press('Tab', 9);
 T('Esc, dann Tab verlässt den Code', await until(async () => (await at()) === 'split', 3000), await at());
 T('Trenner zeigt, dass er gewählt ist', await ev(`getComputedStyle(document.querySelector('#split'), '::after').outlineStyle === 'solid'`));
-const tall = () => ev(`document.querySelector('#editor').offsetHeight`), high = await tall();
+// Die Ausgabe selbst messen: Im kleinsten Fenster gibt die Missionskarte Platz ab, der Code bleibt gleich hoch oder wächst sogar
+const tall = () => ev(`[...document.querySelectorAll('.console')].find((n) => n.offsetHeight).offsetHeight`), usual = await tall();
+await press('ArrowUp', 38); await sleep(300);
+T('Nach oben wird die Ausgabe nie kleiner', (await tall()) >= usual, [usual, await tall()]);
+await press('ArrowDown', 40); await press('ArrowDown', 40); await sleep(300);   // im kleinsten Fenster ist der Code schon so niedrig, wie er sein darf
+const low = await tall();
 await press('ArrowUp', 38); await press('ArrowUp', 38);
-T('Trenner geht mit den Pfeiltasten', await until(async () => (await tall()) < high, 4000), [high, await tall()]);
+T('Trenner geht mit den Pfeiltasten', await until(async () => (await tall()) > low, 4000), [usual, low, await tall()]);
 await ev(`document.querySelector('#grip').focus()`);
 const wide = () => ev(`document.querySelector('#panel').offsetWidth`), before = await wide();
 await press('ArrowLeft', 37);

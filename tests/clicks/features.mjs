@@ -5,6 +5,7 @@ import os from 'node:os';
 import { open, sleep, until } from './browser.mjs';
 const [, , lang = 'de', part = '1', size] = process.argv,
   PART = Number(part);
+if (!(PART >= 1 && PART <= 4)) throw Error(`Welcher Teil? 1 bis 4 statt ${part}`);
 const {
   data: d,
   width: W,
@@ -13,6 +14,7 @@ const {
   bad,
   command: c,
   ev,
+  api,
   click,
   type,
   shot,
@@ -59,7 +61,8 @@ const rect = s => ev(`(()=>{const r=document.querySelector(${JSON.stringify(s)})
 const con = () => $t('.console:not([hidden])');
 const st = () => $t('#status');
 if (PART > 1) {
-  await ev(`localStorage.setItem('tour','1');localStorage.setItem('quality','low')`);
+  await ev(`localStorage.setItem('quality','low')`);
+  await api('desk', { seen: ['tour', 'tip:help', 'tip:book', 'tip:step', 'tip:look'] });
   await reloaded(() => c('Page.reload'));
   await click('#play');
   await until(() => ev(`document.querySelector('#concept').open`), 15000);
@@ -79,6 +82,20 @@ if (PART === 1) {
     await ev(`(()=>{const q=document.querySelector('#quality');q.value='${o}';q.dispatchEvent(new Event('change'))})()`);
     await sleep(500);
   }
+  // Wie das Fenster auf einem feineren Bildschirm und zurück (#219). „Niedrig“ zeichnet einen Bildpunkt je Punkt, „Hoch“ bis zu 1,75
+  const dots = async (scale) => {
+    const [width, height] = JSON.parse(await ev('JSON.stringify([innerWidth, innerHeight])'));
+    await c('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: scale, mobile: false });
+    const now = () => ev(`(()=>{const c=document.querySelector('#world');return c.width/c.clientWidth})()`);
+    await until(async () => Math.abs(await now() - Math.min(1.75, scale)) < 0.02, 15000);   // ohne Grafikkarte dauert ein Bild auch mal länger
+    return now();
+  };
+  await ev(`(()=>{const q=document.querySelector('#quality');q.value='high';q.dispatchEvent(new Event('change'))})()`);
+  T('Die gewählte Stufe kommt, auch wenn sie noch vorbereitet wird', await until(() => ev(`document.querySelector('#quality').ariaBusy === 'false'`), 60000));
+  const fine = [await dots(2), await dots(1), await dots(1.5), await dots(1)];
+  T('Anderer Bildschirm: so viele Bildpunkte, wie er zeigen kann', fine.every((x, i) => Math.abs(x - [1.75, 1, 1.5, 1][i]) < 0.02), fine);
+  await ev(`(()=>{const q=document.querySelector('#quality');q.value='auto';q.dispatchEvent(new Event('change'))})()`);
+  await sleep(500);
   T('Grafik Automatisch zeigt Stufe', /\(/.test(await ev(`document.querySelector('#quality option').textContent`)));
   await ev(`(()=>{const q=document.querySelector('#quality');q.value='low';q.dispatchEvent(new Event('change'))})()`);
   await reloaded(() => ev(`(()=>{const q=document.querySelector('#language');q.value='${L('en', 'de')}';q.dispatchEvent(new Event('change'))})()`));
@@ -153,6 +170,7 @@ if (PART === 1) {
   await sleep(700);
   await until(async () => /läuft|running/.test(await st()), 10000); // der Zustand wechselt auf langsamen Rechnern verzögert
   T('F5 startet', /läuft|running/.test(await st()), await st());
+  await until(() => ev(`/wait/.test(document.querySelector('.cm-line.running')?.textContent)`), 10000);   // vorher gibt es noch keine Variablen
   await click('#step');
   await until(async () => /x = \d/.test((await $t('#variables')) || ''), 6000);
   await until(async () => /pausiert|paused/.test(await st()), 10000); // der Zustand wechselt auf langsamen Rechnern verzögert
@@ -242,13 +260,13 @@ if (PART === 2) {
   await c('Input.insertText', { text: 'helfer' });
   await key('Enter');
   await sleep(500);
-  T('Doppelter Name abgelehnt', /gibt es schon|already/.test(await con()), await con());
-  await click('#new-script');
-  await sleep(300);
+  T('Doppelter Name abgelehnt', /gibt es schon|already/.test(await $t('#dialog-oops')) && await vis('#dialog'), await $t('#dialog'));
+  await ev(`document.querySelector('#dialog input').select()`);
   await c('Input.insertText', { text: '../böse name' });
   await key('Enter');
   await sleep(500);
-  T('Sonderzeichen im Namen abgelehnt', /Ziffern|digits/.test(await con()) && !/böse/.test(await $t('#files')), await con());
+  T('Sonderzeichen im Namen abgelehnt', /Ziffern|digits/.test(await $t('#dialog-oops')) && !/böse/.test(await $t('#files')), await $t('#dialog'));
+  await click('#dialog [data-cancel]');
   await byText('#files button', 'main.py');
   await type('import helfer\nhelfer.hallo()\n');
   await sleep(700);
@@ -318,16 +336,17 @@ if (PART === 3) {
   // Auf GitHub sind die Animationen von Windows aus, dann blättert das Spiel absichtlich nicht
   const calm = on => ev(`(s => { const old = s.checked; s.checked = ${on}; s.onchange(); return old; })(document.querySelector('#still'))`);
   const before = await calm(false);
-  T('Die Seite hebt sich vor den Titel', await ev(`(() => {
+  T('Die ganze Seite dreht sich um den Rücken', await ev(`(() => {
     document.querySelectorAll('#handbook nav button')[${n - 1}].click();   // im selben Zug, sonst ist die Seite auf langsamen Rechnern schon umgeblättert
-    for (const a of document.getAnimations()) if (a.animationName === 'leaf') { a.pause(); a.currentTime = 200; }
-    const leaf = document.querySelector('.leaf'), r = leaf.getBoundingClientRect(), h = document.querySelector('#handbook .sheet-head').getBoundingClientRect();
-    leaf.style.pointerEvents = 'auto'; leaf.inert = false;
-    const top = document.elementFromPoint(r.right - 12, h.bottom - 8);
-    for (const a of document.getAnimations()) if (a.animationName === 'leaf') a.play();
-    return leaf.contains(top);
+    const flying = document.getAnimations().filter((a) => a.effect.target.closest?.('.leaf'));
+    for (const a of flying) { a.pause(); a.currentTime = 330; }
+    const strips = [...document.querySelectorAll('.leaf .strip')], page = document.querySelector('#handbook .folio').getBoundingClientRect(), edge = strips.at(-1).getBoundingClientRect();
+    const whole = strips.length >= 6 && document.querySelector('.leaf').offsetHeight === Math.round(page.height), lifted = edge.right < page.right - page.width * 0.15;
+    for (const a of flying) a.play();
+    return whole && lifted;
   })()`));
-  await sleep(1000);
+  T('Unter dem Blatt liest und klickt man sofort weiter', await ev(`(() => { const b = document.querySelector('#handbook .leafing button'); b.scrollIntoView({ block: 'nearest' }); const r = b.getBoundingClientRect(); return b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); })()`));
+  await sleep(1500);
   T('Umgeblättertes bleibt nicht liegen', (await ev(`document.querySelectorAll('.leaf').length`)) === 0);
   await calm(before);
   await click('#handbook .leafing .before');
@@ -344,14 +363,16 @@ if (PART === 3) {
         ['endless loop', 'loop|stop|run'],
         ['what is a variable', 'ariable'],
         ['syntaxerror', 'rror|yntax'],
-        ['xyzzy', 'Nothing found'],
+        ['how do i wait until something is ripe', '^(How do I make the drone wait|can_collect)'],
+        ['xyzzy', 'says nothing about.*What if'],
       ]
     : [
         ['Bohrer zu heiß', 'eiß|itze|ohrer'],
         ['Endlosschleife', 'chleife|hört|stopp'],
         ['Was ist eine Variable?', 'ariable'],
-        ['Einrückung', 'ück'],
-        ['xyzzy', 'Nichts gefunden'],
+        ['Einrückung', 'ück|rücken'],
+        ['wie warte ich bis etwas reif ist', '^(Wie lasse ich die Drohne warten|can_collect)'],
+        ['xyzzy', 'steht nichts.*Was tun'],
       ]) {
     await key('f', 2);
     await c('Input.insertText', { text: q });
@@ -402,6 +423,8 @@ if (PART === 3) {
   await sleep(1500);
   T('Bleibt eingeklappt', !(await vis('#mission p')));
   T('Mehr Platz für den Code', (await room()) > open + 40, [open, await room()]);
+  // Mit dem print ist die erste Mission geschafft. Je nach Tempo kommt schon die nächste Erklärung
+  await ev(`window.closing = setInterval(() => document.querySelector('#concept[open]')?.close(), 100)`); await sleep(400);
   await click('#mission h2');
   T('Klick auf den Titel klappt aus', await vis('#mission p'));
   // --- Textgrößen
@@ -448,11 +471,11 @@ if (PART === 3) {
   await click('#open-menu');
   await sleep(250);
   await click('#experienced');
-  T('Könner-Schalter', await until(() => JSON.parse(fs.readFileSync(d + '/settings.json')).experienced === true, 10000));
+  T('Könner-Schalter', await until(() => JSON.parse(fs.readFileSync(d + '/save.json')).experienced === true, 10000));
   T('Könner werden einmal nach den Erklärungen gefragt', await until(() => vis('#dialog'), 10000));
   await shot('explain');
   await click('#dialog [data-cancel]');
-  const explains = on => until(async () => JSON.parse(fs.readFileSync(d + '/settings.json')).explain === on && (await ev(`document.querySelector('#explain').checked`)) === on, 10000);
+  const explains = on => until(async () => JSON.parse(fs.readFileSync(d + '/save.json')).explain === on && (await ev(`document.querySelector('#explain').checked`)) === on, 10000);
   T('Erklärungen aus', await explains(false));
   await click('#explain');
   T('Erklärungen wieder an', await explains(true));
@@ -460,7 +483,7 @@ if (PART === 3) {
   await sleep(300);
   await click('#experienced');
   await sleep(500);
-  T('Nur einmal gefragt', !(await vis('#dialog')) && JSON.parse(fs.readFileSync(d + '/settings.json')).explain === true);
+  T('Nur einmal gefragt', !(await vis('#dialog')) && JSON.parse(fs.readFileSync(d + '/save.json')).explain === true);
   await click('#experienced');
   await sleep(300);
   await key('Escape');

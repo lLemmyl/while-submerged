@@ -14,6 +14,7 @@ import sys
 import threading
 import time
 import traceback
+import types
 
 
 class GameError(Exception):
@@ -105,6 +106,8 @@ def _request(op, *args):
         message["l"] = frame.f_lineno
     _tell(message, op not in SENSORS)
     reply = _exchange(message)
+    if _local.id == 0:
+        _seen["then"] = _copy(frame) if reply.get("slow") and frame is not None else None
     if reply.get("step"):
         _start_tracing(frame)
     if "err" in reply:
@@ -121,17 +124,56 @@ def _start_tracing(frame=None):
     sys.settrace(_trace)
 
 
-def _variables(frame):
+def _variables(names):
     result = {}
-    for name, value in list(frame.f_locals.items()):
+    for name, value in list(names.items()):
         if name.startswith("__") or callable(value) or type(value).__name__ == "module":
             continue
-        try:
-            text = repr(value)
-        except Exception:
-            text = "?"
-        result[name] = text if len(text) <= 90 else text[:87] + "..."
+        if not isinstance(value, _Text):
+            try:
+                value = repr(value)
+            except Exception:
+                value = "?"
+        result[name] = value if len(value) <= 90 else value[:87] + "..."
     return result
+
+
+class _Text(str):
+    """Eine Variable, die schon als Text aufgeschrieben ist."""
+
+
+_seen = {"then": None}   # die Variablen, als der laufende Befehl begann
+
+
+def _plain(value, depth=0):
+    """Lässt sich der Wert aufschreiben, ohne dass dabei Code des Spielers läuft?"""
+    if value is None or type(value) in (int, float, str, bool, Direction, Item, Thing, Upgrade):
+        return True
+    if type(value) not in (list, tuple, set, dict) or depth > 3 or len(value) > 200:
+        return False
+    return all(_plain(part, depth + 1) for part in (value.items() if type(value) is dict else value))
+
+
+def _copy(frame):
+    """Hält die Variablen fest. Das Programm rechnet nach einem Befehl gleich weiter, auch wenn die Drohne noch damit beschäftigt ist."""
+    result = {}
+    for name, value in list(frame.f_locals.items()):
+        try:   # Zahlen und Texte ändern sich nicht mehr, Listen und Tabellen schon
+            result[name] = _Text(repr(value)) if type(value) in (list, tuple, set, dict) and _plain(value) else value
+        except Exception:
+            result[name] = value
+    return result
+
+
+def _look(current):
+    """Der Spieler hat angehalten, während das Programm auf das Spiel wartet."""
+    then = _seen["then"]
+    if current or then is None:
+        frame = _player_frame(sys._current_frames().get(threading.main_thread().ident))
+        then = frame.f_locals if frame is not None else {}
+    with _out_lock:
+        _out.write(json.dumps({"op": "vars", "vars": _variables(then)}).encode() + b"\n")
+        _out.flush()
 
 
 def _trace(frame, event, arg):
@@ -148,14 +190,15 @@ def _trace(frame, event, arg):
 def _pause(frame):
     """Hält vor dieser Zeile an. Gibt zurück, ob es danach im Einzelschritt weitergeht."""
     message = {"op": "line", "a": [], "l": frame.f_lineno,
-               "f": os.path.basename(frame.f_code.co_filename), "vars": _variables(frame)}
+               "f": os.path.basename(frame.f_code.co_filename), "vars": _variables(frame.f_locals),
+               "b": frame.f_lineno in _targets.get(frame.f_code, ())}
     _tell(message, True)
     return bool(_exchange(message).get("step"))
 
 
 # -------------------------------------------------------------- Haltepunkte
 # Python meldet nur die Zeilen, die in _targets stehen. Der Rest des Programms läuft ungebremst weiter.
-_stops = {"wanted": {}, "passed": None, "on": False}
+_stops = {"wanted": {}, "passed": None, "on": False, "halt": False}   # halt: vor der nächsten Zeile anhalten, egal welcher
 _codes = {}      # Skript -> alle Codestücke darin
 _targets = {}    # Codestück -> Zeilen, vor denen angehalten wird
 
@@ -172,28 +215,40 @@ def _set_stops(wanted=None):
     if wanted is not None:
         _stops["wanted"] = wanted
     if not _stops["on"]:
-        if not any(_stops["wanted"].values()):
+        if not any(_stops["wanted"].values()) and not _stops["halt"]:
             return
         sys.monitoring.use_tool_id(sys.monitoring.DEBUGGER_ID, "While Submerged")
         sys.monitoring.register_callback(sys.monitoring.DEBUGGER_ID, sys.monitoring.events.LINE, _at_line)
+        sys.monitoring.register_callback(sys.monitoring.DEBUGGER_ID, sys.monitoring.events.JUMP, _at_jump)
         _stops["on"] = True
+    line_event, both = sys.monitoring.events.LINE, sys.monitoring.events.LINE | sys.monitoring.events.JUMP
     for file, codes in list(_codes.items()):
         lines = {code: {line for _, _, line in code.co_lines() if line} for code in codes}
         known = sorted(set().union(*lines.values()))
         targets = {next((n for n in known if n >= line), None) for line in _stops["wanted"].get(file, ())}
         for code in codes:
             _targets[code] = lines[code] & targets
-            sys.monitoring.set_local_events(sys.monitoring.DEBUGGER_ID, code, sys.monitoring.events.LINE if _targets[code] else 0)
+            sys.monitoring.set_local_events(sys.monitoring.DEBUGGER_ID, code, both if _stops["halt"] else line_event if _targets[code] else 0)
     sys.monitoring.restart_events()
 
 
-def _at_line(code, line):
-    if line not in _targets.get(code, ()):
-        return sys.monitoring.DISABLE
+def _at_jump(code, start, end):
+    """Eine Schleife, die in einer einzigen Zeile steht, meldet sonst keine neue Zeile."""
+    if _stops["halt"] and getattr(_local, "id", None) == 0:
+        _at_line(code, sys._getframe(1).f_lineno, 2)
+
+
+def _at_line(code, line, depth=1):
+    halt = _stops["halt"] and getattr(_local, "id", None) == 0
+    if halt:
+        _stops["halt"] = False
+        _set_stops()
+    elif line not in _targets.get(code, ()):
+        return None if _stops["halt"] else sys.monitoring.DISABLE
     passed, _stops["passed"] = _stops["passed"], None
     # Andere Drohnen halten nicht an, und im Einzelschritt hält das Programm ohnehin vor jeder Zeile
-    if getattr(_local, "id", None) == 0 and sys.gettrace() is None and passed != (code, line):
-        frame = sys._getframe(1)
+    if getattr(_local, "id", None) == 0 and sys.gettrace() is None and (halt or passed != (code, line)):
+        frame = sys._getframe(depth)
         if _pause(frame):
             _start_tracing(frame)
 
@@ -217,6 +272,9 @@ class _Marker:
         self.ast, self.source, self.space = ast, source, space
         self.file, self.questions, self.loops = os.path.basename(path), [], []
         self.tree = ast.parse(source, path)
+        # Variablen, die das Programm mit Klammern benutzt oder weitergibt: Da steckt mit Absicht ein Befehl drin
+        calls = [node for node in ast.walk(self.tree) if isinstance(node, ast.Call)]
+        self.used = {part.id for call in calls for part in (call.func, *call.args) if isinstance(part, ast.Name)}
         for node in self.tree.body:
             self.visit(node, [], False, False, True)
 
@@ -269,7 +327,16 @@ class _Marker:
             text = " ".join((ast.get_source_segment(self.source, value) or ast.unparse(value)).split())
             return text if len(text) <= 60 else text[:57] + "..."
 
-        kept, parts = [], []
+        def bare(value):
+            """Merkt sich einen Namen ohne Klammern: Steckt ein Befehl darin, wurden sie wohl vergessen."""
+            if not isinstance(value, (ast.Name, ast.Attribute)):
+                return value
+            name, new = keep(value)
+            word = value.id if isinstance(value, ast.Name) else value.attr
+            forgotten.append((name, word, isinstance(value, ast.Name) and word not in self.used))
+            return new
+
+        kept, parts, forgotten = [], [], []
         several = isinstance(test, ast.BoolOp)
         for index, part in enumerate(test.values if several else [test]):
             turned = isinstance(part, ast.UnaryOp) and isinstance(part.op, ast.Not)
@@ -278,15 +345,21 @@ class _Marker:
             if isinstance(core, ast.Compare) and len(core.ops) == 1:
                 for owner, key, value in ((core, "left", core.left), (core.comparators, 0, core.comparators[0])):
                     if varies(value):
-                        name, new = keep(value)
+                        name, new = keep(bare(value))
                         values.append((write(value), name))
+                    else:
+                        new = bare(value) if isinstance(value, ast.Name) and isinstance(API[value.id], types.FunctionType) else None
+                    if new is not None:
                         if key:
                             setattr(owner, key, new)
                         else:
                             owner[0] = new
-            elif not isinstance(core, (ast.BoolOp, ast.Compare)) and varies(core):
-                name, core = keep(core)
-                values.append((None, name))
+            elif not isinstance(core, (ast.BoolOp, ast.Compare)):
+                shows = varies(core)
+                core = bare(core)
+                if shows:
+                    name, core = keep(core)
+                    values.append((None, name))
             name, core = keep(core, True)
             parts.append((text, name, turned, values))
             core = ast.UnaryOp(ast.Not(), core) if turned else core
@@ -297,7 +370,9 @@ class _Marker:
         name, test = keep(test, True)
         names.extend(kept)
         kind = type(test.value.operand.operand.op).__name__ if several else None
-        self.questions.append((self.space, self.file, node.lineno, kind, name, parts, again))
+        inside = [n.func.id for part in getattr(node, "body", ()) for n in ast.walk(part) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)]
+        harvested = isinstance(node, ast.If) and "collect" in inside and any("can_collect()" in text for text, *_ in parts)
+        self.questions.append((self.space, self.file, node.lineno, kind, name, parts, again, forgotten, harvested))
         return ast.fix_missing_locations(ast.copy_location(test, node.test))
 
 
@@ -379,14 +454,29 @@ def _reason(space, kind, answer, parts):
     return ", ".join(found[-1:] if answer else found)
 
 
+def _forgotten(space, names):
+    """Der Befehl, bei dem in dieser Frage die Klammern fehlen, oder None. Ein Befehl ohne Klammern zählt in Python immer als Ja."""
+    for key, word, stored in names:
+        value = space.get(key)
+        if isinstance(value, (types.FunctionType, types.BuiltinFunctionType, types.MethodType)) and (value.__name__ == word or stored):
+            return value.__name__ if value.__name__.isidentifier() else word
+    return None
+
+
 def _answers():
-    """Wie jede Frage zuletzt ausging: [[Datei, Zeile, Ja?, Begründung, lief mehrmals?], ...]"""
+    """Wie jede Frage zuletzt ausging: [[Datei, Zeile, Ja?, Begründung, lief mehrmals?], ...]. Ja? ist None, wenn Klammern fehlen: Dann sagt die Antwort nichts aus."""
     alone, result = len(_queues) == 1, []   # mehrere Drohnen mischen ihre Zwischenergebnisse
-    for space, file, line, kind, name, parts, again in _questions:
+    for space, file, line, kind, name, parts, again, forgotten, harvested in _questions:
         answer = space.get(name)
         if answer is not None:
+            command = _forgotten(space, forgotten)
+            if command:
+                result.append([file, line, None, tr(f"die Klammern fehlen: {command}()", f"the brackets are missing: {command}()"), again])
+                continue
             try:
                 reason = _reason(space, kind, answer, parts) if alone else ""
+                if alone and answer and harvested and not reason:   # Inzwischen ist das Feld leer, und das Ja sähe falsch aus
+                    reason = tr("das war vor dem Einsammeln", "that was before collecting")
             except Exception:   # zum Beispiel ein eigenes __repr__, das nicht klappt
                 reason = ""
             result.append([file, line, answer, reason, again])
@@ -621,6 +711,13 @@ def _read_replies(stream):
         reply = json.loads(line)
         if "stops" in reply:
             _set_stops(reply["stops"])
+            continue
+        if "look" in reply:
+            _look(reply["look"])
+            continue
+        if "halt" in reply:
+            _stops["halt"] = True
+            _set_stops()
             continue
         _queues[reply["d"]].put(reply)
     os._exit(0)  # Das Spiel wurde beendet

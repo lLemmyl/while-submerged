@@ -1,8 +1,10 @@
 """Macht aus den Bildern von scene.py das Icon: python finish.py GROSS.png KLEIN.png ORDNER
 
-GROSS: 1024 Pixel mit 80 Proben, KLEIN: 384 Pixel mit 48 Proben und dem Zusatz "klein"."""
+GROSS: 1024 Pixel mit 80 Proben, KLEIN: 384 Pixel mit 48 Proben und dem Zusatz "klein".
+Bis 60 Pixel nimmt es statt des Bildes die einfache Zeichnung aus small.py, denn dort geht jede Einzelheit unter."""
 import sys
 from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFilter
+from small import draw
 L = Image.LANCZOS
 
 
@@ -47,11 +49,11 @@ if __name__ == "__main__":
     large = tile(big, 1024, .022)
     near = tile(small, 512, .03)
     large.resize((512, 512), L).save(target + "/icon.png", optimize=True)
-    sizes = [16, 20, 24, 32, 40, 48, 64, 96, 128, 256]
+    sizes = [16, 20, 24, 28, 30, 32, 36, 40, 48, 60, 64, 96, 128, 256]   # Titelzeile und Taskleiste bei 100 bis 250 %
     pics = []
     for n in sizes:
-        p = (near if n <= 48 else large).resize((n, n), L)
-        pics.append(p.filter(ImageFilter.UnsharpMask(.6, 70, 0)) if n <= 64 else p)
+        p = draw(n) if n <= 60 else (near if n <= 96 else large).resize((n, n), L)
+        pics.append(p if n <= 60 else p.filter(ImageFilter.UnsharpMask(.6, 70, 0)) if n <= 64 else p)
     pics[-1].save(target + "/icon.ico", sizes=[(n, n) for n in sizes], append_images=pics[:-1])
     sheet = Image.new("RGB", (1640, 1060), (32, 36, 42))
     sheet.paste(large, (18, 18), large)

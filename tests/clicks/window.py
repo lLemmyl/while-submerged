@@ -131,6 +131,7 @@ def again(desktop, game, turn):
             check("Vollbild", until(full), size())
         else:
             check("Dritter Start: wieder im Vollbild", until(full), size())
+            time.sleep(3)   # solange der Mac noch ins Vollbild gleitet, lässt er sich nicht zurückschicken
             game().cmd_fullscreen()
             check("Danach so groß wie vor dem Vollbild", until(small), size())
         time.sleep(1)   # auf dem Mac gleitet das Fenster noch

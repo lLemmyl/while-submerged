@@ -1,11 +1,25 @@
 // Sucht die beste Grafikstufe, bei der das Spiel flüssig bleibt. Reine Rechnung, ohne Zugriff auf die Szene.
 
-/** Von sparsam bis prächtig, jede Sprosse kostet etwas mehr als die davor: [Stufe, Auflösung] */
+/**
+ * Was schwache Rechner weglassen, das Unauffälligste zuerst. Lieber weniger Einzelheiten als ein verpixeltes Bild.
+ * dots: Formen dürfen um so viele Bildpunkte einfacher sein (coarse.js), fine: bis wohin es feine Muster gibt (shaders.js),
+ * lush und reach: wie dicht und wie weit weg Pflanzen wachsen, crowd: wie viel von Schwärmen und Schwebeteilchen da ist.
+ * Nichts davon betrifft das Feld, die Drohnen und alles andere, was man für die Missionen sehen muss.
+ */
+export const TRIM = [
+  { dots: 0, fine: 1e3, lush: 1, reach: 1e3, crowd: 1 },
+  { dots: 1.2, fine: 1e3, lush: 1, reach: 1e3, crowd: 1 },
+  { dots: 1.6, fine: 34, lush: 0.85, reach: 33, crowd: 0.8 },
+  { dots: 1.9, fine: 22, lush: 0.65, reach: 27, crowd: 0.55 },
+  { dots: 2.2, fine: 0.01, lush: 0.45, reach: 21, crowd: 0.35 }];
+/** Von sparsam bis prächtig, jede Sprosse kostet etwas mehr als die davor: [Stufe, Auflösung, was sie weglässt] */
 const LADDER = [
-  ['low', 0.35], ['low', 0.45], ['low', 0.6], ['low', 0.8], ['low', 1], ['medium', 0.8], ['medium', 1],
+  ['low', 0.7, 4], ['low', 0.7, 3], ['low', 0.8, 3], ['low', 0.9, 2], ['low', 1, 2], ['low', 1, 1], ['medium', 0.8, 1], ['medium', 1, 1],
   ['high', 0.85], ['high', 1], ['high', 1.15], ['high', 1.35], ['high', 1.55], ['high', 1.75], ['ultra', 1.75], ['ultra', 2]];
-/** Wer eine Stufe fest wählt, behält sie. Nur die Auflösung gibt dann noch nach. */
-const FIXED = { low: [0.35, 0.45, 0.6, 0.8, 1], medium: [0.8, 0.95, 1.1, 1.25], high: [1, 1.15, 1.35, 1.55, 1.75], ultra: [1.5, 1.75, 2] };
+/** Nur ohne Grafikkarte, wenn der Prozessor jeden Bildpunkt selbst ausrechnet: Da hilft am Ende nichts anderes als weniger Bildpunkte */
+const SOFT = [['low', 0.35, 4], ['low', 0.5, 4]];
+/** Wer eine Stufe fest wählt, behält sie. Nur die Auflösung gibt dann noch nach, ganz unten auch Einzelheiten. */
+const FIXED = { low: [[0.7, 4], [0.7, 3], [0.8, 2], [1, 1], [1, 0]], medium: [0.8, 0.95, 1.1, 1.25], high: [1, 1.15, 1.35, 1.55, 1.75], ultra: [1.5, 1.75, 2] };
 const START = 'high:1.15';
 const SLOW = 50, SMOOTH = 55;     // Bilder pro Sekunde
 const SPARE = 9.5;                // So viele Millisekunden darf die Grafikkarte höchstens brauchen, bevor es hochgeht
@@ -22,21 +36,21 @@ export const software = (gpu = '') => /swiftshader|llvmpipe|softpipe|basic rende
  * Schwache und eingebaute Grafik beginnt unten und arbeitet sich hoch. Andersherum hinge der Rechner, bis die Stufe passt.
  */
 export function guess(gpu = '') {
-  if (software(gpu)) return 'low:0.6';
+  if (software(gpu)) return 'low:0.5:4';
   const dedicated = /nvidia|geforce|quadro|radeon\s*(\(tm\)\s*)?(rx|pro|r9)|arc\s*(\(tm\)\s*)?a\d/i.test(gpu);
   if (!dedicated && /intel|radeon|vega|mali|adreno|powervr/i.test(gpu)) return 'low:1';
   return START;
 }
 
 export class Governor {
-  /** name: "auto" oder eine feste Stufe, density: Pixel je Punkt des Bildschirms, saved: gemerkte Sprosse */
-  constructor(name, density, saved = START) {
+  /** name: "auto" oder eine feste Stufe, density: Pixel je Punkt des Bildschirms, saved: gemerkte Sprosse, soft: keine Grafikkarte */
+  constructor(name, density, saved = START, soft = false) {
     this.auto = !(name in FIXED);
-    const all = this.auto ? LADDER : FIXED[name].map((ratio) => [name, ratio]), seen = new Set();
+    const all = [...(soft && (this.auto || name === 'low') ? SOFT : []), ...(this.auto ? LADDER : FIXED[name].map((step) => [name, ...[step].flat()]))], seen = new Set();
     // Schärfer als der Bildschirm lohnt sich nicht
-    this.steps = all.map(([level, ratio]) => [level, Math.min(ratio, density)]).filter((s) => !seen.has(String(s)) && seen.add(String(s)));
-    const [level, ratio] = String(saved).split(':'), wanted = Math.min(Number(ratio), density);
-    let index = this.steps.findIndex((s) => s[0] === level && s[1] >= wanted - 0.01);
+    this.steps = all.map(([level, ratio, trim = 0]) => [level, Math.min(ratio, density), trim]).filter((s) => !seen.has(String(s)) && seen.add(String(s)));
+    const [level, ratio, trim = 1] = String(saved).split(':'), wanted = Math.min(Number(ratio), density);
+    let index = !soft && ratio < 0.69 ? 0 : this.steps.findIndex((s) => s[0] === level && s[1] >= wanted - 0.01 && s[2] <= Math.max(1, trim));   // vor 1.2 ging es bis 0.35 hinunter, so ein Rechner fängt unten an
     if (index < 0) index = this.steps.findLastIndex((s) => s[0] === level);
     if (index < 0) index = this.steps.findLastIndex((s) => s[0] === 'high' && s[1] <= 1.16);
     this.index = this.auto ? index : this.steps.length - 1;
@@ -50,9 +64,11 @@ export class Governor {
 
   get level() { return this.steps[this.index][0]; }
   get ratio() { return this.steps[this.index][1]; }
-  get id() { return this.steps[this.index].join(':'); }
+  get trim() { return this.steps[this.index][2]; }
+  get id() { return this.name(this.index); }
+  name(index) { const [level, ratio, trim] = this.steps[index]; return [level, ratio, ...(trim ? [trim] : [])].join(':'); }
   /** Deutlich weniger als jetzt, für den Neustart nach einem Absturz der Grafik */
-  get fallback() { return this.steps[Math.max(0, this.index - 4)].join(':'); }
+  get fallback() { return this.name(Math.max(0, this.index - 4)); }
 
   /** Nach jedem Bild: dt in Sekunden, gpu in Millisekunden (null = unbekannt). true, wenn sich die Sprosse ändert. */
   step(dt, gpu = null) {
@@ -82,11 +98,12 @@ export class Governor {
     if (this.held > this.clock) return false;
     if (fps < SLOW && blameless) { this.bad = this.good = 0; } else if (fps < SLOW) { this.bad += 1; this.good = 0; } else { this.bad = 0; this.good = fps > SMOOTH ? this.good + 1 : 0; }
     if (this.bad >= (fps < 24 ? 1 : 2)) return this.lower(fps);   // Sehr langsam: nicht noch eine Sekunde warten
-    if (this.good >= PATIENCE && this.index < this.steps.length - 1 && (gpu === null || gpu < SPARE)
+    const idle = gpu !== null && gpu < SPARE / 2;   // Die Grafikkarte langweilt sich: schneller und zwei Sprossen auf einmal hinauf
+    if (this.good >= (idle ? PATIENCE / 2 : PATIENCE) && this.index < this.steps.length - 1 && (gpu === null || gpu < SPARE)
       && !(this.blocked.get(this.index + 1)?.[0] > this.clock)) {
       this.raised = this.clock;
       this.useless = 0;
-      return this.go(this.index + 1);
+      return this.go(this.index + (idle && this.index < this.steps.length - 2 && !(this.blocked.get(this.index + 2)?.[0] > this.clock) ? 2 : 1));
     }
     return false;
   }

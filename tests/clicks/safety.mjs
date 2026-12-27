@@ -22,8 +22,7 @@ let spot = null;
 for (let i = 0; i < 10 && !spot; i++) {
   await clear();
   await type('print("klick")' + ' '.repeat(i));
-  spot = await ev(`(() => { localStorage.removeItem('explained'); if (document.querySelector('#concept').open) return null;
-    document.querySelector('#mission-news').classList.add('new');   // ging die Erklärung vorher schon einmal auf, leuchtet er nicht mehr
+  spot = await ev(`(async () => { (await import('/js/main.js')).seen.drop('news:'); if (document.querySelector('#concept').open) return null;
     const r = document.querySelector('#run').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
 }
 T('Erklärung steht noch aus', spot);
@@ -109,7 +108,7 @@ await sleep(500);
 let list = await cards();
 T('Kapitel 2 noch versteckt', list.length === 15, list.length);
 if (size === '1400x850') T('Keine Reihe abgeschnitten', list.every(c => c.y), list);
-const letters = await ev(`(n => n.getBoundingClientRect().height / n.offsetHeight * parseFloat(getComputedStyle(n).fontSize))(document.querySelector('.node p'))`);
+const letters = await ev(`(n => n.getBoundingClientRect().height / n.offsetHeight * parseFloat(getComputedStyle(n).fontSize))(document.querySelector('.node h3'))`);
 T('Karten bleiben lesbar', letters >= 11.8, letters);   // offsetHeight ist gerundet. Passt nicht alles hinein, scrollt man lieber
 T('Nichts ragt aus dem Fenster', await ev(`document.querySelector('.tree-scroll').getBoundingClientRect().bottom <= document.querySelector('#upgrades').getBoundingClientRect().bottom`));
 await shot('upgrades');
@@ -121,7 +120,7 @@ await shot('upgrades_alles');
 const small = list[0].w;
 await click('#zoom button:last-child');
 await click('#zoom button:last-child');
-await sleep(200);
+await sleep(1200);   // die Tafel gleitet heran
 T('Größer', (await cards())[0].w > small * 1.2, [small, (await cards())[0].w]);
 const [x, y] = await ev(`(() => { const r = document.querySelector('.tree-scroll').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
 const wide = (await cards())[0].w;

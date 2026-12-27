@@ -89,3 +89,24 @@ addEventListener('keydown', (e) => {
   if (goal !== null) glide(goal);
 });
 document.querySelector('.down').onclick = (e) => { if (snaps() && !moving) { e.preventDefault(); glide(next(1) ?? scrollY + innerHeight); } };
+
+// ---------------------------------------------------------------- Der Knopf lädt gleich die neueste Fassung
+// Antwortet GitHub nicht oder läuft dieses Skript nicht, führt der Knopf wie bisher auf die Seite mit den Dateien.
+const HOME = 'https://github.com/lLemmyl/while-submerged/releases/download/';
+fetch('https://api.github.com/repos/lLemmyl/while-submerged/releases/latest', { signal: AbortSignal.timeout(8000), credentials: 'omit', referrerPolicy: 'no-referrer' })
+  .then((answer) => (answer.ok ? answer.json() : Promise.reject(answer.status)))
+  .then(({ tag_name: tag, assets }) => {
+    const setup = assets.find(({ name }) => /-Windows-Setup\.exe$/.test(name));
+    if (!setup?.browser_download_url.startsWith(HOME)) return;
+    for (const line of document.querySelectorAll('.release')) {
+      const text = line.querySelector('span');
+      text.textContent = line.dataset.facts.replace('{version}', tag.replace(/^v/, '')).replace('{size}', Math.round(setup.size / 1048576));
+      line.hidden = false;
+    }
+    for (const key of document.querySelectorAll('a.key')) {
+      key.href = setup.browser_download_url;
+      key.addEventListener('click', () => { const line = key.parentElement.querySelector('.release'); line.firstElementChild.textContent = line.dataset.runs; });
+    }
+    for (const step of document.querySelectorAll('[data-direct]')) step.textContent = step.dataset.direct;
+  })
+  .catch(() => {});

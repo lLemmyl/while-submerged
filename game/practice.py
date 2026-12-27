@@ -3,15 +3,21 @@
 Was in einer Übungsdatei steht, läuft nie auf der Farm des Spielers. Deshalb arbeitet dort alles weiter.
 """
 import datetime
+import os
 
 from . import balance as B
-from . import missions, projects, solutions
-from .world import World
+from . import missions, projects, puzzles, solutions
+from .lang import tr
+from .world import Cell, World
 
 PREFIX = "practice_"
 # Mehr Vorrat nach diesen Upgrades, damit das Übungsfeld nicht erst gefüllt werden muss
 STOCK = {"drills": {"nodule": 100}, "crystals": {"nodule": 300, "ore": 600}, "beacons": {"crystal": 1000},
          "mussels": {"nodule": 9000, "ore": 50000, "crystal": 10 ** 6, "data": 1000}, "workshop": {"pearl": 1000, "coin": 1000}}
+# Was beim ersten Mal aus der Mission davor noch dasteht: [(Gerät, Feld in der untersten Reihe, Größe oder Farbe), ...] und wo die Drohne steht
+PLACED = {"look": ([("drill", 0, 1)], 0), "unpack": ([("beacon", 0, 0)], 0), "nothing": ([("beacon", 0, 0)], 0), "entry": ([("drill", 1, 1)], 0),
+          "kinds": ([("drill", 1, 1), ("crystal", 2, 2), ("drill", 3, 1)], 0), "swap_if": ([("mussel", 0, 7), ("mussel", 1, 3)], 1),
+          "write_file": ([("drill", 0, 1)], 0), "inventory": ([("crystal", 0, 2), ("drill", 1, 1), ("drill", 3, 1)], 0)}
 DAYS = (1, 3, 8, 21, 60)   # Abstand bis zur nächsten Auffrischung, nach jeder bestandenen länger
 FIRST_REFRESH = "ask"      # was davor kommt, benutzt man ohnehin ständig
 
@@ -36,8 +42,10 @@ def ripen(world):
             cell.t0 = -100.0
 
 
-def field(mission, seed=None):
-    """Ein Spielfeld, wie es in diesem Moment des Spiels aussieht. Alles ist reif, damit schon der erste Start etwas bringt."""
+def field(mission, seed=None, bare=False):
+    """Ein Spielfeld, wie es in diesem Moment des Spiels aussieht. Alles ist reif, damit schon der erste Start etwas bringt.
+
+    bare: ohne Geräte. Der Probelauf stellt seine eigenen auf."""
     world = World(seed)
     done = projects.needs(mission) if isinstance(mission, projects.Project) else missions.MISSIONS.index(mission)
     for before in missions.MISSIONS[:done]:
@@ -48,7 +56,29 @@ def field(mission, seed=None):
     world.total.update(world.items)
     world._resize(B.SIZES[world.levels["size"]])
     ripen(world)
+    if not bare:
+        place(world, mission.key)
     return world
+
+
+def place(world, key):
+    devices, start = PLACED.get(key, ((), 0))
+    for kind, x, freq in devices:
+        cell = world.cells[0][x] = Cell(kind, 0.0 if kind == "drill" else -100.0)   # ein alter Bohrer wäre schon durchgebrannt
+        cell.freq = freq
+        if kind == "beacon":
+            cell.signal = puzzles.generate(world.levels["beacons"], world.rng)
+    world.drones[0].x = start
+
+
+def supply(mission, folder):
+    """Dateien, die eine Mission davor angelegt hätte. Was schon da ist, bleibt, wie es ist."""
+    if mission.key == "read_file":
+        try:
+            with open(os.path.join(folder, "log.txt"), "x", encoding="utf-8") as file:
+                file.write(tr("Tag 1: Thing.DRILL unter mir.", "Day 1: Thing.DRILL below me."))
+        except OSError:
+            pass
 
 
 def first_code(mission, scripts):

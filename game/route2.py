@@ -871,9 +871,9 @@ MISSIONS = [
         "choose",
         ("Was fehlt am meisten?", "What is needed most?"),
         ("Lagebericht: Was brauchst du gerade am dringendsten? Hast du unter 100 Knollen, soll dein Programm „Knollen“ anzeigen. Sonst, bei unter "
-         "100 Erz, „Erz“. Und sonst „Kristalle“.",
+         "100 Erz, „Erz“. Und sonst „Kristalle“. Für den Fall in der Mitte gibt es etwas Neues.",
          "Status report: what do you need most right now? If you have fewer than 100 nodules, your program should show “nodules”. Otherwise, with "
-         "less than 100 ore, “ore”. And otherwise “crystals”."),
+         "less than 100 ore, “ore”. And otherwise “crystals”. There is something new for the case in the middle."),
         [("Es sind drei Möglichkeiten, also drei Teile: if, elif und else. Unter jedem steht ein print().", "There are three options, so three parts: if, elif and else. Below each of them goes a print()."),
          ("Hinter if und elif steht jeweils ein Vergleich mit der 100. Erz heißt im Code Item.ORE.", "After if and elif goes a comparison with 100 each. Ore is called Item.ORE in code.")],
         'if count(Item.NODULE) < 100:\n    print("Nodules")\nelif count(Item.ORE) < 100:\n    print("Ore")\nelse:\n    print("Crystals")',

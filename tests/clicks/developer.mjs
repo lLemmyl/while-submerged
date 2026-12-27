@@ -21,7 +21,7 @@ const press = async (label) => {
 };
 /** Das Ende läuft: überspringen, bis man wieder im Spiel ist */
 const over = async () => {
-  for (let n = 0; n < 60 && await ev(`document.body.classList.contains('ending')`); n++) { await ev(`document.querySelector('#ending button')?.click()`); await sleep(500); }
+  for (let n = 0; n < (process.env.NO_GPU ? 500 : 200) && await ev(`document.body.classList.contains('ending')`); n++) { await ev(`document.querySelector('#ending .close')?.click()`); await sleep(500); }
   return !(await ev(`document.body.classList.contains('ending')`));
 };
 const quiet = async () => { await sleep(500); await calm(); await sleep(200); };

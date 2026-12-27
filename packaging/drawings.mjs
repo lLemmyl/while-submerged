@@ -8,7 +8,7 @@ const out = process.argv[2], only = process.argv[3]?.split(',');
 fs.mkdirSync(out, { recursive: true });
 const g = await open({ name: 'drawings', lang: 'de', mission: 'every_row', speed: '1', size: '900x700', minutes: 5 });
 const names = await g.ev(`(async () => {
-  const T = await import('/vendor/three.js'), M = await import('/js/models.js'), N = await import('/js/nature.js'), Y = (await import('/js/meridian.js')).YARD, { Station } = await import('/js/station.js');
+  const T = await import('/vendor/three.js'), M = await import('/js/models.js'), N = await import('/js/nature.js'), WH = await import('/js/whale.js'), SH = await import('/js/shell.js'), Y = (await import('/js/meridian.js')).YARD, { Station } = await import('/js/station.js');
   const W = 1600, H = 1200, renderer = new T.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
   renderer.setSize(W, H, false); renderer.setClearColor(0, 0);
   const mesh = (geometry, { at = [0, 0, 0], turn = [0, 0, 0], size = 1 } = {}) => {
@@ -61,7 +61,7 @@ const names = await g.ev(`(async () => {
     starfish: () => [mesh(N.starfish()), 0.5, 0.95],
     brain: () => [mesh(N.brain()), 0.4, 0.35],
     manta: () => [mesh(N.manta()), 0.45, 0.95],
-    whale: () => [mesh(N.whale()), 0.8, 0.3],
+    whale: () => [mesh(WH.whale()), 0.8, 0.3],
     field: () => [group(drone({ at: [0, 0.15, 0] }), ...tiles()), 0.7, 0.55],
     sponge: () => [mesh(N.sponge(3)), 0.4, 0.25],
     table: () => [mesh(N.table(4)), 0.4, 0.22],
@@ -72,10 +72,10 @@ const names = await g.ev(`(async () => {
     drill: () => [drill(), 0.6, 0.28],
     crystal: () => [mesh(M.crystalGeometry()), 0.5, 0.25],
     fleet: () => [group(drone(), drone({ at: [-0.72, 0.12, -0.35] }), drone({ at: [0.62, 0.22, -0.7] })), 0.45, 0.25],
-    mussel: () => [mesh(M.musselShell()), 0.5, 0.45],
+    mussel: () => [group(mesh(SH.shellModel(0.7, 0.75)), mesh(new T.SphereGeometry(0.092, 32, 24), { at: [SH.PEARL[0], SH.PEARL[1] + SH.LOW, SH.PEARL[2] - SH.DEEP / 2] })), 0.5, 0.45],
     // Für die Einträge im Logbuch: was in diesem Abschnitt an der Meridian dazukommt
     lantern: () => [yard('lantern'), 0.5, 0.15], plans: () => [yard('plans'), 0.5, 0.4], posts: () => [yard('posts'), 0.35, 0.2], yard: () => [yard('yard'), 0.6, 0.25],
-    buoy: () => { const g = yard('buoy', (y) => y > 2.7); return [g, 0.5, 0.12]; },
+    buoy: () => { const g = yard('buoy', (y) => y > 1.5); return [g, 0.5, 0.12]; },
     tank: () => [yard('tank'), 0.45, 0.2], tanks: () => [group(mesh(N.submarine(), { turn: [0.24, 0, 0.1] }), mesh(N.portholes(), { turn: [0.24, 0, 0.1] }), mesh(T.mergeGeometries(Object.values(Y.tanks()).flat().map((g) => { g = g.index ? g.toNonIndexed() : g; g.deleteAttribute('uv'); return g; })), { turn: [0.24, 0, 0.1] })), 0.35, 0.05], shelf: () => [yard('shelf'), 0.4, 0.18],
     cargo: () => [yard('cargo', (y) => y < 3), 0.3, 0.15], bench: () => [yard('bench'), 0.35, 0.2], oldbench: () => [yard('oldbench'), 0.45, 0.2], board: () => [yard('board'), 0.35, 0.1],
     porthole: () => [group(...porthole(), mesh(new T.CircleGeometry(0.8, 48), { at: [0, 0, 0.02] })), 0.45, 0.12],

@@ -190,6 +190,8 @@ def _forms(nodes, used, files=()):
                 found.add("elif" if len(n.orelse) == 1 and isinstance(n.orelse[0], ast.If) else "else")
         elif isinstance(n, ast.IfExp):
             found |= {"if", "else"}
+        elif isinstance(n, ast.Match):
+            found |= {"if", "elif", "else"}
         elif isinstance(n, ast.Assign):
             if any(isinstance(t, ast.Tuple) for t in n.targets):
                 found.add("unpack")

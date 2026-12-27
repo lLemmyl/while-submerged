@@ -93,11 +93,12 @@ export class Editor {
       update(u) { this.decorations = matcher.updateDeco(u, this.decorations); }
     }, { decorations: (v) => v.decorations });
 
-    // Gesperrtes bleibt sichtbar, aber grau, am Ende und mit dem Upgrade, das es freischaltet
+    // Gesperrtes bleibt sichtbar, aber grau, unter einer eigenen Überschrift am Ende und mit dem Upgrade, das es freischaltet
     const note = (upgrade) => tr(`gesperrt: ${upgrade}`, `locked: ${upgrade}`);
+    const later = { name: tr('Noch gesperrt', 'Still locked') };
     const option = ({ name, needs }, rest) => {
       const upgrade = needs && locked(needs);
-      return { label: name, ...rest, ...(upgrade ? { boost: -99, locked: true, detail: `  ${note(upgrade)}` } : {}) };
+      return { label: name, ...rest, ...(upgrade ? { section: later, locked: true, detail: `  ${note(upgrade)}` } : {}) };
     };
     const complete = (context) => {
       const member = context.matchBefore(/\b(Item|Thing|Upgrade|Direction)\.\w*/);
@@ -133,8 +134,18 @@ export class Editor {
       } };
     });
 
+    // Passt nur Gesperrtes, ist nichts vorausgewählt: Die Eingabetaste macht dann eine neue Zeile. Mit den Pfeiltasten kommt man trotzdem hin.
+    // completionField und pickCompletion gibt CodeMirror sonst nicht heraus, sie sind in vendor/cm.js von Hand zur export-Liste ergänzt
+    let seen = null;
+    const lockedLast = CM.EditorView.updateListener.of(({ state, view }) => {
+      const open = state.field(CM.completionField, false)?.open;
+      if (!open || open.options === seen) return;
+      seen = open.options;
+      if (open.selected === 0 && open.options[0].completion.locked) queueMicrotask(() => view.dispatch({ effects: CM.pickCompletion.of(-1) }));
+    });
+
     this.extensions = [
-      stopField, CM.lineNumbers({ domEventHandlers: { click: (view, block) => { this.onNumber(view.state.doc.lineAt(block.from).number); return true; } } }), CM.highlightActiveLineGutter(), CM.highlightActiveLine(), CM.history(), CM.drawSelection(),
+      lockedLast, stopField, CM.lineNumbers({ domEventHandlers: { click: (view, block) => { this.onNumber(view.state.doc.lineAt(block.from).number); return true; } } }), CM.highlightActiveLineGutter(), CM.highlightActiveLine(), CM.history(), CM.drawSelection(),
       CM.dropCursor(), CM.indentOnInput(), CM.bracketMatching(), CM.closeBrackets(), CM.highlightSelectionMatches(),
       CM.autocompletion({ override: [complete, CM.localCompletionSource, plain], icons: false, optionClass: (c) => (c.locked ? 'locked' : '') }),
       CM.python(), CM.indentUnit.of('    '), CM.EditorState.tabSize.of(4), CM.syntaxHighlighting(colors),
@@ -177,15 +188,23 @@ export class Editor {
       Wer absichtlich woandershin gescrollt hat, bleibt dort. */
   keepCursor() {
     const box = this.view.scrollDOM;
-    let height = box.clientHeight, top = box.scrollTop;
-    box.addEventListener('scroll', () => { if (box.clientHeight === height) top = box.scrollTop; });
+    let height = box.clientHeight, top = box.scrollTop, kept = false;   // kept: nachgeholt, und seitdem hat niemand woandershin gescrollt
+    const cursor = () => this.view.lineBlockAt(this.view.state.selection.main.head), inside = (line, from, room) => line.bottom > from && line.top < from + room;
+    box.addEventListener('scroll', () => {
+      if (box.clientHeight !== height) return;
+      top = box.scrollTop;
+      kept &&= inside(cursor(), top, height);
+    });
     new ResizeObserver(() => {
       const before = height;
       height = box.clientHeight;
       if (height === before || !height) return;
-      const { main } = this.view.state.selection, line = this.view.lineBlockAt(main.head);
-      if (before && line.bottom > top && line.top < top + before && (line.bottom > box.scrollTop + height || line.top < box.scrollTop)) {
+      const { main } = this.view.state.selection, line = cursor();
+      // Wird das Feld in mehreren Schritten kleiner, hat der Editor den vorigen vielleicht noch gar nicht nachgeholt, auf langsamen Rechnern dauert das
+      const shown = kept || inside(line, top, before);
+      if (before && shown && (line.bottom > box.scrollTop + height || line.top < box.scrollTop)) {
         this.view.dispatch({ effects: CM.EditorView.scrollIntoView(main.head, { y: 'nearest', yMargin: 6 }) });
+        kept = true;
       }
       top = box.scrollTop;
     }).observe(box);

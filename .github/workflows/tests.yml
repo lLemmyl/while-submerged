@@ -54,7 +54,14 @@ jobs:
       - run: python tests/test_game.py
         env:
           TESTS_LIMIT: 900   # sonst normal 2 bis 4 Minuten; hängt etwas, steht nach 15 Minuten im Protokoll, wo
+      # Die Hilfe an typischen falschen Versuchen zu jeder Mission messen: Sie darf nie ein richtiges Programm bemängeln
+      - run: python tests/attempts.py de --each 3 --least=90
       - run: node tests/governor.mjs
+      - run: node tests/played.mjs
+      - run: node tests/shrink.mjs
+      - run: node tests/score.mjs
+      - run: node tests/say.mjs
+      - run: node tests/search.mjs
       # Hier wird wirklich gezeichnet, vom Prozessor: wie ein sehr alter PC. Die Grafik muss schnell ganz heruntergehen.
       - run: node tests/clicks/slowpc.mjs
         env:
@@ -130,6 +137,8 @@ jobs:
         if: "!cancelled() && matrix.part == 'hints'"
       - run: node tests/clicks/hints.mjs ${{ matrix.lang }} 4
         if: "!cancelled() && matrix.part == 'hints'"
+      - run: node tests/clicks/hints.mjs ${{ matrix.lang }} 5 700x560
+        if: "!cancelled() && matrix.part == 'hints'"
       - run: node tests/clicks/safety.mjs ${{ matrix.lang }} 1400x850
         if: "!cancelled() && matrix.part == 'safety'"
       - run: node tests/clicks/safety.mjs ${{ matrix.lang }} 960x600
@@ -160,12 +169,28 @@ jobs:
         if: "!cancelled() && matrix.part == 'extras'"
       - run: node tests/clicks/projects.mjs ${{ matrix.lang }} 700x560
         if: "!cancelled() && matrix.part == 'extras'"
+      - run: node tests/clicks/allprojects.mjs ${{ matrix.lang }} 1400x850
+        if: "!cancelled() && matrix.part == 'projects'"
       - run: node tests/clicks/crash.mjs ${{ matrix.lang }} 700x560
         if: "!cancelled() && matrix.part == 'extras'"
       - run: node tests/clicks/headstart.mjs ${{ matrix.lang }} 700x560
         if: "!cancelled() && matrix.part == 'extras'"
       - run: node tests/clicks/takeaway.mjs ${{ matrix.lang }} 700x560
         if: "!cancelled() && matrix.part == 'extras'"
+      - run: node tests/clicks/topbar.mjs ${{ matrix.lang }}
+        if: "!cancelled() && matrix.part == 'views'"
+      - run: node tests/clicks/board.mjs ${{ matrix.lang }} 1400x850
+        if: "!cancelled() && matrix.part == 'views'"
+      - run: node tests/clicks/board.mjs ${{ matrix.lang }} 700x560
+        if: "!cancelled() && matrix.part == 'views'"
+      - run: node tests/clicks/moving.mjs ${{ matrix.lang }} 700x560
+        if: "!cancelled() && matrix.part == 'views'"
+      - run: node tests/clicks/leaf.mjs ${{ matrix.lang }} 1400x850
+        if: "!cancelled() && matrix.part == 'views'"
+      - run: node tests/clicks/leaf.mjs ${{ matrix.lang }} 700x560
+        if: "!cancelled() && matrix.part == 'views'"
+      - run: node tests/clicks/lens.mjs ${{ matrix.lang }} 1100x700
+        if: "!cancelled() && matrix.part == 'views'"
       - run: node tests/clicks/voice.mjs ${{ matrix.lang }} 700x560
         if: "!cancelled() && matrix.part == 'extras'"
       - run: node tests/clicks/sound.mjs ${{ matrix.lang }} 700x560
@@ -173,11 +198,15 @@ jobs:
       - run: node tests/clicks/reader.mjs ${{ matrix.lang }} 700x560
         if: "!cancelled() && matrix.part == 'extras'"
       - run: node tests/clicks/drone.mjs ${{ matrix.lang }} 700x560
-        if: "!cancelled() && matrix.part == 'extras'"
+        if: "!cancelled() && matrix.part == 'views'"
       - run: node tests/clicks/freeplay.mjs ${{ matrix.lang }} 700x560
         if: "!cancelled() && matrix.part == 'extras'"
       - run: node tests/clicks/surroundings.mjs ${{ matrix.lang }} 700x560
-        if: "!cancelled() && matrix.part == 'extras'"
+        if: "!cancelled() && matrix.part == 'views'"
+      - run: node tests/clicks/sights.mjs ${{ matrix.lang }} 1100x700
+        if: "!cancelled() && matrix.part == 'views'"
+      - run: node tests/clicks/apart.mjs ${{ matrix.lang }} 700x560
+        if: "!cancelled() && matrix.part == 'views'"
       - run: node tests/clicks/events.mjs ${{ matrix.lang }} 700x560
         if: "!cancelled() && matrix.part == 'extras'"
       - run: node tests/clicks/moments.mjs ${{ matrix.lang }} 700x560
@@ -191,6 +220,26 @@ jobs:
       - run: node tests/clicks/desk.mjs ${{ matrix.lang }} 1400x850
         if: "!cancelled() && matrix.part == 'safety'"
       - run: node tests/clicks/desk.mjs ${{ matrix.lang }} 960x600
+        if: "!cancelled() && matrix.part == 'safety'"
+      - run: node tests/clicks/steady.mjs ${{ matrix.lang }} 1
+        if: "!cancelled() && matrix.part == 'safety'"
+      - run: node tests/clicks/steady.mjs ${{ matrix.lang }} 2
+        if: "!cancelled() && matrix.part == 'safety'"
+      - run: node tests/clicks/steady.mjs ${{ matrix.lang }} 3
+        if: "!cancelled() && matrix.part == 'safety'"
+      - run: node tests/clicks/details.mjs ${{ matrix.lang }} 1
+        if: "!cancelled() && matrix.part == 'safety'"
+      - run: node tests/clicks/details.mjs ${{ matrix.lang }} 2
+        if: "!cancelled() && matrix.part == 'safety'"
+      - run: node tests/clicks/details.mjs ${{ matrix.lang }} 3
+        if: "!cancelled() && matrix.part == 'safety'"
+      - run: node tests/clicks/tips.mjs ${{ matrix.lang }} 1
+        if: "!cancelled() && matrix.part == 'safety'"
+      - run: node tests/clicks/tips.mjs ${{ matrix.lang }} 2
+        if: "!cancelled() && matrix.part == 'safety'"
+      - run: node tests/clicks/tips.mjs ${{ matrix.lang }} 3
+        if: "!cancelled() && matrix.part == 'safety'"
+      - run: node tests/clicks/tips.mjs ${{ matrix.lang }} 4
         if: "!cancelled() && matrix.part == 'safety'"
       - run: node tests/clicks/learn.mjs ${{ matrix.lang }} 1
         if: "!cancelled() && matrix.part == 'safety'"

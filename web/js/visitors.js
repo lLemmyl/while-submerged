@@ -1,6 +1,6 @@
 // Was das Meer vorbeischickt (Ereignisse, siehe game/sea.py): eine Kiste, eine Schildkröte oder eine Strömung.
 import * as T from '../vendor/three.js';
-import { cylinder, part, weld } from './models.js';
+import { cylinder, part, soften, weld } from './models.js';
 import { tube, wing } from './nature.js';
 import { seaMaterial } from './shaders.js';
 
@@ -30,15 +30,15 @@ function cell(p, seeds) {
   return [b - a, id, a];
 }
 /** Haut mit Schuppen: dunkle Flecken, helle Fugen */
-function skin(g, size = 0.040) {
-  const p = g.attributes.position, c = [], dark = new T.Color('#33452c'), deep = new T.Color('#222f21'), line = new T.Color('#83866a'), out = new T.Color(), v = V();
+function skin(g, size = 0.040) {   // unten hell wie bei echten Schildkröten, sonst wären die Flossen im eigenen Schatten schwarz
+  const p = g.attributes.position, c = [], dark = new T.Color('#33452c'), deep = new T.Color('#222f21'), line = new T.Color('#83866a'), out = new T.Color(), pale = new T.Color('#c9c29a'), n = g.attributes.normal, v = V();
   const jitter = (x, y, z) => { const s = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return s - Math.floor(s); };
   for (let i = 0; i < p.count; i++) {
     v.fromBufferAttribute(p, i).divideScalar(size);
     const seeds = [], [x, y, z] = v.toArray().map(Math.floor);
     for (let k = 0; k < 27; k++) { const o = [x + k % 3 - 1, y + Math.floor(k / 3) % 3 - 1, z + Math.floor(k / 9) - 1]; seeds.push(o.map((n, j) => n + 0.15 + 0.7 * jitter(o[0] + j * 17, o[1], o[2]))); }
     const [edge, id] = cell(v.toArray(), seeds);
-    out.copy(id % 2 ? dark : deep).lerp(line, 1 - T.MathUtils.smoothstep(edge, 0.03, 0.26)).toArray(c, i * 3);
+    out.copy(id % 2 ? dark : deep).lerp(line, 1 - T.MathUtils.smoothstep(edge, 0.03, 0.26)).lerp(pale, 0.86 * T.MathUtils.smoothstep(-n.getY(i), 0.05, 0.6)).toArray(c, i * 3);
   }
   g.setAttribute('color', new T.Float32BufferAttribute(c, 3));
   g.deleteAttribute('uv');
@@ -75,9 +75,9 @@ function turtle() {
     const z = p.getZ(i) / 0.085, k = 1 - 0.30 * Math.max(0, z) ** 2;
     p.setXYZ(i, p.getX(i) * 0.80 * k, p.getY(i) * 0.80 * k - 0.012 * Math.max(0, z) ** 3, p.getZ(i) * 1.32);
   }
-  head.computeVertexNormals();
+  soften(head);
   const parts = [carapace(), part(new T.SphereGeometry(0.3, 40, 10, 0, Math.PI * 2, HALF, HALF), '#a39a6c', { at: [0, 0.032, -0.02], scale: [0.86, 0.24, 1.1] }),
-    skin(head.translate(0, 0.045, 0.43), 0.034), skin(tube([V(0, 0.02, 0.22), V(0, 0.028, 0.32), V(0, 0.042, 0.40)], 0.075, 0.056, '#fff', '#fff', 20, 10, 1)),
+    skin(head.translate(0, 0.045, 0.43), 0.034), skin(tube([V(0, 0.047, 0.10), V(0, 0.040, 0.27), V(0, 0.043, 0.40)], 0.070, 0.056, '#fff', '#fff', 20, 10, 1)),
     part(new T.SphereGeometry(0.030, 14, 8), '#8d875f', { at: [0, 0.018, 0.522], scale: [0.95, 0.62, 0.8] }), skin(tube([V(0, 0.01, -0.33), V(0, 0.005, -0.40), V(0, -0.005, -0.45)], 0.022, 0.006, '#fff', '#fff', 10, 8))];
   for (const s of [-1, 1]) {
     parts.push(part(new T.SphereGeometry(0.0165, 14, 10), '#07080a', { at: [s * 0.055, 0.062, 0.470] }), part(new T.TorusGeometry(0.0165, 0.0042, 6, 16), '#8f9468', { at: [s * 0.0585, 0.062, 0.471], turn: [0, s * 1.15, 0] }));

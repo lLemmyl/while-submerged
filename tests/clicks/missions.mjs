@@ -14,7 +14,7 @@ const {
   reloaded,
   close,
 } = await open({ name: `missions_${lang}_${first}`, lang, mission: first, speed: process.env.SPEED ?? '10', size, minutes: 50 });
-await ev(`localStorage.setItem('tour','1');localStorage.setItem('pace','4');localStorage.setItem('quality','low');localStorage.setItem('script','main.py')`);
+await ev(`localStorage.setItem('quality','low');localStorage.setItem('script','main.py')`);
 await reloaded(() => c('Page.reload'));
 await sleep(500);
 await click('#play');
@@ -176,7 +176,7 @@ for (const end = Math.min(total, i + Number(count)); i < end; i++) {
         await click('#mission-buy', bought);
         await sleep(900);
         if (i % 3 === 0) await shot(i + 1 + '_u');
-        if ((await api('peek')).mission === i) await click('.node.goal button', bought);
+        if ((await api('peek')).mission === i) await click('.node.goal .buy', bought);
         await sleep(700);
         // Das Glückwunsch-Fenster kann schon davor liegen, dann wird unten erst dieses geschlossen
         if (await ev(`!document.querySelector('#upgrades').hidden && !document.querySelector('#dialog').open`))

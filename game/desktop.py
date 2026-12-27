@@ -13,7 +13,7 @@ from . import place
 from .lang import tr
 
 NAME = "While Submerged"
-VERSION = "1.1.12"
+VERSION = "1.2.0"
 COPYRIGHT = "© 2026 lLemmyl. All rights reserved."   # derselbe Hinweis: LICENSE, READMEs, web/js/main.js und ending.js
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # Ordner mit update.json. Nie ändern: Schon installierte Spiele suchen nur hier.
@@ -116,6 +116,12 @@ def open_folder(path):
         subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", path])
 
 
+def open_voices():
+    """Die Seite der Windows-Einstellungen, auf der man Stimmen hinzufügt."""
+    if sys.platform == "win32":
+        os.startfile("ms-settings:speech")
+
+
 def open_page(url):
     return webbrowser.open(url)
 
@@ -186,6 +192,7 @@ def run_window(url, data):
         return False
     if sys.platform == "win32":
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("WhileSubmerged.Game")
+        place.sharp()
     webview.settings["ALLOW_DOWNLOADS"] = True   # Fotomodus
     window = webview.create_window(NAME, url, width=place.SIZE[0], height=place.SIZE[1], min_size=place.LEAST, maximized=True,
                                    background_color="#03141D", text_select=True, zoomable=True)

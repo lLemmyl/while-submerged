@@ -52,7 +52,7 @@ main > section { position: relative; min-height: 100vh; min-height: 100svh; scro
 .storm { align-items: flex-end; padding-bottom: clamp(40px, 9vh, 104px); --shade: linear-gradient(0deg, var(--sea), transparent 34%), linear-gradient(#01080c80, transparent 22%), linear-gradient(90deg, #01080cd9, #01080c66 34%, transparent 56%); }
 .storm .shot :is(img, video) { object-position: 50% 78%; }
 h1 { font-size: clamp(56px, min(8.7vw, 17vh), 140px); line-height: .87; margin-left: -.03em; }
-.storm p { font-size: clamp(20px, 1.8vw, 26px); line-height: 1.4; max-width: 23em; margin: 24px 0 30px; } .storm .fine { font-size: 18px; margin: 20px 0 0; }
+.storm p { font-size: clamp(20px, 1.8vw, 26px); line-height: 1.4; max-width: 23em; margin: 24px 0 30px; } .storm .fine { font-size: 18px; margin: 20px 0 0; } .storm .fine + .fine { margin-top: 4px; } .end .release { max-width: none; }
 .sink { --shade: linear-gradient(var(--sea), transparent 28%), linear-gradient(0deg, var(--reef), transparent 32%), linear-gradient(270deg, #02303ad9, #02303a80 40%, transparent 62%); }
 .wreck { --shade: linear-gradient(0deg, #01060a, transparent 36%), linear-gradient(var(--reef), transparent 34%), linear-gradient(90deg, #03222be6, #03222b80 34%, transparent 58%); }
 .drone { --shade: linear-gradient(#01060a, transparent 28%), linear-gradient(0deg, var(--deep), transparent 34%), linear-gradient(270deg, #01080cb3, transparent 58%); }

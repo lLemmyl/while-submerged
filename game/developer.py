@@ -89,6 +89,11 @@ def everything(world, on):
     world.record.earned += [key for key, *_ in feats.FEATS if key not in world.record.earned]
 
 
+def puzzles(world):
+    """Rätsel und Projekte sind wieder ungelöst, alles andere bleibt."""
+    world.riddles, world.projects = set(), set()
+
+
 def refresher(world):
     """Heute steht wieder eine Auffrischung an, falls schon eine passende Mission geschafft ist."""
     world.refreshed = 0
@@ -98,10 +103,10 @@ def refresher(world):
 def daily(world):
     """Eine andere Aufgabe des Tages."""
     if world.station_at is not None:
-        kinds = [freeplay._daily(world, day) for day in range(len(freeplay.ORDER))]
+        kinds = list(dict.fromkeys(freeplay.ORDER))   # „order“ kommt an zwei Tagen vor, hier reicht jede Art einmal
         now = world.free.task["kind"] if world.free.task else None
-        order = [task["kind"] for task in kinds]
-        world.free.task = {**kinds[(order.index(now) + 1) % len(kinds) if now in order else 0], "day": freeplay.today()}
+        kind = kinds[(kinds.index(now) + 1) % len(kinds)] if now in kinds else kinds[0]
+        world.free.task = {**freeplay._daily(world, freeplay.ORDER.index(kind)), "day": freeplay.today()}
 
 
 def stock(world, amount):

@@ -1,7 +1,8 @@
 // Alle 3D-Modelle entstehen hier im Code, es gibt keine Modelldateien.
 import * as T from '../vendor/three.js';
+import { gear, TURN, turning } from './gear.js';
 import { LAMPS, PAINTS, STICKERS } from './look.js';
-import { CONE_FRAGMENT, CONE_VERTEX, EYE_FRAGMENT, EYE_VERTEX, MARK_FRAGMENT, RAY_VERTEX, seaMaterial, uniforms } from './shaders.js';
+import { CONE_FRAGMENT, CONE_VERTEX, LED_FRAGMENT, LED_VERTEX, MARK_FRAGMENT, RAY_VERTEX, seaMaterial, uniforms } from './shaders.js';
 
 export function random(seed) {
   let a = seed * 2654435761 >>> 0;
@@ -22,6 +23,26 @@ export function part(geometry, color, { at = [0, 0, 0], turn = [0, 0, 0], scale 
   for (let i = 0; i < n * 3; i += 3) { data[i] = c.r; data[i + 1] = c.g; data[i + 2] = c.b; }
   g.setAttribute('color', new T.BufferAttribute(data, 3));
   g.deleteAttribute('uv');
+  return g;
+}
+
+/** Weiche Schattierung für eine Form aus einzelnen Dreiecken. computeVertexNormals() macht dort jede Fläche für sich platt.
+    Nachbarn, die um mehr als `edge` Grad abknicken, behalten ihre Kante. */
+export function soften(g, edge = 62) {
+  const p = g.attributes.position.array, count = p.length / 3, faces = new Float32Array(p.length), size = new Float32Array(count), out = new Float32Array(p.length), at = new Map(), limit = Math.cos(edge * Math.PI / 180);
+  for (let i = 0; i < p.length; i += 9) {
+    const ux = p[i + 3] - p[i], uy = p[i + 4] - p[i + 1], uz = p[i + 5] - p[i + 2], vx = p[i + 6] - p[i], vy = p[i + 7] - p[i + 1], vz = p[i + 8] - p[i + 2];
+    const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx, long = Math.hypot(x, y, z), k = long || 1;
+    for (let j = 0; j < 3; j++) { faces[i + j * 3] = x / k; faces[i + j * 3 + 1] = y / k; faces[i + j * 3 + 2] = z / k; size[i / 3 + j] = long; }
+  }
+  const key = (i) => `${Math.round(p[i * 3] * 5e4)},${Math.round(p[i * 3 + 1] * 5e4)},${Math.round(p[i * 3 + 2] * 5e4)}`, keys = Array.from({ length: count }, (_, i) => key(i));
+  keys.forEach((k, i) => { const all = at.get(k); if (all) all.push(i); else at.set(k, [i]); });
+  for (let i = 0; i < count; i++) {
+    const a = i * 3; let x = 0, y = 0, z = 0;
+    for (const n of at.get(keys[i])) { const b = n * 3; if (faces[a] * faces[b] + faces[a + 1] * faces[b + 1] + faces[a + 2] * faces[b + 2] >= limit) { x += faces[b] * size[n]; y += faces[b + 1] * size[n]; z += faces[b + 2] * size[n]; } }
+    const long = Math.hypot(x, y, z); out.set(long ? [x / long, y / long, z / long] : faces.subarray(a, a + 3), a);
+  }
+  g.setAttribute('normal', new T.BufferAttribute(out, 3));
   return g;
 }
 
@@ -205,36 +226,6 @@ export function beaconBody() {
   return T.mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)));
 }
 
-/** Geöffnete Muschel: zwei gerippte Schalen mit dem Scharnier hinten. Die Farbe kommt je Muschel dazu. */
-export function musselShell() {
-  const n = 80, rings = 5, folds = 8, wide = 1.32;   // Falten laufen fächerförmig vom Scharnier zum Rand, der Rand schwingt in Wellen
-  const half = (thick) => {   // thick: 0 = Außenseite, sonst die Innenseite um so viel tiefer. Am Rand treffen sich beide
-    const position = [], colors = [], index = [];
-    for (let j = 0; j <= rings; j++) for (let i = 0; i <= n; i++) {
-      const t = (j / rings) ** 0.85, u = i / n * 2 - 1, a = u * wide, fold = Math.cos(u * folds * Math.PI), out = 0.60 * t * (1 - 0.13 * Math.abs(u) ** 3) * (1 + 0.022 * fold * t);
-      const dome = 0.135 * Math.sin(Math.PI * Math.min(1, 0.10 + t * 0.90)) ** 0.8 * (1 - 0.55 * u * u), lift = 0.0125 * fold * t ** 1.5 + 0.0025 * Math.sin(t * 34) * (thick ? 0 : 1), deep = thick * (1 - t ** 5);
-      position.push(Math.sin(a) * out, Math.max(0.0, dome - deep) + lift, 0.012 + Math.cos(a) * out);
-      const tone = thick ? 1 : 0.70 + 0.30 * t + 0.10 * fold + 0.06 * Math.sin(t * 34); colors.push(tone, tone, tone);
-      if (j < rings && i < n) { const q = j * (n + 1) + i, face = [q, q + n + 1, q + 1, q + 1, q + n + 1, q + n + 2]; index.push(...(thick ? face.reverse() : face)); }
-    }
-    const g = new T.BufferGeometry();
-    g.setAttribute('position', new T.Float32BufferAttribute(position, 3)); g.setIndex(index); g.computeVertexNormals(); g.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
-    return g.toNonIndexed();
-  };
-  const flip = (g) => { g.scale(1, -1, 1); for (const name of ['position', 'normal', 'color']) { const q = g.attributes[name].array; for (let i = 0; i < q.length; i += 9) for (let k = 3; k < 6; k++) [q[i + k], q[i + k + 3]] = [q[i + k + 3], q[i + k]]; } return g; };
-  const parts = [part(new T.CapsuleGeometry(0.030, 0.12, 5, 14), '#8a7468', { at: [0, 0.108, -0.300], turn: [0, 0, Math.PI / 2] })];   // Scharnier
-  for (const s of [-1, 0, 1]) parts.push(part(new T.TorusGeometry(0.031, 0.006, 5, 14), '#6a564c', { at: [s * 0.05, 0.108, -0.300], turn: [0, Math.PI / 2, 0] }));
-  for (const thick of [0, 0.030]) parts.push(half(thick).rotateX(-0.62).translate(0, 0.118, -0.3), flip(half(thick)).translate(0, 0.106, -0.3));
-  // Das weiche Innere: in der Mitte eine Mulde für die Perle, der Saum ist gekräuselt
-  const soft = new T.SphereGeometry(1, 42, 8), p = soft.attributes.position;
-  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), q = Math.hypot(x, z), a = Math.atan2(x, z), curl = q ** 5 * Math.sin(a * 6); p.setXYZ(i, x * 0.232 * (1 + 0.04 * curl), 0.078 + y * 0.030 + (q * q - 0.35) * 0.018 + 0.010 * curl, -0.02 + z * 0.205 * (1 + 0.04 * curl)); }
-  soft.computeVertexNormals();
-  const flesh = part(soft, '#ffffff'), at = flesh.attributes.position, tint = flesh.attributes.color, low = new T.Color('#e09a8c'), high = new T.Color('#f6d2c4'), mix = new T.Color();
-  for (let i = 0; i < at.count; i++) mix.copy(high).lerp(low, T.MathUtils.smoothstep(Math.hypot(at.getX(i) / 0.232, (at.getZ(i) + 0.02) / 0.205), 0.55, 1.0)).toArray(tint.array, i * 3);
-  parts.push(flesh);
-  return T.mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)));
-}
-
 // ---------------------------------------------------------------- Drohne
 // Die erste Drohne trägt die gewählte Farbe, die anderen der Reihe nach die übrigen
 const HULLS = ['yellow', 'orange', 'blue', 'violet', 'green', 'pink', 'white', 'teal', 'red', 'lime', 'indigo', 'copper'];
@@ -242,63 +233,6 @@ let shared, chosen = 'yellow';
 export function hullColor(id) {
   const rest = HULLS.filter((key) => key !== chosen);
   return PAINTS[id === 0 ? chosen : rest[(id - 1) % rest.length]][0];
-}
-
-/** Was man der Drohne an gekauften Upgrades ansieht. Alles wird Teil ihrer Form und kostet kein weiteres Netz. */
-function fittings(levels) {
-  const dark = '#1a2732', steel = '#8ea4b1', parts = [], has = (key, least = 1) => (levels[key] ?? 0) >= least, count = (key, most) => Math.min(levels[key] ?? 0, most);
-  const add = (geometry, color, place) => parts.push(part(geometry, color, place)), along = [Math.PI / 2, 0, 0];
-  for (const s of [-1, 1]) {
-    if (has('drive')) {   // Zusatzdüsen am Heck
-      add(cylinder(0.03, 0.036, 0.12, 14), dark, { at: [s * 0.115, 0.1, -0.33], turn: along });
-      add(new T.TorusGeometry(0.034, 0.007, 6, 18), has('drive', 4) ? '#ffcf3f' : steel, { at: [s * 0.115, 0.1, -0.39] });
-      if (has('drive', 3)) add(cylinder(0.03, 0.036, 0.12, 14), dark, { at: [s * 0.115, -0.09, -0.33], turn: along });
-    }
-    for (let i = 0; i < count('cooling', 4); i++) add(new T.BoxGeometry(0.014, 0.075, 0.012), '#6fd0ff', { at: [s * 0.166, 0.035, -0.045 - i * 0.03], turn: [0, 0, s * -0.2] });
-    if (has('mussels')) add(new T.SphereGeometry(0.036, 14, 10), '#ffc4dd', { at: [s * 0.13, -0.16, 0.155] });
-  }
-  if (has('drive', 5)) add(new T.TorusGeometry(0.15, 0.011, 8, 32), '#ffcf3f', { at: [0, 0, -0.42] });
-  for (let i = 0; i < count('speed', 5); i++) add(new T.BoxGeometry(0.075, 0.05, 0.01), '#5ff0dc', { at: [0, 0.165, -0.165 - i * 0.022] });
-  if (has('size')) {   // Leiste mit Scheinwerfern über der Kuppel
-    const lamps = 1 + count('size', 5);
-    add(new T.RoundedBoxGeometry(0.05 + lamps * 0.036, 0.016, 0.02, 2, 0.006), dark, { at: [0, 0.18, 0.17] });
-    for (let i = 0; i < lamps; i++) {
-      const x = (i - (lamps - 1) / 2) * 0.04;
-      add(cylinder(0.018, 0.013, 0.03, 12), steel, { at: [x, 0.199, 0.18], turn: along });
-      add(new T.SphereGeometry(0.0155, 10, 8), '#fffbe6', { at: [x, 0.199, 0.194] });
-    }
-  }
-  if (has('nodules')) {   // Korb unter dem Bauch, mit jeder Stufe voller
-    const long = 0.12 + count('nodules', 4) * 0.015;
-    for (const s of [-1, 1]) add(new T.BoxGeometry(0.008, 0.05, long), steel, { at: [s * 0.06, -0.22, 0] });
-    for (const s of [-1, 1]) add(new T.BoxGeometry(0.128, 0.05, 0.008), steel, { at: [0, -0.22, s * long / 2] });
-    add(new T.BoxGeometry(0.12, 0.008, long), dark, { at: [0, -0.243, 0] });
-    for (let i = 0; i < count('nodules', 6); i++) add(new T.IcosahedronGeometry(0.024, 0), '#b98d5f', { at: [(i % 2 - 0.5) * 0.055, -0.212, (Math.floor(i / 2) - 1) * 0.045], turn: [i, i * 2, 0] });
-  }
-  if (has('drills')) {
-    const tip = has('drills', 4) ? '#ffcf3f' : steel;
-    add(cylinder(0.034, 0.034, 0.05, 14), dark, { at: [0, -0.125, 0.235], turn: along });
-    add(new T.ConeGeometry(0.03, 0.12, 14), tip, { at: [0, -0.125, 0.318], turn: along });
-    for (let i = 0; i < 3; i++) add(new T.TorusGeometry(0.024 - i * 0.007, 0.004, 5, 14), dark, { at: [0, -0.125, 0.285 + i * 0.025], turn: [0.3, 0, 0] });
-  }
-  for (let i = 0; i < count('crystals', 4); i++) add(new T.OctahedronGeometry(0.026, 0), '#b58cff', { at: [i % 2 ? 0.055 : -0.055, 0.19, -0.02 - Math.floor(i / 2) * 0.07], scale: [0.7, 1.6, 0.7], turn: [0, 0, i % 2 ? -0.4 : 0.4] });
-  if (has('tuner')) {   // Stimmgabel
-    for (const s of [-1, 1]) add(cylinder(0.005, 0.005, 0.075, 6), '#d7e3ea', { at: [-0.075 + s * 0.013, 0.265, -0.06] });
-    add(new T.TorusGeometry(0.013, 0.005, 6, 12, Math.PI), '#d7e3ea', { at: [-0.075, 0.229, -0.06], turn: [0, 0, Math.PI] });
-    add(cylinder(0.005, 0.005, 0.05, 6), '#d7e3ea', { at: [-0.075, 0.195, -0.06] });
-  }
-  if (has('beacons')) {   // Funkschüssel
-    add(cylinder(0.005, 0.005, 0.1, 6), steel, { at: [0.075, 0.2, -0.13] });
-    add(new T.ConeGeometry(0.042, 0.028, 18, 1), '#f2f6f7', { at: [0.075, 0.258, -0.12], turn: [-1.1, 0, 0] });
-    for (let i = 0; i < count('beacons', 3); i++) add(new T.TorusGeometry(0.012 + i * 0.006, 0.003, 5, 14), '#ff7a6b', { at: [0.02, 0.24 + i * 0.022, -0.08], turn: along });
-  }
-  if (has('sonar')) {
-    add(new T.SphereGeometry(0.045, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), '#5be0c8', { at: [0, -0.185, 0.115], turn: [Math.PI, 0, 0] });
-    add(new T.TorusGeometry(0.046, 0.006, 6, 20), dark, { at: [0, -0.185, 0.115], turn: along });
-  }
-  if (has('growth')) add(new T.CapsuleGeometry(0.02, 0.06, 4, 10), '#58d66a', { at: [0, -0.2, -0.16], turn: along });
-  if (has('fleet')) for (const z of [-0.12, -0.155]) add(new T.TorusGeometry(0.163, 0.006, 6, 36), '#f2f6f7', { at: [0, 0, z] });
-  return parts;
 }
 
 /** Aufkleber: flache Vielecke, die sich an beide Seiten des Rumpfs schmiegen. */
@@ -328,7 +262,7 @@ export function dress(look, levels) {
   p.lampMaterial.color.setRGB(...lamp.glow).multiplyScalar(0.45);
   p.coneMaterial.uniforms.uTint.value.setRGB(...lamp.beam);
   if (p.dressed === key) return false;
-  const parts = [...fittings(levels), ...stickerParts(look.sticker)], old = p.details;
+  const parts = [...gear(levels), ...stickerParts(look.sticker).map((g) => turning(g))], old = p.details;
   p.details = parts.length ? T.mergeGeometries([p.bare, weld(T.mergeGeometries(parts))]) : p.bare;
   if (old !== p.bare) old.dispose();
   p.dressed = key;
@@ -340,7 +274,32 @@ export const droneDetails = () => droneParts().details;
 export function toyDrone(color) {
   const p = droneParts(), hull = p.hull.toNonIndexed(), tint = new T.Color(color), c = hull.attributes.color;
   for (let i = 0; i < c.count; i++) c.setXYZ(i, tint.r, tint.g, tint.b);
-  return T.mergeGeometries([hull, p.bare.toNonIndexed(), part(p.dome.clone(), '#123a4a', { at: [0, 0, 0.21] })]);
+  const bare = p.bare.toNonIndexed(); bare.deleteAttribute('aTurn');
+  return T.mergeGeometries([hull, bare, part(p.dome.clone(), '#123a4a', { at: [0, 0, 0.21] })]);
+}
+
+// Arbeitslampe vorn: Plätze der sieben LEDs, wie Bienenwaben
+const LEDS = [[0, 0], ...Array.from({ length: 6 }, (_, i) => { const a = i / 6 * Math.PI * 2 + Math.PI / 6; return [Math.cos(a) * 0.0365, Math.sin(a) * 0.0365]; })], CUP = 0.0163, FACE = 0.262;
+/** Die sieben Reflektoren mit ihren Chips. Wie sie leuchten, steht in LED_FRAGMENT in shaders.js */
+function cluster() {
+  const all = LEDS.map(([x, y], i) => {
+    const cup = new T.LatheGeometry(Array.from({ length: 8 }, (_, k) => new T.Vector2(0.0042 + (CUP - 0.0042) * k / 7, -0.0165 + 0.0165 * (k / 7) ** 1.7)), 26), chip = new T.SphereGeometry(0.0050, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, -0.0172, 0);
+    const parts = [cup, chip].map((g) => g.toNonIndexed()), n = parts.map((g) => g.attributes.position.count), g = T.mergeGeometries(parts.map((q) => { q.deleteAttribute('uv'); return q; })), p = g.attributes.position, led = new Float32Array(p.count * 2);
+    for (let q = 0; q < p.count; q++) led.set([i, q < n[0] ? 0.03 + 0.97 * (Math.hypot(p.getX(q), p.getZ(q)) - 0.0042) / (CUP - 0.0042) : 0], q * 2);
+    g.setAttribute('aLed', new T.BufferAttribute(led, 2));
+    return g.rotateX(Math.PI / 2).translate(x, y, FACE);
+  });
+  return T.mergeGeometries(all);
+}
+/** Gehäuse dazu: Topf mit Kühlrippen, gelochte Blende, Rand mit Schrauben */
+function housing(dark, steel) {
+  const flat = [Math.PI / 2, 0, 0], brass = '#b98a3a', plate = new T.Shape().absarc(0, 0, 0.0640, 0, Math.PI * 2), p = [];
+  for (const [x, y] of LEDS) plate.holes.push(new T.Path().absarc(x, y, CUP - 0.0003, 0, Math.PI * 2, true));
+  p.push(part(new T.ExtrudeGeometry(plate, { depth: 0.0035, bevelEnabled: false, curveSegments: 26 }), '#39454c', { at: [0, 0, FACE - 0.0025] }), part(new T.CylinderGeometry(0.0650, 0.0560, 0.075, 32, 1, true), dark, { at: [0, 0, FACE - 0.0375], turn: flat }), part(new T.CircleGeometry(0.0565, 28), dark, { at: [0, 0, FACE - 0.072], turn: [0, Math.PI, 0] }));
+  for (let i = 0; i < 4; i++) p.push(part(new T.TorusGeometry(0.0625 - i * 0.0014, 0.0032, 6, 32), steel, { at: [0, 0, FACE - 0.016 - i * 0.0125] }));
+  p.push(part(new T.TorusGeometry(0.0655, 0.0058, 10, 40), steel, { at: [0, 0, FACE + 0.001] }));
+  for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; p.push(part(cylinder(0.0042, 0.0042, 0.006, 6), brass, { at: [Math.cos(a) * 0.0552, Math.sin(a) * 0.0552, FACE + 0.003], turn: flat })); }
+  return p;
 }
 
 function droneParts() {
@@ -385,10 +344,10 @@ function droneParts() {
       part(cylinder(0.01, 0.01, 0.09, 6), steel, { at: [s * 0.115, -0.11, 0.08] }),
       part(cylinder(0.01, 0.01, 0.09, 6), steel, { at: [s * 0.115, -0.11, -0.1] }),
       part(cylinder(0.04, 0.03, 0.05, 16), steel, { at: [s * 0.125, 0.1, 0.205], turn: [Math.PI / 2, 0, 0] }),
-      part(new T.BoxGeometry(0.03, 0.014, 0.12), white, { at: [s * 0.045, -0.17, 0.2], turn: [0.35, s * -0.2, 0] }));
+      strut([s * 0.036, -0.166, 0.045], [s * 0.083, -0.142, 0.140], 0.0085, steel, 10), part(new T.SphereGeometry(0.0125, 10, 7), dark, { at: [s * 0.036, -0.166, 0.047] }));   // Strebe vom Bauchkasten zur Schulter
   }
-  // Das Auge: Halterung mit drei Streben, Ring und Linsenfassung. Die Linse selbst zeichnet ein Shader
-  details.push(part(new T.TorusGeometry(0.071, 0.0085, 8, 32), steel, { at: [0, 0, 0.236] }), part(new T.TorusGeometry(0.060, 0.006, 6, 30), dark, { at: [0, 0, 0.268] }), part(cylinder(0.050, 0.066, 0.05, 24), dark, { at: [0, 0, 0.165], turn: [Math.PI / 2, 0, 0] }));
+  // Arbeitslampe hinter dem Glas, von drei Streben gehalten
+  details.push(...housing(dark, steel));
   for (let i = 0; i < 3; i++) { const a = i * 2.094 + Math.PI / 2, c = Math.cos(a), n = Math.sin(a); details.push(strut([c * 0.074, n * 0.074, 0.236], [c * 0.134, n * 0.134, 0.216], 0.007, steel, 8), part(new T.SphereGeometry(0.011, 10, 7), '#b98a3a', { at: [c * 0.076, n * 0.076, 0.238] })); }
   const blades = [];
   for (let i = 0; i < 4; i++) {
@@ -398,13 +357,16 @@ function droneParts() {
   const cone = new T.ConeGeometry(0.34, 1.25, 28, 1, true);
   cone.translate(0, -0.625, 0).rotateX(-Math.PI / 2);
   shared = {
-    hull: weld(T.mergeGeometries(hull)), bare: weld(T.mergeGeometries(details)), blades: weld(T.mergeGeometries(blades)),
+    hull: weld(T.mergeGeometries(hull)), bare: weld(turning(T.mergeGeometries(details))), blades: weld(turning(T.mergeGeometries(blades))),
     dome: new T.SphereGeometry(0.133, 32, 20, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI / 2),
-    mark: new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), inside: new T.SphereGeometry(0.07, 36, 24), lamp: new T.SphereGeometry(0.032, 14, 10), cone,
-    detailMaterial: seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, metalness: 0.65, roughness: 0.36 }), { caustics: '0.4' }),
+    mark: new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), inside: cluster(), lamp: new T.SphereGeometry(0.032, 14, 10), cone,
+    detailMaterial: seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, metalness: 0.65, roughness: 0.36 }), { caustics: '0.4', vertexHead: `${TURN.vertexHead} varying vec3 vPart;`, vertex: `vPart = position; ${TURN.vertex}`, fragmentHead: 'varying vec3 vPart;', fragment: /* glsl */`{
+      float hot = max(vColor.r, max(vColor.g, vColor.b)); vec4 grit = texture2D(tRock, vPart.zx * 2.6 + vPart.y * vec2(1.3, 0.9));
+      if (hot > 1.0) { totalEmissiveRadiance += vColor.rgb * 0.42; diffuseColor.rgb /= hot; metalnessFactor = 0.0; roughnessFactor = 0.25; }   // leuchtende Teile
+      else { diffuseColor.rgb *= 0.82 + 0.36 * grit.b; roughnessFactor = clamp(roughnessFactor + 0.30 * (grit.a - 0.45), 0.2, 0.8); } }` }),
     domeMaterial: new T.MeshPhysicalMaterial({ color: '#0d4a63', metalness: 0.1, roughness: 0.04, clearcoat: 1,
       transparent: true, opacity: 0.62, envMapIntensity: 3 }),
-    insideMaterial: new T.ShaderMaterial({ uniforms: { uTime: uniforms.uTime, uWake: uniforms.uWake }, vertexShader: EYE_VERTEX, fragmentShader: EYE_FRAGMENT }),
+    insideMaterial: new T.ShaderMaterial({ uniforms: { uTime: uniforms.uTime, uWake: uniforms.uWake }, vertexShader: LED_VERTEX, fragmentShader: LED_FRAGMENT, side: T.DoubleSide }),
     portMaterial: new T.MeshBasicMaterial({ color: new T.Color(3.5, 0.25, 0.15) }),
     starMaterial: new T.MeshBasicMaterial({ color: new T.Color(0.2, 3.2, 0.7) }),
     beaconMaterial: new T.MeshBasicMaterial({ color: new T.Color(5, 1.2, 0.5) }),
@@ -439,7 +401,6 @@ export function createDrone(id) {
   const dome = new T.Mesh(p.dome, p.domeMaterial);
   dome.position.z = 0.21;
   const inside = new T.Mesh(p.inside, p.insideMaterial);
-  inside.position.z = 0.23;
   body.add(hull, details, propeller, inside, dome);
   for (const s of [-1, 1]) {
     const lamp = new T.Mesh(p.lamp, p.lampMaterial), cone = new T.Mesh(p.cone, p.coneMaterial);

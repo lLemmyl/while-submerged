@@ -14,7 +14,8 @@ from .lang import tr
 # Wörter aus anderen Sprachen am Zeilenanfang
 FOREIGN = {"function": "def", "func": "def", "fn": "def", "fun": "def", "sub": "def", "define": "def", "funktion": "def",
            "elseif": "elif", "elsif": "elif", "elsewhen": "elif", "foreach": "for"}
-DECLARE = ("var", "let", "const", "int", "float", "string", "bool", "auto", "dim", "variable")
+DECLARE = ("var", "let", "const", "int", "float", "double", "long", "char", "string", "bool", "boolean", "auto", "dim", "variable")
+TYPES = "void|int|float|double|long|char|String|string|bool|boolean|auto"
 BLOCKS = ("while", "for", "if", "elif", "else", "def", "try", "class", "except", "finally")
 SIGNS = (("===", "=="), ("!==", "!="), ("=>", ">="), ("=<", "<="), ("=!", "!="), ("<>", "!="), ("≥", ">="), ("≤", "<="), ("≠", "!="), ("&&", " and "), ("||", " or "))
 THOUSANDS = r"(?<![\w.,])([1-9]\d{0,2}(?:([., '])\d{3})(?:\2\d{3})*)(?![\w.,])"
@@ -35,6 +36,124 @@ def replaced(text, pattern, new, count=0):
         result += [text[end:m.start()], m.expand(new) if isinstance(new, str) else new(m)]
         end = m.end()
     return "".join(result) + text[end:]
+
+
+def _by_one(name, sign):
+    return (tr(f"{sign * 2} gibt es in Python nicht", f"There is no {sign * 2} in Python"),
+            tr("Um 1 dazuzuzählen, schreibst du += 1.", "To add 1, write += 1.") if sign == "+" else tr("Um 1 abzuziehen, schreibst du -= 1.", "To subtract 1, write -= 1."),
+            f"{name} {sign}= 1", missions.VALUES)
+
+
+def _whole(text):
+    """Ist das eine einzige Klammer, also (…) und nicht (…) + (…)?"""
+    depth = 0
+    for place, sign in enumerate(hidden(text)):
+        depth += (sign == "(") - (sign == ")")
+        if depth == 0:
+            return sign == ")" and place == len(text) - 1
+    return False
+
+
+def _pythonic(text):
+    """Eine Frage oder ein Wert aus JavaScript, Java oder C, so wie Python es schreibt."""
+    text = text.strip()
+    while _whole(text):
+        text = text[1:-1].strip()
+    for old, new in (("===", "=="), ("!==", "!="), ("&&", " and "), ("||", " or ")):
+        text = replaced(text, r"\s*" + re.escape(old) + r"\s*", f" {new.strip()} ")
+    text = replaced(text, r"!(?!=)\s*", "not ")
+    for old, new in (("true", "True"), ("TRUE", "True"), ("false", "False"), ("FALSE", "False"), ("null", "None"), ("NULL", "None"), ("nullptr", "None"), ("undefined", "None")):
+        text = replaced(text, rf"(?<![\w.]){old}(?!\w)", new)
+    return text
+
+
+def _more(value, by):
+    """3 -> 4, laenge -> laenge + 1"""
+    return str(int(value) + by) if re.fullmatch(r"-?\d+", value) else f"{value} {'+' if by > 0 else '-'} {abs(by)}"
+
+
+def _counting(text):
+    """for (int i = 0; i < 3; i++) { -> for i in range(3): oder None"""
+    m = re.fullmatch(rf"for\s*\(?\s*(?:(?:{TYPES}|let|var|const)\s+)?([^\W\d]\w*)\s*=\s*([^;]+?)\s*;\s*\1\s*(<=|>=|<|>|!=)\s*([^;]+?)\s*;\s*(.+?)\s*\)?\s*[{{:;]?", text)
+    if not m:
+        return None
+    name, start, sign, stop, change = m[1], _pythonic(m[2]), m[3], _pythonic(m[4]), re.sub(r"\s+", "", m[5])
+    step = 1 if change in (f"{name}++", f"++{name}") else -1 if change in (f"{name}--", f"--{name}") else None
+    if step is None:
+        by = re.fullmatch(rf"{name}([+-])=(\d+)|{name}={name}([+-])(\d+)", change)
+        if not by:
+            return None
+        step = int((by[1] or by[3]) + (by[2] or by[4]))
+    if not step or (sign in ("<", "<=")) != (step > 0) and sign != "!=":   # zählt in die falsche Richtung, da wäre jeder Vorschlag geraten
+        return None
+    if sign in ("<=", ">="):
+        stop = _more(stop, 1 if step > 0 else -1)
+    inside = [start, stop, str(step)] if step != 1 else [start, stop] if start != "0" else [stop]
+    return f"for {name} in range({', '.join(inside)}):"
+
+
+def _foreign(text, bare, working):
+    """Ganze Zeilen aus JavaScript, Java oder C. Der Vorschlag ist gleich fertiges Python, nicht nur ein Stück näher dran."""
+    line = re.sub(r"^\}\s*", "", bare)
+    colon = (tr("Runde Klammern um die Frage und geschweifte dahinter gibt es nur in anderen Sprachen. In Python endet die Zeile mit einem Doppelpunkt, und was dazugehört, steht eingerückt darunter.",
+                "Round brackets around the question and curly ones after it only exist in other languages. In Python the line ends with a colon, and whatever belongs to it is indented below."))
+    counting = _counting(line)
+    if counting and (right := working(counting)):
+        return (tr("So zählt eine Schleife in Python", "This is how a loop counts in Python"),
+                tr("Anfang, Ende und Schritt mit Strichpunkten dazwischen gibt es nur in anderen Sprachen. In Python zählt range(). Es fängt bei 0 an und hört vor der letzten Zahl auf.",
+                   "Start, end and step with semicolons in between only exist in other languages. In Python range() does the counting. It starts at 0 and stops before the last number."),
+                right, missions.LOOPING)
+    each = re.fullmatch(rf"(?:for|foreach)\s*\(\s*(?:(?:{TYPES}|let|var|const)\s+)?([^\W\d]\w*)\s*(?:\bof\b|\bin\b|:)\s*(.+?)\s*\)\s*[{{:;]?", line)
+    if each and (right := working(f"for {each[1]} in {_pythonic(each[2])}:")):
+        return (tr("So geht eine Schleife in Python durch eine Liste", "This is how a loop goes through a list in Python"), colon, right, missions.LISTS)
+    asked = re.match(r"(if|while|elif|else\s*if|elseif|elsif)\s*(?=\()", line)
+    if asked:
+        rest, depth = line[asked.end():], 0
+        for place, sign in enumerate(hidden(rest)):
+            depth += (sign == "(") - (sign == ")")
+            if depth == 0:
+                break
+        word, after = asked[1] if asked[1] in ("if", "while") else "elif", rest[place + 1:].strip()
+        head = f"{word} {_pythonic(rest[:place + 1])}:"
+        if after in ("", "{", ";", ":", "{}") and depth == 0 and (after or head != f"{asked[1]} {rest}:"):
+            if after != "" and (right := working(head)):
+                return (tr("So schreibt man das in Python", "This is how to write it in Python"), colon, right, missions.DECIDING if word != "while" else missions.LOOPING)
+        elif depth == 0 and re.fullmatch(r"\{?\s*[^{}:]+?;?\s*\}?", after) and not re.match(r"[=<>!+*/%&|.,\[-]|and\b|or\b|in\b|is\b|not\b", after):   # if (a) collect();
+            if right := working(f"{head}\n    {_pythonic(after.strip('{}; '))}"):
+                return (tr("So schreibt man das in Python", "This is how to write it in Python"), colon, right, missions.DECIDING if word != "while" else missions.LOOPING)
+    if line != bare and re.fullmatch(r"else\s*\{?", line):
+        if right := working("else:"):
+            return (tr("So schreibt man das in Python", "This is how to write it in Python"),
+                    tr("Geschweifte Klammern gibt es dafür nur in anderen Sprachen. In Python steht else: genau unter dem if, ohne etwas davor.",
+                       "Curly brackets are only used for this in other languages. In Python else: goes right below the if, with nothing in front of it."), right, missions.DECIDING)
+    if re.fullmatch(r"do\s*[{:]?", line) and (right := working("while True:")):
+        return (tr("do gibt es in Python nicht", "There is no do in Python"),
+                tr("Nimm while True: und beende die Schleife ganz unten mit if und break, sobald es genug ist.", "Use while True: and end the loop at the very bottom with if and break as soon as it is enough."), right, missions.LOOPING)
+    if re.match(r"(switch|case|default)\b.*[{:]$", line):
+        return (tr("So viele Fälle schreibt man in Python mit elif", "In Python you write that many cases with elif"),
+                tr("switch und case gibt es nur in anderen Sprachen. Frag mit if nach dem ersten Fall, mit elif nach jedem weiteren, und else: ist für den Rest.",
+                   "switch and case only exist in other languages. Ask for the first case with if, for every other one with elif, and else: is for the rest."), None, missions.DECIDING)
+    made = (re.fullmatch(rf"(?:(?:public|private|protected|static|export|async)\s+)*(?:{TYPES}|function)\s+([^\W\d]\w*)\s*\(([^()]*)\)\s*\{{?", line)
+            or re.fullmatch(r"(?:(?:const|let|var)\s+)?([^\W\d]\w*)\s*=\s*(?:function\s*)?\(([^()]*)\)\s*(?:=>)?\s*\{", line))
+    if made and not keyword.iskeyword(made[1]):
+        inputs = ", ".join(re.sub(rf"^(?:{TYPES})(?:\[\])?\s+", "", part.strip()) for part in made[2].split(",") if part.strip())
+        if right := working(f"def {made[1]}({inputs}):"):
+            return (tr("Eigene Befehle beginnen in Python mit def", "In Python, your own commands start with def"),
+                    tr("Nach def kommen der Name, die Klammern und ein Doppelpunkt. Was der Befehl tut, steht eingerückt darunter.",
+                       "def is followed by the name, the brackets and a colon. What the command does is indented below."), right, missions.DEFINING)
+    counted = re.fullmatch(r"(?:([^\W\d]\w*)\s*(\+\+|--)|(\+\+|--)\s*([^\W\d]\w*))\s*;?", line)
+    if counted:
+        return _by_one(counted[1] or counted[4], (counted[2] or counted[3])[0])
+    chosen = re.fullmatch(r"([^\W\d]\w*\s*=(?!=)|return\b)\s*([^?]+?)\s*\?\s*([^?:]+?)\s*:\s*([^?:]+?)\s*;?", line)
+    if chosen and (right := working(f"{chosen[1].rstrip()} {chosen[3]} if {_pythonic(chosen[2])} else {_pythonic(chosen[4])}")):
+        return (tr("In Python steht die Frage in der Mitte", "In Python the question goes in the middle"),
+                tr("Mit ? und : geht das nur in anderen Sprachen. In Python liest es sich wie ein Satz: dies, wenn die Frage stimmt, sonst das.",
+                   "? and : only do this in other languages. In Python it reads like a sentence: this if the question is true, else that."), right, missions.DECIDING)
+    out = re.fullmatch(r"(?:std::)?cout\s*<<\s*(.+?)(?:\s*<<\s*(?:std::)?endl)?\s*;?|echo\s+(.+?)\s*;?", line)
+    if out and (right := working(f"print({re.sub(r' *<< *', ', ', out[1] or out[2])})")):
+        return (tr("Anzeigen heißt in Python print", "Showing something is called print in Python"),
+                tr("Was zu sehen sein soll, steht in runden Klammern dahinter.", "What you want to see goes in round brackets after it."), right, missions.VALUES)
+    return None
 
 
 def plain_numbers(text):
@@ -76,6 +195,8 @@ def broken(text, message, lines, number, works):
     if bare in ("}", "};", "{", "end", "End", "ende", "endif", "end if", "END"):
         return (tr("Diese Zeile brauchst du nicht", "You don't need this line"),
                 tr("In Python zeigt allein die Einrückung, wo etwas aufhört. Lösche die Zeile.", "In Python only the indentation shows where something ends. Delete this line."), None, missions.LOOPING)
+    if whole := _foreign(text, bare, working):
+        return whole
     word = FOREIGN.get(first.lower())
     if word == "def" and re.match(r"\w+\s+[^\W\d]\w*", text):
         head = re.match(r"\w+\s+([^\W\d]\w*)\s*(\([^()]*\))?", text)
@@ -260,6 +381,10 @@ class Slips:
             return self._pair(node)
         if isinstance(node, ast.Constant):
             return self._number(node)
+        if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.UAdd, ast.USub)) and isinstance(self.parents.get(node), ast.Expr):   # ++i: Das liest Python als +(+i)
+            inner = node.operand
+            if isinstance(inner, ast.UnaryOp) and type(inner.op) is type(node.op) and isinstance(inner.operand, ast.Name):
+                return _by_one(inner.operand.id, "+" if isinstance(node.op, ast.UAdd) else "-")
         return None
 
     def game(self, name):
@@ -456,6 +581,15 @@ class Slips:
     def _name(self, node):
         """print = "Hallo" """
         parent = self.parents.get(node)
+        if node.id in ("null", "NULL", "nil", "nullptr", "undefined") and node.id not in self.taken:
+            return (tr("„Nichts“ heißt in Python None", "“Nothing” is None in Python"),
+                    tr(f"{node.id} gibt es nur in anderen Sprachen.", f"{node.id} only exists in other languages."), self.swap(node, "None"), missions.VALUES)
+        if node.id in ("cout", "cin", "endl") and node.id not in self.taken:
+            line = self.lines[node.lineno - 1]
+            out = re.fullmatch(r"\s*cout\s*<<\s*(.+?)(?:\s*<<\s*endl)?\s*;?", line)
+            return (tr("Anzeigen heißt in Python print()", "Showing something is print() in Python") if node.id != "cin" else tr("Fragen heißt in Python input()", "Asking is input() in Python"),
+                    tr(f"{node.id} gibt es nur in anderen Sprachen.", f"{node.id} only exists in other languages."),
+                    f"print({re.sub(r' *<< *', ', ', out[1])})" if out else None, missions.VALUES)
         if isinstance(parent, ast.Expr) and node.id.lower() in ("end", "ende", "endif", "endwhile", "fi", "done", "begin") and node.id not in self.taken:
             return (tr("Diese Zeile brauchst du nicht", "You don't need this line"),
                     tr("In Python zeigt allein die Einrückung, wo etwas aufhört. Lösche die Zeile.", "In Python only the indentation shows where something ends. Delete this line."), None, missions.LOOPING)

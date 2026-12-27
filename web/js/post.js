@@ -80,10 +80,10 @@ const BLUR = /* glsl */`
   }`;
 
 const COMPOSE = /* glsl */`
-  uniform sampler2D tScene, tLight; uniform vec4 uFocus; uniform float uShafts; uniform vec3 uBeam;
+  uniform sampler2D tScene, tLight; uniform vec4 uFocus; uniform float uShafts, uCrease; uniform vec3 uBeam;
   vec3 apply(vec3 c, vec2 light) {
     float keep = smoothstep(0.35, 1.4, max(c.r, max(c.g, c.b)));   // Leuchtendes wird nicht verdeckt
-    return c * mix(mix(vec3(0.03, 0.06, 0.08), vec3(1.0), light.g), vec3(1.0), keep) + uBeam * max(0.0, light.r - 0.22) / (1.0 + light.r * 0.45) * uShafts;
+    return c * mix(mix(vec3(0.03, 0.06, 0.08), vec3(1.0), light.g), vec3(1.0), max(keep, 1.0 - uCrease)) + uBeam * max(0.0, light.r - 0.22) / (1.0 + light.r * 0.45) * uShafts;
   }
   // Unschärfe hinter (x, y) und vor (z, w) dem Spielfeld
   float blurAt(float d) { return clamp(max((d - uFocus.x) * uFocus.y, (uFocus.z - d) * uFocus.w), 0.0, 1.0); }`;
@@ -91,7 +91,7 @@ const COMPOSE = /* glsl */`
 const HALF = /* glsl */`
   varying vec2 vUv; ${DEPTH} ${COMPOSE}
   void main() {
-    vec3 c = min(apply(texture2D(tScene, vUv).rgb, texture2D(tLight, vUv).rg), vec3(14.0));
+    vec3 c = clamp(apply(clamp(texture2D(tScene, vUv).rgb, 0.0, 14.0), texture2D(tLight, vUv).rg), 0.0, 14.0);   // clamp statt min: Eine ungültige Zahl wird 0 und nicht zum hellsten Punkt
     gl_FragColor = vec4(c, blurAt(depthAt(vUv)));
   }`;
 
@@ -110,7 +110,7 @@ const LENS = /* glsl */`
 
 const DOWN = /* glsl */`
   varying vec2 vUv; uniform sampler2D tSource; uniform vec2 uTexel; uniform float uThreshold;
-  vec3 tap(float x, float y) { return min(texture2D(tSource, vUv + vec2(x, y) * uTexel).rgb, vec3(14.0)); }
+  vec3 tap(float x, float y) { return clamp(texture2D(tSource, vUv + vec2(x, y) * uTexel).rgb, 0.0, 14.0); }
   void main() {
     vec3 c = tap(0.0, 0.0) * 0.25 + (tap(-1.0, -1.0) + tap(1.0, -1.0) + tap(-1.0, 1.0) + tap(1.0, 1.0)) * 0.125
       + (tap(-2.0, 0.0) + tap(2.0, 0.0) + tap(0.0, -2.0) + tap(0.0, 2.0)) * 0.0625;
@@ -130,7 +130,7 @@ const UP = /* glsl */`
   }`;
 
 const FINAL = /* glsl */`
-  varying vec2 vUv; uniform sampler2D tBloom, tLens; uniform float uTime, uFlash, uBloom, uSharpen; uniform vec2 uTexel, uLightTexel; uniform vec3 uTint;
+  varying vec2 vUv; uniform sampler2D tBloom, tLens; uniform float uTime, uFlash, uBloom, uSharpen; uniform vec2 uTexel, uLightTexel; uniform vec3 uTint; uniform vec4 uHaze;   // uHaze: Ort im Bild, Größe, Stärke
   ${DEPTH} ${COMPOSE}
   float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
   vec3 fit(vec3 v) { return (v * (v + 0.0245786) - 0.000090537) / (v * (0.983729 * v + 0.4329510) + 0.238081); }
@@ -139,29 +139,33 @@ const FINAL = /* glsl */`
     const mat3 b = mat3(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602);
     return clamp(b * fit(a * c), 0.0, 1.0);
   }
-  vec3 at(vec2 uv) { return min(texture2D(tScene, uv).rgb, vec3(14.0)); }
+  vec3 at(vec2 uv) { return clamp(texture2D(tScene, uv).rgb, 0.0, 14.0); }
   void main() {
-    vec2 d = vUv - 0.5;
-    float r2 = dot(d, d), depth = depthAt(vUv);
+    vec2 uv = vUv, d = vUv - 0.5;
+    if (uHaze.w > 0.0) {   // heißes Wasser über dem Ausbruch flimmert
+      vec2 q = (vUv - uHaze.xy) / vec2(uHaze.z, uHaze.z * 1.9); q.y -= 0.35; float hot = uHaze.w * exp(-dot(q, q) * 1.6);
+      uv += hot * uHaze.z * 0.030 * vec2(sin(q.y * 13.0 - uTime * 4.1 + sin(q.x * 7.0 + uTime * 1.3) * 1.4), 0.6 * cos(q.x * 11.0 - uTime * 2.6 + q.y * 6.0));
+    }
+    float r2 = dot(d, d), depth = depthAt(uv);
     vec2 shift = d * r2 * 0.0045;
-    vec3 c = at(vUv);
+    vec3 c = at(uv);
     if (uSharpen > 0.0) {
-      vec3 blur = (at(vUv + vec2(uTexel.x, 0.0)) + at(vUv - vec2(uTexel.x, 0.0)) + at(vUv + vec2(0.0, uTexel.y)) + at(vUv - vec2(0.0, uTexel.y))) * 0.25;
+      vec3 blur = (at(uv + vec2(uTexel.x, 0.0)) + at(uv - vec2(uTexel.x, 0.0)) + at(uv + vec2(0.0, uTexel.y)) + at(uv - vec2(0.0, uTexel.y))) * 0.25;
       vec3 more = (c - blur) * uSharpen;
       c = max(vec3(0.0), c + clamp(more, -0.12 * (c + 0.02), 0.25 * (c + 0.02)));
     }
-    c.r += at(vUv + shift).r - at(vUv).r;
-    c.b += at(vUv - shift).b - at(vUv).b;
+    c.r += at(uv + shift).r - at(uv).r;
+    c.b += at(uv - shift).b - at(uv).b;
     c = max(c, vec3(0.0));
     // Halbe Auflösung kantenscharf hochrechnen
     vec2 light = vec2(0.0); float total = 1e-4;
     for (int i = 0; i < 4; i++) {
-      vec3 s = texture2D(tLight, vUv + (vec2(i & 1, i >> 1) - 0.5) * uLightTexel).rgb;
+      vec3 s = texture2D(tLight, uv + (vec2(i & 1, i >> 1) - 0.5) * uLightTexel).rgb;
       float w = 1e-3 + max(0.0, 1.0 - abs(s.b - depth) / (0.1 + depth * 0.03));
       light += s.rg * w; total += w;
     }
     c = apply(c, light / total);
-    vec4 lens = texture2D(tLens, vUv);
+    vec4 lens = texture2D(tLens, uv);
     c = mix(c, lens.rgb, smoothstep(0.08, 0.5, max(lens.a, blurAt(depth))) * step(1e-5, uFocus.y));
     c *= mix(uTint, vec3(1.0), smoothstep(0.30, 1.3, max(c.r, max(c.g, c.b))));   // Licht der Tageszeit. Was selbst leuchtet, bleibt hell
     c += texture2D(tBloom, vUv).rgb * uBloom;
@@ -191,7 +195,7 @@ export class Post {
     this.quad.frustumCulled = false;
     this.shared = { tDepth: { value: null }, uUnproject: { value: new T.Matrix4() }, uWorld: { value: new T.Matrix4() },
       uClip: { value: new T.Vector2(0.5, 220) }, tScene: { value: null }, tLight: { value: null },
-      uFocus: { value: new T.Vector4(1e3, 0, 0, 0) }, uShafts: { value: 1 }, uBeam: { value: new T.Vector3(0.030, 0.165, 0.190) }, uTint: { value: new T.Vector3(1, 1, 1) }, uTime: uniforms.uTime, uSunDir: uniforms.uSunDir,
+      uFocus: { value: new T.Vector4(1e3, 0, 0, 0) }, uShafts: { value: 1 }, uCrease: { value: 1 }, uBeam: { value: new T.Vector3(0.030, 0.165, 0.190) }, uTint: { value: new T.Vector3(1, 1, 1) }, uHaze: { value: new T.Vector4(0, 0, 0.1, 0) }, uTime: uniforms.uTime, uSunDir: uniforms.uSunDir,
       tCaustic: uniforms.tCaustic };
     const material = (fragmentShader, values = {}, extra = {}) => new T.ShaderMaterial({ vertexShader: VERTEX, fragmentShader,
       uniforms: { ...this.shared, ...Object.fromEntries(Object.entries(values).map(([k, value]) => [k, { value }])) },

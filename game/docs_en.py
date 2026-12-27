@@ -57,7 +57,7 @@ Under “All missions” you can do everything behind you once more and catch up
 Every mission pays you resources the first time you complete it, “Think smart” missions twice as many. In purchase missions the upgrade is the reward.
 
 # Already know how to program?
-Turn on “I can already program” in the menu. Exercises are then skipped and explanations stay folded. All commands are listed briefly under “Reference”.
+Turn on “I can already program” in the menu. Exercises are then skipped and explanations stay folded. With “Skip ahead” you answer a few short questions and start at a place that suits you. After that, “Your commands” shows you what you would have worked with by then. If that was too far, “Start a bit earlier” takes you back a little. All commands are listed briefly under “Reference”.
 
 # Real Python
 What you write here is real Python, as used everywhere, without any limits. Classes, list comprehensions and import work as well. The game commands are always available, there is nothing to import.

@@ -15,7 +15,7 @@ const lathe = (rows, color, [x, y, z], sides = 56) => part(new T.LatheGeometry(r
 const around = (n, make, from = 0) => Array.from({ length: n }, (_, i) => { const a = from + i / n * TAU; return make(Math.sin(a), Math.cos(a), a, i); }).flat();
 
 /** Die drei Räume: Platz (z zur Kamera), Radius, wann sie beim Bau landen */
-const GARDEN = { x: 0, z: 0, r: 1.32, turn: 0.10 }, LAB = { x: -2.25, z: 0.72, r: 0.78, turn: 0.34 }, DOCK = { x: 2.3, z: 0.78, r: 0.86, turn: 0.46 };
+export const GARDEN = { x: 0, z: 0, r: 1.32, turn: 0.10 }, LAB = { x: -2.25, z: 0.72, r: 0.78, turn: 0.34 }, DOCK = { x: 2.3, z: 0.78, r: 0.86, turn: 0.46 };
 const FLOOR = 0.26, WALL = 0.80;   // Unterkante und Oberkante der Wände
 
 /** Rundes Fenster: Fassung mit Schrauben. Die Scheibe mit dem Zimmer dahinter kommt in rooms. */
@@ -67,6 +67,9 @@ function tree(rnd) {
 }
 const moved = (parts, x, y, z, size = 1, turn = 0) => parts.map((g) => g.scale(size, size, size).rotateY(turn).translate(x, y, z));
 
+/** Was unter einer Kuppel wächst, bleibt darunter: Blätter, die an das Glas kämen, biegen sich nach innen */
+const under = (parts, { x, z }, y, r, h) => parts.map((g) => { const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const dx = p.getX(i) - x, dy = Math.max(0, p.getY(i) - y), dz = p.getZ(i) - z, far = Math.hypot(dx / r, dy / h, dz / r) / 0.945, k = far > 0.86 ? (0.86 + 0.14 * Math.tanh((far - 0.86) / 0.14)) / far : 1; p.setXYZ(i, x + dx * k, y + dy * k + Math.min(0, p.getY(i) - y), z + dz * k); } return g; });
+
 /** Kuppel aus Glas: Rippen, Reifen, Kappe. h: Höhe über dem Rand */
 function dome(out, { x, z }, y, r, h, ribs, turn) {
   const k = h / r, arc = (t) => [Math.cos(t * Math.PI / 2) * r, y + Math.sin(t * Math.PI / 2) * h];
@@ -113,8 +116,18 @@ function tunnel(out, a, b, ground, order) {
   const foot = at(mid), low = ground(foot[0], foot[2]);
   out.steel.push(strut([foot[0], low, foot[2]], [foot[0], y - 0.2, foot[2]], 0.05, dark, 9), can(0.11, 0.16, 0.05, dark, [foot[0], low + 0.03, foot[2]], [0, 0, 0], 14));
   const face = Math.abs(Math.sin(turn)) > 0 ? turn - Math.sign(dir.x) * Math.PI / 2 : 0;   // Seite zur Kamera
-  for (const t of [(from + mid) / 2 + 0.04, (to + mid) / 2 - 0.04]) { const [x, , z] = at(t); porthole(out, { x, z, r: 0.225 }, face, y + 0.03, 0.075, order, t * 7); }
+  // Am kurzen Gang wäre für zwei Fenster kein Platz
+  for (const t of to - from > 0.5 ? [(from + mid) / 2 + 0.04, (to + mid) / 2 - 0.04] : [mid]) { const [x, , z] = at(t); porthole(out, { x, z, r: 0.225 }, face, y + 0.03, 0.075, order, t * 7); }
 }
+/** Die Schrauben an den Flanschen der Gänge: Platz und Richtung. Im Film werden sie einzeln hineingedreht */
+export function screws() {
+  return [[LAB, GARDEN], [GARDEN, DOCK]].flatMap(([a, b]) => {
+    const dx = b.x - a.x, dz = b.z - a.z, length = Math.hypot(dx, dz), ux = dx / length, uz = dz / length, turn = Math.atan2(ux, uz);
+    return [[a.r * 0.96 + 0.05, 1], [length - b.r * 0.96 - 0.05, -1]].flatMap(([t, way]) => Array.from({ length: 10 }, (_, i) => { const q = i / 10 * TAU + 0.3, across = Math.cos(q) * 0.255; return { at: [a.x + ux * (t + way * 0.027) + uz * across, 0.52 + Math.sin(q) * 0.255, a.z + uz * (t + way * 0.027) - ux * across], turn: way > 0 ? turn : turn + Math.PI }; }));
+  });
+}
+/** Eine Schraube, der Kopf zeigt nach +z */
+export const screw = () => [can(0.021, 0.021, 0.022, brass, [0, 0, 0.011], flat, 6), can(0.027, 0.027, 0.005, dark, [0, 0, 0.001], flat, 12)];
 /** Die Buchstaben am Labor, aus Messing geschnitten: A und D */
 function letters(out, m, y, word) {
   [...word].forEach((letter, i) => {
@@ -124,25 +137,40 @@ function letters(out, m, y, word) {
   });
 }
 
-/** Formen der Station. ground(x, z): Höhe des Bodens neben ihrer Mitte. Liefert je Material Teile und dazu, wann sie landen. */
+/** Die Stücke, in denen sie vom Schiff herunterkommt. Woran jedes hängt: Mitte, Höhe und Abstand der Seile, wie viele Ballons. Der Film dazu steht in assembly.js */
+export const PIECES = {
+  gardenLegs: [0, 0, 0.36, 1.10, 3], garden: [0, 0, 0.86, 1.26, 5], beds: [0, 0, 0.98, 1.00, 4], dome: [0, 0, 2.00, 0.16, 3],
+  labLegs: [LAB.x, LAB.z, 0.36, 0.66, 2], lab: [LAB.x, LAB.z, 0.86, 0.74, 3], tower: [LAB.x, LAB.z, 1.46, 0.60, 3], dish: [LAB.x - 0.08, LAB.z - 0.06, 1.62, 0.20, 1],
+  dockLegs: [DOCK.x, DOCK.z, 0.36, 0.74, 2], dock: [DOCK.x, DOCK.z, 0.86, 0.82, 3], dockDome: [DOCK.x, DOCK.z, 1.48, 0.12, 2],
+  west: [-1.28, 0.41, 0.76, 0.26, 2], east: [1.38, 0.47, 0.76, 0.26, 2], power: [-1.15, 1.55, 0.72, 0.16, 1], lines: [0, 1.6, 0, 0, 0], bolts: [0, 0, 0, 0, 0], guest: [DOCK.x + 0.66, DOCK.z + 1.33, 0.6, 0, 0] };
+const NAMES = Object.keys(PIECES), MODULES = [GARDEN, LAB, DOCK];
+
+/** Formen der Station. ground(x, z): Höhe des Bodens neben ihrer Mitte. Liefert für jedes Stück Teile je Material */
 function build(ground) {
   const rnd = random(77), pieces = [];
-  const piece = (turn, make) => { const out = { steel: [], glass: [], light: [], leaf: [], rooms: [] }; make(out); pieces.push([turn, out]); };
+  const piece = (name, make) => { const out = { steel: [], glass: [], light: [], leaf: [], rooms: [] }; make(out); pieces.push([NAMES.indexOf(name), out]); };
 
-  piece(0, (out) => {   // Garten: der größte Raum, unten Zimmer, oben das Gewächshaus
+  // Garten: der größte Raum, unten Zimmer, oben das Gewächshaus
+  const bed = WALL + 0.05;
+  piece('gardenLegs', (out) => legs(out, GARDEN, 6, 0.36, ground));
+  piece('garden', (out) => {
     const m = GARDEN, n = 12;
-    legs(out, m, 6, 0.36, ground);
     drum(out, m, FLOOR, WALL);
     for (let i = 0; i < n; i++) porthole(out, m, m.turn + i / n * TAU, 0.545, 0.118, i <= n / 2 ? i / n * 1.1 : (n - i) / n * 1.1, i * 3.7 + 1);
     for (let i = 0; i < n; i++) { const a = m.turn + (i + 0.5) / n * TAU; out.steel.push(box(0.03, 0.44, 0.02, shade, [m.x + Math.sin(a) * (m.r + 0.008), 0.52, m.z + Math.cos(a) * (m.r + 0.008)], [0, a, 0])); }
     railing(out, m, m.r * 1.10, WALL + 0.01, 28);
-    const y = WALL + 0.05, top = dome(out, m, y, 1.20, 1.10, 12, m.turn);
+  });
+  piece('beds', (out) => {
+    const y = bed;
     out.steel.push(can(1.19, 1.19, 0.05, '#6d6250', [0, y - 0.02, 0], [0, 0, 0], 48), ring(1.20, 0.035, orange, [0, y, 0]),
       lathe([[1.09, 0.02], [1.09, 0.12], [1.06, 0.135], [1.03, 0.12], [1.03, 0.08]], wood, [0, y, 0]), lathe([[0.76, 0.08], [0.76, 0.12], [0.73, 0.135], [0.70, 0.12], [0.70, 0.02]], wood, [0, y, 0]), lathe([[1.04, 0.105], [0.75, 0.105]], soil, [0, y, 0]),
       lathe([[0.30, 0.0], [0.32, 0.16], [0.30, 0.175], [0.27, 0.16], [0.27, 0.12]], wood, [0, y, 0], 28), lathe([[0.28, 0.145], [0, 0.155]], soil, [0, y, 0], 20));
     out.leaf.push(...moved(tree(rnd), 0, y + 0.13, 0, 0.92, 0.4));
     const beds = ['tomato', '#e85a8a', 'salad', 'corn', 'fern', 'salad', 'tomato', '#8a6ae0', 'corn', 'salad', 'fern', 'tomato', '#e8a03a', 'salad', 'corn', 'fern', 'salad', '#e85a8a'];
-    beds.forEach((kind, i) => { const a = i / beds.length * TAU + 0.12, r = 0.82 + (i % 2) * 0.13; out.leaf.push(...moved(plant(kind, rnd), Math.sin(a) * r, y + 0.11, Math.cos(a) * r, 0.86 + rnd() * 0.25, rnd() * 6)); });
+    beds.forEach((kind, i) => { const a = i / beds.length * TAU + 0.12, r = 0.82 + (i % 2) * 0.13; out.leaf.push(...under(moved(plant(kind, rnd), Math.sin(a) * r, y + 0.11, Math.cos(a) * r, 0.86 + rnd() * 0.25, rnd() * 6), GARDEN, y, 1.20, 1.10)); });
+  });
+  piece('dome', (out) => {
+    const y = bed, top = dome(out, GARDEN, y, 1.20, 1.10, 12, GARDEN.turn);
     // Pflanzenlicht: ein Reif, der von der Kappe hängt
     for (let i = 0; i < 3; i++) out.steel.push(strut([Math.cos(i * 2.094) * 0.5, y + 0.90, Math.sin(i * 2.094) * 0.5], [0, y + 1.08, 0], 0.006, dark, 4));
     out.steel.push(ring(0.50, 0.026, dark, [0, y + 0.905, 0]));
@@ -152,24 +180,28 @@ function build(ground) {
     out.light.push([ball(0.036, '#ff6a40', [0, top + 0.05, 0]), 0]);
   });
 
-  piece(0.30, (out) => {   // Labor: ein Turm mit zwei Stockwerken, Schüssel und Funkmast
-    const m = LAB, r = m.r * 0.90, high = 1.42;
-    legs(out, m, 5, 0.65, ground);
-    drum(out, m, FLOOR, WALL);
-    m.wall = r;
+  // Labor: ein Turm mit zwei Stockwerken, Schüssel und Funkmast
+  piece('labLegs', (out) => legs(out, LAB, 5, 0.65, ground));
+  piece('lab', (out) => {
+    drum(out, LAB, FLOOR, WALL);
+    for (let i = 0; i < 8; i++) porthole(out, { ...LAB, wall: LAB.r }, LAB.turn + i / 8 * TAU, 0.535, 0.112, 0.25 + Math.min(i, 8 - i) * 0.13, i * 5.1 + 40);
+    railing(out, LAB, LAB.r * 1.08, WALL + 0.01, 18);
+  });
+  const m = LAB, r = m.r * 0.90, high = 1.42; m.wall = r;
+  piece('tower', (out) => {
     out.steel.push(lathe([[r, WALL], [r, high - 0.05], [r * 1.05, high - 0.03]], cream, [m.x, 0, m.z], 44),
       lathe([[r * 1.05, high - 0.03], [r * 1.05, high + 0.015], [r * 0.95, high + 0.05], [r * 0.55, high + 0.13], [r * 0.30, high + 0.15], [0, high + 0.155]], roof, [m.x, 0, m.z], 44),
       ...around(12, (s, c) => [strut([m.x + s * r * 0.97, high + 0.048, m.z + c * r * 0.97], [m.x + s * r * 0.28, high + 0.155, m.z + c * r * 0.28], 0.007, shade, 4)]),   // Stehfalze auf dem Blechdach
      
       ring(r * 1.05, 0.024, orange, [m.x, high, m.z]), ring(r * 1.005, 0.012, shade, [m.x, 1.24, m.z]));
-    for (let i = 0; i < 8; i++) porthole(out, { ...m, wall: m.r }, m.turn + i / 8 * TAU, 0.535, 0.112, 0.25 + Math.min(i, 8 - i) * 0.13, i * 5.1 + 40);
     for (let i = 0; i < 8; i++) if (i) porthole(out, m, m.turn + i / 8 * TAU, 1.04, 0.098, 0.40 + Math.min(i, 8 - i) * 0.12, i * 2.9 + 71);
     letters(out, m, 1.05, 'ADA');
-    railing(out, m, m.r * 1.08, WALL + 0.01, 18);
     // Leiter vom Umlauf aufs Dach
     const a = m.turn + 0.62, side = (d, y, q = r + 0.05) => [m.x + Math.sin(a) * q + Math.cos(a) * d, y, m.z + Math.cos(a) * q - Math.sin(a) * d];
     for (const d of [-0.055, 0.055]) out.steel.push(strut(side(d, WALL + 0.02), side(d, high + 0.12), 0.009, dark, 5));
     for (let i = 0; i < 7; i++) out.steel.push(strut(side(-0.055, 0.90 + i * 0.085), side(0.055, 0.90 + i * 0.085), 0.006, steel, 4));
+  });
+  piece('dish', (out) => {
     // Schüssel: dünne Schale mit Rand, Speichen dahinter und dem Empfänger auf drei Beinen davor
     const bowl = [], face = new T.LatheGeometry(Array.from({ length: 9 }, (_, i) => { const q = 0.36 * i / 8; return new T.Vector2(Math.max(0.0001, q), q * q * 0.95); }), 34), back = face.clone().translate(0, -0.012, 0);
     { const k = back.index.array; for (let i = 0; i < k.length; i += 3) [k[i], k[i + 1]] = [k[i + 1], k[i]]; back.computeVertexNormals(); }
@@ -185,9 +217,11 @@ function build(ground) {
     for (const [x, z, h] of [[0.45, -0.28, 0.62], [0.30, -0.45, 0.42]]) out.steel.push(can(0.022, 0.028, 0.06, dark, [m.x + x, high + 0.04, m.z + z], [0, 0, 0], 9), strut([m.x + x, high + 0.05, m.z + z], [m.x + x, high + 0.05 + h, m.z + z], 0.006, steel, 5, 0.003), ball(0.011, brass, [m.x + x, high + 0.05 + h, m.z + z]));
   });
 
-  piece(0.52, (out) => {   // Werft: rundes Tor für die Drohnen, darüber die kleine Kuppel mit Adas Teetisch
+  // Werft: rundes Tor für die Drohnen, darüber die kleine Kuppel mit Adas Teetisch
+  const dockTop = [];
+  piece('dockLegs', (out) => legs(out, DOCK, 5, 1.1, ground));
+  piece('dock', (out) => {
     const m = DOCK;
-    legs(out, m, 5, 1.1, ground);
     drum(out, m, FLOOR, WALL);
     for (let i = 1; i < 9; i++) porthole(out, m, m.turn + i / 9 * TAU, 0.545, 0.108, 0.35 + Math.min(i, 9 - i) * 0.13, i * 4.3 + 17);
     // Tor: schwerer Rahmen, offene Klappe, warmes Licht dahinter
@@ -201,30 +235,34 @@ function build(ground) {
     // Rampe und Landeplatz mit angedockter Drohne
     const px = m.x + s * (m.r + 0.62), pz = m.z + c * (m.r + 0.62), low = ground(px, pz);
     out.steel.push(can(0.34, 0.38, 0.05, dark, [px, 0.10, pz], [0, 0, 0], 32), ring(0.34, 0.016, orange, [px, 0.125, pz]), ...around(4, (u, v) => [strut([px + u * 0.27, low - 0.05, pz + v * 0.27], [px + u * 0.27, 0.09, pz + v * 0.27], 0.025, steel, 7)], 0.5), gate(box(0.30, 0.025, 0.34, '#5d6d73', [0, -0.335, 0.20], [0.42, 0, 0])));
-    out.steel.push(...moved([toyDrone('#e8b52c').toNonIndexed()], px, 0.40, pz, 0.82, a + 0.5));
+    dockTop.push(...moved([toyDrone('#e8b52c').toNonIndexed()], px, 0.40, pz, 0.82, a + 0.5));   // sie kommt als Letzte angeflogen
     for (let i = 0; i < 8; i++) { const b = i / 8 * TAU; out.light.push([ball(0.017, i % 2 ? '#7fe8ff' : '#ffd48a', [px + Math.sin(b) * 0.34, 0.14, pz + Math.cos(b) * 0.34]), 0.5 + i * 0.03]); }
     railing(out, m, m.r * 1.08, WALL + 0.01, 20);
-    const y = WALL + 0.04, top = dome(out, m, y, 0.76, 0.62, 9, 0.2);
+    const y = WALL + 0.04, top = 1.6;
     out.steel.push(can(0.755, 0.755, 0.04, '#7d5a38', [m.x, y - 0.01, m.z], [0, 0, 0], 40), ring(0.76, 0.030, orange, [m.x, y, m.z]));
     // Tisch, zwei Stühle, eine Kanne und zwei Tassen
     const tx = m.x + 0.05, tz = m.z + 0.16;
     out.steel.push(can(0.17, 0.17, 0.018, '#a9743f', [tx, y + 0.22, tz], [0, 0, 0], 24), can(0.018, 0.018, 0.2, dark, [tx, y + 0.12, tz], [0, 0, 0], 8), can(0.09, 0.10, 0.015, dark, [tx, y + 0.02, tz], [0, 0, 0], 16));
     for (const d of [-1, 1]) { const x = tx + d * 0.29; out.steel.push(can(0.075, 0.07, 0.02, '#b8432e', [x, y + 0.14, tz], [0, 0, 0], 16), can(0.012, 0.012, 0.12, dark, [x, y + 0.08, tz], [0, 0, 0], 6), can(0.055, 0.06, 0.012, dark, [x, y + 0.02, tz], [0, 0, 0], 12), box(0.016, 0.17, 0.13, '#b8432e', [x + d * 0.072, y + 0.235, tz], [0, 0, d * -0.14])); out.steel.push(can(0.018, 0.014, 0.024, '#f4efe0', [tx + d * 0.095, y + 0.242, tz + 0.05], [0, 0, 0], 10)); }
     out.steel.push(ball(0.042, '#3f7f96', [tx, y + 0.268, tz - 0.02], [1, 0.85, 1]), ball(0.012, brass, [tx, y + 0.309, tz - 0.02]), strut([tx + 0.035, y + 0.265, tz - 0.02], [tx + 0.075, y + 0.295, tz - 0.02], 0.009, '#3f7f96', 6, 0.006), ring(0.024, 0.005, '#3f7f96', [tx - 0.048, y + 0.268, tz - 0.02], [0, 0, 0], 5));
-    out.steel.push(strut([tx, y + 0.40, tz], [m.x, top - 0.18, m.z], 0.004, dark, 4), can(0.022, 0.075, 0.05, orange, [tx, y + 0.42, tz], [0, 0, 0], 16));
+    out.steel.push(strut([tx, y + 0.40, tz], [m.x, y + 0.56, m.z], 0.004, dark, 4), can(0.022, 0.075, 0.05, orange, [tx, y + 0.42, tz], [0, 0, 0], 16));
     out.light.push([ball(0.026, '#ffe0a0', [tx, y + 0.395, tz]), 0.6]);
-    out.leaf.push(...moved(plant('fern', rnd), m.x - 0.42, y + 0.09, m.z - 0.22, 0.85), ...moved(plant('fern', rnd), m.x + 0.46, y + 0.09, m.z - 0.18, 0.75), ...moved(plant('#e85a8a', rnd), m.x - 0.03, y + 0.09, m.z - 0.5, 0.9));
+    out.leaf.push(...under([...moved(plant('fern', rnd), m.x - 0.42, y + 0.09, m.z - 0.22, 0.85), ...moved(plant('fern', rnd), m.x + 0.46, y + 0.09, m.z - 0.18, 0.75), ...moved(plant('#e85a8a', rnd), m.x - 0.03, y + 0.09, m.z - 0.5, 0.9)], m, y, 0.76, 0.62));
     for (const [x, z] of [[-0.42, -0.22], [0.46, -0.18], [-0.03, -0.5]]) out.steel.push(can(0.08, 0.055, 0.10, '#b8653a', [m.x + x, y + 0.05, m.z + z], [0, 0, 0], 14), can(0.07, 0.07, 0.01, soil, [m.x + x, y + 0.095, m.z + z], [0, 0, 0], 12));
-    out.light.push([ball(0.028, '#7fe8ff', [m.x, top + 0.02, m.z]), 0.1]);
   });
+  piece('dockDome', (out) => { const top = dome(out, DOCK, WALL + 0.04, 0.76, 0.62, 9, 0.2); out.light.push([ball(0.028, '#7fe8ff', [DOCK.x, top + 0.02, DOCK.z]), 0.1]); });
+  piece('guest', (out) => out.steel.push(...dockTop));
 
-  piece(0.72, (out) => {   // Gänge, Leitungen, Kristallspeicher und die Scheinwerfer davor
-    tunnel(out, LAB, GARDEN, ground, 0.18);
-    tunnel(out, GARDEN, DOCK, ground, 0.28);
-    // Der Strom kommt aus Kristallen: ein Käfig hinter dem Gang, leuchtend gefüllt
-    const kx = -1.15, kz = 1.55, ky = ground(kx, kz);
+  // Gänge, Schrauben an ihren Flanschen, Kristallspeicher, Leitungen und die Scheinwerfer davor
+  piece('west', (out) => tunnel(out, LAB, GARDEN, ground, 0.18));
+  piece('east', (out) => tunnel(out, GARDEN, DOCK, ground, 0.28));
+  piece('bolts', (out) => { for (const { at, turn } of screws()) for (const g of screw()) out.steel.push(g.rotateY(turn).translate(...at)); });
+  const kx = -1.15, kz = 1.55, ky = ground(kx, kz);
+  piece('power', (out) => {   // Der Strom kommt aus Kristallen: ein Käfig hinter dem Gang, leuchtend gefüllt
     out.steel.push(can(0.25, 0.30, 0.12, dark, [kx, ky + 0.06, kz], [0, 0, 0], 22), can(0.25, 0.25, 0.05, orange, [kx, ky + 0.60, kz], [0, 0, 0], 22), can(0.10, 0.22, 0.07, dark, [kx, ky + 0.66, kz], [0, 0, 0], 18), ring(0.235, 0.010, brass, [kx, ky + 0.36, kz]), ...around(8, (s, c) => [strut([kx + s * 0.235, ky + 0.12, kz + c * 0.235], [kx + s * 0.235, ky + 0.58, kz + c * 0.235], 0.010, steel, 5)]));
     for (let i = 0; i < 6; i++) { const a = i * 2.4, q = i ? 0.10 : 0, h = 0.36 - (i % 3) * 0.07; out.light.push([part(new T.CylinderGeometry(0.001, 0.045, h, 6), ['#58d8ee', '#8a6af0', '#58b8f0'][i % 3], { at: [kx + Math.cos(a) * q, ky + 0.12 + h / 2, kz + Math.sin(a) * q], turn: [Math.sin(a) * 0.25, a, Math.cos(a) * -0.25] }), 0]); }
+  });
+  piece('lines', (out) => {
     const pipe = (points, r = 0.026, color = '#4d5a60') => { const way = points.map(([x, up, z]) => V(x, ground(x, z) + up, z)); out.steel.push(tube(way, r, r, color, color, 7, points.length * 6, 1)); for (let i = 1; i < points.length - 1; i++) out.steel.push(ring(r + 0.008, 0.008, brass, way[i].toArray(), [0, Math.atan2(way[i + 1].x - way[i - 1].x, way[i + 1].z - way[i - 1].z), 0], 5)); };
     pipe([[kx + 0.22, 0.08, kz], [-0.75, 0.05, 1.62], [-0.45, 0.10, 1.35], [-0.35, 0.42, 1.22]]);
     pipe([[kx - 0.22, 0.08, kz], [-1.55, 0.05, 1.62], [-1.75, 0.12, 1.42], [-1.85, 0.40, 1.24]]);
@@ -237,25 +275,23 @@ function build(ground) {
   return pieces;
 }
 
-const LAND = { vertexHead: 'attribute vec3 aStep; uniform float uBuild, uLit; varying vec3 vPart; varying float vOrder;', fragmentHead: 'uniform float uBuild, uLit; varying vec3 vPart; varying float vOrder;',
-  // Jedes Teil sinkt an seinem Seil vom Schiff herab und setzt sanft auf. Was noch nicht dran ist, ist nicht da
-  vertex: /* glsl */`vPart = position; vOrder = aStep.y;
-    { float q = clamp((uBuild - aStep.x) / 0.28, 0.0, 1.0), left = 1.0 - q; transformed.y += left * left * 11.0; transformed.x += left * left * 1.4; transformed *= step(0.0001, q); }` };
-
-/** Wann (Aufbau 0 bis 1) welcher Raum aufsetzt: Zeitpunkt, x, z, Radius. Dort wirbelt Sand auf, siehe land() in scene.js */
-export const LANDINGS = [[0, GARDEN], [0.30, LAB], [0.52, DOCK]].map(([turn, { x, z, r }]) => [(turn + 0.24) / 1.02, x, z, r * 1.25]);
+const LAND = { vertexHead: `attribute vec3 aStep; uniform float uLit; uniform vec4 uMove[${NAMES.length}], uHang[${NAMES.length}]; uniform vec3 uDry; varying vec3 vPart; varying float vOrder, vRoomDry;`, fragmentHead: 'uniform float uLit, uCrew; uniform vec3 uDry; uniform vec4 uWeld[2]; varying vec3 vPart; varying float vOrder, vRoomDry;',
+  // Jedes Stück hängt an seinen Ballons: uMove verschiebt es, w = 0 heißt noch nicht da. uHang: Es pendelt um seine Mitte (x, z) und dreht sich (w), z: Neigung
+  vertex: /* glsl */`vPart = position; vOrder = aStep.y; vRoomDry = aStep.z < 0.5 ? uDry.x : aStep.z < 1.5 ? uDry.y : uDry.z;
+    { vec4 go = uMove[int(aStep.x + 0.5)], hang = uHang[int(aStep.x + 0.5)]; vec2 p = transformed.xz - hang.xy; float c = cos(hang.w), s = sin(hang.w);
+      transformed.xz = hang.xy + vec2(c * p.x + s * p.y, c * p.y - s * p.x) + hang.z * vec2(0.8, 0.6) * (transformed.y - 1.6); transformed.y += hang.z * dot(p, vec2(-0.8, -0.6)); transformed += go.xyz; transformed *= step(0.5, go.w); }` };
 
 export class Station {
   /** ground(x, z): Höhe des Bodens neben der Mitte der Station */
   constructor(ground) {
     this.group = new T.Group();
-    this.look = { uBuild: { value: 1.4 }, uLit: { value: 1 } };
+    this.look = { uLit: { value: 1 }, uCrew: { value: 1 }, uDry: { value: V(1, 1, 1) }, uWeld: { value: [new T.Vector4(), new T.Vector4()] }, uMove: { value: NAMES.map(() => new T.Vector4(0, 0, 0, 1)) }, uHang: { value: NAMES.map((name) => new T.Vector4(PIECES[name][0], PIECES[name][1], 0, 0)) } };
     const all = { steel: [], glass: [], light: [], leaf: [] }, rooms = [];
     for (const [turn, out] of build(ground)) {
-      const stamp = (g, order = 0) => { g = g.index ? g.toNonIndexed() : g; g.deleteAttribute('uv'); const n = g.attributes.position.count, data = new Float32Array(n * 3); for (let i = 0; i < n; i++) { data[i * 3] = turn; data[i * 3 + 1] = order; } g.setAttribute('aStep', new T.BufferAttribute(data, 3)); return g; };
+      const module = (x) => (x < -1.3 ? 1 : x > 1.4 ? 2 : 0), stamp = (g, order = 0) => { g = g.index ? g.toNonIndexed() : g; g.deleteAttribute('uv'); const n = g.attributes.position.count, data = new Float32Array(n * 3); for (let i = 0; i < n; i++) { data[i * 3] = turn; data[i * 3 + 1] = order; } g.setAttribute('aStep', new T.BufferAttribute(data, 3)); return g; };
       for (const name of ['steel', 'glass', 'leaf']) all[name].push(...out[name].map((g) => stamp(g)));
       all.light.push(...out.light.map(([g, order]) => stamp(g, order)));
-      rooms.push(...out.rooms.map((room) => ({ ...room, turn })));
+      rooms.push(...out.rooms.map((room) => ({ ...room, turn, module: module(room.at[0]) })));
     }
     const sea = (material, extra) => seaMaterial(material, { ...LAND, uniforms: this.look, ...extra });
     const centers = [GARDEN, LAB, DOCK].map(({ x, z, r }) => `vec3(${x.toFixed(3)}, ${z.toFixed(3)}, ${r.toFixed(3)})`);
@@ -270,11 +306,14 @@ export class Station {
         diffuseColor.rgb *= (0.66 + 0.5 * r.x) * (1.0 - wall * (0.42 * smoothstep(0.007, 0.002, seam) + drip * 0.5)) * (1.0 + wall * rivet * 0.22);
         float pale = smoothstep(0.35, 0.60, vColor.r) * smoothstep(0.30, 0.50, vColor.b);   // heller Lack ist matt, sonst brennt die Sonne einen weißen Fleck hinein
         roughnessFactor = mix(roughnessFactor, 0.80, pale); metalnessFactor *= 1.0 - 0.8 * pale;
-        nw = normalize(nw + vec3(0.0, wall * rivet * 0.18, 0.0)); }` });
+        nw = normalize(nw + vec3(0.0, wall * rivet * 0.18, 0.0));
+        for (int i = 0; i < 2; i++) if (uWeld[i].w > 0.0) { vec3 to = uWeld[i].xyz - vPart; float far = dot(to, to); totalEmissiveRadiance += (diffuseColor.rgb + 0.04) * vec3(1.0, 0.78, 0.52) * uWeld[i].w * (0.25 + 0.75 * max(0.0, dot(nw, to * inversesqrt(far + 1e-6)))) * 0.10 / (far + 0.012); } }` });   // hier wird gerade geschweißt
     const leaves = sea(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, side: T.DoubleSide }), { thin: '0.10', caustics: '0.5',
       fragment: 'totalEmissiveRadiance += diffuseColor.rgb * vec3(1.05, 0.90, 0.95) * uLit * 0.30;' });   // das Pflanzenlicht
     const glass = sea(new T.MeshPhysicalMaterial({ color: '#9fe8ee', roughness: 0.03, metalness: 0.1, transparent: true, opacity: 0.13, envMapIntensity: 5, depthWrite: false }), { caustics: '0.0', fragment: /* glsl */`
-      { float edge = pow(1.0 - abs(dot(normalize(vViewPosition), normalize(vNormal))), 2.0); diffuseColor.a = 0.05 + 0.34 * edge; totalEmissiveRadiance += vec3(1.0, 0.66, 0.36) * uLit * (0.035 + 0.10 * edge); }` });
+      { float edge = pow(max(1.0 - abs(dot(normalize(vViewPosition), normalize(vNormal))), 0.0), 2.0); diffuseColor.a = 0.05 + 0.34 * edge; totalEmissiveRadiance += vec3(1.0, 0.66, 0.36) * uLit * (0.035 + 0.10 * edge);
+        float dry = vPart.x > 1.2 ? uDry.z : uDry.x, level = mix(vPart.x > 1.2 ? 1.50 : 2.02, 0.84, dry), under = smoothstep(0.004, -0.004, vPart.y - level) * step(dry, 0.999);   // solange noch Wasser darin steht
+        diffuseColor.a += 0.30 * under; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.10, 0.42, 0.44), under); totalEmissiveRadiance += vec3(0.25, 0.55, 0.55) * exp(-pow((vPart.y - level) / 0.008, 2.0)) * step(dry, 0.999) * step(0.001, dry); }` });
     const light = new T.MeshBasicMaterial({ vertexColors: true });
     light.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, uniforms, this.look);
@@ -292,11 +331,11 @@ export class Station {
   /** Alle runden Scheiben als ein Netz. aRoom: Platz auf der Scheibe, wann das Licht angeht, welches Zimmer */
   windows(rooms) {
     const position = [], normal = [], side = [], room = [], step = [], index = [], n = 26;
-    for (const { at: [x, y, z], a, r, order, seed, turn } of rooms) {
+    for (const { at: [x, y, z], a, r, order, seed, turn, module } of rooms) {
       const from = position.length / 3, s = Math.sin(a), c = Math.cos(a);
       for (let i = 0; i <= n; i++) {
         const u = i ? Math.cos(i / n * TAU) : 0, v = i ? Math.sin(i / n * TAU) : 0;
-        position.push(x + u * r * c, y + v * r, z - u * r * s); normal.push(s, 0, c); side.push(c, 0, -s); room.push(u, v, seed); step.push(turn, order, 0);
+        position.push(x + u * r * c, y + v * r, z - u * r * s); normal.push(s, 0, c); side.push(c, 0, -s); room.push(u, v, seed); step.push(turn, order, module);
         if (i) index.push(from, from + i, from + (i % n) + 1);
       }
     }
@@ -337,13 +376,32 @@ export class Station {
           else if (thing < 0.85) { shape = max(block(s, vec2(0.30, -0.60), vec2(0.09, 0.12)), smoothstep(0.03, 0.0, abs(length(s - vec2(0.46, -0.58)) - 0.07))); what = vec3(0.70, 0.18, 0.12); }
           c *= tint * lamp * 1.9;
           c += vec3(2.6, 1.9, 1.1) * smoothstep(0.24, 0.16, length((p + d * ((-0.95 - p.z) / d.z)).xy - vec2(0.0, 0.92)) );   // die Lampe selbst
-          return mix(c, what * (0.35 + 0.65 * tint), shape);
+          c = mix(c, what * (0.35 + 0.65 * tint), shape);
+          if (uCrew > 0.01 && dice(seed + 5.5) < 0.42) {   // hier wohnt jemand und schaut hinaus. Das Zimmer leuchtet von hinten, deshalb liegt das Gesicht im Halbdunkel
+            float a = dice(seed + 1.9), b = dice(seed + 6.3), tell = sin(uTime * 0.31 + seed * 3.0); vec2 m = (p + d * ((-0.60 - p.z) / d.z)).xy - vec2(0.22 * tell, -0.10 + 0.012 * sin(uTime * 1.5 + seed) - (1.0 - uCrew) * 1.6);
+            vec3 skin_ = mix(vec3(0.78, 0.50, 0.36), vec3(0.24, 0.12, 0.07), a), hair = b < 0.4 ? vec3(0.045, 0.025, 0.018) : b < 0.75 ? vec3(0.20, 0.085, 0.030) : vec3(0.42, 0.40, 0.37), knit = b < 0.33 ? vec3(0.36, 0.075, 0.05) : b < 0.66 ? vec3(0.07, 0.15, 0.21) : vec3(0.48, 0.33, 0.12);
+            vec2 f = m - vec2(0.035 * tell, 0.0), jaw = f * vec2(1.22 + 0.42 * smoothstep(0.0, -0.22, f.y), 0.98); float face = smoothstep(0.012, -0.012, length(jaw) - 0.215), neck = smoothstep(0.02, -0.02, abs(m.x) - 0.075 - 0.05 * smoothstep(-0.24, -0.36, m.y)) * step(m.y, -0.10) * step(-0.42, m.y);
+            float slope = -0.36 - 0.42 * m.x * m.x - 0.16 * smoothstep(0.22, 0.46, abs(m.x)), torso = smoothstep(0.02, -0.02, m.y - slope) * smoothstep(0.02, -0.02, abs(m.x) - 0.46), collar = torso * smoothstep(0.03, 0.01, abs(length(m - vec2(0.0, -0.27)) - 0.135));
+            float cap = length((m - vec2(0.0, 0.045)) * vec2(1.02, 0.92 - 0.10 * step(0.5, a))) - 0.238, long_ = step(0.62, dice(seed + 4.4)) * smoothstep(0.02, -0.01, abs(abs(m.x) - 0.18) - 0.055) * step(-0.34, m.y) * step(m.y, 0.05), crown = smoothstep(0.012, -0.012, cap), brow = smoothstep(-0.02, 0.03, f.y - 0.075 - 0.55 * f.x * f.x - 0.05 * sin(f.x * 9.0 + b * 6.0));
+            vec2 e = vec2(abs(f.x) - 0.076, f.y - 0.005); float open_ = step(0.035, fract(uTime * 0.19 + a)), socket = exp(-dot(e * vec2(1.0, 1.5), e * vec2(1.0, 1.5)) * 320.0), eye = smoothstep(0.022, 0.012, length(e * vec2(1.0, mix(5.0, 1.45, open_)))), line_ = smoothstep(0.010, 0.003, abs(e.y - 0.045 + 1.6 * e.x * e.x)) * step(abs(e.x), 0.045), mouth = smoothstep(0.009, 0.002, abs(f.y + 0.112 - 1.1 * f.x * f.x)) * smoothstep(0.062, 0.045, abs(f.x)), nose = smoothstep(0.030, 0.0, length((f - vec2(0.012, -0.050)) * vec2(1.0, 0.7)));
+            float side_ = smoothstep(0.02, 0.22, abs(f.x)), fill = 0.30 + 0.26 * side_ + 0.10 * smoothstep(-0.2, 0.2, f.y), shine = smoothstep(-0.055, 0.0, cap) * crown;   // die Lampe hinter dem Kopf säumt die Haare
+            vec3 flesh = skin_ * tint * fill * (1.0 - 0.45 * socket) * (1.0 - 0.22 * nose); flesh = mix(flesh, flesh * 0.22, max(eye, max(line_ * 0.8, mouth * 0.7)));
+            c = mix(c, hair * tint * 0.5, long_ * (1.0 - face)); c = mix(c, skin_ * tint * 0.24, neck); c = mix(c, knit * tint * (0.42 + 0.35 * smoothstep(0.15, 0.45, abs(m.x))) * (0.86 + 0.14 * sin(m.y * 120.0)), torso); c = mix(c, knit * tint * 0.32, collar);
+            c = mix(c, flesh, face); c = mix(c, hair * tint * (0.45 + 1.9 * shine), crown * max(brow, 1.0 - face));
+            float wave_ = step(0.60, dice(seed + 7.7)); vec2 h = m - vec2(0.36, -0.10); float swing_ = 0.35 * sin(uTime * 4.2 + seed) * smoothstep(-0.2, 0.5, sin(uTime * 0.55 + seed)); h = mat2(cos(swing_), sin(swing_), -sin(swing_), cos(swing_)) * (h + vec2(0.0, 0.28)) - vec2(0.0, 0.28);   // manche winken
+            if (wave_ > 0.5) { float arm = smoothstep(0.012, -0.012, abs(h.x) - 0.058) * step(h.y, -0.055) * step(-0.62, h.y), palm = smoothstep(0.010, -0.010, length(h * vec2(1.15, 1.0)) - 0.062), k = 0.0; for (float i = -1.5; i < 2.0; i++) { vec2 r = h - vec2(i * 0.029, 0.045), e2 = vec2(sin(i * 0.13), cos(i * 0.13)); k = max(k, smoothstep(0.006, -0.004, length(r - e2 * clamp(dot(r, e2), 0.0, 0.085 - 0.008 * i * i)) - 0.0125)); } vec2 th = h - vec2(-0.050, -0.005), te = vec2(-0.72, 0.69); k = max(k, smoothstep(0.006, -0.004, length(th - te * clamp(dot(th, te), 0.0, 0.06)) - 0.014)); c = mix(c, knit * tint * 0.55, arm); c = mix(c, skin_ * tint * 0.50, max(palm, k)); }
+          }
+          return c;
         }`).replace('#include <color_fragment>', /* glsl */`#include <color_fragment>
         { vec2 q = vRoom.xy; float r = length(q), start = vOrder * 0.8, on = smoothstep(start, start + 0.03, uLit);
           on *= 1.0 - 0.75 * step(0.5, fract((uLit - start) * 60.0)) * step(uLit, start + 0.055) * step(uLit, 0.999);   // flackert kurz, dann brennt es ruhig
           vec3 eye = normalize(vEye);
           float rim = pow(1.0 - clamp(eye.z, 0.0, 1.0), 3.0);
           vec3 c = inside(q, -vEye, vRoom.z) * mix(0.035, 1.65, on);
+          if (vRoomDry < 0.999) {   // die Zimmer werden leergepumpt: Der Spiegel sinkt hinter der Scheibe
+            float level = mix(1.35, -1.35, vRoomDry) + 0.035 * sin(q.x * 5.0 + uTime * 4.0) + 0.02 * sin(q.x * 11.0 - uTime * 6.3), under = smoothstep(0.02, -0.02, q.y - level);
+            c = mix(c, vec3(0.030, 0.115, 0.125) + c * vec3(0.25, 0.75, 0.75) + vec3(0.10, 0.24, 0.24) * smoothstep(0.35, 1.0, sin(q.x * 6.0 + 2.0 * sin(uTime * 1.7 + q.y * 4.0)) * sin(q.y * 5.0 + q.x * 3.0 - uTime * 2.6)) * step(0.02, vRoomDry), under); c += vec3(0.30, 0.55, 0.55) * exp(-pow((q.y - level) / 0.05, 2.0)) * step(0.02, vRoomDry);
+          }
           c = mix(c, vec3(0.05, 0.22, 0.27), 0.10 + 0.55 * rim) + vec3(0.25, 0.42, 0.44) * smoothstep(0.10, 0.0, abs(q.y - q.x * 0.6 - 0.62) - 0.07) * 0.30 * smoothstep(1.0, 0.7, r);
           diffuseColor.rgb = c * (1.0 - 0.55 * smoothstep(0.80, 1.0, r)); }`);
     };
@@ -351,8 +409,10 @@ export class Station {
     return material;
   }
 
-  /** build: 0 bis 1 Aufbau, lit: 0 bis 1 Lichter */
-  show(build, lit) { this.look.uBuild.value = build * 1.02; this.look.uLit.value = lit; }
+  /** Fertig gebaut und trocken, lit: 0 bis 1 Lichter */
+  show(lit) { const { look } = this; look.uLit.value = lit; look.uCrew.value = 1; look.uDry.value.setScalar(1); for (const w of look.uWeld.value) w.w = 0; look.uMove.value.forEach((v) => v.set(0, 0, 0, 1)); look.uHang.value.forEach((v) => { v.z = v.w = 0; }); }
+  /** Ein Stück ist gerade um x, y, z verschoben, neigt sich um lean und ist um turn verdreht. on: Es ist schon da */
+  place(name, x, y, z, lean, turn, on) { const i = NAMES.indexOf(name); this.look.uMove.value[i].set(x, y, z, Number(on)); this.look.uHang.value[i].z = lean; this.look.uHang.value[i].w = turn; }
 }
 
 /** Seitenansicht für die Tafel neben der Meridian: Striche [x0, y0, x1, y1], Boden bei y = 0 */

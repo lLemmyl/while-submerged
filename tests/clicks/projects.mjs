@@ -10,8 +10,9 @@ const seen = selector => ev(`Boolean(document.querySelector(${JSON.stringify(sel
 const opened = () => until(() => ev(`document.querySelector('#projects').open`), 8000);
 const code = () => ev(`[...document.querySelectorAll('.cm-line')].map((l) => l.textContent).join('\\n')`);
 const fits = async (name) => {
+  await until(() => ev(`document.querySelector('#projects').getAnimations().every((a) => a.playState !== 'running')`), 8000);   // erst wenn das Fenster steht
   const over = await ev(`(() => { const d = document.querySelector('#projects').getBoundingClientRect(), b = document.querySelector('.projects-list');
-    return [b.scrollWidth - b.clientWidth, d.bottom - innerHeight, -d.top, Math.min(...[...document.querySelectorAll('#projects button')].map((n) => n.getBoundingClientRect().height))]; })()`);
+    return [b.scrollWidth - b.clientWidth, d.bottom - innerHeight, -d.top, Math.min(...[...document.querySelectorAll('#projects button')].filter((n) => n.checkVisibility()).map((n) => n.getBoundingClientRect().height))]; })()`);
   T(`Passt: ${name}`, over[0] <= 1 && over[1] <= 0 && over[2] <= 0 && over[3] >= 30, over);
 };
 
@@ -63,7 +64,7 @@ const before = (await api('peek')).items?.nodule;
 await click('#run');
 T('Geschafft', await until(async () => /Geschafft|Done/.test(await text('#mission-note')), 90000), [await text('#mission-note'), await text('#mission-almost'), await text('#console-lab')]);
 await shot('geschafft');
-T('Meldung mit Belohnung', /\+\d+ /.test(await text('#toast')), [before, await text('#toast')]);
+T('Meldung mit Belohnung', /\+\d+\s/.test(await text('#toast')), [before, await text('#toast')]);
 await click('#mission-end');
 await until(async () => !/Der erste Bericht|The first report/.test(await text('#mission h2')), 8000);
 await sleep(300);

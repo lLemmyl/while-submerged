@@ -1,6 +1,6 @@
 // Formen der Umgebung: Felsen, Korallen, Pflanzen, Tiere und das gesunkene U-Boot. Die Station steht in station.js.
 import * as T from '../vendor/three.js';
-import { cylinder, part, random, weld } from './models.js';
+import { cylinder, part, random, soften, weld } from './models.js';
 
 const V = (x, y, z) => new T.Vector3(x, y, z);
 const UP = V(0, 1, 0), HALF = Math.PI / 2;
@@ -119,6 +119,24 @@ export function table(seed) {
 }
 
 /** Röhrenschwämme */
+/** Eine Gruppe Seepocken auf y = 0: kleine geriffelte Krater, in der Mitte dicht und groß, am Rand vereinzelt */
+export function barnacles(seed, count = 20, long = 0.13, wide = 0.13) {
+  const rnd = random(seed), spots = [];
+  for (let tries = 0; spots.length < count && tries < count * 30; tries++) {
+    const a = rnd() * 6.283, far = rnd() ** 0.8, bay = 0.65 + 0.35 * Math.sin(a * 2 + seed) + 0.25 * Math.sin(a * 3 + seed * 2), stray = rnd() < 0.14 ? 1.7 : 1, r = (0.016 + 0.024 * (1 - far) + 0.016 * rnd() ** 2) / stray ** 0.7, x = Math.cos(a) * far * bay * stray * long, z = Math.sin(a) * far * bay * stray * wide;
+    if (spots.every(([u, w, q]) => Math.hypot(u - x, w - z) > (q + r) * 0.8)) spots.push([x, z, r]);
+  }
+  return spots.map(([x, z, r]) => {
+    const g = new T.LatheGeometry([[1.05, -0.3], [0.88, 0.36], [0.62, 0.86], [0.48, 0.84], [0.40, 0.30], [0, 0.24]].map(([a, b]) => new T.Vector2(a, b)), 16), p = g.attributes.position, c = [], tall = 0.8 + rnd() * 0.4;
+    for (let k = 0; k < p.count; k++) {
+      const row = k % 6, rib = row < 3 && Math.floor(k / 6) % 2 ? 0.93 : 1, l = [0.30, 0.62, 1, 0.62, 0.05, 0.03][row] * (rib < 1 ? 0.62 : 1);
+      p.setXYZ(k, p.getX(k) * rib * r, p.getY(k) * tall * r, p.getZ(k) * rib * r); c.push(l, l, l);
+    }
+    g.computeVertexNormals(); g.setAttribute('color', new T.Float32BufferAttribute(c, 3)); g.deleteAttribute('uv');
+    const one = g.toNonIndexed().rotateX((rnd() - 0.5) * 0.4).rotateZ((rnd() - 0.5) * 0.4).translate(x, 0, z); one.userData.middle = [x, 0, z]; return one;
+  });
+}
+
 export function sponge(seed) {
   const rnd = random(seed), parts = [];
   for (let i = 0; i < 7; i++) {
@@ -138,16 +156,20 @@ export function sponge(seed) {
   return T.mergeGeometries(parts);
 }
 
-export function anemone() {
-  const parts = [part(new T.CylinderGeometry(0.16, 0.2, 0.18, 18), '#665', { at: [0, 0.06, 0] })];
-  for (let i = 0; i < 46; i++) {
-    const a = i * 2.39996, q = Math.sqrt((i + 0.5) / 46), r = q * 0.16, h = 0.34 - q * 0.1, o = 0.05 + q * 0.2;
-    const x = Math.cos(a), z = Math.sin(a);
-    parts.push(tube([V(x * r, 0.13, z * r), V(x * (r + o * 0.4), 0.13 + h * 0.6, z * (r + o * 0.4)), V(x * (r + o), 0.13 + h, z * (r + o))],
-      0.017, 0.013, '#3a3a3a', '#ffffff', 4, 4));
+/** fine: so genau wie die drei, bei denen die Clownfische wohnen */
+export function anemone(fine = false) {
+  const parts = [part(new T.CylinderGeometry(0.16, 0.2, 0.18, 18), '#665', { at: [0, 0.06, 0] })], rand = random(61), COUNT = 58;
+  for (let i = 0; i < COUNT; i++) {
+    const a = i * 2.39996 + (rand() - 0.5) * 0.35, q = Math.sqrt((i + 0.5) / COUNT), r = q * 0.16, h = (0.35 - q * 0.13) * (0.84 + rand() * 0.32), o = (0.03 + q * 0.21) * (0.8 + rand() * 0.4);
+    const x = Math.cos(a), z = Math.sin(a), side = (rand() - 0.5) * 0.11, hang = q * q * 0.05;   // jeder Arm biegt sich anders, die äußeren hängen etwas
+    const g = tube([V(x * r, 0.12, z * r), V(x * (r + o * 0.35) - z * side * 0.3, 0.13 + h * 0.52, z * (r + o * 0.35) + x * side * 0.3), V(x * (r + o * 0.8) - z * side, 0.13 + h * 0.93, z * (r + o * 0.8) + x * side),
+      V(x * (r + o * 1.15) - z * side * 0.6, 0.13 + h - hang, z * (r + o * 1.15) + x * side * 0.6)], 0.019, 0.0125, '#2e2e2e', '#ffffff', fine ? 10 : 6, fine ? 14 : 7, fine ? 0.95 : 0.55);
+    if (fine) parts.push(knob([x * (r + o * 1.15) - z * side * 0.6, 0.13 + h - hang, z * (r + o * 1.15) + x * side * 0.6]));   // runde, etwas dickere Spitze
+    parts.push(g);
   }
   return T.mergeGeometries(parts);
 }
+const knob = (at) => part(new T.SphereGeometry(0.0152, 10, 8), '#ffffff', { at });
 
 export function starfish() {
   const g = new T.SphereGeometry(1, 60, 12), p = g.attributes.position;
@@ -271,51 +293,10 @@ export function manta() {
   for (const s of [-1, 1]) {   // Kopflappen, die das Futter in das Maul lenken, und Augen
     const lobe = wing(18, 14, (t) => { const round = Math.sqrt(1 - Math.max(0, (t - 0.72) / 0.28) ** 2 * 0.985), half = (0.058 - 0.016 * t) * round; return [0.12 + t * 0.47, half, -half, 0.024 * round, 0.018 * round]; });
     const p = lobe.attributes.position; for (let i = 0; i < p.count; i++) { const along = p.getX(i), side = p.getZ(i), curl = Math.max(0, (along - 0.30) / 0.29) ** 2; p.setXYZ(i, s * (0.098 + 0.10 * (along - 0.12) - 0.055 * curl) + side, p.getY(i) - 0.055 * curl - s * side * 0.55 * curl, along); }
-    lobe.computeVertexNormals();
+    soften(lobe);
     parts.push(lobe, part(new T.SphereGeometry(0.022, 12, 8), '#07090a', { at: [s * 0.182, 0.016, 0.30] }));
   }
   parts.push(part(new T.SphereGeometry(1, 20, 8), '#0a0d0f', { at: [0, -0.012, 0.405], scale: [0.100, 0.013, 0.03] }));   // Maul
-  return T.mergeGeometries(parts);
-}
-
-/** Zwischen groben Querschnitten weich weiterrechnen, damit der Umriss keine Ecken hat */
-function flowing(rows, steps) {
-  const at = (i) => rows[Math.max(0, Math.min(rows.length - 1, i))], out = [];
-  for (let i = 0; i < rows.length - 1; i++) for (let k = 0; k < steps; k++) {
-    const t = k / steps, [a, b, c, d] = [at(i - 1), at(i), at(i + 1), at(i + 2)];
-    out.push(b.map((v, j) => j ? Math.max(j < 3 ? 0.01 : -9, 0.5 * (2 * v + (c[j] - a[j]) * t + (2 * a[j] - 5 * v + 4 * c[j] - d[j]) * t * t + (3 * v - a[j] - 3 * c[j] + d[j]) * t ** 3)) : v + (c[j] - v) * t));
-  }
-  return [...out, rows.at(-1)];
-}
-export function whale() {
-  const skin = '#33424c', rows = flowing([[3.1, 0.02, 0.02, -0.12], [2.95, 0.32, 0.26, -0.1], [2.3, 0.66, 0.56, -0.05], [1.2, 0.86, 0.84, 0], [0, 0.84, 0.86, 0], [-1.2, 0.62, 0.66, 0.04],
-    [-2.3, 0.32, 0.38, 0.08], [-3.2, 0.12, 0.17, 0.1], [-3.6, 0.07, 0.08, 0.1]], 4), parts = [body(rows, skin, '#a9bcc2', 36)];
-  const at = (z, turn) => {   // Punkt auf der Haut und die Richtung nach außen. turn: 0 = Seite, 90 Grad = Rücken
-    const i = Math.max(1, rows.findIndex((r) => r[0] <= z)), t = (rows[i - 1][0] - z) / (rows[i - 1][0] - rows[i][0]), [w, h, y] = [1, 2, 3].map((k) => rows[i - 1][k] + (rows[i][k] - rows[i - 1][k]) * t);
-    return [V(Math.cos(turn) * w, y + Math.sin(turn) * h, z), V(Math.cos(turn) / w, Math.sin(turn) / h, 0).normalize()];
-  };
-  const tone = (g, top, low) => { const n = g.attributes.normal, c = g.attributes.color, a = new T.Color(top), b = new T.Color(low), m = new T.Color(); for (let i = 0; i < n.count; i++) m.copy(b).lerp(a, T.MathUtils.smoothstep(n.getY(i), -0.4, 0.3)).toArray(c.array, i * 3); return g; };
-  const taper = (t, from) => Math.sqrt(1 - Math.max(0, (t - from) / (1 - from)) ** 2 * 0.99);
-  // Schwanzflosse mit Kerbe in der Mitte, Rückenfinne: überall gewölbt, zu den Rändern hin dünn
-  parts.push(tone(wing(40, 12, (t) => { const w = t * 2 - 1, a = Math.abs(w), end = taper(a, 0.8); const front = 0.30 - 0.92 * a ** 1.5, long = (0.60 - 0.26 * a) * end; return [w * 1.25, front, front - long - 0.10 * Math.exp(-(((a - 0.32) / 0.2) ** 2)) + 0.13 * Math.exp(-((a / 0.09) ** 2)), 0.065 * (1 - a) + 0.010 * end, 0.065 * (1 - a) + 0.010 * end]; }), skin, '#8fa2a9').translate(0, 0.1, -3.55),
-    tone(wing(12, 12, (t) => { const front = 0.36 - 0.52 * t, end = taper(t, 0.6); return [t * 0.40, front, front - 0.80 * (1 - t * 0.72) * end, 0.055 * (1 - t) + 0.008, 0.055 * (1 - t) + 0.008]; }), skin, skin).rotateZ(Math.PI / 2).translate(0, 0.60, -1.35));
-  for (const s of [-1, 1]) {
-    const side = (g) => { if (s < 0) { g.scale(-1, 1, 1); for (const { array: q } of Object.values(g.attributes)) for (let i = 0; i < q.length; i += 9) for (let k = 3; k < 6; k++) [q[i + k], q[i + k + 3]] = [q[i + k + 3], q[i + k]]; } return g; };
-    // Das Auge sitzt klein und tief in einer Hautfalte gleich hinter dem Mundwinkel, das obere Lid hängt darüber
-    const [eye, out] = at(1.60, -0.10), turn = Math.atan2(out.x, out.z), put = (d, y = 0, z = 0) => [eye.x + out.x * d, eye.y + out.y * d + y, eye.z + z];
-    for (const g of [part(new T.SphereGeometry(0.115, 24, 14), '#42525c', { at: put(-0.012), scale: [0.34, 0.72, 1.30] }), part(new T.SphereGeometry(0.044, 18, 12), '#150e09', { at: put(0.012) }),
-      part(new T.TorusGeometry(0.052, 0.013, 8, 22, Math.PI * 1.06), '#4d5e68', { at: put(0.026, 0.002), turn: [0, turn, 0], scale: [1.25, 0.74, 1] }), part(new T.TorusGeometry(0.052, 0.010, 8, 22, Math.PI), '#5d6f79', { at: put(0.024, 0.002), turn: [0, turn, Math.PI], scale: [1.25, 0.70, 1] }),
-      part(new T.SphereGeometry(0.0065, 8, 6), '#ffffff', { at: put(0.050, 0.014, 0.012) })]) parts.push(side(g));
-    // Seepocken in Nestern am Kinn, an der Flosse und auf dem Kopf: kleine Kegel mit Öffnung
-    for (const [z, turn_, count, wide] of [[2.62, -0.62, 11, 0.13], [2.25, -0.95, 7, 0.10], [2.72, 0.75, 8, 0.11]]) for (let i = 0; i < count; i++) {
-      const a = i * 2.4 + s, far = Math.sqrt(i / count) * wide, [p, n] = at(z + Math.cos(a) * far, turn_ + Math.sin(a) * far * 1.7), r = 0.026 * (1 - 0.55 * far / wide) + 0.006 * Math.sin(i * 5);
-      const g = part(new T.LatheGeometry([[r, -0.35 * r], [r * 0.86, r * 0.35], [r * 0.52, r * 0.85], [r * 0.40, r * 0.80], [0.0, r * 0.45]].map(([x, y]) => new T.Vector2(x, y)), 9), i % 3 ? '#b7b19c' : '#8f8a78');
-      parts.push(side(g.applyQuaternion(new T.Quaternion().setFromUnitVectors(V(0, 1, 0), n)).translate(p.x, p.y, p.z)));
-    }
-    parts.push(part(new T.TorusGeometry(0.075, 0.018, 6, 16, 2.2), '#1c262c', { at: [s * 0.055, 0.765, 1.15], turn: [-Math.PI / 2, 0, s * 0.6], scale: [0.55, 1, 1] }));   // Blasloch
-    // Brustflosse: lang, nach hinten geschwungen, wächst aus der Flanke
-    parts.push(side(tone(wing(24, 14, (t) => { const front = 0.26 - 0.10 * t - 1.00 * t ** 1.8, end = taper(t, 0.75); return [t * 1.75, front, front - (0.62 - 0.30 * t) * end, 0.085 * (1 - t) ** 0.7 + 0.012 * end, 0.070 * (1 - t) ** 0.7 + 0.010 * end]; }), skin, '#9fb2b9').rotateZ(-0.34).translate(0.60, -0.46, 0.95)));
-  }
   return T.mergeGeometries(parts);
 }
 
