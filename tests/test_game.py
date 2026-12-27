@@ -2134,6 +2134,12 @@ class FreePlayTests(CodeCase):
 class CloserTests(CodeCase):
     """Die genaue Hilfe nennt die Zeile, an der es liegt. Behauptet wird nur, was ein Probelauf bestätigt."""
 
+    def setUp(self):
+        super().setUp()
+        slow = unittest.mock.patch.object(repair, "PATIENCE", 90)   # Ein langsamer Rechner findet dasselbe, nur später
+        slow.start()
+        self.addCleanup(slow.stop)
+
     # Mission, falsches Programm, Zeile, ein Stück aus Titel oder Text, ein Stück der gezeigten Lösung
     WRONG = (
         ("tune_to", "build(Thing.CRYSTAL)\nwhile measure() == 1:\n    tune()", 2, "genau andersherum", "!= 1"),

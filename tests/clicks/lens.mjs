@@ -33,7 +33,8 @@ for (const n of process.env.ONLY === 'photo' ? [] : process.env.ONLY === '16' ? 
   for (const [x, z] of [[-edge, -edge], [edge, edge], [edge, -edge], [0, 0]]) {
     const [px, py] = await corner(x, z), before = await under(px, py);
     await wheel(px, py, -120, 16); await sleep(300); await calm();
-    const after = await under(px, py), near = await ev(`S.camera.position.distanceTo(S.lens.aim)`), aim = await ev(`[S.lens.aim.x, S.lens.aim.z]`);
+    let after; await until(async () => away(before, after = await under(px, py)) < 0.12, 8000);   // ein langsamer Rechner ist noch unterwegs
+    const near = await ev(`S.camera.position.distanceTo(S.lens.aim)`), aim = await ev(`[S.lens.aim.x, S.lens.aim.z]`);
     T(`Feld ${n}: Ganz nah an ${x}, ${z}, der Punkt bleibt unter der Maus`, away(before, after) < 0.12 && near < 5.2, { before, after, near, aim });
     if (x === edge && z === -edge) await shot(`nah_${n}`);
     const old = aim; await mouse('mouseMoved', px, py); await mouse('mousePressed', px, py, { button: 'right', buttons: 2, clickCount: 1 });

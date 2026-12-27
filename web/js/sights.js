@@ -60,9 +60,9 @@ export class Sights {
   at(x, y, kind = 'mouse', stay = 0) {
     const { scene } = this; if (scene.cellAt(x, y)) return null;
     const list = this.all(), meshes = list.flatMap(([, m]) => m), pad = Math.max(NEAR[kind] ?? 10, stay);
-    const rings = kind === 'touch' ? [pad / 3, pad * 2 / 3, pad] : [pad];   // von innen nach außen, sonst liegt eine dünne Kette unter dem Finger zwischen Mitte und Rand
+    const rings = kind === 'touch' ? [pad / 4, pad / 2, pad * 3 / 4, pad] : [pad];   // von innen nach außen und versetzt, sonst liegt eine dünne Kette unter dem Finger zwischen zwei Strahlen
     for (let i = -1; i < 8 * rings.length; i++) {
-      const a = i * Math.PI / 4, r = i < 0 ? 0 : rings[i >> 3];
+      const a = (i + (i >> 3) % 2 / 2) * Math.PI / 4, r = i < 0 ? 0 : rings[i >> 3];
       spot.set((x + Math.cos(a) * r) / scene.width * 2 - 1, 1 - (y + Math.sin(a) * r) / scene.height * 2); ray.setFromCamera(spot, scene.camera);
       const hit = ray.intersectObjects(meshes, false)[0];
       if (hit) return list.find(([, m]) => m.includes(hit.object))[0];

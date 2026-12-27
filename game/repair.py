@@ -426,14 +426,14 @@ def _small_changes(source, mine, numbers=()):
     return [(edit, text) for _, edit, text in sorted(result, key=lambda r: r[0])]
 
 
-def search(source, answers, passes, fixed=(), cancelled=lambda: False, patience=PATIENCE):
+def search(source, answers, passes, fixed=(), cancelled=lambda: False, patience=None):
     """Der kleinste Satz an Änderungen, mit dem das Programm seine Prüfung besteht. None: Es lässt sich nichts beweisen.
 
     answers: Lösungen als Text. passes(Programm) -> besteht es? fixed: Namen, die die Aufgabe vorgibt."""
     mine = units(source)
     if not mine or len(mine) > MOST_LINES:
         return None
-    ends, tried = time.monotonic() + patience, {}
+    ends, tried = time.monotonic() + (patience or PATIENCE), {}
 
     def okay(text):
         if text not in tried:
