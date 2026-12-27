@@ -38,8 +38,11 @@ function made(name, color) {
 export const whole = (thing) => made(MADE[thing.fine][0][0]).clone().applyMatrix4(placed(thing));
 /** Eine Sache ohne das, was hier eine eigene Form hat */
 export const bare = (thing, name, g) => (name === 'steel' && GONE[thing.fine ?? thing.sight] ? without(g, GONE[thing.fine ?? thing.sight]) : g);
+/** Tang und Krusten der Meridian sind hier Tausende kleine Tiere, siehe settlers() */
+const GROWN = new Set(['weeds', 'crust']), NOTHING = new T.BufferGeometry(); for (const [k, wide] of [['position', 3], ['normal', 3], ['color', 3], ['aWear', 4]]) NOTHING.setAttribute(k, new T.BufferAttribute(new Float32Array(3 * wide), wide)); NOTHING.setIndex([0, 1, 2]);
 /** Alle Dinge zusammen in einem Netz, jedes mit seiner feinen Form (richpack/polish.py). So stimmt der Hof in jedem Abschnitt, egal was gerade darin steht. things: [Sache, Form in ihren eigenen Maßen] */
 export function gathered(things) {
+  things = things.filter(([thing]) => !GROWN.has(thing.fine)); if (!things.length) return NOTHING.clone();
   const parts = things.map(([thing, raw]) => { let g = refined(raw) ?? raw.clone(); if (!g.index) g.setIndex(Array.from({ length: g.attributes.position.count }, (_, i) => i)); return [g, placed(thing)]; });
   const count = parts.reduce((n, [g]) => n + g.attributes.position.count, 0), many = parts.reduce((n, [g]) => n + g.index.count, 0), out = new T.BufferGeometry();
   const position = new Float32Array(count * 3), normal = new Int8Array(count * 4), color = new Float32Array(count * 3).fill(1), wear = new Uint8Array(count * 4), index = new Uint32Array(many), v = V(0, 0, 0), turn = new T.Matrix3(); let at = 0, to = 0;
@@ -119,17 +122,11 @@ const canvas = () => seaMaterial(new T.MeshStandardMaterial({ vertexColors: true
 /** Nieten, Steigeisen, Geländer, Deckel und Ösen am Turm */
 export const towerFittings = (material) => fitting('tower', material);
 
-/** Der Rumpf ohne Ruder, Ring und Schraube: Die sind hier echte Flossen, siehe make_planes() und make_screw() in richpack/workshop.py */
-export function trimmed(hull) {
-  const g = refined(hull); if (!g) return null;
-  const p = g.attributes.position, c = g.attributes.color, old = g.index.array, kept = new old.constructor(old.length); let n = 0;
-  for (let i = 0; i < old.length; i += 3) {
-    const [a, b, d] = [old[i], old[i + 1], old[i + 2]], mid = (k) => (p.getComponent(a, k) + p.getComponent(b, k) + p.getComponent(d, k)) / 3, x = mid(0), y = mid(1), z = Math.abs(mid(2)), tone = [c.getX(a), c.getY(a), c.getZ(a)], black = near(...tone, '#2b2f33');
-    if (black && (x < -2.5 || x > 1.36 && x < 2.14 && z > 0.6 && Math.abs(y - 0.1) < 0.04) || x < -3.05 && near(...tone, '#9aa39c')) continue;
-    kept[n++] = a; kept[n++] = b; kept[n++] = d;
-  }
-  g.setIndex(new T.BufferAttribute(kept.slice(0, n), 1)); return g;
-}
+/** Was auf dem alten Rumpf wohnt (richpack/fouling.py). aGrow: Wurzel und wann es weggeputzt ist. uMoss: wie bewachsen sie ist, uAge: im Zeitraffer 0 bis 1 */
+export const settlers = (own) => seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0, side: T.DoubleSide }), { relief: true, thin: '0.22', silt: '0.8', uniforms: own, vertexHead: 'attribute vec4 aGrow; uniform float uMoss, uAge;',
+  vertex: `{ float left_ = min(smoothstep(aGrow.w - 0.06, aGrow.w + 0.02, uMoss * 1.06), smoothstep(0.34 + 0.5 * aGrow.w, 0.48 + 0.52 * aGrow.w, uAge * 1.0001)); vec3 way_ = transformed - aGrow.xyz; float tall_ = length(way_), soft_ = smoothstep(0.025, 0.16, tall_) * tall_;
+    transformed = aGrow.xyz + way_ * left_ + vec3(sin(uTime * 0.9 + aGrow.x * 3.1 + aGrow.z * 2.0), 0.0, cos(uTime * 0.7 + aGrow.x * 2.3)) * soft_ * 0.13 * left_; }`,
+  skin: '{ float grit_ = texture2D(tRock, stuck.xy * 7.0 + stuck.z * 5.0).a, big_ = texture2D(tRock, stuck.xz * 1.7 + stuck.y).a; diffuseColor.rgb *= 0.62 + 0.55 * grit_ + 0.30 * big_; roughnessFactor = 0.93; }' });
 export const screw = () => named('yard-screw');
 /** Ein eigenes Stück am Boot: planes, legs, saddles */
 export function fitting(name, material) { const mesh = new T.Mesh(named(`yard-${name}`), material); mesh.castShadow = mesh.receiveShadow = true; return mesh; }

@@ -529,7 +529,7 @@ export class Scene {
     if (Math.abs(c.right - r) > 0.02) {
       const fine = QUALITY[this.level]?.rich; this.sun.shadow.bias = fine ? -0.0016 / r : -0.0006; this.sun.shadow.normalBias = fine ? 0.010 : 0.025;   // auch ein Kiesel soll noch seinen Schatten haben
       Object.assign(c, { left: -r, right: r, top: r, bottom: -r, near: 0.1, far: r * 5 });
-      c.updateProjectionMatrix();
+      c.updateProjectionMatrix(); uniforms.uCone.value.set(0.5 / r, 1 / (c.far - c.near));
     }
   }
 

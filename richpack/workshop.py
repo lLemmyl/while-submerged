@@ -255,10 +255,7 @@ def make_tower():
     def rivet(a, y, r=0.0085, c=orange): b.put(on(lathe([(r, -0.002), (r, 0.0010), (r * 0.80, 0.0042), (r * 0.42, 0.0060), (0, 0.0064)], 14, (0, 0, 0), "z"), a, y), c)
     def bead(points, r=0.0050): q = curve(points, len(points) * 6); w = np.arange(len(q)); q = q + 0.0008 * np.stack([np.sin(w * 1.9), np.sin(w * 2.7 + 1), np.sin(w * 2.3 + 2)], 1); b.put(tri(tube(q, r * (1 + 0.22 * np.sin(w * 2.6)), 8)), orange * 0.85, 0, 0, 1)
     step = lambda y: np.cumsum([0.0] + [0.050 / math.hypot(1.7 * radius(y) * math.sin(a), 0.85 * radius(y) * math.cos(a)) for a in np.linspace(0, TAU, 80)])
-    for y in (1.500,):
-        for a in step(y): a < TAU - 0.05 and rivet(a, y)
     for a in step(0.80): a < TAU - 0.05 and rivet(a, foot(a) + 0.055, 0.0095)
-    bead([wall(a, 1.15, 0.001)[0] for a in np.linspace(0, TAU, 90)])
     for a in (0.62, 2.05, 3.75, 5.25): bead([wall(a, y, 0.001)[0] for y in np.linspace(foot(a) + 0.01, 1.535, 16)]); [rivet(a + s * 0.065, y, 0.0075) for s in (-1, 1) for y in np.arange(foot(a) + 0.10, 1.48, 0.058)]
     for side in (1, -1):   # Steigeisen und Geländer auf beiden Seiten
         for y in np.arange(0.84, 1.50, 0.115):
@@ -404,11 +401,13 @@ def make_saddles():
             for w in (-0.014, 0.014): b.put(hose([(x + w, y0 - 0.045, s * (z0 + r + 0.018)), (x + w, y0, s * (z0 + r + 0.018)), (x + w, y0 + 0.045, s * (z0 + r + 0.018))], 0.0048, 8, 0, 12), STEEL * 0.8); [bolt(b, (x + w, y0 + q * 0.0285, s * (z0 + r + 0.018)), "y", 0.0088, q) for q in (1, -1)]
             b.put(block((x, 0.045, s * 0.822), (0.062, 0.052, 0.012), 0.005, (-s * 0.04, 0, 0)), dark * 1.3); [bolt(b, (x + w, 0.045 + h, s * 0.832), "z", 0.0080, s) for w in (-0.045, 0.045) for h in (-0.034, 0.034)]
         # Ventile oben mit Handrad
+        start = len(b.done)
         for x in (-0.68, 0.08 + 0.12, 0.80):
             top = y0 + r; b.put(lathe([(0, -0.02), (0.052, -0.02), (0.052, 0.010), (0.046, 0.014), (0.030, 0.018), (0.027, 0.040), (0.034, 0.046), (0.034, 0.058), (0.022, 0.064), (0.012, 0.070), (0, 0.070)], 36, (x, top, s * z0), "y"), BRASS_ * 0.85); [bolt(b, (x + 0.041 * math.cos(t), top + 0.0115, s * z0 + 0.041 * math.sin(t)), "y", 0.0050) for t in np.arange(6) * TAU / 6]
             b.put(hose([(x, top + 0.06, s * z0), (x, top + 0.08, s * z0), (x, top + 0.104, s * z0)], 0.0070, 8, 0, 12), STEEL * 0.8); t = np.linspace(0, TAU, 80); b.put(tri(tube(np.stack([x + (0.054 + 0.0022 * np.cos(t * 6)) * np.cos(t), np.full(80, top + 0.100), s * z0 + (0.054 + 0.0022 * np.cos(t * 6)) * np.sin(t)], 1), np.full(80, 0.0068), 10)), red)
             for k in range(3): q = k * TAU / 6 * 2; b.put(hose([(x, top + 0.098, s * z0), (x + 0.028 * math.cos(q), top + 0.094, s * z0 + 0.028 * math.sin(q)), (x + 0.053 * math.cos(q), top + 0.100, s * z0 + 0.053 * math.sin(q))], 0.0046, 10, 0, 10), red * 0.9)
             bolt(b, (x, top + 0.102, s * z0), "y", 0.0085)
+        for i in range(start, len(b.done)): q = b.done[i][0]; c_, s_ = math.cos(0.75), math.sin(0.75) * s; u, v = q[:, 1] - y0, q[:, 2] - s * z0; q[:, 1], q[:, 2] = y0 + u * c_ - v * s_, s * z0 + u * s_ + v * c_   # nach außen gedreht
         # Leitung vom Tank in den Rumpf
         pipe = [(1.33, y0 + 0.10, s * z0), (1.47, y0 + 0.20, s * z0), (1.54, y0 + 0.34, s * 0.835), (1.52, -0.02, s * 0.850), (1.47, 0.075, s * 0.825), (1.44, 0.10, s * 0.77)]; b.put(hose(pipe, 0.020, 70, 0, 20), BRASS_ * 0.8)
         b.put(turned(tri(lathe([(0, -0.012), (0.046, -0.012), (0.046, 0.008), (0.034, 0.012), (0.030, 0.030), (0, 0.030)], 6, (0, 0, 0), "y")), -0.90, "z", (1.355, y0 + 0.117, s * z0)), BRASS_); b.put(lathe([(0, 0), (0.048, 0), (0.048, s * 0.012), (0.034, s * 0.016), (0.028, s * 0.034), (0, s * 0.034)], 30, (1.463, 0.082, s * 0.800), "z"), BRASS_)

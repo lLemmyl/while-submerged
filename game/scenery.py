@@ -90,7 +90,7 @@ class Scenery:
             raise OSError(base)
         data = bytearray()
         with urllib.request.urlopen(f"{base.rstrip('/')}/{NAME}", timeout=30) as answer:
-            while len(data) <= SIZE and (block := answer.read(1 << 18)):
+            while len(data) <= SIZE and (block := answer.read1(1 << 18)):
                 if self._stop.is_set():
                     return None
                 data += block

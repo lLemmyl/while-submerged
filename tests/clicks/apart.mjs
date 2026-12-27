@@ -135,7 +135,7 @@ if (process.env.PLAN) fs.writeFileSync(process.env.PLAN, JSON.stringify(found.pl
 const MEANT = [/^Eckpfosten <> Feld$/, /^Gerät 12\/0 <> Feld$/,                         // die Pfosten stehen am Feld, das Kabel läuft darunter
   /^Schlot .* <> Schlot/, /^Gerät (\d+)\/\d <> Gerät \1\/\d$/,                        // die Schlote sind verwachsen, jede Stufe baut auf der vorigen auf
   /^(Meridian \d|Gerät 12\/0|Hof \d+ \w+) <> Hof \d+ lead|^Hof \d+ lead.* <> Hof \d+ saddles/,   // die Leitung kommt aus dem Rumpf und geht in den Kasten
-  /^(Meridian \d|Hof \d+ (hatchOpen|chain|crust|patches)).* <> Hof \d+ (lights|lampions)/,   // Ketten und Seile hängen am selben Turm
+  /^(Meridian \d|Hof \d+ (coaming|chain|crust|patches)).* <> Hof \d+ (lights|lampions)/,   // Ketten und Seile hängen am selben Turm
   /^Tier (Halme|Seepferdchen) <> Tier (Halme|Seepferdchen)$/,   // sie halten sich fest
   /^Hof \d+ (site|hoist|marks).* <> (Station|Hof \d+ (site|hoist|marks).*)$/, /^Wahrzeichen .* <> Gras/];                             // auf dem Bauplatz steht am Ende die Station, dann sind Kran und Markierungen weg, um alte Wracks wächst Gras
 const seen = new Map();

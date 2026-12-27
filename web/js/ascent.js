@@ -191,7 +191,6 @@ export class Ascent {
     const tilt = m.now.tilt * (1 - free), jolt = Math.exp(-Math.max(0, s - FREE) * 1.7) * Math.sin(Math.max(0, s - FREE) * 5.2);
     boat.position.copy(at); boat.position.y -= 0.12 * tilt + 0.05 * (1 - free) - 0.035 * smooth(s, 4.5, HUSH[0]) * (1 - free);
     boat.rotation.set(-0.16 * tilt + Math.sin(time * 23) * 0.009 * tug + 0.07 * jolt + Math.sin(time * 1.1) * 0.03 * free, m.turn, 0.09 * tilt + Math.sin(time * 19 + 1) * 0.006 * tug + 0.42 * smooth(s, FREE + 0.2, FREE + 4.6) + 0.05 * jolt + 0.022 * smooth(s, 4.5, HUSH[0]) * (1 - free));
-    swing(m.lid, 1 - smooth(s, 0.5, 1.7));   // zuerst die Luke zu
     boat.updateMatrixWorld();
     m.propeller.visible = true; m.propeller.rotation.x += dt * 16 * smooth(s, 2.0, 6);
     m.look.uFlood.value = m.now.flood * (1 - smooth(y, 0.5, 5));

@@ -341,6 +341,8 @@ function ray() {
   return T.mergeGeometries(parts.map((g) => { for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'color'].includes(k)) g.deleteAttribute(k); if (!g.attributes.color) tint(g, white); return g; }));
 }
 
+/** Höhe der Reling der Meridian: überall gleich weit über dem Deck */
+export const handrail = (x) => { const r = x < -1.7 ? 0.62 + (x + 1.7) * 0.32 : x < -0.6 ? 0.8 + (x + 0.6) * 0.164 : x < 1.9 ? 0.81 : 0.8 - (x - 1.9) * 0.17; return Math.sqrt(r * r - 0.265 ** 2) + 0.30; };
 /** Das U-Boot, mit dem alles anfing: liegt schräg im Sand. Bug bei +x. */
 export function submarine() {
   const hull = '#7a3f2e', dark = '#2b2f33', pale = '#9aa39c', ring = [Math.PI / 2, 0, 0], across = [0, Math.PI / 2, 0], parts = [];
@@ -362,8 +364,11 @@ export function submarine() {
     part(new T.TorusGeometry(0.5, 0.05, 8, 32), dark, { at: [-3.35, 0, 0], turn: across }));
   for (let i = 0; i < 5; i++) parts.push(part(new T.BoxGeometry(0.05, 0.46, 0.15), pale, { at: [0, 0.24, 0], turn: [0, 0.6, 0] })
     .applyMatrix4(new T.Matrix4().makeRotationX(i * 1.2566)).translate(-3.35, 0, 0));
-  for (let i = 0; i < 14; i++) parts.push(part(cylinder(0.011, 0.011, 0.32, 5), pale, { at: [-1.9 + i * 0.3, 0.93, 0.28] }));
-  parts.push(part(cylinder(0.011, 0.011, 3.9, 5), pale, { at: [0.05, 1.09, 0.28], turn: [0, 0, Math.PI / 2] }));
+  for (const s of [-1, 1]) for (const [from, to] of [[-1.86, 0.07], [0.83, 2.16]]) {   // Reling: gebogen wie das Deck, vorn und hinten geht sie bis zum Blech hinunter
+    const line = Array.from({ length: 17 }, (_, i) => { const x = from + (to - from) * i / 16; return new T.Vector3(x, handrail(x), s * 0.265); }), foot = (x) => new T.Vector3(x, handrail(x) - 0.31, s * 0.265);
+    if (from < 0) line.unshift(foot(from)); else line.push(foot(to));
+    parts.push(tube(line, 0.012, 0.012, pale, pale, 7, 40)); for (let i = 1; i < 6; i++) { const x = from + (to - from) * i / 6; parts.push(part(cylinder(0.010, 0.010, 0.31, 6), pale, { at: [x, handrail(x) - 0.155, s * 0.265] })); }
+  }
   return T.mergeGeometries(parts);
 }
 /** Fassung eines Bullauges mit acht Schrauben, dahinter eine dunkle Laibung. s: +1 oder -1, die Seite des Rumpfs */

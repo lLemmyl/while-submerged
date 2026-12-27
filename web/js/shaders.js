@@ -10,6 +10,7 @@ export const uniforms = { uTime: { value: 0 }, uCaustics: { value: 1 }, tCaustic
   uSpot: { value: [0, 1].map(() => new T.Vector4(0, 0, 0, 0)) }, uSpotWay: { value: [0, 1].map(() => new T.Vector3(0, 0, 1)) },   // Suchscheinwerfer an der Meridian: Ort, Stärke und Richtung, siehe fixtures.js
   uTide: { value: [0, 1, 2, 3].map(() => new T.Vector4(0, 0, 0, 0)) }, uTidePart: { value: 1 }, uBloom: { value: 0 },   // Meeresleuchten: vier Lichtwellen (Ort, Halbmesser, Stärke), ihre Breite und wie viel leuchtet, siehe plankton.js
   uFine: { value: 1e3 },   // bis zu welcher Entfernung schwache Rechner feine Steinmuster und Lichtnetze zeichnen, darüber hinaus nur noch ihren Mittelwert
+  uCone: { value: new T.Vector2(0.02, 0.01) },   // Schattenkarte der Sonne: Bildanteil und Tiefe je Meter, siehe SOFT
   uRich: { value: 0 },   // 1 auf der höchsten Stufe, für Shader ohne eigene Fassung (Lichtkegel)
   uGust: { value: new T.Vector4(0, 0, 0, 0) } };   // Stoß seiner Fluke, in den Maßen der Umgebung: Pflanzen weichen ihm aus
 
@@ -305,6 +306,20 @@ const WORLD_VERTEX = /* glsl */`{
  * und darf diffuseColor, roughnessFactor, metalnessFactor, totalEmissiveRadiance und die Weltnormale nw ändern.
  */
 /** Was ein Stoff an seinen Ecken bewegt. Daraus macht polish.js den passenden Schattenwerfer */
+// Unter Wasser kommt das Licht aus einem breiten Kegel: Wo etwas aufliegt, ist der Schatten scharf, je höher es schwebt, desto weicher wird er
+const SOFT = /* glsl */`uniform vec2 uCone;
+float getShadow( sampler2DShadow shadowMap, vec2 shadowMapSize, float shadowIntensity, float shadowBias, float shadowRadius, vec4 shadowCoord ) {
+  vec3 q = shadowCoord.xyz / shadowCoord.w; q.z += shadowBias; if (any(lessThan(q.xy, vec2(0.0))) || any(greaterThan(q, vec3(1.0)))) return 1.0;
+  float phi = interleavedGradientNoise(gl_FragCoord.xy) * PI2, c_ = max(0.25, dot(normalize(vWorldNormal), uSunDir)), tilt = min(2.5, sqrt(max(0.0, 1.0 - c_ * c_)) / c_) * uCone.y, low = 0.0, mid = 0.0, high = 0.0;
+  for (int i = 0; i < 7; i++) { vec2 o = vogelDiskSample(i, 7, phi) * 0.16; vec2 at = q.xy + o * uCone.x; float z = q.z - length(o) * tilt * 0.8;
+    low += 1.0 - texture(shadowMap, vec3(at, z - 0.03 * uCone.y)); mid += 1.0 - texture(shadowMap, vec3(at, z - 0.45 * uCone.y)); high += 1.0 - texture(shadowMap, vec3(at + o * 1.6 * uCone.x, z - 2.2 * uCone.y)); }
+  if (low + high < 0.01) return 1.0;
+  float tall = low > 0.0 ? (0.10 * low + 0.8 * mid + 3.2 * high) / low : 4.0, wide = clamp(tall * 0.075, 0.006, 0.34), sum = 0.0;
+  for (int i = 0; i < 12; i++) { vec2 o = vogelDiskSample(i, 12, phi + 1.7) * wide; sum += texture(shadowMap, vec3(q.xy + o * uCone.x, q.z - length(o) * tilt * 0.8)); }
+  return mix(1.0, sum / 12.0, shadowIntensity);
+}`;
+const HARD = /#if defined\( SHADOWMAP_TYPE_PCF \)\s*float getShadow\([\s\S]*?\n\t#elif defined\( SHADOWMAP_TYPE_VSM \)/;
+const softly = (chunk) => { if (!HARD.test(chunk)) throw Error('Schatten: Baustein passt nicht'); return chunk.replace(HARD, () => `#if defined( SHADOWMAP_TYPE_PCF )\n${SOFT}\n\t#elif defined( SHADOWMAP_TYPE_VSM )`); };
 export const looks = new WeakMap();
 export function seaMaterial(material, extra = {}) {
   looks.set(material, extra);
@@ -345,7 +360,10 @@ export function seaMaterial(material, extra = {}) {
         ${extra.thin ? `totalEmissiveRadiance += diffuseColor.rgb * sunTint * uDim * ${rich.on && extra.fine || extra.thin};` : ''}`)
       .replace('#include <lights_fragment_begin>', T.ShaderChunk.lights_fragment_begin
         .replace(sun, `${sun} directLight.color *= sunTint;`));
-    if (rich.on) shader.fragmentShader = shader.fragmentShader.replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
+    if (rich.on) shader.fragmentShader = shader.fragmentShader.replace('#include <shadowmap_pars_fragment>', softly(T.ShaderChunk.shadowmap_pars_fragment)).replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
+#if defined(USE_FOG) && !defined(USE_TRANSMISSION)   // Zwischen Wasser und Lack bricht sich Licht kaum: Nur in der Luft glänzt alles wie Plastik
+  material.specularColor *= 0.22; material.specularF90 = 0.45; material.specularColorBlended = mix(material.specularColor, diffuseColor.rgb * 0.86, metalnessFactor);
+#endif
 #ifdef USE_CLEARCOAT
   material.clearcoat *= 0.35 * (1.0 - vWear.x) * smoothstep(0.75, 0.35, roughnessFactor); material.clearcoatRoughness = max(material.clearcoatRoughness, 0.28);
 #endif`);

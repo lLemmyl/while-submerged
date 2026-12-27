@@ -17,6 +17,20 @@ import { named } from './polish.js';
 import { bulbs, FLESH, GEAR, SCALY, SKY_FRAGMENT, SNOW_FRAGMENT, SNOW_VERTEX, seaMaterial, TIMBER, uniforms } from './shaders.js';
 
 // Der Meeresboden auf der höchsten Stufe: Sand, Rippeln, Muschelbruch, Korallenschutt und an steilen Stellen Fels
+/** Stufe „Tiefsee“: Sand weht an den alten Rumpf an, unter den Füßen der Beine wölbt er sich auf. Dafür rückt der Boden wirklich, mit passender Neigung */
+const bearing = ({ at: [x, z], turn }) => `vec2 off = p - vec2(${x.toFixed(2)}, ${z.toFixed(2)}); vec2 q = vec2(dot(off, vec2(${Math.cos(turn).toFixed(4)}, ${(-Math.sin(turn)).toFixed(4)})), dot(off, vec2(${Math.sin(turn).toFixed(4)}, ${Math.cos(turn).toFixed(4)})));`;
+const DRIFT = /* glsl */`
+#ifdef RICH
+float banked(vec2 p) {
+  float h = 0.0; { ${bearing(BERTHS[0])} float wob = sin(p.x * 2.3 + 0.7) * sin(p.y * 3.1 + p.x) , lay = length(q / vec2(3.35, 0.80)) + 0.06 * wob, side = q.y > 0.0 ? 1.0 : 1.25;
+    h += (1.0 - uHollow) * (0.225 + 0.05 * wob) * side * smoothstep(1.95, 0.92, lay) * smoothstep(3.6, 1.2, abs(q.x + 0.5)); }
+  { ${bearing(BERTHS[1])} vec2 foot = vec2(abs(q.x - 0.035) - 1.825, abs(q.y) - 1.04); float d = length(foot); h += uHollow * (0.075 * exp(-pow((d - 0.27) / 0.10, 2.0)) - 0.02 * smoothstep(0.22, 0.1, d)); }
+  return h;
+}
+void drift(inout vec3 at, inout vec3 n) { if (abs(at.x + 3.6) > 8.0 || abs(at.z + 9.8) > 5.0) return; float h = banked(at.xz); n = normalize(n / n.y - vec3(banked(at.xz + vec2(0.05, 0.0)) - h, 0.0, banked(at.xz + vec2(0.0, 0.05)) - h) * 20.0); at.y += h; }
+#else
+void drift(inout vec3 at, inout vec3 n) {}
+#endif`;
 const GROUND = /* glsl */`
       { Skin a = skin(SAND, stuck * 0.50, sides), b = skin(RIPPLES, stuck * 0.33 + 0.2, sides), c = skin(SHELLS, stuck * 0.62, sides), d = skin(REEF, stuck * 0.45, sides), e = skin(ROCK, stuck * 0.30, sides), f = skin(SAND, stuck.zyx * 1.9, sides);
         float bareRock = smoothstep(0.84, 0.70, vWorldNormal.y), k = smoothstep(4.0, 26.0, distance(cameraPosition, vWorld));
@@ -310,7 +324,7 @@ export class Environment {
       g.computeVertexNormals(); return g;
     }, g = dunes(176);
     g.userData.better = () => dunes(560);   // auf der höchsten Stufe liegt alles auf den Zentimeter genau auf
-    const mesh = new T.Mesh(g, seaMaterial(new T.MeshStandardMaterial({ roughness: 0.92 }), { relief: true, caustics: '1.15', skin: GROUND, uniforms: { uHollow: this.hollow = { value: 0 } }, vertexHead: 'varying vec3 vPart;', vertex: 'vPart = position;', fragmentHead: 'varying vec3 vPart; uniform float uHollow;', fragment: /* glsl */`
+    const mesh = new T.Mesh(g, seaMaterial(new T.MeshStandardMaterial({ roughness: 0.92 }), { relief: true, caustics: '1.15', skin: GROUND, uniforms: { uHollow: this.hollow = { value: 0 } }, vertexHead: `varying vec3 vPart; uniform float uHollow;\n${DRIFT}`, vertex: 'vPart = position; drift(transformed, objectNormal);', fragmentHead: 'varying vec3 vPart; uniform float uHollow;', fragment: /* glsl */`
       {
         vec2 p = vWorld.xz; const mat2 R = mat2(0.6, 0.8, -0.8, 0.6);
         float wide = texture2D(tSand, p * 0.023 + 0.3).a, soft = texture2D(tSand, p * 0.071).a;
