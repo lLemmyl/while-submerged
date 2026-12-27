@@ -221,7 +221,7 @@ function clam() {
   stone.push(soft);
   stone.push(part(new T.SphereGeometry(0.29, 34, 24), new T.Color('#fff1e6').multiplyScalar(0.85), { at: [0, 1.06, 0.42] }));
   for (let i = 0; i < 26; i++) { const a = -1.25 + i * 0.1, q = 1.0 + 0.10 * Math.sin(i * 2.7); light.push(part(new T.SphereGeometry(0.022 + 0.012 * (i % 3), 8, 6), i % 2 ? '#38f0e0' : '#7fb0ff', { at: [Math.sin(a) * q * 1.32, 0.90 + 0.09 * Math.cos(a * 8.7 + 0.2), Math.cos(a) * q * 1.06 + 0.24] })); }
-  stone.push(grown(branching(3), '#3fa7a0', -1.9, 0.0, -0.4, 1.3), grown(branching(8, { depth: 5, ways: 2, spread: 0.6, thick: 0.035, length: 0.26 }), '#8a5bd8', 1.95, 0.0, -0.3, 1.35), grown(sponge(4), '#4a78c8', -2.3, 0.0, 0.7, 1.0), grown(table(2), '#5f6fa8', 2.35, 0.0, 0.7, 0.8), grown(anemone(), '#b060e0', -1.75, 0.0, 1.45, 1.1), grown(sponge(11), '#b04a9c', 1.5, 0, 1.6, 0.6));
+  stone.push(grown(branching(3), '#3fa7a0', -2.55, 0.0, -0.65, 1.2), grown(branching(8, { depth: 5, ways: 2, spread: 0.6, thick: 0.035, length: 0.26 }), '#8a5bd8', 3.05, 0.0, -0.75, 1.15), grown(sponge(4), '#4a78c8', -2.6, 0.0, 0.75, 1.0), grown(table(2), '#5f6fa8', 2.65, 0.0, 0.95, 0.8), grown(anemone(), '#b060e0', -1.75, 0.0, 1.45, 1.1), grown(sponge(11), '#b04a9c', 1.5, 0, 1.6, 0.6));
   return { coral: stone, light };
 }
 
