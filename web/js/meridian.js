@@ -5,7 +5,7 @@ import { cylinder, part, random, strut, toyDrone, weld } from './models.js';
 import { cabins, panes } from './cabins.js';
 import { cleft, crevice, gemstone } from './crevice.js';
 import { DISH, dishHead, dishMount, lampBeam, lampGlass, lampHead, lampMounts, LAMPS, patch, sweep } from './fixtures.js';
-import { bare, Finery, bunting, gathered, towerFittings } from './finery.js';
+import { bare, Finery, bunting, fitting, gathered, screw, towerFittings, trimmed } from './finery.js';
 import { ball, box, brass, can, cream, dark, flat, orange, red, ring, rope, side, steel, V, wood } from './forms.js';
 import { shellModel } from './shell.js';
 import { anemone, barnacles, branching, grass, rock, sponge, submarine, tube } from './nature.js';
@@ -360,7 +360,7 @@ export const THINGS = [
   { from: 'ping', make: deck.dish, sight: 'sonar' },
   { from: 'directions', to: 'radio_3', make: () => tank(0), sight: 'tank', at: [1.5, -7.35], turn: -0.40, size: 0.9, keep: [2.1, 2.1, 1.0] },
   { from: 'radio_3', to: 'places', make: () => tank(0.55), sight: 'tank', at: [1.5, -7.35], turn: -0.40, size: 0.9, keep: [2.1, 2.1, 1.0] },
-  { from: 'places', make: saddles, sight: 'tanks' }, { from: 'mussel_bed', make: legs },
+  { from: 'places', make: saddles, sight: 'tanks', fine: 'saddles' }, { from: 'mussel_bed', make: legs, fine: 'legs' },
   { from: 'second_drone', to: 'mussel_bed', make: drones, sight: 'fleet', at: [-5.50, -8.26], turn: -0.27, size: 0.85 }, { from: 'mussel_bed', make: drones, sight: 'fleet', at: [-2.25, -8.22], turn: -0.10, size: 0.80 },
   { from: 'radio_2', make: deck.patches },
   { from: 'mussel_bed', make: mussels, sight: 'mussels', at: [2.10, -7.28], turn: -0.12, size: 0.95, keep: [1.0, 1.4, 0.9] },
@@ -560,15 +560,19 @@ export class Meridian {
     }
     this.things = things;
     if (this.finery) this.finery.set(things);
-    if (this.bunting) this.bunting.visible = this.rails.visible && things.some(({ fine }) => fine === 'flags');
+    if (this.bunting) { this.bunting.visible = this.rails.visible && this.fitted('flags'); for (const [name, mesh] of Object.entries(this.stand)) mesh.visible = this.rails.visible && this.fitted(name); }
   }
+
+  fitted(fine) { return Boolean(this.things?.some((thing) => thing.fine === fine)); }
 
   /** Ultra Ultra: Muscheln und Segeltuch in echt, siehe finery.js */
   refine(on) {
     if (on && !this.finery) { this.finery = new Finery(this.yard, this.env.steel); if (this.things) this.finery.set(this.things); }
+    if (on && !this.fins) { this.stand = { legs: fitting('legs', this.fittings), saddles: fitting('saddles', this.fittings) }; this.boat.add(this.fins = fitting('planes', this.hull), ...Object.values(this.stand)); const { ship, propeller } = this; ship.geometry.userData.better = () => trimmed(ship.geometry); propeller.geometry.userData.better = screw; }
+    this.fine = on; this.propeller.visible = on || this.now.spin > 0; if (this.fins) { this.fins.visible = on; for (const [name, mesh] of Object.entries(this.stand)) mesh.visible = on && this.fitted(name); }
     if (on && !this.rails) this.boat.add(this.rails = towerFittings(this.fittings), this.bunting = bunting());
     if (this.finery) this.finery.group.visible = this.rails.visible = on;
-    if (this.bunting) this.bunting.visible = on && Boolean(this.things?.some(({ fine }) => fine === 'flags'));
+    if (this.bunting) this.bunting.visible = on && this.fitted('flags');
   }
 
   /** Beim ersten Mal steht gleich alles, danach wächst das Neue heran. Gibt true zurück, wenn es etwas zu sehen gibt. */
@@ -634,7 +638,7 @@ export class Meridian {
     SHINE.forEach((i, k) => { this.tones[i].goal = Number(k < now.lit); });
     this.dish.visible = this.chapter >= when('ping');
     this.lid.visible = this.chapter >= when('counting'); swing(this.lid, 1);
-    this.propeller.visible = now.spin > 0;
+    this.propeller.visible = now.spin > 0 || Boolean(this.fine);
   }
 
   /** Zweites Kapitel: Sie kommt mit Licht von oben, sinkt langsam auf ihre Beine, wirbelt Sand auf, dann ist es still */
@@ -681,7 +685,7 @@ export class Meridian {
       this.lamps.uTone.value[i] = tone.now;
     });
     if (this.dish.visible) this.dish.rotation.y = time * 0.7;
-    if (this.propeller.visible) this.propeller.rotation.x = time * 1.6;
+    if (this.now.spin > 0) this.propeller.rotation.x = time * 1.6;
     sweep(this.heads, this.chapter >= when('blueprint') && !this.landing, time, this.env.group, this.station, BOARD, reduced, this.cheap);
   }
 

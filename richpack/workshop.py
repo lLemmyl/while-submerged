@@ -8,7 +8,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
 import diver as d
 from diver import COAL, STEEL, TAU, Build, block, curve, hose, lathe, paint, tri  # noqa: E402
-from forms import Mesh, fbm, join, normals, shade, tube  # noqa: E402
+from forms import Mesh, fbm, join, normals, shade, smooth, tube  # noqa: E402
 
 WOOD, IRON, BLACK, PAPER, BRASS_, RED = map(paint, ("#8a6d4e", "#4a555b", "#23292c", "#d9d0b6", "#b08a48", "#a8402c"))
 X, Y, Z = 0.25, 0.5, 0.75   # in welche Richtung die Fasern des Holzes laufen, steht in „scaly“ und kommt im Spiel als vWear.z an
@@ -293,4 +293,144 @@ def prism(ring, z0, z1):
     return np.concatenate(rows), f
 
 
-for job in d.JOBS or ["bench", "shelf", "board", "container", "tower"]: globals()[f"make_{job}"]()
+def wing(rows, thick, flap=0.66, n=44):
+    """Flosse mit echtem Profil: vorn rund, hinten schmal, mit Spalt vor der Klappe. rows: [Spannweite, Vorderkante, Hinterkante], x nach vorn, z nach außen"""
+    rows = np.asarray(rows, float); t = np.concatenate([np.linspace(0, 0.84, 26), 0.84 + 0.16 * np.sin(np.linspace(0, np.pi / 2, 24))[1:]]); at = np.interp(t, (rows[:, 0] - rows[0, 0]) / (rows[-1, 0] - rows[0, 0]), np.arange(len(rows))); z, front, back = (np.interp(at, np.arange(len(rows)), rows[:, k]) for k in range(3)); u = (1 - np.cos(np.linspace(0, np.pi, n))) / 2
+    body = 5 * (0.2969 * np.sqrt(u) - 0.126 * u - 0.3516 * u ** 2 + 0.2843 * u ** 3 - 0.1015 * u ** 4) + 0.012 * u; round_ = np.sqrt(np.clip(1 - np.clip((t - 0.93) / 0.07, 0, 1) ** 2, 0.0004, 1)); groove = 1 - 0.55 * np.exp(-((u - flap) / 0.012) ** 2); p = []
+    for i in range(len(t)):
+        x = front[i] + (back[i] - front[i]) * u; h = thick * body * round_[i] * groove * (1 - 0.18 * t[i]); p += [np.stack([x, h, np.full(n, z[i])], 1), np.stack([x[::-1], -h[::-1], np.full(n, z[i])], 1)]
+    p = np.concatenate(p); m = 2 * n; f = [(i * m + k, i * m + (k + 1) % m, (i + 1) * m + (k + 1) % m, (i + 1) * m + k) for i in range(len(t) - 1) for k in range(m)]; last = (len(t) - 1) * m; f += [(last + k, last + k + 1, last + m - 2 - k, last + m - 1 - k) for k in range(n - 1)] + [(k, m - 1 - k, m - 2 - k, k + 1) for k in range(n - 1)]
+    high = lambda i, k: thick * np.interp(k, u, body) * (1 - 0.18 * i)
+    return Mesh(p, f), high
+
+
+def outward(m):
+    """Dreht die Dreiecke so, dass sie nach außen zeigen"""
+    m = tri(m) if not isinstance(m.f, np.ndarray) else m; a, b, c = (m.p[np.asarray(m.f)[:, k]] for k in range(3)); return Mesh(m.p, np.asarray(m.f)[:, ::-1] if np.einsum("ij,ij->", a, np.cross(b, c)) < 0 else np.asarray(m.f))
+
+
+def fin(b, rows, thick, place, dark, flap=0.66, ribs=5):
+    """Flosse mit Nieten auf den Rippen, Scharnieren an der Klappe und Opferanode. place: bringt Punkte an ihren Platz am Boot"""
+    m, high = wing(rows, thick, flap); m = outward(m); rows = np.asarray(rows, float); t = (rows[:, 0] - rows[0, 0]) / (rows[-1, 0] - rows[0, 0]); spot = lambda s: [np.interp(s, t, rows[:, k]) for k in range(3)]
+    def put(q, color, **k): q = tri(q) if not isinstance(q.f, np.ndarray) else q; q.p = place(q.p); b.put(outward_like(q), color, **k)
+    def outward_like(q): return q if np.linalg.det(np.stack([place(np.eye(3)[k:k + 1])[0] - place(np.zeros((1, 3)))[0] for k in range(3)])) > 0 else Mesh(q.p, np.asarray(q.f)[:, ::-1])
+    tone = dark * np.where(np.abs(m.p[:, :1] - m.p[:, :1].mean()) > 9, 1, 1.0); put(m, np.broadcast_to(tone, (len(m.p), 3)).copy(), dent=0.0010, most=0.03, rough=5.0)
+    for s in np.linspace(0.10, 0.86, ribs):
+        z, a, c = spot(s)
+        for k in np.linspace(0.07, 0.92, 15):
+            if abs(k - flap) < 0.03: continue
+            for up in (1, -1): put(lathe([(0, 0), (0.0066, 0), (0.0058, up * 0.0026), (0.0032, up * 0.0042), (0, up * 0.0047)], 10, (a + (c - a) * k, up * (high(s, k) - 0.0006), z), "y"), dark * 1.25)
+    for s in (0.22, 0.50, 0.76):   # Scharniere der Klappe
+        z, a, c = spot(s); x = a + (c - a) * flap; h = high(s, flap)
+        for up in (1, -1):
+            put(block((x + 0.030, up * (h + 0.0035), z), (0.030, 0.0030, 0.020), 0.0015), IRON * 0.8); put(block((x - 0.026, up * (h * 0.86 + 0.0025), z), (0.026, 0.0030, 0.020), 0.0015, (0, 0, up * 0.10)), IRON * 0.8); put(lathe([(0, -0.024), (0.0085, -0.024), (0.0085, 0.024), (0, 0.024)], 18, (x, up * (h * 0.94 + 0.003), z), "z"), STEEL * 0.7)
+            for q in (0.018, 0.042): put(lathe([(0, 0), (0.0055, 0), (0.0055, up * 0.0036), (0, up * 0.0042)], 6, (x + q, up * (h + 0.0062), z), "y"), STEEL * 0.6)
+    z, a, c = spot(0.36); put(block((a + (c - a) * 0.30, high(0.36, 0.30) + 0.006, z), (0.055, 0.008, 0.017), 0.006), paint("#8f9698") * 0.8, dent=0.002, most=0.015, rough=40.0)   # Opferanode aus Zink, schon angefressen
+
+
+def make_planes():
+    """Tiefenruder vorn und hinten, Seitenruder und der Düsenring um die Schraube. In den Maßen des Boots, wie submarine() in web/js/nature.js"""
+    b = Yard(); dark = paint("#2b2f33")
+    for s in (-1, 1):
+        fin(b, [(0.70, 2.10, 1.40), (1.20, 2.09, 1.41), (1.62, 2.04, 1.43), (1.74, 1.98, 1.45), (1.785, 1.88, 1.50)], 0.092, lambda p, s=s: p * [1, 1, s] + [0, 0.1, 0], dark, 0.68, 6)
+        b.put(lathe([(0, 0.70), (0.105, 0.70), (0.105, 0.815), (0.086, 0.835), (0.060, 0.850), (0, 0.850)] if s > 0 else [(0, -0.70), (0.105, -0.70), (0.105, -0.815), (0.086, -0.835), (0.060, -0.850), (0, -0.850)], 40, (1.80, 0.1, 0), "z"), dark * 1.3)
+        for k in range(8): t = k * TAU / 8 + 0.2; bolt(b, (1.80 + 0.084 * math.cos(t), 0.1 + 0.084 * math.sin(t), s * 0.828), "z", 0.0075, s)
+        b.put(hose([(1.42, 0.02, s * 0.79), (1.55, 0.045, s * 0.86), (1.66, 0.085, s * 0.92)], 0.013, 16, 0, 14), STEEL * 0.6); b.put(lathe([(0, -0.020), (0.022, -0.020), (0.022, 0.020), (0, 0.020)], 24, (1.66, 0.080, s * 0.92), "y"), STEEL * 0.5)
+        fin(b, [(0.12, -2.555, -3.125), (0.55, -2.575, -3.125), (0.92, -2.66, -3.12), (1.00, -2.74, -3.11), (1.03, -2.84, -3.08)], 0.085, lambda p, s=s: p * [1, 1, s], dark, 0.62, 5)
+        fin(b, [(0.12, -2.60, -3.185), (0.50, -2.64, -3.185), (0.70, -2.72, -3.18), (0.745, -2.80, -3.17), (0.765, -2.90, -3.13)] if s > 0 else [(0.12, -2.60, -3.185), (0.40, -2.64, -3.185), (0.50, -2.72, -3.18), (0.545, -2.80, -3.17), (0.565, -2.90, -3.13)], 0.085, lambda p, s=s: np.stack([p[:, 0], p[:, 2] * s, p[:, 1]], 1), dark, 0.62, 5)
+    # Düsenring: innen gewölbt, hinten schmal
+    u = np.linspace(0, 1, 26); half = 0.2969 * np.sqrt(u) - 0.126 * u - 0.3516 * u ** 2 + 0.2843 * u ** 3 - 0.1015 * u ** 4; x = -3.265 - 0.185 * u; mid = 0.505 - 0.012 * u; ring = [(mid[i] + 0.21 * half[i], x[i]) for i in range(26)] + [(mid[i] - 0.33 * half[i], x[i]) for i in range(25, 0, -1)]; n, m = 180, len(ring); p = np.array([(q[1], q[0] * math.cos(t), q[0] * math.sin(t)) for t in np.arange(n) * TAU / n for q in ring])
+    b.put(outward(Mesh(p, [(i * m + k, i * m + (k + 1) % m, (i + 1) % n * m + (k + 1) % m, (i + 1) % n * m + k) for i in range(n) for k in range(m)])), dark * 1.15, dent=0.0012, most=0.03, rough=9.0)
+    for t in np.arange(36) * TAU / 36:
+        r = 0.505 + 0.21 * np.interp(0.35, u, half) - 0.001; o = np.array([0, math.cos(t), math.sin(t)]); b.put(hose([tuple(o * r + [-3.33, 0, 0]), tuple(o * (r + 0.002) + [-3.33, 0, 0]), tuple(o * (r + 0.0035) + [-3.33, 0, 0])], 0.0065, 5, 0, 10), dark * 1.4)
+    for t in np.array([0.25, 0.75, 1.25, 1.75]) * math.pi:   # vier Streben halten ihn am Heck
+        o = np.array([0, math.cos(t), math.sin(t)]); b.put(hose([tuple(o * 0.17 + [-2.98, 0, 0]), tuple(o * 0.36 + [-3.17, 0, 0]), tuple(o * 0.492 + [-3.335, 0, 0])], 0.017, 30, 0, 16), dark * 1.2); b.put(lathe([(0, -0.012), (0.036, -0.012), (0.030, 0.012), (0, 0.012)], 24, (-3.02, *(o[1:] * 0.205)), "x"), dark * 1.4)
+    b.store("planes", 130000, 0.2)
+
+
+def make_legs():
+    """Vier Landebeine: Kasten am Rumpf, Schenkel, Federbein mit blanker Kolbenstange, Teller mit Rippen. Maße wie legs() in web/js/meridian.js"""
+    b = Yard(); orange, dark, pale, chrome = paint("#b9601c"), paint("#2b2f33"), paint("#c9d2d5"), paint("#dfe6e8"); foot = -0.88
+    def between(a, c, rows, color, sides=30, **k):   # gedrehtes Teil von a nach c, rows: [Radius, Weg von 0 bis 1 (oder in Metern ab 2)]
+        a, c = np.asarray(a, float), np.asarray(c, float); way = c - a; long = np.linalg.norm(way); way = way / long; u = np.cross(way, [0.2, 0.1, 1.0]); u /= np.linalg.norm(u); v = np.cross(way, u); m = lathe([(r, t * long) for r, t in rows], sides, (0, 0, 0), "y"); m = tri(m) if not isinstance(m.f, np.ndarray) else m; m.p = a + m.p[:, :1] * u + m.p[:, 1:2] * way + m.p[:, 2:3] * v
+        if np.dot(np.cross(u, way), v) < 0: m = Mesh(m.p, np.asarray(m.f)[:, ::-1])
+        b.put(m, color, **k)
+    for x in (-1.55, 1.62):
+        for s in (-1, 1):
+            q = math.copysign(1, x); hip, knee, toe = np.array([x, -0.46, s * 0.42]), np.array([x + q * 0.16, -0.70, s * 0.78]), np.array([x + q * 0.24, foot + 0.05, s * 1.04])
+            b.put(block(tuple(hip + [0, 0.05, -s * 0.03]), (0.085, 0.075, 0.085), 0.018, (s * 0.55, 0, 0)), dark * 1.2, dent=0.001); between(hip - [0.10, 0, 0], hip + [0.10, 0, 0], [(0, 0), (0.030, 0), (0.034, 0.03), (0.034, 0.97), (0.030, 1), (0, 1)], STEEL * 0.6)
+            # Schenkel: geschweißtes Rohr mit Muffen und Verstärkung
+            between(hip, knee, [(0, -0.02), (0.060, -0.02), (0.064, 0.0), (0.064, 0.14), (0.052, 0.16), (0.049, 0.18), (0.049, 0.80), (0.053, 0.82), (0.060, 0.84), (0.060, 0.99), (0, 0.99)], orange, dent=0.0010, most=0.025, rough=14.0)
+            for t in (0.10, 0.90): between(hip + (knee - hip) * (t - 0.012), hip + (knee - hip) * (t + 0.012), [(0.060, 0), (0.071, 0), (0.071, 1), (0.060, 1)], dark * 1.4)
+            t = 0.40; between(hip + (knee - hip) * (t - 0.06), hip + (knee - hip) * (t + 0.06), [(0.048, -0.6), (0.112, -0.6), (0.112, 0.25), (0.106, 0.45), (0.074, 0.50), (0.060, 1.0), (0.048, 1.0)], dark * 1.3, 48)   # Flansch, wo das Bein aus dem Rumpf kommt
+            way = (knee - hip) / np.linalg.norm(knee - hip); u = np.cross(way, [0.2, 0.1, 1.0]); u /= np.linalg.norm(u); v = np.cross(way, u)
+            for k in range(8): m = hip + (knee - hip) * (t - 0.004) + (u * math.cos(k * TAU / 8) + v * math.sin(k * TAU / 8)) * 0.092; between(m, m + way * 0.012, [(0, 0), (0.0095, 0), (0.0095, 0.85), (0.008, 1), (0, 1)], STEEL * 0.55, 6)
+            # Knie: Gabel mit Bolzen
+            between(knee - [0.078, 0, 0], knee + [0.078, 0, 0], [(0, 0), (0.026, 0), (0.028, 0.03), (0.028, 0.97), (0.026, 1), (0, 1)], STEEL * 0.65)
+            for w in (-1, 1): between(knee + [w * 0.040, 0, 0], knee + [w * 0.062, 0, 0], [(0, 0), (0.066, 0), (0.069, 0.12), (0.069, 0.88), (0.066, 1), (0, 1)], dark * 1.3, 40)
+            b.put(lathe([(0, -0.070), (0.036, -0.062), (0.060, -0.036), (0.069, 0.0), (0.060, 0.036), (0.036, 0.062), (0, 0.070)], 36, tuple(knee), "y"), orange * 0.7, dent=0.0008)
+            # Federbein: Zylinder, Manschette, blanke Stange, Gelenk am Teller
+            low = toe + [0, 0.035, 0]; between(knee, low, [(0, 0.10), (0.050, 0.10), (0.050, 0.14), (0.046, 0.15), (0.046, 0.50), (0.052, 0.51), (0.052, 0.565), (0.043, 0.575), (0.030, 0.58), (0, 0.58)], pale * 0.85, dent=0.0004); between(knee, low, [(0, 0.56), (0.0235, 0.56), (0.0235, 0.93), (0, 0.93)], chrome * 0.95)
+            along = (low - knee) / np.linalg.norm(low - knee)
+            for k in range(5): m = knee + along * np.linalg.norm(low - knee) * (0.60 + 0.030 * k); between(m, m + along * 0.0105, [(0.022, 0), (0.0385 - 0.0016 * k, 0.5), (0.022, 1)], dark * 0.8, 30)   # Faltenbalg
+            b.put(lathe([(0, -0.046), (0.026, -0.040), (0.043, -0.020), (0.047, 0.0), (0.043, 0.020), (0.026, 0.040), (0, 0.046)], 30, tuple(toe), "y"), STEEL * 0.8)
+            # Strebe nach hinten mit Spannschloss
+            back = np.array([x - q * 0.42, -0.56, s * 0.46]); between(back, knee, [(0, 0), (0.017, 0), (0.017, 0.42), (0.027, 0.44), (0.027, 0.58), (0.017, 0.60), (0.017, 0.98), (0, 0.98)], STEEL * 0.8); b.put(block(tuple(back + [0, 0.02, -s * 0.01]), (0.045, 0.034, 0.030), 0.008, (s * 0.5, 0, 0)), dark * 1.3)
+            # Druckleitung am Bein entlang
+            b.put(hose([tuple(hip + [q * 0.05, -0.02, s * 0.06]), tuple((hip + knee) / 2 + [q * 0.075, -0.015, 0]), tuple(knee + [q * 0.10, -0.03, 0.0]), tuple(knee + (low - knee) * 0.32 + [q * 0.058, 0, 0])], 0.0095, 40, 0, 12), dark * 0.8); between(knee + (low - knee) * 0.32 + [q * 0.030, 0, 0], knee + (low - knee) * 0.32 + [q * 0.066, 0, 0], [(0, 0), (0.015, 0), (0.015, 0.7), (0.011, 1), (0, 1)], BRASS_, 6)
+            # Teller mit Rippen, Rand und Schrauben
+            at = (toe[0], foot, toe[2]); b.put(lathe([(0, -0.004), (0.205, -0.004), (0.236, 0.004), (0.242, 0.014), (0.238, 0.030), (0.226, 0.036), (0.212, 0.030), (0.200, 0.020), (0.090, 0.024), (0.076, 0.040), (0.050, 0.046), (0, 0.046)], 96, at, "y"), dark * 1.25, dent=0.0018, most=0.025, rough=12.0)
+            for k in range(8):
+                t = k * TAU / 8 + 0.2; o = np.array([math.cos(t), 0, math.sin(t)]); b.put(block(tuple(np.array(at) + o * 0.142 + [0, 0.030, 0]), (0.060, 0.0115, 0.0045), 0.002, (0, -t, 0)), dark * 1.4)
+                t += TAU / 16; bolt(b, (at[0] + 0.176 * math.cos(t), at[1] + 0.0205, at[2] + 0.176 * math.sin(t)), "y", 0.0085)
+            b.put(tri(tube(np.array([(at[0] + 0.237 * math.cos(t), at[1] + 0.017, at[2] + 0.237 * math.sin(t)) for t in np.linspace(0, TAU, 90)]), np.full(90, 0.0095), 10)), orange * 0.9)
+    b.store("legs", 120000, 0.16)
+
+
+def make_saddles():
+    """Die beiden Tauchtanks: Schweißnähte, Gurte mit Spannschrauben, Ventile mit Handrad, Leitung und Manometer. Maße wie saddles() in web/js/meridian.js"""
+    b = Yard(); orange, dark, cream_, red = paint("#b9601c"), paint("#2b2f33"), paint("#c9bfa2"), paint("#a5342a"); y0, z0, r = -0.50, 0.80, 0.225
+    for s in (-1, 1):
+        end = [(r * math.sin(a), 1.25 + r * 0.80 * math.cos(a)) for a in np.linspace(0, math.pi / 2, 18)]; rows = [(q, -x) for q, x in end] + [(r, x) for x in np.linspace(-1.20, 1.20, 30)] + end[::-1]; b.put(outward(lathe(rows, 96, (0.05, 0, 0), "x")) if False else lathe(rows, 96, (0.05, y0, s * z0), "x"), orange, dent=0.0016, most=0.03, rough=5.0)
+        for x in (-1.20, -0.42, 0.37, 1.30):   # Schweißraupen rundherum
+            t = np.linspace(0, TAU, 220); q = r + 0.0008 + 0.0011 * np.abs(np.sin(t * 95)); b.put(tri(tube(np.stack([x + 0.0008 * np.sin(t * 31), y0 + q * np.cos(t), s * z0 + q * np.sin(t)], 1), np.full(220, 0.0050), 7)), orange * 0.72, most=9)
+        # Gurte: vom Rumpf über den Tank und wieder an den Rumpf
+        for x in (-1.05, 1.15, 0.05):
+            a = np.radians(np.linspace(78, -112, 40)); path = np.concatenate([[(0.822, 0.035), (0.832, -0.10)], np.stack([z0 + (r + 0.004) * np.cos(a), y0 + (r + 0.004) * np.sin(a)], 1), [(0.415, -0.725), (0.315, -0.765)]]); c = curve([(q[0], q[1], 0) for q in path], 110)[:, :2]; way = np.gradient(c, axis=0); way /= np.linalg.norm(way, axis=1)[:, None]; n = np.stack([-way[:, 1], way[:, 0]], 1); n = n if n[50, 0] > 0 else -n; P = []
+            for (w, h) in ((-0.034, 0.0), (-0.034, 0.0075), (-0.030, 0.0095), (0.030, 0.0095), (0.034, 0.0075), (0.034, 0.0)): q = c + n * h; P.append(np.stack([np.full(len(c), x + w), q[:, 1], s * q[:, 0]], 1))
+            P = np.stack(P, 1).reshape(-1, 3); k, m = 6, len(c); f = np.array([t for i in range(m - 1) for j in range(k) for t in ((i * k + j, i * k + (j + 1) % k, (i + 1) * k + (j + 1) % k), (i * k + j, (i + 1) * k + (j + 1) % k, (i + 1) * k + j))]); e = P[f]; mid = e.mean(1); away = mid - np.array([x, 0, 0]) - np.stack([np.zeros(len(mid)), np.full(len(mid), y0), np.full(len(mid), s * z0)], 1); 
+            sign = np.einsum("ij,ij->i", np.cross(e[:, 1] - e[:, 0], e[:, 2] - e[:, 0]), away)[(np.abs(mid[:, 2] * s - 1.03) < 0.06)].sum(); b.put(Mesh(P, f if sign > 0 else f[:, ::-1]), dark * 1.35)
+            for up in (0.022, -0.022): b.put(block((x, y0 + up, s * (z0 + r + 0.016)), (0.026, 0.0055, 0.014), 0.002), dark * 1.5)
+            for w in (-0.014, 0.014): b.put(hose([(x + w, y0 - 0.045, s * (z0 + r + 0.018)), (x + w, y0, s * (z0 + r + 0.018)), (x + w, y0 + 0.045, s * (z0 + r + 0.018))], 0.0048, 8, 0, 12), STEEL * 0.8); [bolt(b, (x + w, y0 + q * 0.0285, s * (z0 + r + 0.018)), "y", 0.0088, q) for q in (1, -1)]
+            b.put(block((x, 0.045, s * 0.822), (0.062, 0.052, 0.012), 0.005, (-s * 0.04, 0, 0)), dark * 1.3); [bolt(b, (x + w, 0.045 + h, s * 0.832), "z", 0.0080, s) for w in (-0.045, 0.045) for h in (-0.034, 0.034)]
+        # Ventile oben mit Handrad
+        for x in (-0.68, 0.08 + 0.12, 0.80):
+            top = y0 + r; b.put(lathe([(0, -0.02), (0.052, -0.02), (0.052, 0.010), (0.046, 0.014), (0.030, 0.018), (0.027, 0.040), (0.034, 0.046), (0.034, 0.058), (0.022, 0.064), (0.012, 0.070), (0, 0.070)], 36, (x, top, s * z0), "y"), BRASS_ * 0.85); [bolt(b, (x + 0.041 * math.cos(t), top + 0.0115, s * z0 + 0.041 * math.sin(t)), "y", 0.0050) for t in np.arange(6) * TAU / 6]
+            b.put(hose([(x, top + 0.06, s * z0), (x, top + 0.08, s * z0), (x, top + 0.104, s * z0)], 0.0070, 8, 0, 12), STEEL * 0.8); t = np.linspace(0, TAU, 80); b.put(tri(tube(np.stack([x + (0.054 + 0.0022 * np.cos(t * 6)) * np.cos(t), np.full(80, top + 0.100), s * z0 + (0.054 + 0.0022 * np.cos(t * 6)) * np.sin(t)], 1), np.full(80, 0.0068), 10)), red)
+            for k in range(3): q = k * TAU / 6 * 2; b.put(hose([(x, top + 0.098, s * z0), (x + 0.028 * math.cos(q), top + 0.094, s * z0 + 0.028 * math.sin(q)), (x + 0.053 * math.cos(q), top + 0.100, s * z0 + 0.053 * math.sin(q))], 0.0046, 10, 0, 10), red * 0.9)
+            bolt(b, (x, top + 0.102, s * z0), "y", 0.0085)
+        # Leitung vom Tank in den Rumpf
+        pipe = [(1.33, y0 + 0.10, s * z0), (1.47, y0 + 0.20, s * z0), (1.54, y0 + 0.34, s * 0.835), (1.52, -0.02, s * 0.850), (1.47, 0.075, s * 0.825), (1.44, 0.10, s * 0.77)]; b.put(hose(pipe, 0.020, 70, 0, 20), BRASS_ * 0.8)
+        b.put(turned(tri(lathe([(0, -0.012), (0.046, -0.012), (0.046, 0.008), (0.034, 0.012), (0.030, 0.030), (0, 0.030)], 6, (0, 0, 0), "y")), -0.90, "z", (1.355, y0 + 0.117, s * z0)), BRASS_); b.put(lathe([(0, 0), (0.048, 0), (0.048, s * 0.012), (0.034, s * 0.016), (0.028, s * 0.034), (0, s * 0.034)], 30, (1.463, 0.082, s * 0.800), "z"), BRASS_)
+        # Manometer außen und kleine Tafel
+        b.put(lathe([(0, s * -0.012), (0.056, s * -0.012), (0.060, s * 0.004), (0.060, s * 0.021), (0.054, s * 0.026), (0.046, s * 0.026), (0.044, s * 0.021), (0, s * 0.021)], 48, (0.08, y0 + 0.03, s * (z0 + r)), "z"), BRASS_ * 0.9)
+        b.put(block((-0.30, y0 + 0.02, s * (z0 + r + 0.001)), (0.075, 0.034, 0.0035), 0.002), cream_ * 0.8); [b.put(block((-0.30, y0 + 0.02 + h, s * (z0 + r + 0.0048)), (w, 0.0032, 0.0006), 0.0004), dark) for h, w in ((0.014, 0.050), (0.0, 0.058), (-0.014, 0.036))]
+    b.store("saddles", 160000, 0.16)
+
+
+def make_screw():
+    """Schiffsschraube aus Bronze mit fünf gewölbten, verwundenen Blättern. Achse x, Mitte im Nullpunkt"""
+    b = Yard(); bronze, green = paint("#a8823f"), paint("#3f7a66"); R = 0.452
+    b.put(lathe([(0, 0.105), (0.062, 0.105), (0.094, 0.090), (0.100, 0.050), (0.097, -0.050), (0.086, -0.090), (0.078, -0.096), (0.078, -0.104), (0.066, -0.135), (0.042, -0.168), (0.016, -0.186), (0, -0.188)], 64, (0, 0, 0), "x"), bronze * 0.8, dent=0.0008, most=0.02, rough=20.0)
+    for k in range(6): t = k * TAU / 6; bolt(b, (-0.096, 0.088 * math.cos(t) * 0.94, 0.088 * math.sin(t) * 0.94), "x", 0.0065, -1)
+    rows, cols = 46, 24; s = np.linspace(0, 1, rows); u = np.linspace(-1, 1, cols); r = 0.082 + (R - 0.082) * s; wide = 0.128 * (0.62 + 1.25 * s - 0.35 * s ** 2) * np.sqrt(np.clip(1 - np.clip((s - 0.62) / 0.38, 0, 1) ** 2.4, 0.0006, 1)); pitch = np.arctan2(0.62 / TAU, r); skew = 0.55 * s ** 2; thick = 0.021 * (1 - s) ** 1.2 + 0.0042
+    for k in range(5):
+        turn = k * TAU / 5; sides = []
+        for way in (1, -1):
+            across = u[None] * wide[:, None]; h = way * thick[:, None] * np.sqrt(np.clip(1 - u[None] ** 2, 0, 1)) ** 1.3 * 0.5 + 0.10 * wide[:, None] * (1 - u[None] ** 2); x = across * np.sin(pitch)[:, None] + h * np.cos(pitch)[:, None] - 0.035 * s[:, None]; side = across * np.cos(pitch)[:, None] - h * np.sin(pitch)[:, None]; a = turn + side / r[:, None] + skew[:, None]; sides.append(np.stack([x, r[:, None] * np.cos(a), r[:, None] * np.sin(a)], 2).reshape(-1, 3))
+        n = rows * cols; f = [q for i in range(rows - 1) for j in range(cols - 1) for q in ((i * cols + j, i * cols + j + 1, (i + 1) * cols + j + 1, (i + 1) * cols + j), (n + i * cols + j, n + (i + 1) * cols + j, n + (i + 1) * cols + j + 1, n + i * cols + j + 1))]; m = outward(Mesh(np.concatenate(sides), f)); patina = smooth(fbm(m.p * 9 + k, 4, 3), 0.02, 0.30)[:, None] * 0.55; b.put(m, bronze * (1 - patina) + green * patina, most=0.02)
+        o = [0, math.cos(turn), math.sin(turn)]
+    b.store("screw", 70000, 0.12)
+
+
+for job in d.JOBS or ["bench", "shelf", "board", "container", "tower", "planes", "screw", "legs", "saddles"]: globals()[f"make_{job}"]()

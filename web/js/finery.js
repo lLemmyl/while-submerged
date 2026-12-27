@@ -23,7 +23,7 @@ const GONE = {
 /** Was die Werkstatt neu gebaut hat (richpack/workshop.py): Name der Form, und wo sie an der Sache sitzt [Ort, Drehung, Farbe] */
 const MADE = { bench: [['bench']], shelf: [['shelf']], board: [['board']], cargo: [['container', [0, 1.75, 0], 0.35, '#b4503a'], ['container', [0.1, 0.24, 0.1], -0.2, '#3a758c']] };
 const near = (r, g, b, color) => { const c = new T.Color(color); return Math.abs(r - c.r) + Math.abs(g - c.g) + Math.abs(b - c.b) < 0.03; };
-Object.assign(GONE, { flags: (x, y, z, ...c) => !near(...c, rope), shelf: () => true, board: () => true, cargo: (x, y, z, ...c) => near(...c, '#c4573a') || near(...c, '#3f7f96') });
+Object.assign(GONE, { flags: (x, y, z, ...c) => !near(...c, rope), legs: () => true, saddles: () => true, shelf: () => true, board: () => true, cargo: (x, y, z, ...c) => near(...c, '#c4573a') || near(...c, '#3f7f96') });
 const dyed = new Map();
 function made(name, color) {
   if (!color) return named(`yard-${name}`); if (dyed.has(color)) return dyed.get(color);
@@ -91,7 +91,22 @@ function awning() {
 }
 
 /** Nieten, Steigeisen, Geländer, Deckel und Ösen am Turm */
-export function towerFittings(material) { const mesh = new T.Mesh(named('yard-tower'), material); mesh.castShadow = mesh.receiveShadow = true; return mesh; }
+export const towerFittings = (material) => fitting('tower', material);
+
+/** Der Rumpf ohne Ruder, Ring und Schraube: Die sind hier echte Flossen, siehe make_planes() und make_screw() in richpack/workshop.py */
+export function trimmed(hull) {
+  const g = refined(hull); if (!g) return null;
+  const p = g.attributes.position, c = g.attributes.color, old = g.index.array, kept = new old.constructor(old.length); let n = 0;
+  for (let i = 0; i < old.length; i += 3) {
+    const [a, b, d] = [old[i], old[i + 1], old[i + 2]], mid = (k) => (p.getComponent(a, k) + p.getComponent(b, k) + p.getComponent(d, k)) / 3, x = mid(0), y = mid(1), z = Math.abs(mid(2)), tone = [c.getX(a), c.getY(a), c.getZ(a)], black = near(...tone, '#2b2f33');
+    if (black && (x < -2.5 || x > 1.36 && x < 2.14 && z > 0.6 && Math.abs(y - 0.1) < 0.04) || x < -3.05 && near(...tone, '#9aa39c')) continue;
+    kept[n++] = a; kept[n++] = b; kept[n++] = d;
+  }
+  g.setIndex(new T.BufferAttribute(kept.slice(0, n), 1)); return g;
+}
+export const screw = () => named('yard-screw');
+/** Ein eigenes Stück am Boot: planes, legs, saddles */
+export function fitting(name, material) { const mesh = new T.Mesh(named(`yard-${name}`), material); mesh.castShadow = mesh.receiveShadow = true; return mesh; }
 
 /** Signalflaggen aus Wolltuch, oben an die Leine genäht. Sie wehen weich, und je Flagge ein eigenes Muster. Leine wie flags() in meridian.js */
 const RED = '#9c2f22', CREAM = '#cbbf9f', BLUE = '#27507f', GOLD = '#b5832f', GREEN = '#4f7a45', SIGNALS = [
