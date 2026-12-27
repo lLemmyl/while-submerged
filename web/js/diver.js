@@ -72,13 +72,20 @@ export function createDiver({ whole = false, boots = false, dress = (m) => m } =
   /** Flossenschlag: kick 0 fast ruhig bis 1 kräftig. Beim Schwimmen zeigen die Füße nach hinten, im Stehen (stand) nach vorn */
   const kick = (time, strength, stand = 0) => { for (const { hip, knee, foot, side } of legs) { const a = Math.sin(time * (2.2 + 3.4 * strength) + (side > 0 ? Math.PI : 0)), late = Math.sin(time * (2.2 + 3.4 * strength) + (side > 0 ? Math.PI : 0) - 0.9), k = 0.12 + 0.30 * strength; hip.rotation.set(a * k - 0.10 * stand, 0, side * 0.05); knee.rotation.x = 0.16 + k * 0.7 * (1 - late) * 0.8; foot.rotation.x = (1.30 - 0.95 * stand) + late * k * 0.7; } };
   /** Haltung: rest 0..1 stützt die Hände auf den Rand der Luke, wave 0..1 hebt den linken Arm und winkt */
-  const pose = (time, { rest = 1, wave = 0, yaw = 0, nod = 0 } = {}) => {
+  /** Winken wie ein Mensch: Der Ellenbogen bleibt fast stehen, der Unterarm pendelt, die Hand kommt einen Augenblick später nach. Drei-, viermal kräftig, dann kurz lockerer. pace: unter Wasser langsamer */
+  const hello = (arm, time, k, pace) => {
+    const s = arm.side, a = time * pace, full = 0.62 + 0.38 * Math.sin(a * 0.145 + 0.6) + 0.10 * Math.sin(a * 0.31), sway = Math.sin(a + 0.22 * Math.sin(a * 0.5)), late = Math.sin(a - 0.75 + 0.22 * Math.sin(a * 0.5)), fore = 0.10 + 0.40 * full * sway, hand = fore * 0.75 + 0.34 * full * late;
+    const ex = 0.098 + 0.094 + 0.006 * late * full, ey = 0.215 + 0.022 + 0.008 * Math.sin(a * 2 - 0.4) * full, ez = 0.046, up = 0.112;
+    reach(arm, { at: [s * (ex + up * Math.sin(fore)), ey + up * Math.cos(fore) * 0.985, ez + 0.026 + 0.006 * late], palm: [s * -0.22 + 0.16 * sway * s, -0.10, 1], fingers: [s * Math.sin(hand), Math.cos(hand), 0.10 + 0.05 * late], pole: [s * 0.95, -0.28, 0.30] }, k);
+  };
+  const pose = (time, { rest = 1, wave = 0, yaw = 0, nod = 0, pace = 7.4 } = {}) => {
     equip(); head.rotation.set(nod, yaw, 0, 'YXZ');
     for (const { shoulder, elbow, wrist, side } of arms) {
-      const w = side > 0 ? wave : 0, r = rest * (1 - w), swing = Math.sin(time * 6.2) * 0.42 * w;
+      const w = side > 0 && !rich.on ? wave : 0, r = rest * (1 - w), swing = Math.sin(time * 6.2) * 0.42 * w;
       shoulder.rotation.set(-0.10 * (1 - r) - 0.62 * r - 0.15 * w, 0, side * (0.12 + 0.62 * r + 2.45 * w));
       elbow.rotation.set(-0.25 * (1 - r) * (1 - w) - 0.55 * r, 0, side * (-0.30 * r + 0.35 * w) + swing); wrist.rotation.set(0, 0, 0.55 * w * Math.sin(time * 6.2 - 0.7));   // die Hand schwingt dem Arm hinterher
     }
+    if (rich.on && wave > 0) hello(arms.find((a) => a.side > 0), time, T.MathUtils.smoothstep(wave, 0, 1), pace);
   };
   pose(0);
   if (whole) kick(0, 0);
