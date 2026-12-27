@@ -142,7 +142,7 @@ class Crowd {
       }));
     }
     // Echte Korallen leuchten nicht wie frisch gestrichen: ein Schuss Braun und Oliv, aus dem die Farbe herausschaut
-    if (!this.muted && this.colors) { this.muted = this.colors.slice(); if (this.alive && !own) for (let i = 0; i < this.count; i++) { const c = this.muted, k = i * 3, l = c[k] * 0.32 + c[k + 1] * 0.55 + c[k + 2] * 0.13, warm = (i * 0.618) % 1; [0.30 + 0.12 * warm, 0.24, 0.13].forEach((v, j) => { c[k + j] = c[k + j] * 0.50 + (l * 1.25 * v / 0.25) * 0.50; c[k + j] *= 1.45; }); } }
+    if (!this.muted && this.colors) { this.muted = this.colors.slice(); if (this.alive && !own) for (let i = 0, keep = names[0] === 'sponge' ? 0.32 : 0.5; i < this.count; i++) { const c = this.muted, k = i * 3, l = c[k] * 0.32 + c[k + 1] * 0.55 + c[k + 2] * 0.13, warm = (i * 0.618) % 1; [0.30 + 0.12 * warm, 0.24, 0.13].forEach((v, j) => { c[k + j] = c[k + j] * keep + (l * 1.25 * v / 0.25) * (1 - keep); c[k + j] *= 1.45; }); } }
     this.fine = on; this.shown = -1; for (const t of this.near) { t.shown = -1; if (!on) t.mesh.visible = false; }
   }
 
