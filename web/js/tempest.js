@@ -57,7 +57,8 @@ export const fineFragment = (fragment) => swap(fragment, [
     'vec4 skin = froth(at * 0.9 + slope * 0.10, clamp(cover * (0.70 + 0.5 * t1), 0.0, 1.0), uSwell); float foam = skin.x * mix(0.70, 1.0, skin.w);'],
   ['float bulk = clamp(0.5 + 1.2 * (t2 - 0.5) + 1.3 * (t3 - 0.5) + 1.1 * (fine - 0.5), 0.0, 1.4)', 'n = normalize(n - vec3(skin.y, 0.0, skin.z) * 1.4); float bulk = 0.25 + 0.95 * skin.w'],
   ['vec3 froth = (vec3(0.060', 'vec3 white = (vec3(0.060'],
-  ['    froth += warm * 0.40', '    white += warm * 0.40'],
+  ['lit = 0.35 + 0.65 * max(0.0, dot(n, normalize(vec3(sin(uGlowAt.x) * 0.6, 0.75, -cos(uGlowAt.x) * 0.6))))', 'veil = smoothstep(0.02, 0.35, tip), lit = mix(0.35 + 0.65 * max(0.0, dot(n, normalize(vec3(sin(uGlowAt.x) * 0.6, 0.75, -cos(uGlowAt.x) * 0.6)))), 0.62, veil)'],   // durch den fallenden Vorhang scheint es hindurch, da zählt die Richtung der Fläche nicht
+  ['    froth += warm * 0.40 / (1.0 + reach * 0.20) * max(0.0, 0.35 + 0.65 * dot(n, normalize(to)))', '    white += warm * 0.40 / (1.0 + reach * 0.20) * mix(max(0.0, 0.35 + 0.65 * dot(n, normalize(to))), 0.42, veil)'],
   ['c = mix(c, froth, foam * 0.92', 'c = mix(c, white, foam * 0.96'],
 ]);
 
@@ -74,7 +75,7 @@ export const SPRAY = /* glsl */`
   void main() {
     vec2 p = gl_PointCoord * 2.0 - 1.0; vec3 air = vec3(0.070, 0.095, 0.110) * (0.8 + 0.6 * uGlowAt.y) + vec3(0.60, 0.80, 1.15) * uBolt.x;
     if (vLook.x > 0.5) { float d = length(p), n = texture2D(tSand, p * 0.07 + vLook.z * 7.0).a * 0.55 + texture2D(tSand, p * 0.19 - vLook.z * 3.0).a * 0.30 + texture2D(tSand, p * 0.61 + vLook.z * 5.0).a * 0.15; if (d > 1.0) discard;
-      gl_FragColor = vec4(air * (0.55 + 1.1 * n - 0.20 * p.y), vLook.y * pow(1.0 - d, 0.8) * smoothstep(0.30, 0.66, n) * 1.7); return; }
+      float shade = fract(vLook.z * 37.0); gl_FragColor = vec4(air * mix(0.42, 1.55, shade * shade) * (0.45 + 1.35 * n - 0.25 * p.y), vLook.y * pow(1.0 - d, 0.8) * smoothstep(0.36, 0.70, n) * 1.5); return; }
     vec2 way = vec2(vWay.x, -vWay.y); p = vec2(dot(p, way), dot(p, vec2(-way.y, way.x)) * vWay.z); float d = length(p); if (d > 1.0) discard;
     gl_FragColor = vec4(air * (0.8 + 1.4 * smoothstep(0.5, 0.0, d)), vLook.y * 0.75 * smoothstep(1.0, 0.3, d));
   }`;
