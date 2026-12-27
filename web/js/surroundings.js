@@ -3,7 +3,7 @@
 import * as T from '../vendor/three.js';
 import { LANDMARKS } from './landmarks.js';
 import { CHAPTERS } from './meridian.js';
-import { seaMaterial, uniforms } from './shaders.js';
+import { rich, seaMaterial, uniforms } from './shaders.js';
 
 const SECONDS = 8, RISE = 3.2;   // so lange dauern der Wechsel und das Auftauchen eines Wahrzeichens
 const clamp = T.MathUtils.clamp, DARK = new T.Vector3(0.44, 0.60, 0.60), BRIGHT = new T.Vector3(1.3, 1.1, 1.08);   // auch nachts in der Tiefe bleibt das Feld gut zu sehen
@@ -86,11 +86,12 @@ export class Surroundings {
     environment.skyMesh.material.uniforms.uWater.value.fromArray(now.water);
     environment.snowMaterial.uniforms.uTint.value.fromArray(now.snow);
     environment.life = now;
-    this.sky.color.fromArray(now.sky);
-    this.sun.color.fromArray(now.sun);
+    // Auf der höchsten Stufe wie eine Aufnahme: weniger Licht von überall, mehr aus einer Richtung, dann stehen die Dinge plastisch da
+    this.sky.color.fromArray(now.sky).multiplyScalar(rich.on ? 0.58 : 1);
+    this.sun.color.fromArray(now.sun).multiplyScalar(rich.on ? 1.30 : 1);
     this.post.shared.uBeam.value.fromArray(now.beam);
     this.post.shared.uTint.value.fromArray(now.tint).clamp(DARK, BRIGHT);
-    this.scene.environmentIntensity = now.shine[0];
+    this.scene.environmentIntensity = now.shine[0] * (rich.on ? 0.72 : 1);
   }
 
   /** Trübt das Wasser während des Wechsels ein wenig. Dahinter versinkt das alte Wahrzeichen, dann kommt das neue. */

@@ -769,7 +769,7 @@ export class Scene {
     if (!top) this.coarse?.update(this.camera, this.height * this.ratio);
     if (top) {
       top.update(this.reduced ? 3 : uniforms.uTime.value, top.clock ?? (this.reduced ? OVER.end : this.age), this.width / this.height);
-      top.scale.value = this.particles.material.uniforms.uScale.value;
+      top.scale.value = this.particles.material.uniforms.uScale.value; top.before?.(this.width * this.ratio, this.height * this.ratio);
       this.post.focus(0, 1e3, 1);
       this.post.shared.uShafts.value = 0; this.post.shared.uCrease.value = top.crease ?? 1;   // Schatten in Ecken: nicht dort, wo dichter Dunst davor hängt, sonst scheinen sie hindurch
       this.post.shared.uTint.value.setScalar(1);
@@ -785,7 +785,10 @@ export class Scene {
 
   /** Baut die Szene über Wasser und übersetzt ihre Shader nebenbei. Erfüllt sich, sobald sie ohne Ruckeln zu sehen sein kann. */
   async prepareAbove() {
-    this.horizon ??= new Horizon(this.renderer);
+    const fine = Boolean(QUALITY[this.level]?.rich); let photos = null;
+    if (fine) { const { loadDaybreak } = await import('./daybreak.js'); photos = await loadDaybreak(this.renderer).catch(() => null); }
+    if (this.horizon && Boolean(this.horizon.fine) !== (fine && Boolean(photos))) { this.horizon.done(); this.horizon = null; }   // die Stufe hat inzwischen gewechselt
+    this.horizon ??= new Horizon(this.renderer, photos);
     this.horizon.moor(this.environment.meridian);
     await this.compile(this.level, this.horizon.scene, this.horizon.camera);
   }

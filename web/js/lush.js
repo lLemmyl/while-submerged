@@ -37,9 +37,9 @@ export function lush(forms, { height, free, rocks, stone, coral, clear }) {
     if (!lie(i, 40, 1.7, clear - 1.0, 17)) return false;
     const s = 0.006 + 0.030 * rnd() ** 3.2; place.scale.set(s * (1 + rnd() * 0.6), s * (0.55 + rnd() * 0.4), s); place.rotation.set(rnd() * 6, rnd() * 6, rnd() * 6); place.position.y += s * 0.15; tint.setHSL(0.07 + rnd() * 0.07, 0.10 + rnd() * 0.2, 0.22 + rnd() * 0.42);
   });
-  for (let kind = 1; kind <= 3; kind++) make([`twig${kind}`], 620, coral, [12], (i) => {
+  for (let kind = 1; kind <= 3; kind++) make([`twig${kind}`], 300, coral, [12], (i) => {
     if (!lie(i, 24, 1.3, clear - 0.8, 15)) return false;
-    const s = 0.05 + 0.13 * rnd() ** 2; place.scale.setScalar(s); place.rotation.set((rnd() - 0.5) * 0.7, rnd() * 6.283, (rnd() - 0.5) * 0.5); place.position.y += s * 0.08; tint.setHSL(0.09 + rnd() * 0.04, 0.10 + rnd() * 0.18, 0.40 + rnd() * 0.30);
+    const s = 0.05 + 0.13 * rnd() ** 2; place.scale.setScalar(s); place.rotation.set((rnd() - 0.5) * 0.7, rnd() * 6.283, (rnd() - 0.5) * 0.5); place.position.y += s * 0.08; tint.setHSL(0.08 + rnd() * 0.05, 0.14 + rnd() * 0.22, 0.20 + rnd() ** 2 * 0.42);
   }, { cast: true });
   make(['shell-s'], 44, coral, [15], (i) => {
     if (!lie(i, 2, 1.8, clear - 0.4, 13)) return false;

@@ -4,8 +4,9 @@
 import * as T from '../vendor/three.js';
 import { createDiver } from './diver.js';
 import { HATCH, swing } from './meridian.js';
+import { Daybreak, DOME, seaFragment, seaVertex, SPRAY } from './daybreak.js';
 import { createDrone, random } from './models.js';
-import { uniforms } from './shaders.js';
+import { rich, uniforms } from './shaders.js';
 import { createVessel } from './vessel.js';
 
 const SUN = new T.Vector3(-0.30, 0.17, -1).normalize();   // tief über dem Horizont, der Kamera gegenüber. Von Einstellung zu Einstellung steht sie höher
@@ -132,23 +133,23 @@ function onHull(t, x, y, z) {
 }
 
 /** Gischt: Jeder Tropfen kennt Geburt, Ort und Schwung, den Rest rechnet die Grafikkarte. zuletzt in aBorn: 0 Tropfen, 0.5 Fetzen aus weißem Wasser, 1 Dunst */
-function spray() {
+function spray(many = 1) {
   const next = random(77), either = () => next() * 2 - 1, from = [], speed = [], born = [];
   const add = (at, v, time, life, size, mist = 0) => { from.push(...at); speed.push(...v); born.push(time, life, size, mist); };
   const out = (side, forward) => [along[0] * forward - along[1] * side, along[1] * forward + along[0] * side];
-  for (let i = 0; i < 10000; i++) {   // Der Bug stößt durch das Wasser und reißt eine Krone mit hoch
+  for (let i = 0; i < 10000 * many; i++) {   // Der Bug stößt durch das Wasser und reißt eine Krone mit hoch
     const t = 0.52 + next() ** 1.4 * 1.15, [height, pitch] = pose(t), x = Math.min(3.1, -height / Math.sin(Math.max(0.2, pitch))), a = next() * Math.PI * 2, r = 0.35 + 0.55 * next(), at = onHull(t, x, 0, 0), push = 0.8 + next() * 2.6, [dx, dz] = out(Math.sin(a) * push, Math.cos(a) * push + 0.7), mist = i % 26 === 0, clump = i % 5 < 2;
     add([at[0] + Math.cos(a) * r, 0, at[2] + Math.sin(a) * r], [dx, mist ? 1 + next() * 1.8 : 1.6 + next() ** 1.7 * (clump ? 4.8 : 6.4), dz], t, mist ? 1.6 + next() : 2.4, mist ? 0.5 + next() * 0.9 : clump ? 0.020 + next() ** 3 * 0.105 : 0.008 + next() ** 5 * 0.042, mist ? 1 : clump ? 0.5 : 0);
   }
-  for (let i = 0; i < 17000; i++) {   // Dann schlägt der Rumpf auf und wirft links und rechts eine Wand hoch
+  for (let i = 0; i < 17000 * many; i++) {   // Dann schlägt der Rumpf auf und wirft links und rechts eine Wand hoch
     const t = SLAM - 0.22 + next() ** 1.5 * 0.75, side = i % 2 ? 1 : -1, x = -2.6 + next() * 5.6, at = onHull(SLAM, x, 0, side * (0.72 + 0.25 * next())), push = 1.0 + next() * 3.2, [dx, dz] = out(side * push, either() * 0.9 + (x > 2 ? 1.4 : 0)), mist = i % 40 === 0, clump = i % 5 < 2;
     add([at[0], 0.02, at[2]], [dx, mist ? 0.8 + next() * 1.5 : 0.9 + next() ** 1.7 * (clump ? 4.2 : 5.2), dz], t, mist ? 1.8 + next() : 2.2, mist ? 0.6 + next() * 1.0 : clump ? 0.020 + next() ** 3 * 0.110 : 0.008 + next() ** 5 * 0.042, mist ? 1 : clump ? 0.5 : 0);
   }
-  for (let i = 0; i < 6500; i++) {   // Das Wasser läuft in Strömen von ihr herunter, erst viel, dann tropft es nur noch
+  for (let i = 0; i < 6500 * many; i++) {   // Das Wasser läuft in Strömen von ihr herunter, erst viel, dann tropft es nur noch
     const t = 0.95 + next() ** 2.2 * 6.5, tower = next() < 0.22, a = either() * 1.9, x = tower ? 0.45 + either() * 0.6 : -2.3 + next() * 5, at = onHull(t, x, tower ? 1.5 * next() + 0.3 : Math.cos(a) * 0.82, tower ? either() * 0.36 : Math.sin(a) * 0.84), [dx, dz] = out(Math.sign(a) * (0.2 + next() * 0.5), either() * 0.2);
     if (at[1] > 0.1) add(at, [dx, -0.2, dz], t, 1.4, 0.007 + next() ** 4 * 0.020);
   }
-  for (let i = 0; i < 700; i++) {   // ein kleiner Platsch für die Drohne
+  for (let i = 0; i < 700 * many; i++) {   // ein kleiner Platsch für die Drohne
     const a = next() * Math.PI * 2, push = 0.4 + next() * 1.1;
     add([DRONE[0] + Math.cos(a) * 0.3, 0, DRONE[1] + Math.sin(a) * 0.3], [Math.cos(a) * push, 0.8 + next() * 2.4, Math.sin(a) * push], POP + 0.05 + next() * 0.22, 1.2, 0.008 + next() ** 3 * 0.026);
   }
@@ -206,14 +207,16 @@ const GULL_VERTEX = /* glsl */`
   }`;
 
 export class Horizon {
-  constructor(renderer) {
+  /** photos: Himmel und Schaum für „Ultra Ultra“, siehe loadDaybreak. Ohne sie bleibt alles, wie es auf den anderen Stufen ist */
+  constructor(renderer, photos = null) {
+    this.fine = photos && rich.on ? new Daybreak(renderer, photos) : null;
     this.scene = new T.Scene();
     this.camera = new T.PerspectiveCamera(34, 1, 0.3, 1200);
     const shared = { tSand: uniforms.tSand, uSwell: this.swell = { value: 0 }, uAge: this.age = { value: 0 }, uSun: this.sun = { value: SUN.clone() }, uShip: this.course = { value: new T.Vector4() }, uScale: this.scale = { value: 800 },
-      uBoat: { value: new T.Vector4(0, 0, along[0], along[1]) }, uWake: this.wake = { value: new T.Vector4() } };
+      uBoat: { value: new T.Vector4(0, 0, along[0], along[1]) }, uWake: this.wake = { value: new T.Vector4() }, ...this.fine?.shared };
     const dome = new T.ShaderMaterial({ side: T.BackSide, depthWrite: false, uniforms: shared,
       vertexShader: 'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: `varying vec3 vDir; ${HEAVEN}
+      fragmentShader: this.fine ? DOME : `varying vec3 vDir; ${HEAVEN}
         void main() {
           vec3 d = normalize(vDir);
           float s = dot(d, uSun);
@@ -234,15 +237,15 @@ export class Horizon {
     this.scene.add(this.sky, sun, front, new T.HemisphereLight('#9cc7e8', '#12414d', 0.9));
 
     // Nah am Boot feine Maschen, am Horizont grobe
-    const n = 170, g = new T.PlaneGeometry(2, 2, n, n).rotateX(-Math.PI / 2), p = g.attributes.position;
+    const n = this.fine ? 420 : 170, g = new T.PlaneGeometry(2, 2, n, n).rotateX(-Math.PI / 2), p = g.attributes.position;
     const spread = (v) => Math.sign(v) * (Math.abs(v) * 26 + Math.abs(v) ** 5 * 800);
     for (let i = 0; i < p.count; i++) p.setXYZ(i, spread(p.getX(i)), 0, spread(p.getZ(i)));
-    const sea = new T.Mesh(g, new T.ShaderMaterial({ uniforms: shared, vertexShader: SEA_VERTEX, fragmentShader: SEA_FRAGMENT }));
+    const sea = new T.Mesh(g, new T.ShaderMaterial({ uniforms: shared, vertexShader: this.fine ? seaVertex(GLSL_WAVES, WAKE) : SEA_VERTEX, fragmentShader: this.fine ? seaFragment(GLSL_WAVES, WAKE) : SEA_FRAGMENT }));
     sea.frustumCulled = false;
 
     this.boat = new T.Group();
     this.boat.rotation.order = 'YXZ';
-    const drops = new T.Points(spray(), new T.ShaderMaterial({ uniforms: shared, vertexShader: SPRAY_VERTEX, fragmentShader: SPRAY_FRAGMENT, transparent: true, depthWrite: false }));
+    const drops = new T.Points(spray(this.fine ? 3 : 1), new T.ShaderMaterial({ uniforms: shared, vertexShader: this.fine ? SPRAY_VERTEX.replace('aBorn.z *', 'aBorn.z * mix(0.55, 1.0, step(0.25, aBorn.w)) *') : SPRAY_VERTEX, fragmentShader: this.fine ? SPRAY : SPRAY_FRAGMENT, transparent: true, depthWrite: false }));
     const birds = new T.Mesh(gulls(), new T.ShaderMaterial({ uniforms: shared, side: T.DoubleSide, vertexShader: GULL_VERTEX, fragmentShader: 'void main() { gl_FragColor = vec4(0.10, 0.095, 0.11, 1.0); }' }));
     drops.frustumCulled = birds.frustumCulled = false;
     drops.renderOrder = 5;
@@ -251,6 +254,21 @@ export class Horizon {
     this.diver = createDiver(); this.diver.group.scale.setScalar(0.95);
     this.vessel = createVessel();
     this.scene.add(sea, this.boat, this.drone.group, drops, birds, this.vessel.group);
+    this.apart = [sea, drops, birds, this.sky];   // was sich nicht spiegelt, siehe before
+    if (this.fine) {   // das Licht kommt jetzt fast ganz aus dem Foto, dazu die Sonne mit echtem Schatten
+      front.intensity = 0.25; this.scene.children.find((o) => o.isHemisphereLight).intensity = 0.12; this.scene.environmentIntensity = 1.05; sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02;
+      Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 7, bottom: -5, near: 1, far: 44 }); this.scene.add(sun.target);
+      for (const o of [this.drone.group, this.diver.group, this.vessel.group]) o.traverse((m) => { if (m.isMesh && m.material.isMeshStandardMaterial) m.castShadow = m.receiveShadow = true; });
+    }
+  }
+
+  /** Vor jedem Bild auf der höchsten Stufe: die Wellen weiterrechnen und das Spiegelbild zeichnen. w, h: Größe des Bildes in Pixeln */
+  before(w, h) { this.fine?.ocean.update(this.swell.value); this.fine?.before(this.scene, this.camera, 0.05, this.apart, w, h); }
+
+  /** Gibt den Speicher der Grafikkarte wieder frei. Das Boot gehört der Meridian und bleibt */
+  done() {
+    this.boat.removeFromParent(); this.fine?.done(); this.scene.environment.dispose();
+    for (const o of this.apart) { o.geometry.dispose(); o.material.dispose(); }
   }
 
   /** Holt die Meridian so, wie sie gerade am Grund liegt, siehe twin() in meridian.js */
@@ -271,6 +289,7 @@ export class Horizon {
     const day = late ? 0.72 + 0.28 * smooth(now, OVER.ship, OVER.end) : near ? 0.45 : 0.12 * smooth(now, 0, OVER.near);
     this.sun.value.set(-0.30, lerp(0.062, 0.17, day), -1).normalize();
     this.light.position.copy(this.sun.value).multiplyScalar(20); this.light.color.setRGB(1, lerp(0.42, 0.60, day), lerp(0.16, 0.29, day)); this.light.intensity = lerp(1.9, 2.7, day);
+    if (this.fine) { this.fine.light(day); this.light.color.copy(this.fine.tone); this.light.intensity = lerp(2.6, 4.4, day); this.light.target.position.set(late ? -6 : 0, 0, late ? -10 : 0); this.light.position.add(this.light.target.position); }
     const tip = (x, z, reach) => [Math.atan((swell(x, z + reach, time) - swell(x, z - reach, time)) / reach / 2) * 0.8, -Math.atan((swell(x + reach, z, time) - swell(x - reach, z, time)) / reach / 2) * 0.8];
     // Das Boot: erst sein eigener Schwung, dann trägt es die Dünung
     const [height, pitch, way] = pose(age), carried = smooth(age, 2.2, 4.6), [rx, rz] = tip(0, 0, 2.2), [bx, bz] = [along[0] * way, along[1] * way];

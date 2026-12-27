@@ -530,9 +530,9 @@ export class Environment {
         nw = normalize(vWorldNormal); vec3 look_ = normalize(cameraPosition - vWorld); float facing = clamp(dot(nw, look_), 0.0, 1.0); vec3 sheen = 0.5 + 0.5 * cos(6.283 * (facing * 0.9 + vec3(0.05, 0.36, 0.68) + 0.10 * texture2D(tRock, stuck.xy * 1.3).a));
         diffuseColor.rgb = mix(vec3(0.78, 0.73, 0.68), vec3(0.62, 0.55, 0.58) + 0.26 * sheen, 0.6); roughnessFactor = 0.20; totalEmissiveRadiance += sheen * vec3(0.05, 0.045, 0.05) * (0.4 + pow(1.0 - facing, 2.0));
       } else if (vWear.z > 0.55) {
-        float cell_ = texture2D(tRock, stuck.xz * 5.3 + stuck.y).a, big_ = texture2D(tRock, stuck.xz * 1.3 + 0.3).a, thin_ = texture2D(tRock, stuck.zx * 13.0).a; vec3 look_ = normalize(cameraPosition - vWorld); float turn_ = dot(nw, look_);
-        ${dress('HIDE', '2.2', '0.0', '0.7')} float dots_ = smoothstep(0.56, 0.64, cell_ * 0.7 + thin_ * 0.3); vec3 iris_ = mix(vec3(0.02, 0.55, 0.60), vec3(0.10, 0.25, 0.95), smoothstep(0.2, 0.9, turn_ + (big_ - 0.5) * 0.8));
-        diffuseColor.rgb = mix(diffuseColor.rgb * (0.35 + 1.1 * big_), vec3(0.20, 0.13, 0.05) * (0.5 + big_), smoothstep(0.50, 0.62, big_) * 0.55); diffuseColor.rgb = mix(diffuseColor.rgb, iris_, dots_ * 0.85); totalEmissiveRadiance += iris_ * dots_ * 0.10 * smoothstep(0.1, 0.9, turn_); roughnessFactor = 0.34;
+        float cell_ = texture2D(tRock, stuck.xz * 3.1 + stuck.y).a * 0.45 + texture2D(tRock, stuck.zx * 9.7).a * 0.55, big_ = texture2D(tRock, stuck.xz * 0.9 + 0.3).a * 0.5 + texture2D(tRock, stuck.zx * 2.9 + 0.1).a * 0.5, thin_ = texture2D(tRock, stuck.zx * 27.0).a; vec3 look_ = normalize(cameraPosition - vWorld); float turn_ = dot(nw, look_);
+        ${dress('HIDE', '2.2', '0.0', '0.7')} float dots_ = smoothstep(0.50, 0.62, cell_ * 0.65 + thin_ * 0.35); vec3 iris_ = mix(vec3(0.02, 0.55, 0.60), vec3(0.10, 0.25, 0.95), smoothstep(0.2, 0.9, turn_ + (big_ - 0.5) * 0.8));
+        diffuseColor.rgb = mix(diffuseColor.rgb * (0.35 + 1.1 * big_), vec3(0.20, 0.13, 0.05) * (0.5 + big_), smoothstep(0.50, 0.62, big_) * 0.55); diffuseColor.rgb = mix(diffuseColor.rgb, iris_ * (0.45 + 0.9 * thin_), dots_ * 0.75); totalEmissiveRadiance += iris_ * dots_ * 0.05 * smoothstep(0.1, 0.9, turn_); roughnessFactor = 0.34;
       } else { ${dress('CRUST', '1.6', '0.0', '0.8')} if (vWear.z > 0.25) { ${dress('LIME', '0.9', '0.25', '1.3')} } }`, fragment: '{ vec2 r = rockRelief(vWorld * 1.7, nw, 0.7); diffuseColor.rgb *= 0.65 + 0.7 * r.x; }' });
     this.meridian = new Meridian(this, STATION);
     this.group.add((this.traces = new Traces(height)).group);
@@ -604,7 +604,7 @@ export class Environment {
         vec3 belly = mix(vec3(0.52, 0.56, 0.56), vec3(0.055, 0.068, 0.078), clamp(edge + gill + spots, 0.0, 1.0) * 0.9);
         #ifdef RICH
           float mark_ = texture2D(tRock, vPart.xz * vec2(1.1, 0.6)).a, small_ = texture2D(tRock, vPart.zx * 3.7).a, scar_ = smoothstep(0.012, 0.0, abs(texture2D(tRock, vPart.xz * vec2(0.35, 1.3) + 0.2).a - 0.5)) * smoothstep(0.55, 0.62, texture2D(tRock, vPart.xz * 0.8 + 0.6).a);
-          top = mix(vec3(0.016, 0.021, 0.026) * (0.5 + 1.0 * mark_), vec3(0.30, 0.33, 0.33), shoulder * smoothstep(0.30, 0.55, mark_ * 0.6 + small_ * 0.4 + shoulder * 0.25) * 0.85); top = mix(top, vec3(0.16, 0.17, 0.17), scar_ * 0.7 + 0.35 * smoothstep(0.66, 0.72, small_)); top *= mix(1.0, 0.55, smoothstep(0.75, 1.0, a));
+          top = mix(vec3(0.016, 0.021, 0.026) * (0.5 + 1.0 * mark_), vec3(0.30, 0.33, 0.33), shoulder * smoothstep(0.30, 0.55, mark_ * 0.6 + small_ * 0.4 + shoulder * 0.25) * 0.85); top = mix(top, vec3(0.12, 0.13, 0.13), scar_ * 0.40 + 0.22 * smoothstep(0.58, 0.76, small_)); top *= mix(1.0, 0.55, smoothstep(0.75, 1.0, a));
           belly *= 0.75 + 0.45 * mark_; belly = mix(belly, vec3(0.20, 0.17, 0.14), 0.5 * smoothstep(0.60, 0.70, small_) * smoothstep(0.55, 0.45, mark_));
         #endif
         diffuseColor.rgb = mix(belly, top, back);

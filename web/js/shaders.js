@@ -240,6 +240,9 @@ const WORLD_VERTEX = /* glsl */`{
     wp = instanceMatrix * wp; wn = im * (wn / vec3(dot(im[0], im[0]), dot(im[1], im[1]), dot(im[2], im[2])));
   #endif
   vWorld = (modelMatrix * wp).xyz;
+  #ifdef RICH
+    { mat3 mm = mat3(modelMatrix); wn /= vec3(dot(mm[0], mm[0]), dot(mm[1], mm[1]), dot(mm[2], mm[2])); }   // ungleich gestreckte Dinge, etwa der Rahmen des Feldes
+  #endif
   vWorldNormal = normalize(mat3(modelMatrix) * wn);
   #ifdef RICH
     mat3 turned = mat3(modelMatrix);
