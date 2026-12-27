@@ -33,14 +33,16 @@ const TILES = [{ size: 23, long: 5.5, short: 0.40, steep: 0.150, wind: [0.350, 0
 /** Ersetzt im Shader der anderen Stufen genau ein Stück. Fehlt es, wurde dort etwas geändert und hier vergessen */
 const swap = (text, pairs) => pairs.reduce((all, [old, fresh]) => { const parts = all.split(old); if (parts.length !== 2) throw new Error(`Sturm: ${parts.length - 1} mal gefunden: ${old.slice(0, 60)}`); return parts.join(fresh); }, text);
 
-export const fineVertex = (vertex) => swap(vertex, [
+/** Der Vorhang fällt nach vorn und bleibt unten, bis das Wasser wieder hinter ihm ist. Sonst klappt er vorn hoch, und man sieht zwei Stufen */
+const CURTAIN = ['r.y -= drop * bend * bend; r.w -= 2.0 * drop * bend * dbend;', 'float x2 = x > 0.0 ? max(0.0, x - 0.62) / 0.38 : x, b2 = max(0.0, 1.0 - x2 * x2), db2 = b2 > 0.0 && x2 != 0.0 ? -2.0 * x2 / half_ / (x > 0.0 ? 0.38 : 1.0) : 0.0, bend2 = b2 * b2 * (3.0 - 2.0 * b2); r.y -= drop * bend2 * bend2; r.w -= 2.0 * drop * bend2 * 6.0 * b2 * (1.0 - b2) * db2;'];
+export const fineVertex = (vertex) => swap(vertex, [CURTAIN,
   ['varying vec3 vPoint; varying vec2 vFrom;', 'varying vec3 vPoint; varying vec2 vFrom; uniform sampler2D tMove[2]; uniform float uTile[2];'],
   ['    gl_Position =', `    vec3 a = textureLod(tMove[0], p * uTile[0], clamp(log2(far * 0.05), 0.0, 6.0)).xyz * (1.0 - smoothstep(45.0, 130.0, far)), b = textureLod(tMove[1], p * uTile[1], 1.0).xyz * smoothstep(14.0, 5.0, far);
     vPoint += (a + b) * (1.0 - 0.8 * state.w) * vec3(1.0, 0.9, 1.0);
     gl_Position =`],
 ]);
 
-export const fineFragment = (fragment) => swap(fragment, [
+export const fineFragment = (fragment) => swap(fragment, [CURTAIN,
   ['varying vec3 vPoint;', 'uniform sampler2D tMove[2], tSlope[2], tFoam, tTwin; uniform float uTile[2]; uniform mat4 uTwin; varying vec3 vPoint;'],
   ['  vec3 ripples(', `  ${SURFACE} ${FROTH}
   vec3 ripples(`],
