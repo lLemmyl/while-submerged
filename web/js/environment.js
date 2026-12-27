@@ -14,7 +14,7 @@ import { Flock } from './flock.js';
 import { Station, TOP } from './station.js';
 import { Traces } from './traces.js';
 import { named } from './polish.js';
-import { bulbs, FLESH, GEAR, SCALY, SKY_FRAGMENT, SNOW_FRAGMENT, SNOW_VERTEX, seaMaterial, uniforms } from './shaders.js';
+import { bulbs, FLESH, GEAR, SCALY, SKY_FRAGMENT, SNOW_FRAGMENT, SNOW_VERTEX, seaMaterial, TIMBER, uniforms } from './shaders.js';
 
 // Der Meeresboden auf der höchsten Stufe: Sand, Rippeln, Muschelbruch, Korallenschutt und an steilen Stellen Fels
 const GROUND = /* glsl */`
@@ -557,12 +557,13 @@ export class Environment {
         metalnessFactor *= 1.0 - max(worn, moss); roughnessFactor = mix(0.5, 0.95, max(worn, moss)); }` });
 
     const base = height(...STATION) + 0.05, home = this.station = (this.base = new Station((x, z) => height(STATION[0] + x, STATION[1] + z) - base)).group;
-    this.steel = seaMaterial(standard({ roughness: 0.4, metalness: 0.45 }), { relief: true, silt: '0.6', skin: `float cloth = smoothstep(0.050, 0.020, distance(vColor.rgb, vec3(0.2747, 0.0844, 0.0075)));
-        if (cloth > 0.5) {   // Segeltuch: Gewebe, Falten zu den Ecken hin, ausgeblichen und an den Rändern voller Algen
-          vec2 q = stuck.xz; float wave_ = texture2D(tRock, q * vec2(0.42, 0.13)).a, crease = texture2D(tRock, q * vec2(0.9, 0.31) + 0.4).a, near_ = smoothstep(3.5, 1.0, distance(cameraPosition, vWorld));
+    this.steel = seaMaterial(standard({ roughness: 0.4, metalness: 0.45 }), { relief: true, silt: '(cloth > 0.5 ? 0.0 : vWear.z > 0.1 ? 0.28 : 0.6)', skin: `float cloth = smoothstep(0.050, 0.020, distance(vColor.rgb, vec3(0.2747, 0.0844, 0.0075)));
+        if (vWear.z > 0.1) ${TIMBER} else if (cloth > 0.5) {   // Segeltuch: Gewebe, Falten zu den Ecken hin, ausgeblichen und an den Rändern voller Algen
+          vec2 q = stuck.xz; float upright_ = 1.0 - abs(vWorldNormal.y); float wave_ = texture2D(tRock, q * vec2(0.42, 0.13)).a, crease = texture2D(tRock, q * vec2(0.9, 0.31) + 0.4).a, near_ = smoothstep(3.5, 1.0, distance(cameraPosition, vWorld));
           nw = normalize(nw + vTurned * vec3((texture2D(tRock, (q + vec2(0.05, 0.0)) * vec2(0.42, 0.13)).a - wave_) * 1.6 + (texture2D(tRock, (q + vec2(0.02, 0.0)) * vec2(0.9, 0.31) + 0.4).a - crease) * 1.1, 0.0, (texture2D(tRock, (q + vec2(0.0, 0.05)) * vec2(0.42, 0.13)).a - wave_) * 0.8));
-          vec2 yarn = sin(q * 1150.0); nw = normalize(nw + vTurned * vec3(yarn.x, 0.0, yarn.y) * 0.10 * near_ * smoothstep(1.4, 0.4, fwidth(q.x * 1150.0)));
-          diffuseColor.rgb = mix(vec3(0.30, 0.235, 0.145), vec3(0.17, 0.125, 0.070), smoothstep(0.35, 0.65, wave_)) * (0.80 + 0.40 * crease); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.055, 0.070, 0.030), smoothstep(0.55, 0.70, texture2D(tRock, q * 0.6 + 0.2).a) * 0.65); roughnessFactor = 0.95; metalnessFactor = 0.0;
+          vec2 yarn = sin(q * 1150.0); nw = normalize(nw + vTurned * vec3(yarn.x, 0.0, yarn.y) * 0.10 * near_ * smoothstep(0.8, 0.25, fwidth(q.x * 1150.0) + fwidth(q.y * 1150.0)));
+          diffuseColor.rgb = mix(vec3(0.185, 0.145, 0.092), vec3(0.105, 0.080, 0.046), smoothstep(0.35, 0.65, wave_)) * (0.80 + 0.40 * crease); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.055, 0.070, 0.030), smoothstep(0.55, 0.70, texture2D(tRock, q * 0.6 + 0.2).a) * 0.65); diffuseColor.rgb *= 0.62 + 0.62 * texture2D(tRock, q * 3.1 + 0.7).a; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.032, 0.045, 0.016), smoothstep(0.25, 0.75, upright_ * 0.8 + 0.5 * texture2D(tRock, q * 2.2).a - 0.15) * 0.6); roughnessFactor = 0.95; metalnessFactor = 0.0;
+          float seam_ = smoothstep(0.010, 0.004, abs(fract(q.x * 1.9 + 0.5) - 0.5) / 1.9) * near_, pool_ = smoothstep(0.62, 0.80, vWorldNormal.y * 0.6 + 0.4 * texture2D(tRock, q * 1.7).a + 0.1 * wave_); diffuseColor.rgb *= 1.0 - 0.35 * seam_; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.25, 0.22, 0.16), pool_ * 0.35);   // Bahnen sind vernäht, in den Mulden liegt etwas Sand
         } else { ${GEAR(0.9, 0.75)} }`,
       fragment: '{ vec2 r = rockRelief(vWorld * 0.8, nw, 0.12); diffuseColor.rgb *= 0.55 + 0.7 * r.x; }' });
     this.light = bulbs(new T.MeshBasicMaterial({ vertexColors: true, color: new T.Color(1.25, 1.15, 1.0) }));

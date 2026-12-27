@@ -3,7 +3,7 @@
 import * as T from '../vendor/three.js';
 import { brass, ring, rope } from './forms.js';
 import { strut } from './models.js';
-import { refined } from './polish.js';
+import { named, refined } from './polish.js';
 import { DEEP, LOW, PEARL, pearlMaterial, shellBowl, shellLid, shellMaterial, shellTone } from './shell.js';
 
 const smooth = T.MathUtils.smoothstep, CANVAS = '#8f5215', TONE = new T.Color(CANVAS), V = (x, y, z) => new T.Vector3(x, y, z);
@@ -17,8 +17,18 @@ function placed(thing) {
 /** Was von einer Sache verschwindet, weil es hier eine eigene Form hat: in ihren eigenen Maßen, Mitte eines Dreiecks und Farbe */
 const GONE = {
   mussels: (x, y) => y > 0.375,
-  bench: (x, y, z, r, g, b) => Math.abs(r - TONE.r) + Math.abs(g - TONE.g) + Math.abs(b - TONE.b) < 0.03 || Math.hypot(x, z - 0.05) < 0.03 && y > 1.44 && y < 1.8,
+  bench: (x, y, z, r, g, b) => Math.abs(x) < 0.80 && y < 1.30 && !(y > 0.86 && z > 0.10) || Math.abs(r - TONE.r) + Math.abs(g - TONE.g) + Math.abs(b - TONE.b) < 0.03 || Math.hypot(x, z - 0.05) < 0.03 && y > 1.44 && y < 1.8,
 };
+/** Was die Werkstatt neu gebaut hat (richpack/workshop.py): Name der Form, und wo sie an der Sache sitzt [Ort, Drehung, Farbe] */
+const MADE = { bench: [['bench']], shelf: [['shelf']], board: [['board']], cargo: [['container', [0, 1.75, 0], 0.35, '#b4503a'], ['container', [0.1, 0.24, 0.1], -0.2, '#3a758c']] };
+const near = (r, g, b, color) => { const c = new T.Color(color); return Math.abs(r - c.r) + Math.abs(g - c.g) + Math.abs(b - c.b) < 0.03; };
+Object.assign(GONE, { shelf: () => true, board: () => true, cargo: (x, y, z, ...c) => near(...c, '#c4573a') || near(...c, '#3f7f96') });
+const dyed = new Map();
+function made(name, color) {
+  if (!color) return named(`yard-${name}`); if (dyed.has(color)) return dyed.get(color);
+  const g = named(`yard-${name}`).clone(), a = g.attributes.color.clone(), c = new T.Color(color); for (let i = 0; i < a.count; i++) a.setXYZ(i, a.getX(i) * 2 * c.r, a.getY(i) * 2 * c.g, a.getZ(i) * 2 * c.b);
+  g.setAttribute('color', a); dyed.set(color, g); return g;
+}
 /** Eine Sache ohne das, was hier eine eigene Form hat */
 export const bare = (thing, name, g) => (name === 'steel' && GONE[thing.sight] ? without(g, GONE[thing.sight]) : g);
 /** Alle Dinge zusammen in einem Netz, jedes mit seiner feinen Form (richpack/polish.py). So stimmt der Hof in jedem Abschnitt, egal was gerade darin steht. things: [Sache, Form in ihren eigenen Maßen] */
@@ -79,6 +89,9 @@ function awning() {
   return T.mergeGeometries(parts.map((g) => { const q = g.index ? g.toNonIndexed() : g; q.deleteAttribute('uv'); return q; }));
 }
 
+/** Nieten, Steigeisen, Geländer, Deckel und Ösen am Turm */
+export function towerFittings(material) { const mesh = new T.Mesh(named('yard-tower'), material); mesh.castShadow = mesh.receiveShadow = true; return mesh; }
+
 export class Finery {
   constructor(yard, steel) { this.group = new T.Group(); this.steel = steel; yard.add(this.group); }
 
@@ -87,6 +100,9 @@ export class Finery {
     for (const m of [...this.group.children]) { m.removeFromParent(); m.dispose?.(); }
     const bench = things.find((t) => t.sight === 'bench');
     for (const thing of things) if (thing.sight === 'mussels') this.shells(placed(thing));
+    for (const thing of things) for (const [name, at = [0, 0, 0], turn = 0, color] of MADE[thing.sight] ?? []) {
+      const mesh = new T.Mesh(made(name, color), this.steel); mesh.applyMatrix4(placed(thing).multiply(new T.Matrix4().makeRotationY(turn).setPosition(...at))); mesh.castShadow = mesh.receiveShadow = true; this.group.add(mesh);
+    }
     if (bench) { this.cloth ??= awning(); const roof = new T.Mesh(this.cloth, this.steel); roof.applyMatrix4(placed(bench)); roof.castShadow = roof.receiveShadow = true; this.group.add(roof); }
   }
 

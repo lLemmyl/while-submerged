@@ -5,7 +5,7 @@ import { cylinder, part, random, strut, toyDrone, weld } from './models.js';
 import { cabins, panes } from './cabins.js';
 import { cleft, crevice, gemstone } from './crevice.js';
 import { DISH, dishHead, dishMount, lampBeam, lampGlass, lampHead, lampMounts, LAMPS, patch, sweep } from './fixtures.js';
-import { bare, Finery, gathered } from './finery.js';
+import { bare, Finery, gathered, towerFittings } from './finery.js';
 import { ball, box, brass, can, cream, dark, flat, orange, red, ring, rope, side, steel, V, wood } from './forms.js';
 import { shellModel } from './shell.js';
 import { anemone, barnacles, branching, grass, rock, sponge, submarine, tube } from './nature.js';
@@ -152,9 +152,9 @@ function drones() {   // drei Drohnen aus dem Bauch der Meridian, ordentlich auf
   return { steel: p, light };
 }
 /** Lampen an einem durchhängenden Seil von a nach b. bulb(i, Ort) macht die Lampe */
-function garland(a, b, sag, n, bulb) {
+function garland(a, b, sag, n, bulb, from = 1) {
   const at = (t) => V(...a).lerp(V(...b), t).add(V(0, -sag * Math.sin(t * Math.PI), 0)), steel = [tube(Array.from({ length: 17 }, (_, i) => at(i / 16)), 0.011, 0.011, dark, dark, 5, 40)], light = [];
-  for (let i = 1; i < n; i++) { const [body, glow] = bulb(i, at(i / n)); steel.push(...body); light.push(...glow); }
+  for (let i = from; i < n; i++) { const [body, glow] = bulb(i, at(i / n)); steel.push(...body); light.push(...glow); }
   return { steel, light };
 }
 /** Wo die Ketten am Turm festgemacht sind */
@@ -166,7 +166,7 @@ const MASTS = [[-0.42, -8.50, 1.75, -0.42], [3.42, -7.02, 1.32, -0.47]];   // Pl
 const LAMPIONS = ['#e2503a', '#f0a03a', '#3fb8a8', '#8a6be0', '#e87a9a'];
 function lampions(env) {   // bunte Papierlaternen vom Turm bis zu einem Mast bei der Muschelbank
   const paper = (i, q) => { const c = new T.Color(LAMPIONS[i % 5]).multiplyScalar(0.8), y = q.y - 0.17, r = 0.115; return [[can(0.045, 0.045, 0.02, dark, [q.x, y + r * 0.86, q.z], [0, 0, 0], 12), can(0.045, 0.045, 0.02, dark, [q.x, y - r * 0.86, q.z], [0, 0, 0], 12), ...[-0.5, 0, 0.5].map((k) => ring(Math.sqrt(1 - k * k * 0.8) * r * 1.02, 0.004, dark, [q.x, y + k * r * 1.2, q.z], flat))], [ball(r, c, [q.x, y, q.z], [1, 0.92, 1])]]; };
-  const m = MASTS.map(([x, z, h]) => [x, h, z]), a = garland(masthead(env, BERTHS[1]), m[0], 0.32, 8, paper), b = garland(m[0], m[1], 0.34, 8, (i, q) => paper(i + 2, q));
+  const m = MASTS.map(([x, z, h]) => [x, h, z]), a = garland(masthead(env, BERTHS[1]), m[0], 0.32, 8, paper, 2), b = garland(m[0], m[1], 0.34, 8, (i, q) => paper(i + 2, q));
   for (const [x, z, h, low] of MASTS) a.steel.push(strut([x, low - 0.1, z], [x, h + 0.06, z], 0.028, wood, 8), ball(0.045, brass, [x, h + 0.08, z]), can(0.11, 0.15, 0.09, dark, [x, low + 0.03, z]));
   return { steel: [...a.steel, ...b.steel], light: [...a.light, ...b.light] };
 }
@@ -565,7 +565,8 @@ export class Meridian {
   /** Ultra Ultra: Muscheln und Segeltuch in echt, siehe finery.js */
   refine(on) {
     if (on && !this.finery) { this.finery = new Finery(this.yard, this.env.steel); if (this.things) this.finery.set(this.things); }
-    if (this.finery) this.finery.group.visible = on;
+    if (on && !this.rails) this.boat.add(this.rails = towerFittings(this.fittings));
+    if (this.finery) this.finery.group.visible = this.rails.visible = on;
   }
 
   /** Beim ersten Mal steht gleich alles, danach wächst das Neue heran. Gibt true zurück, wenn es etwas zu sehen gibt. */

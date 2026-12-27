@@ -42,9 +42,9 @@ function shape({ high, lobes, threads: [threads, reach, thin], arms: [arms, long
       // Der Rand ist viele Male länger als die Mitte. Deshalb legt er sich in große Wellen, darauf kleine und darauf noch kleinere, wie der Saum eines Schleiers
       const wild = Array.from({ length: 6 }, () => rnd() * TAU), wander = (s, k) => 0.8 * Math.sin(s * 3.1 + wild[k]) + 0.5 * Math.sin(s * 7.7 + wild[(k + 3) % 6]);
       grid(Math.ceil(60 + l * 300), 26, (t, u) => {
-        const q = (u - 0.5) * 2, e = Math.abs(q), s = t * l, side = q < 0 ? 0 : 1, w = wide * (0.50 + 0.80 * smooth(t, 0, 0.10)) * (1 - 0.90 * smooth(t, 0.10, 1)) * (0.80 + 0.20 * Math.sin(s * 9 + wild[1]) * Math.sin(s * 5.3 + wild[2])) * (1 - 0.7 * smooth(t, 0.985, 1));
-        const b = a + seed + s * 2.1 + 0.5 * Math.sin(s * 3.3 + wild[0]), r = 0.050 + 0.045 * smooth(t, 0, 0.3), big = Math.sin(s * 27 + 2.2 * wander(s, side) + side * 2.4), mid = Math.sin(s * 74 + 2.6 * wander(s * 1.7, 2 + side) + side), small = Math.sin(s * 170 + 3.0 * wander(s * 2.3, 4 + side));
-        const fold = w * (0.34 * big * e ** 1.3 + 0.30 * mid * (0.55 + 0.45 * Math.sin(s * 13 + wild[5])) * e ** 2.0 + 0.20 * small * (0.5 + 0.5 * Math.sin(s * 19 + wild[4] + side * 2)) * e ** 3.0) + w * 0.10 * Math.sin(s * 34 + q * 4), out = w * q * (1 - 0.16 * mid * mid * e), droop = 0.05 * w * e * e * (big * mid);
+        const q = (u - 0.5) * 2, e = Math.abs(q), s = t * l, side = q < 0 ? 0 : 1, w = wide * (0.70 + 1.05 * smooth(t, 0, 0.12)) * (1 - 0.86 * smooth(t, 0.10, 1)) * (0.80 + 0.20 * Math.sin(s * 9 + wild[1]) * Math.sin(s * 5.3 + wild[2])) * (1 - 0.7 * smooth(t, 0.985, 1));
+        const b = a + seed + s * 2.1 + 0.5 * Math.sin(s * 3.3 + wild[0]), r = 0.050 + 0.045 * smooth(t, 0, 0.3), big = Math.sin(s * 20 + 2.2 * wander(s, side) + side * 2.4), mid = Math.sin((s + 0.012 * e * Math.sin(s * 11 + wild[3])) * 46 + 2.6 * wander(s * 1.7, 2 + side) + side), small = Math.sin(s * 112 + 3.0 * wander(s * 2.3, 4 + side));
+        const fold = w * (0.50 * big * e ** 1.15 + 0.24 * mid * (0.55 + 0.45 * Math.sin(s * 13 + wild[5])) * e ** 1.8 + 0.07 * small * (0.5 + 0.5 * Math.sin(s * 19 + wild[4] + side * 2)) * e ** 3.0) + w * 0.10 * Math.sin(s * 34 + q * 4), out = w * q * (1 - 0.16 * mid * mid * e), droop = w * e * e * (0.22 * Math.cos(s * 20 + 1.1 + side * 2) + 0.10 * mid);
         return [[Math.cos(a) * r + Math.cos(b) * out - Math.sin(b) * fold, high * 0.40 - s + droop, Math.sin(a) * r + Math.sin(b) * out + Math.cos(b) * fold], [1, t, a, e]];
       });
     } else grid(Math.ceil(30 + l * 85), 8, (t, u) => {
