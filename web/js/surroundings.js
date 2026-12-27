@@ -2,6 +2,7 @@
 // zu denen der Musik (MOODS in audio.js). Dazwischen gehen sie Abschnitt für Abschnitt ineinander über, und das Riff wird dichter. Alles läuft über Werte, die die Shader ohnehin bekommen: Es kostet keine Leistung.
 import * as T from '../vendor/three.js';
 import { LANDMARKS } from './landmarks.js';
+import { relic } from './relics.js';
 import { CHAPTERS } from './meridian.js';
 import { rich, seaMaterial, uniforms } from './shaders.js';
 
@@ -43,7 +44,7 @@ export class Surroundings {
   build({ make, at: [x, z], turn, size, height, keep: [high, wide, deep, dx, dz] }) {
     const group = new T.Group(), env = this.environment;
     const materials = { rust: env.rust, steel: env.steel, light: env.light, coral: env.coral, stone: this.stone ??= seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), env.stone) };
-    for (const [name, parts] of Object.entries(make())) group.add(new T.Mesh(T.mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g))), materials[name]));
+    const meshes = Object.entries(make()).map(([name, parts]) => { const mesh = new T.Mesh(T.mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g))), materials[name]); mesh.userData.name = name; group.add(mesh); return mesh; });
     group.position.set(x, 0, z);
     group.rotation.y = turn;
     group.scale.setScalar(size);
@@ -51,7 +52,15 @@ export class Surroundings {
     env.group.add(group);
     const ground = env.height(x, z), block = { at: [x + dx, ground, z + dz], r: [wide, high, deep], k: 0 };   // Tiere schwimmen darum herum
     env.solids.push(block);
-    return { group, ground, height: height * size, up: 0, block };
+    return { group, meshes, make, ground, height: height * size, up: 0, block };
+  }
+
+  /** Stufe „Ultra Ultra“ an oder aus, siehe relics.js */
+  refine(forms, on) {
+    for (const m of this.marks) {
+      if (on && !m.fine) { m.fine = relic(m, forms, this.environment.crowds, this.environment.steel); m.group.add(m.fine.all); }
+      if (m.fine) { m.fine.all.visible = on; for (const mesh of m.fine.hidden) mesh.visible = !on; }
+    }
   }
 
   /** Beim ersten Mal gilt die Stimmung sofort, danach geht sie langsam in die nächste über. */

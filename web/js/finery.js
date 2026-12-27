@@ -24,12 +24,16 @@ const GONE = {
 const MADE = { bench: [['bench']], shelf: [['shelf']], board: [['board']], cargo: [['container', [0, 1.75, 0], 0.35, '#b4503a'], ['container', [0.1, 0.24, 0.1], -0.2, '#3a758c']] };
 const near = (r, g, b, color) => { const c = new T.Color(color); return Math.abs(r - c.r) + Math.abs(g - c.g) + Math.abs(b - c.b) < 0.03; };
 Object.assign(GONE, { flags: (x, y, z, ...c) => !near(...c, rope), legs: () => true, saddles: () => true, shelf: () => true, board: () => true, cargo: (x, y, z, ...c) => near(...c, '#c4573a') || near(...c, '#3f7f96') });
+Object.assign(MADE, { hoist: [['hoist']], lantern: [['lantern']], floodlight: [['floodlight']], buoy: [['buoy']], yard: [['buoybody']] });
+Object.assign(GONE, { hoist: () => true, lantern: () => true, floodlight: () => true, buoy: () => true, yard: (x, y, z, ...c) => x < 0.72 && !near(...c, brass) && !near(...c, rope) });
 const dyed = new Map();
 function made(name, color) {
   if (!color) return named(`yard-${name}`); if (dyed.has(color)) return dyed.get(color);
   const g = named(`yard-${name}`).clone(), a = g.attributes.color.clone(), c = new T.Color(color); for (let i = 0; i < a.count; i++) a.setXYZ(i, a.getX(i) * 2 * c.r, a.getY(i) * 2 * c.g, a.getZ(i) * 2 * c.b);
   g.setAttribute('color', a); dyed.set(color, g); return g;
 }
+/** Dieselbe Sache als ein einziges Netz an ihrem Platz, für den Film vom Bau */
+export const whole = (thing) => made(MADE[thing.fine][0][0]).clone().applyMatrix4(placed(thing));
 /** Eine Sache ohne das, was hier eine eigene Form hat */
 export const bare = (thing, name, g) => (name === 'steel' && GONE[thing.fine ?? thing.sight] ? without(g, GONE[thing.fine ?? thing.sight]) : g);
 /** Alle Dinge zusammen in einem Netz, jedes mit seiner feinen Form (richpack/polish.py). So stimmt der Hof in jedem Abschnitt, egal was gerade darin steht. things: [Sache, Form in ihren eigenen Maßen] */
@@ -144,7 +148,7 @@ export class Finery {
       for (const [color, matrix] of thing.toys) { const [dome, glass] = toys.dome(); for (const [g, m] of [[toys.make(color), this.steel], [dome, glass]]) { const mesh = new T.Mesh(g, m); mesh.applyMatrix4(placed(thing).multiply(matrix)); if (g === dome) mesh.translateZ(0.21 * mesh.scale.z); else mesh.castShadow = mesh.receiveShadow = true; this.group.add(mesh); } }
     }
     for (const thing of things) if (thing.sight === 'mussels') this.shells(placed(thing));
-    for (const thing of things) for (const [name, at = [0, 0, 0], turn = 0, color] of MADE[thing.sight] ?? []) {
+    for (const thing of things) for (const [name, at = [0, 0, 0], turn = 0, color] of MADE[thing.fine ?? thing.sight] ?? []) {
       const mesh = new T.Mesh(made(name, color), this.steel); mesh.applyMatrix4(placed(thing).multiply(new T.Matrix4().makeRotationY(turn).setPosition(...at))); mesh.castShadow = mesh.receiveShadow = true; this.group.add(mesh);
     }
     if (bench) { this.cloth ??= awning(); const roof = new T.Mesh(this.cloth, this.steel); roof.applyMatrix4(placed(bench)); roof.castShadow = roof.receiveShadow = true; this.group.add(roof); }

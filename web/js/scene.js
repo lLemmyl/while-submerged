@@ -304,7 +304,7 @@ export class Scene {
    * nebenbei übersetzt hat. Die Stufe gilt dafür nur kurz, danach wird wieder mit der aktuellen gezeichnet.
    */
   async compile(level, scene = this.scene, camera = this.camera, calm = level !== this.level) {
-    if (QUALITY[level].rich) { const [forms] = await Promise.all([loadForms(), loadSkins(this.renderer), loadModels(), loadQuarters(this.renderer), loadGarden(this.renderer)]); this.forms = forms; this.environment.refine(forms, true); if (this.level !== level) this.environment.refine(forms, false); }
+    if (QUALITY[level].rich) { const [forms] = await Promise.all([loadForms(), loadSkins(this.renderer), loadModels(), loadQuarters(this.renderer), loadGarden(this.renderer)]); this.forms = forms; for (const on of this.level !== level ? [true, false] : [true]) { this.environment.refine(forms, on); this.surroundings.refine(forms, on); } }
     const r = this.renderer, q = QUALITY[level], programs = new Set(), objects = [], post = this.post.materials(q);
     const parallel = Boolean(r.extensions.get('KHR_parallel_shader_compile'));
     const sample = this.sample ??= createDrone(0).group;   // Drohnen kommen erst später dazu
@@ -348,7 +348,7 @@ export class Scene {
     if (this.level !== level) {
       this.level = level;
       this.environment.meridian.cheap = level === 'low';
-      frugal.on = level === 'low'; this.enrich(q.rich); if (this.forms) { this.environment.refine(this.forms, Boolean(q.rich)); this.polish(Boolean(q.rich)); }
+      frugal.on = level === 'low'; this.enrich(q.rich); if (this.forms) { this.environment.refine(this.forms, Boolean(q.rich)); this.surroundings.refine(this.forms, Boolean(q.rich)); this.polish(Boolean(q.rich)); }
       this.renderer.shadowMap.enabled = this.sun.castShadow = q.shadow > 0;
       this.turn = 0;
       if (q.shadow) {

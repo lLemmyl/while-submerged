@@ -5,7 +5,7 @@ import { cylinder, part, random, strut, toyDrone, toys, weld } from './models.js
 import { cabins, panes } from './cabins.js';
 import { cleft, crevice, gemstone } from './crevice.js';
 import { DISH, dishHead, dishMount, lampBeam, lampGlass, lampHead, lampMounts, LAMPS, patch, sweep } from './fixtures.js';
-import { bare, Finery, bunting, fitting, gathered, screw, towerFittings, trimmed } from './finery.js';
+import { bare, Finery, bunting, fitting, gathered, screw, towerFittings, trimmed, whole } from './finery.js';
 import { ball, box, brass, can, cream, dark, flat, orange, red, ring, rope, side, steel, V, wood } from './forms.js';
 import { shellModel } from './shell.js';
 import { anemone, barnacles, branching, grass, rock, sponge, submarine, tube } from './nature.js';
@@ -373,7 +373,7 @@ export const THINGS = [
   { from: 'part_pearls', to: 'first_part', make: () => workbench(false), sight: 'bench', at: [-4.72, -6.25], turn: 0.04, keep: [2.4, 1.4, 1.0] },
   { from: 'first_part', make: () => workbench(true), sight: 'bench', at: [-4.72, -6.25], turn: 0.04, keep: [2.4, 1.4, 1.0], sparks: [0.28, 0.9, 0.18] },
   { from: 'blueprint', make: drawingBoard, sight: 'board', at: BOARD, turn: -0.12, size: 0.88, keep: [1.9, 0.9, 0.6] }, { from: 'blueprint', make: deck.searchlights },
-  { from: 'part_make', make: site, sight: 'ground', station: true, keep: [20, 4.2, 2.6] }, { from: 'part_make', make: hoist, sight: 'ground', station: true, until: true }, { from: 'part_make', make: marks, sight: 'ground', station: true, until: true },
+  { from: 'part_make', make: site, sight: 'ground', station: true, keep: [20, 4.2, 2.6] }, { from: 'part_make', make: hoist, sight: 'ground', fine: 'hoist', station: true, until: true }, { from: 'part_make', make: marks, sight: 'ground', station: true, until: true },
 ];
 // Wie der Rumpf aussieht: [Abschnitt, Bewuchs, Rost, neue Farbe, Schräglage, brennende Bullaugen]. Dazwischen wird gemittelt.
 const HULL = [['first_run', 1, 1, 0, 1, 0], ['ask', 0.95, 1, 0, 1, 1], ['counting', 0.7, 0.95, 0, 0.95, 2], ['directions', 0.45, 0.85, 0, 0.85, 2], ['cut', 0.12, 0.7, 0.18, 0.75, 4],
@@ -513,7 +513,7 @@ export class Meridian {
     this.finish(); this.after = stands ? rest : [...rest, ...THINGS.filter(({ until, from }) => until && when(from) <= this.chapter)]; this.build(this.after);
   }
   /** Seile, Haken, Lichtkegel und was am Boden liegt (mark) als eigene Netze, die der Film bewegen kann: [Netz, Name] */
-  rigging() { return THINGS.filter(({ until }) => until).flatMap((thing) => Object.entries(this.shapes(thing)).map(([name, g]) => [Object.assign(new T.Mesh(g.clone(), name === 'beam' ? this.shine() : this.materials[name]), { renderOrder: name === 'beam' ? 4 : 0, frustumCulled: false }), thing.make === marks ? 'mark' : name])); }
+  rigging() { return THINGS.filter(({ until }) => until).flatMap((thing) => Object.entries(this.shapes(thing)).map(([name, shape]) => [Object.assign(new T.Mesh(Object.assign(shape.clone(), thing.fine && name === 'steel' ? { userData: { better: () => whole(thing) } } : {}), name === 'beam' ? this.shine() : this.materials[name]), { renderOrder: name === 'beam' ? 4 : 0, frustumCulled: false }), thing.make === marks ? 'mark' : name])); }
 
   /** Legt das Boot an einen Liegeplatz. Alle anderen fragen hier nach: x, z, turn, ground und tower */
   moor(berth) {

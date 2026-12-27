@@ -1,14 +1,18 @@
 // Wahrzeichen am Rand des Spielfelds, eins nach dem anderen (siehe surroundings.js). Boden bei y = 0, die Kamera schaut von +z.
 import * as T from '../vendor/three.js';
 import { cylinder, part, strut, weld } from './models.js';
-import { anemone, branching, fbm, sponge, table, tube } from './nature.js';
+import { anemone as stings, branching as twigs, fbm, sponge as pipes, table as plates, tube } from './nature.js';
 
 const V = (x, y, z) => new T.Vector3(x, y, z);
 
+/** Jede Pflanze weiß, was sie ist: Auf „Ultra Ultra“ steht dort die echte aus dem Riff, siehe relics.js */
+const known = (make, kind) => (...how) => { const g = make(...how); g.userData.kind = kind(...how); return g; };
+const anemone = known(stings, () => 'anemone'), sponge = known(pipes, () => 'sponge'), table = known(plates, () => 'table'), branching = known(twigs, (seed, { flat } = {}) => (flat ? 'fan' : seed % 2 ? 'branch1' : 'branch2'));
 /** Graue Form aus nature.js einfärben und hinstellen */
 function grown(g, color, x, y, z, size, lean = 0, tilt = 0) {
   const c = new T.Color(color), p = g.attributes.color;
   for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) * c.r, p.getY(i) * c.g, p.getZ(i) * c.b);
+  g.userData.plant = { kind: g.userData.kind, color, matrix: new T.Matrix4().makeTranslation(x, y, z).multiply(new T.Matrix4().makeRotationX(tilt)).multiply(new T.Matrix4().makeRotationZ(lean)).multiply(new T.Matrix4().makeScale(size, size, size)) };
   return g.scale(size, size, size).rotateZ(lean).rotateX(tilt).translate(x, y, z);
 }
 
