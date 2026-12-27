@@ -8,7 +8,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
 import diver as d
 from diver import STEEL, TAU, block, curve, hose, lathe, paint, tri  # noqa: E402
-from forms import Mesh, cells, fbm, normals, smooth, tube  # noqa: E402
+from forms import Mesh, ball, cells, fbm, normals, smooth, tube  # noqa: E402
 wanted, d.JOBS = d.JOBS, ["nothing"]
 import workshop as w  # noqa: E402
 from workshop import Yard, outward, split, turned  # noqa: E402
@@ -189,7 +189,14 @@ def make_clam():
         if up: c, s = math.cos(-0.78), math.sin(-0.78); both = both @ V([[1, 0, 0], [0, c, -s], [0, s, c]]).T + [0, 0.62, -0.45]
         else: both = both * [1, -1, 1]; F = F[:, ::-1]; both = both + [0, 0.52, 0]
         b.done.append((both, np.clip(C, 0, 1), F, np.full(len(both), 0.0)))
-    b.end("clam", 420000, 0.5)
+    # Korallenbruch, Kiesel und Schalenreste, wie sie sich am Fuß einer alten Riesenmuschel sammeln: so liegt sie im Grund und steht nicht darauf
+    foot = both[np.abs(both[:, 1] - 0.03) < 0.05]; g = np.random.default_rng(12); way = np.arctan2(foot[:, 0], foot[:, 2]); unit = ball(4); tones = [chalk * 0.9, paint("#8a7a66"), paint("#7d5a66"), paint("#6b6f58"), porcelain * 0.8, paint("#5a5148")]
+    for i in range(190):
+        a = g.uniform(-math.pi, math.pi); near = foot[np.abs((way - a + math.pi) % TAU - math.pi) < 0.12]
+        if not len(near): continue
+        edge = np.hypot(near[:, 0], near[:, 2]).max(); off = g.exponential(0.09) - 0.05; s = 0.105 * g.uniform(0.25, 1.0) ** 1.6 * (1.15 - min(off, 0.6)); p = unit.p; rough = 1 + 0.42 * fbm(p * 1.3 + i * 7.3, 3, i) + 0.16 * fbm(p * 5 + i, 3, i + 2); t = g.uniform(0, TAU); c, z = math.cos(t), math.sin(t)
+        q = p * rough[:, None] * [s * g.uniform(0.9, 1.7), s * g.uniform(0.5, 0.85), s]; q = q @ V([[c, 0, z], [0, 1, 0], [-z, 0, c]]) + [math.sin(a) * (edge + off), 0.035 - 0.10 * s, math.cos(a) * (edge + off)]; tone = np.asarray(tones[g.integers(len(tones))], float); b.done.append((q, np.clip(tone * (0.72 + 0.5 * np.clip(fbm(q * 16, 3, 4) + 0.4, 0, 1))[:, None], 0, 1), unit.f, np.full(len(q), 0.0)))
+    b.end("clam", 560000, 0.5)
 
 
 def make_clam_mantle():
@@ -421,7 +428,7 @@ def crate_(b, tone, open_, place=lambda m: m):
 
 def roll_(b, a, c, r, tone, seed):
     """Aufgerolltes Papier: Spirale an den Enden, lose Kante, Schnur in der Mitte"""
-    a, c = V(a, float), V(c, float); way = c - a; long = np.linalg.norm(way); way /= long; u = np.cross(way, [0.3, 0.1, 1.0]); u /= np.linalg.norm(u); v = np.cross(way, u); n = 210; t = np.linspace(0, 1, n) * TAU * 5.2 + seed; R = r * (0.34 + 0.66 * np.linspace(0, 1, n)); P = []
+    a, c = V(a, float), V(c, float); way = c - a; long = np.linalg.norm(way); way /= long; u = np.cross(way, [0.3, 0.1, 1.0]); u /= np.linalg.norm(u); v = np.cross(way, u); n = 210; t = np.linspace(0, 1, n) * TAU * 3.6 + seed; R = r * (0.40 + 0.60 * np.linspace(0, 1, n) ** 0.9); P = []
     for e in np.linspace(0, 1, 26): wob = 1 + 0.02 * math.sin(e * 9 + seed); P.append(a + way * long * e + (u * (R * np.cos(t) * wob)[:, None] + v * (R * np.sin(t))[:, None]) + way * (0.004 * np.sin(t * 0.7 + seed))[:, None] * (1 if e > 0.5 else -1))
     P = np.concatenate(P); f = V([(i * n + j, i * n + j + 1, (i + 1) * n + j + 1, (i + 1) * n + j) for i in range(25) for j in range(n - 1)]); f = np.concatenate([f[:, [0, 1, 2]], f[:, [0, 2, 3]]]); nn = normals(Mesh(P, f)); q = np.concatenate([P + nn * 0.0006, P - nn * 0.0006]); F = np.concatenate([f, f[:, ::-1] + len(P)]); stain = lambda p, n_: np.asarray(tone, float) * (0.62 + 0.6 * np.clip(fbm(p * 14 + seed, 4, 3) + 0.4, 0, 1))[:, None]; b.add(Mesh(q, F), stain, None, 9)
     m = (a + c) / 2; q = V([m + way * 0.004 * math.sin(x * 3) + (u * math.cos(x) + v * math.sin(x)) * (r + 0.002) for x in np.linspace(0, TAU * 2, 90)]); b.add(tube(q, np.full(90, 0.0020), 6), paint("#8a2f22"), None, 9)
@@ -429,9 +436,9 @@ def roll_(b, a, c, r, tone, seed):
 
 def make_plans():
     """Offene Kiste mit gerollten Bauplänen, einer liegt aufgeschlagen im Sand"""
-    b = Old(); crate_(b, paint("#7a5632"), True); b.store("plans", 90000, 0.12); b = Old(); spots = [(-0.18, 0.02, 0.30, -0.22), (-0.09, -0.06, 0.18, -0.10), (0.0, 0.04, -0.05, 0.02), (0.085, -0.03, -0.16, 0.13), (0.17, 0.05, -0.28, 0.24)]
-    for i, (x, z, lx, lz) in enumerate(spots): roll_(b, (x, 0.045, z), (x + lz * 0.5, 0.60 + 0.05 * (i % 3), z + lx * 0.28), 0.036 + 0.004 * (i % 2), paint("#b9a981" if i % 2 else "#a5946a"), i * 1.7)
-    n, m = 300, 200; U, W = np.meshgrid(np.linspace(-1, 1, n), np.linspace(-1, 1, m), indexing="ij"); x, z = U * 0.27, W * 0.18; curl = 0.055 * np.clip(np.abs(U) - 0.82, 0, 1) ** 1.5 * 12; y = 0.028 + curl + 0.006 * fbm(np.stack([U.ravel() * 2, 0 * U.ravel(), W.ravel() * 2], 1), 3, 4).reshape(n, m) * 3; c, s = math.cos(0.5), math.sin(0.5); P = np.stack([x * c + z * s + 0.62, y, -x * s + z * c + 0.30], -1).reshape(-1, 3); f = V([(i * m + j, i * m + j + 1, (i + 1) * m + j + 1, (i + 1) * m + j) for i in range(n - 1) for j in range(m - 1)]); f = np.concatenate([f[:, [0, 1, 2]], f[:, [0, 2, 3]]])
+    b = Old(); crate_(b, paint("#7a5632"), True, lambda m: Mesh(m.p - [0, 0.058, 0], m.f)); b.store("plans", 90000, 0.12); b = Old(); spots = [(-0.18, 0.02, 0.30, -0.22), (-0.09, -0.06, 0.18, -0.10), (0.0, 0.04, -0.05, 0.02), (0.085, -0.03, -0.16, 0.13), (0.17, 0.05, -0.28, 0.24)]
+    for i, (x, z, lx, lz) in enumerate(spots): roll_(b, (x, -0.013, z), (x + lz * 0.5, 0.54 + 0.05 * (i % 3), z + lx * 0.28), 0.036 + 0.004 * (i % 2), paint(["#d8c9a4", "#33608c", "#e6dabb", "#cdbb92", "#2c557f"][i]), i * 1.7)
+    n, m = 300, 200; U, W = np.meshgrid(np.linspace(-1, 1, n), np.linspace(-1, 1, m), indexing="ij"); x, z = U * 0.27, W * 0.18; curl = 0.055 * np.clip(np.abs(U) - 0.82, 0, 1) ** 1.5 * 12; y = 0.013 + curl + 0.006 * fbm(np.stack([U.ravel() * 2, 0 * U.ravel(), W.ravel() * 2], 1), 3, 4).reshape(n, m) * 3; c, s = math.cos(0.5), math.sin(0.5); P = np.stack([x * c + z * s + 0.62, y, -x * s + z * c + 0.30], -1).reshape(-1, 3); f = V([(i * m + j, i * m + j + 1, (i + 1) * m + j + 1, (i + 1) * m + j) for i in range(n - 1) for j in range(m - 1)]); f = np.concatenate([f[:, [0, 1, 2]], f[:, [0, 2, 3]]])
     line = np.zeros((n, m)); draw = lambda k, w_=0.0016: np.maximum(line, np.clip(1.4 - np.abs(k) / w_, 0, 1))   # der Rumpf im Längsschnitt mit Spanten, dazu Maßlinien und Schriftfeld
     hull = np.hypot(x / 0.185, (z + 0.015) / 0.062); line = draw((hull - 1) * 0.06); line = draw((hull - 0.90) * 0.06, 0.0009); inside = hull < 0.9
     for q in np.linspace(-0.15, 0.15, 9): line = np.maximum(line, np.clip(1.4 - np.abs(x - q) / 0.0009, 0, 1) * inside)
