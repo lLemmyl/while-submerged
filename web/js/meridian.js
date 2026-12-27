@@ -308,7 +308,7 @@ export function hoist() {
     }
     beam.push(cone);
     p.push(tube([V(x, 1.5, z), V(x + 0.05, 5, z - 0.1), V(x + sx * 0.4, 13, z - 0.6)], 0.030, 0.030, rope, '#b3a987', 8, 30), can(0.07, 0.09, 0.16, orange, [x, 1.46, z]), ring(0.075, 0.022, steel, [x, 1.28, z], [0, 0.4, 0], 5.0));
-    light.push(ball(0.045, '#ff8a5a', [x, 1.60, z + 0.05]));
+    light.push(ball(0.040, '#ff6a3a', [x, 1.60, z + 0.0775]), ball(0.040, '#ff6a3a', [x, 1.60, z - 0.0775]));
   }
   return { steel: p, light, beam };
 }
@@ -382,7 +382,7 @@ export const THINGS = [
   { from: 'part_pearls', to: 'first_part', make: () => workbench(false), sight: 'bench', at: [-4.72, -6.25], turn: 0.04, keep: [2.4, 1.4, 1.0] },
   { from: 'first_part', make: () => workbench(true), sight: 'bench', fine: 'welder', at: [-4.72, -6.25], turn: 0.04, keep: [2.4, 1.4, 1.0], sparks: [0.28, 0.9, 0.18] },
   { from: 'blueprint', make: drawingBoard, sight: 'board', at: BOARD, turn: -0.12, size: 0.88, keep: [1.9, 0.9, 0.6] }, { from: 'blueprint', make: deck.searchlights },
-  { from: 'part_make', make: site, sight: 'ground', station: true, keep: [20, 4.2, 2.6] }, { from: 'part_make', make: hoist, sight: 'ground', fine: 'hoist', station: true, until: true }, { from: 'part_make', make: marks, sight: 'ground', station: true, until: true },
+  { from: 'part_make', make: site, sight: 'ground', fine: 'site', station: true, keep: [20, 4.2, 2.6] }, { from: 'part_make', make: hoist, sight: 'ground', fine: 'hoist', station: true, until: true }, { from: 'part_make', make: marks, sight: 'ground', station: true, until: true },
 ];
 // Wie der Rumpf aussieht: [Abschnitt, Bewuchs, Rost, neue Farbe, Schräglage, brennende Bullaugen]. Dazwischen wird gemittelt.
 const HULL = [['first_run', 1, 1, 0, 1, 0], ['ask', 0.95, 1, 0, 1, 1], ['counting', 0.7, 0.95, 0, 0.95, 2], ['directions', 0.45, 0.85, 0, 0.85, 2], ['cut', 0.12, 0.7, 0.18, 0.75, 4],

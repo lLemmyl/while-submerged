@@ -39,6 +39,9 @@ export function bulbs(material) {
       float grime = chalk(vLampP * 34.0) * 0.6 + chalk(vLampP * 90.0) * 0.4, core = smoothstep(0.86, 0.995, f);
       vec3 hot = mix(pow(tone, vec3(1.9)) * vec3(1.0, 0.88, 0.82), mix(tone, vec3(1.0, 0.97, 0.90), 0.22), smoothstep(0.10, 0.85, f)); hot = mix(hot, vec3(1.0, 0.95, 0.86), core * 0.55);
       vec3 lamp = hot * power * (0.34 + 0.46 * smoothstep(0.0, 0.75, f) + 1.15 * core * core) * (0.72 + 0.42 * grime) * mix(1.0, 0.45, smoothstep(0.62, 0.80, grime));
+      float flat_ = 1.0 - smoothstep(0.6, 4.0, length(fwidth(n)) / max(length(fwidth(vLampP)), 1e-6));   // ebene Scheiben sind Fenster und Skalen: dahinter ein Raum mit Ecken, Schatten und einer Birne irgendwo tiefer drin, davor Kalk und Schlieren
+      if (flat_ > 0.0) { vec3 q = vLampP - v * vec3(0.05, 0.05, 0.0); float room = chalk(q * 46.0 + 7.0), thing = chalk(q * 150.0 + 3.0), film = chalk(vLampP * vec3(60.0, 17.0, 60.0));
+        lamp = mix(lamp, pow(tone, vec3(1.7)) * vec3(1.0, 0.92, 0.80) * power * (0.05 + 0.62 * smoothstep(0.38, 0.86, room) * (0.55 + 0.6 * thing)) * (0.55 + 0.55 * film) + vec3(0.012, 0.020, 0.018) * (0.5 + grime), flat_); }
       vec3 up = normalize((vec4(reflect(-v, n), 0.0) * viewMatrix).xyz); lamp += vec3(0.05, 0.16, 0.18) * pow(1.0 - f, 3.0) + vec3(0.5, 0.8, 0.8) * smoothstep(0.93, 0.98, dot(up, normalize(vec3(-0.7, 2.4, -0.5))));
       float asleep = 1.0 - smoothstep(0.10, 0.35, power); if (asleep > 0.0) {   // aus: mattes Glas, das nur das Meer einfängt, innen grau der Faden
         vec3 w = normalize((vec4(n, 0.0) * viewMatrix).xyz); lamp = mix(lamp, vec3(0.055, 0.105, 0.105) * (0.45 + 0.75 * smoothstep(-0.8, 0.9, w.y)) * (1.0 - 0.45 * smoothstep(0.75, 0.98, f)) + vec3(0.10, 0.24, 0.26) * pow(1.0 - f, 2.5) + vec3(0.45, 0.65, 0.62) * smoothstep(0.93, 0.985, dot(up, normalize(vec3(-0.7, 2.4, -0.5)))), asleep); }

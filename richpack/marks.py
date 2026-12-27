@@ -301,6 +301,20 @@ def make_buoys():
 
 
 # ------------------------------------------------------------------------------------------------ Kleines im Hof: Haken, Laterne, Strahler, Funkboje
+def cage(b, o, way, r, iron, brass, seat=0.35):
+    """Schiffslampe: Fassung mit Gewindering, drei gekreuzte Schutzbügel, ein Reif um den Bauch. o: Mitte der Glaskugel, way: wohin sie leuchtet, r: ihr Halbmesser"""
+    o, way = V(o, float), V(way, float); u = np.cross(way, [0.3, 1.0, 0.2] if abs(way[1]) < 0.9 else [1.0, 0, 0]); u /= np.linalg.norm(u); v = np.cross(way, u); wire = r * 0.075; R = r * 1.22
+    b.turn(o - way * r * 1.05, o - way * r * 0.05, [(0, 0), (r * 1.18, 0), (r * 1.18, 0.30), (r * 1.06, 0.36), (r * 1.10, 0.44), (r * 1.06, 0.52), (r * 1.10, 0.60), (r * 1.06, 0.68), (r * 1.14, 0.76), (r * 1.14, 1.0), (r * 1.00, 1.0), (r * 0.95, 0.5), (0, 0.5)], brass, 40)
+    for k in range(3):
+        a = k * TAU / 6 + 0.26; e = u * math.cos(a) + v * math.sin(a); t = np.linspace(-1, 1, 41); lean = np.sign(t) * np.minimum(np.abs(t) * 1.15, 1) ** 0.8 * math.pi / 2; b.add(tube(o + e[None] * (np.sin(lean) * R)[:, None] + way[None] * (np.cos(lean) * R * 0.98 - (np.abs(t) > 0.87) * (np.abs(t) - 0.87) * r * 2.2)[:, None], np.full(41, wire), 8), iron, None, 9)
+        for s in (-1, 1): b.turn(o + e * s * R * 1.0 - way * r * 0.10, o + e * s * R * 1.0 - way * r * 0.34, [(0, 0), (wire * 2.0, 0), (wire * 2.0, 1), (0, 1)], iron, 6)
+    a = np.linspace(0, TAU, 57); q = math.radians(48); b.add(tube(o + (u[None] * np.cos(a)[:, None] + v[None] * np.sin(a)[:, None]) * R * math.sin(q) + way * R * math.cos(q), np.full(57, wire * 0.9), 8, cap=False), iron, None, 9); b.turn(o + way * R * 0.93, o + way * R * 1.05, [(0, 0), (wire * 2.6, 0), (wire * 2.6, 0.7), (wire * 1.6, 1), (0, 1)], iron, 16)
+
+
+def make_lampcage():
+    b = Old(); cage(b, (0, 0, 0), (0, 1, 0), 0.050, aged(DARK * 1.6, 0.4, 0.7, 3.0), aged(BRASS, 0.5, 0.5, 3.0)); b.store("lampcage", 16000, 0.05)
+
+
 def make_hoist():
     b = Old(); steel, orange, old = aged(PALE * 0.55, 0.15, 0.55), aged(paint("#c06a22"), 0.15, 0.5, 2.0), aged(DARK * 1.4, 0.15, 0.7)
     for x, z, sx in ((-2.25, 0.35, -0.9), (0, -0.45, 0.2), (2.3, 0.40, 1.0)):
@@ -313,7 +327,7 @@ def make_hoist():
         b.turn(o + [0, 1.52, 0], o + [0, 1.40, 0], [(0, 0), (0.045, 0), (0.052, 0.10), (0.052, 0.42), (0.030, 0.50), (0.027, 1), (0, 1)], old, 30)
         c = curve([(0, 1.42, 0), (0, 1.36, 0), (-0.012, 1.315, 0), (-0.072, 1.262, 0), (-0.084, 1.190, 0), (-0.040, 1.128, 0), (0.030, 1.118, 0), (0.086, 1.160, 0), (0.104, 1.222, 0), (0.112, 1.262, 0)], 90) + o; t = np.linspace(0, 1, 90); W = np.interp(t, [0, 0.12, 0.3, 0.55, 0.8, 0.97, 1], [0.024, 0.024, 0.034, 0.046, 0.034, 0.016, 0.006]); tan = np.gradient(c, axis=0); tan /= np.linalg.norm(tan, axis=1)[:, None]; u = np.cross(tan, [0, 0, 1]); a = np.arange(22) * TAU / 22; P = (c[:, None] + u[:, None] * (np.cos(a)[None, :, None] * W[:, None, None]) + V([0, 0, 1.0]) * (np.sin(a)[None, :, None] * W[:, None, None] * 0.62)).reshape(-1, 3); f = [(i * 22 + k, i * 22 + (k + 1) % 22, (i + 1) * 22 + (k + 1) % 22, (i + 1) * 22 + k) for i in range(89) for k in range(22)] + [tuple(range(22))[::-1], tuple(89 * 22 + k for k in range(22))]; m = tri(Mesh(P, f)); g = np.asarray(m.f); e = m.p[g]; mid = np.repeat(np.arange(90), 22); q = np.einsum("ij,ij->", np.cross(e[:, 1] - e[:, 0], e[:, 2] - e[:, 0]), e.mean(1) - c[mid[g[:, 0]]]); b.add(Mesh(m.p, g if q > 0 else g[:, ::-1]), orange, None, 0.012, 0.0015)
         b.rod(o + [0.006, 1.300, 0], o + [0.098, 1.236, 0], 0.0075, steel, 10); b.turn(o + [0.006, 1.300, -0.022], o + [0.006, 1.300, 0.022], [(0, 0), (0.013, 0), (0.013, 1), (0, 1)], old, 14)   # Sicherung
-        b.turn(o + [0, 1.60, 0.055], o + [0, 1.60, 0.02], [(0, 0), (0.052, 0), (0.052, 0.3), (0.040, 0.6), (0, 0.6)], old, 24)
+        cage(b, o + [0, 1.60, 0.0775], (0, 0, 1), 0.040, old, aged(BRASS, 0.5, 0.5, 3.0)); cage(b, o + [0, 1.60, -0.0775], (0, 0, -1), 0.040, old, aged(BRASS, 0.5, 0.5, 3.0))
     b.store("hoist", 190000, 0.2)
 
 
