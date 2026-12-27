@@ -55,14 +55,15 @@ def carapace(p):
 def make_crab():
     b = Beast(); still = (0.0, 0.0, 0.0, 0.0)
     def rough(p, far, size, high): one, two, mark = cells(p / size, 5, 0.85); return high * np.sqrt(np.clip(1 - (one / 0.62) ** 2, 0, 1)) * (0.35 + 0.9 * mark) * far
-    body = lambda p: carapace(p) - (lambda near: near)(0.0007 * fbm(p * 60, 3, 4))
+    face_ = lambda p: mix(carapace(p), egg(p, (0, 0.086, 0.070), (0.060, 0.030, 0.036)), 0.012)
+    body = lambda p: face_(p) - (lambda near: near)(0.0007 * fbm(p * 60, 3, 4))
     m = net(body, (-0.175, 0.035, -0.115), (0.175, 0.165, 0.130), 0.0019, 28000); n = normals(m); grain = rough(m.p, smooth(n[:, 1], 0.0, 0.4), 0.0062, 0.0013); m.p = m.p + n * grain[:, None]
     def coat(p, n, base, dark, seed, pale=0.06):
         wide = fbm(p * 13 + seed, 4, seed); spot, _, mark = cells(p / 0.0105 + seed, 7, 0.9); c = lerp(base, dark, smooth(wide, -0.10, 0.22)); c = lerp(c, SAND, smooth(spot, 0.34, 0.20) * (mark > 0.45) * 0.75); c = lerp(c, CREAM, smooth(-n[:, 1], 0.15, 0.70) * 0.85); return c * (0.86 + 0.55 * fbm(p * 90, 3, seed + 3))[:, None]
     x, y, z = m.p.T; c = coat(m.p, n, RED, WINE, 3); a = np.degrees(np.arctan2(z + 0.004, np.abs(x))); q = np.hypot(x, z + 0.004) / outline(np.radians(a)); c = lerp(c, RUST * 1.15, smooth(q, 0.90, 1.0) * smooth(n[:, 1], -0.5, 0.1) * 0.65); b.add(m, c, aBend=still)
     # Kieferfüße, Fühler, Augen
     for s in (-1, 1):
-        plate = net(lambda p: many([slab(p, (s * 0.0135, 0.0800, 0.1020), (0.0118, 0.0175, 0.0065), 0.0045), slab(p, (s * 0.0175, 0.0990, 0.1060), (0.0080, 0.0050, 0.0050), 0.0030)], 0.002), *box([(s * 0.0135, 0.08, 0.102)], 0.034), 0.0014, 1800); b.add(plate, coat(plate.p, normals(plate) * 0, SAND, RUST, 5), aBend=still)
+        plate = net(lambda p: many([slab(p, (s * 0.0125, 0.0850, 0.0990), (0.0112, 0.0150, 0.0070), 0.0045), slab(p, (s * 0.0165, 0.0990, 0.1010), (0.0080, 0.0050, 0.0050), 0.0030)], 0.002), *box([(s * 0.0125, 0.085, 0.099)], 0.034), 0.0014, 1800); b.add(plate, coat(plate.p, normals(plate) * 0, SAND, RUST, 5), aBend=still)
         stalk = net(lambda p: many([limb(p, (s * 0.036, 0.112, 0.092), (s * 0.0455, 0.139, 0.1130), (0.0090, 0.0075, 0.0092))], 0.002), *box([(s * 0.036, 0.112, 0.092), (s * 0.0455, 0.139, 0.113)], 0.013), 0.0012, 1200); b.add(stalk, coat(stalk.p, normals(stalk) * 0, RUST, WINE, 6), aBend=still)
         eye = net(lambda p: egg(p, (s * 0.0470, 0.1450, 0.1160), (0.0104, 0.0120, 0.0104)), *box([(s * 0.047, 0.145, 0.116)], 0.016), 0.0010, 2400); pit, _, _ = cells(eye.p / 0.0009, 2, 0.95); b.add(eye, lerp(paint("#0b0908"), paint("#2a2119"), pit * 0.6), aBend=still)
         for k, (from_, over, to, r) in enumerate([((s * 0.022, 0.104, 0.112), (s * 0.040, 0.150, 0.150), (s * 0.075, 0.158, 0.185), 0.0013), ((s * 0.010, 0.106, 0.115), (s * 0.013, 0.122, 0.130), (s * 0.018, 0.126, 0.138), 0.0016)]):
