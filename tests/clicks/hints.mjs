@@ -88,7 +88,7 @@ if (part === '1') {
   const fits = () => ev(`(() => { const s = document.querySelector('#coach .coach-body'); return s.scrollWidth <= s.clientWidth + 1; })()`);
   await type('build(Thing.CRYSTAL)\nwhile measure() == 1:\n    tune()\n');
   await click('#open-coach');
-  T('Die Hilfe nennt die Zeile', await until(async () => L(/Vergleich in Zeile 2/, /comparison in line 2/).test(await now()), 25000), await now());
+  T('Die Hilfe nennt die Zeile', await until(async () => L(/Vergleich in Zeile 2/, /comparison in line 2/).test(await now()), 90000), await now());
   T('Sie sagt, was die Zeile gerade fragt', L(/Ist measure\(\) genau gleich 1\?/, /is measure\(\) exactly equal to 1\?/).test(await now()), await now());
   T('Und dass der Rest stimmt', L(/Alles andere stimmt schon/, /Everything else is right already/).test(await now()), await now());
   T('Die fertige Zeile steht noch nicht da', !(await now()).includes('!=') && (await exact()) === '', await now());

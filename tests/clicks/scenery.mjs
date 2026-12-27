@@ -16,8 +16,8 @@ with tarfile.open(fileobj=out, mode='w:xz') as t:
 sys.stdout.buffer.write(out.getvalue())`], { maxBuffer: 1 << 24 });
 let mode = 'slow';
 const web = http.createServer(async (_, answer) => {
-  const body = mode === 'broken' ? Buffer.alloc(pack.length, 7) : pack, step = mode === 'slow' ? 9000 : 400000;
-  for (let i = 0; i < body.length && !answer.destroyed; i += step) { answer.write(body.subarray(i, i + step)); await sleep(100); }
+  const body = mode === 'broken' ? Buffer.alloc(pack.length, 7) : pack, step = i => (mode !== 'slow' ? 400000 : i < body.length * 0.4 ? 9000 : 300);   // langsam heißt: ab 40 % tröpfelt es nur noch. So ist es nie fertig, bevor jemand abbricht
+  for (let i = 0; i < body.length && !answer.destroyed; i += step(i)) { answer.write(body.subarray(i, i + step(i))); await sleep(100); }
   answer.end();
 }).listen(0, '127.0.0.1');
 await new Promise(done => web.on('listening', done));
