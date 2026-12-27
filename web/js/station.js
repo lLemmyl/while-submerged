@@ -326,7 +326,11 @@ function build(ground) {
   const kx = -1.15, kz = 1.55, ky = ground(kx, kz);
   piece('power', (out) => {   // Der Strom kommt aus Kristallen: ein Käfig hinter dem Gang, leuchtend gefüllt
     out.steel.push(can(0.25, 0.30, 0.12, dark, [kx, ky + 0.06, kz], [0, 0, 0], 22), can(0.25, 0.25, 0.05, orange, [kx, ky + 0.60, kz], [0, 0, 0], 22), can(0.10, 0.22, 0.07, dark, [kx, ky + 0.66, kz], [0, 0, 0], 18), ring(0.235, 0.010, brass, [kx, ky + 0.36, kz]), ...around(8, (s, c) => [strut([kx + s * 0.235, ky + 0.12, kz + c * 0.235], [kx + s * 0.235, ky + 0.58, kz + c * 0.235], 0.010, steel, 5)]));
-    for (let i = 0; i < 6; i++) { const a = i * 2.4, q = i ? 0.10 : 0, h = 0.36 - (i % 3) * 0.07; out.light.push([part(new T.CylinderGeometry(0.001, 0.045, h, 6), ['#58d8ee', '#8a6af0', '#58b8f0'][i % 3], { at: [kx + Math.cos(a) * q, ky + 0.12 + h / 2, kz + Math.sin(a) * q], turn: [Math.sin(a) * 0.25, a, Math.cos(a) * -0.25] }), 0]); }
+    for (let i = 0; i < 11; i++) {   // echte Kristallform: sechsseitige Säule, oben schief zugespitzt
+      const a = i * 2.4, q = i ? 0.075 + 0.05 * (i % 4) / 3 : 0, r = i < 6 ? 0.036 - (i % 3) * 0.005 : 0.016 + (i % 3) * 0.003, h = i < 6 ? 0.37 - (i % 3) * 0.07 : 0.13 + (i % 3) * 0.03, body = new T.CylinderGeometry(r * 0.90, r, h * 0.78, 6, 1, true).translate(0, h * 0.39, 0), tip = new T.ConeGeometry(r * 0.90, h * 0.22, 6, 1, true).translate(0, h * 0.89, 0), p = tip.attributes.position;
+      for (let k = 0; k < p.count; k++) if (p.getY(k) > h * 0.99) p.setX(k, r * 0.35);
+      for (const g of [body, tip]) out.light.push([part(g, ['#58d8ee', '#8a6af0', '#58b8f0'][i % 3], { at: [kx + Math.cos(a) * q, ky + 0.11, kz + Math.sin(a) * q], turn: [Math.sin(a) * (0.10 + 1.6 * q), a, Math.cos(a) * -(0.10 + 1.6 * q)] }), 0]);
+    }
   });
   piece('lines', (out) => {
     const pipe = (points, r = 0.026, color = '#4d5a60') => { const way = points.map(([x, up, z]) => V(x, ground(x, z) + up, z)); out.steel.push(tube(way, r, r, color, color, 7, points.length * 6, 1)); for (let i = 1; i < points.length - 1; i++) out.steel.push(ring(r + 0.008, 0.008, brass, way[i].toArray(), [0, Math.atan2(way[i + 1].x - way[i - 1].x, way[i + 1].z - way[i - 1].z), 0], 5)); };
@@ -442,8 +446,12 @@ export class Station {
     light.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, uniforms, this.look);
       shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${LAND.vertexHead}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${LAND.vertex}`);
-      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${LAND.fragmentHead}`)
-        .replace('#include <color_fragment>', rich.on ? '#include <color_fragment>\n{ float on_ = smoothstep(vOrder * 0.8, vOrder * 0.8 + 0.06, uLit); diffuseColor.rgb = mix(vec3(0.050, 0.062, 0.058) + 0.02 * min(diffuseColor.rgb, vec3(1.0)), diffuseColor.rgb * 1.30, on_); }' : '#include <color_fragment>\ndiffuseColor.rgb *= 0.05 + 1.25 * smoothstep(vOrder * 0.8, vOrder * 0.8 + 0.06, uLit);');
+      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${LAND.fragmentHead}${rich.on ? ' uniform sampler2D tRock;' : ''}`)
+        .replace('#include <color_fragment>', rich.on ? `#include <color_fragment>
+{ float on_ = smoothstep(vOrder * 0.8, vOrder * 0.8 + 0.06, uLit); diffuseColor.rgb = mix(vec3(0.050, 0.062, 0.058) + 0.02 * min(diffuseColor.rgb, vec3(1.0)), diffuseColor.rgb * 1.30, on_);
+        vec2 off_ = vPart.xz - vec2(-1.15, 1.55); if (dot(off_, off_) < 0.05) {   // die Kristalle im Käfig: jede Fläche fängt ihr eigenes Licht, innen glimmen Schlieren, der Fuß ist trüb
+          vec3 dx_ = dFdx(vPart), dy_ = dFdy(vPart), n_ = normalize(cross(dx_, dy_)); float vein_ = texture2D(tRock, vPart.xy * 3.1 + vPart.z * 2.3).a, fine_ = texture2D(tRock, vec2(vPart.x + vPart.z, vPart.y * 9.0) * 2.7).a, face_ = 0.5 + 0.5 * dot(n_, normalize(vec3(0.5, 0.6, 0.6))), core_ = smoothstep(0.52, 0.66, vein_);
+          diffuseColor.rgb *= 0.04 + 0.42 * face_ * face_ + 0.75 * core_ * (0.4 + 0.6 * face_) + 0.25 * (fine_ - 0.4); diffuseColor.rgb += vec3(0.30, 0.34, 0.36) * pow(face_, 14.0) * on_ * 0.55; } }` : '#include <color_fragment>\ndiffuseColor.rgb *= 0.05 + 1.25 * smoothstep(vOrder * 0.8, vOrder * 0.8 + 0.06, uLit);');
     };
     light.customProgramCacheKey = () => `station light${rich.on}`; bulbs(light);
     this.meshes = [new T.Mesh(weld(T.mergeGeometries(all.steel)), hull), new T.Mesh(weld(T.mergeGeometries(all.leaf)), leaves), new T.Mesh(T.mergeGeometries(all.light), light), new T.Mesh(this.windows(rooms), this.rooms()), new T.Mesh(T.mergeGeometries(all.glass), glass)];
