@@ -34,8 +34,10 @@ export function bulbs(material) {
         #define CH(o) fract(sin(dot(i + o, vec3(127.1, 311.7, 74.7))) * 43758.5453)
         return mix(mix(mix(CH(e.xxx), CH(e.yxx), f.x), mix(CH(e.xyx), CH(e.yyx), f.x), f.y), mix(mix(CH(e.xxy), CH(e.yxy), f.x), mix(CH(e.xyy), CH(e.yyy), f.x), f.y), f.z); }`).replace('#include <opaque_fragment>', `{
       vec3 v = normalize(vLampV), n = normalize(vLampN); float f = abs(dot(v, n)), power = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b)); vec3 tone = outgoingLight / max(power, 1e-4);
-      vec3 hot = mix(tone * tone * vec3(1.0, 0.86, 0.80), mix(tone, vec3(1.0), 0.45), smoothstep(0.55, 1.0, f));
-      vec3 lamp = hot * power * (0.16 + 0.55 * f + 1.9 * pow(f, 9.0));
+      // Mattes Glas: rundum fast gleich hell, zum Rand hin satter in der Farbe, innen schimmert der Glühfaden durch. Algen und Schlieren sitzen unregelmäßig darauf
+      float grime = chalk(vLampP * 34.0) * 0.6 + chalk(vLampP * 90.0) * 0.4, core = smoothstep(0.86, 0.995, f);
+      vec3 hot = mix(pow(tone, vec3(1.9)) * vec3(1.0, 0.88, 0.82), mix(tone, vec3(1.0, 0.97, 0.90), 0.22), smoothstep(0.10, 0.85, f)); hot = mix(hot, vec3(1.0, 0.95, 0.86), core * 0.55);
+      vec3 lamp = hot * power * (0.34 + 0.46 * smoothstep(0.0, 0.75, f) + 1.15 * core * core) * (0.72 + 0.42 * grime) * mix(1.0, 0.45, smoothstep(0.62, 0.80, grime));
       vec3 up = normalize((vec4(reflect(-v, n), 0.0) * viewMatrix).xyz); lamp += vec3(0.05, 0.16, 0.18) * pow(1.0 - f, 3.0) + vec3(0.5, 0.8, 0.8) * smoothstep(0.93, 0.98, dot(up, normalize(vec3(-0.7, 2.4, -0.5))));
       float asleep = 1.0 - smoothstep(0.10, 0.35, power); if (asleep > 0.0) {   // aus: mattes Glas, das nur das Meer einfängt, innen grau der Faden
         vec3 w = normalize((vec4(n, 0.0) * viewMatrix).xyz); lamp = mix(lamp, vec3(0.055, 0.105, 0.105) * (0.45 + 0.75 * smoothstep(-0.8, 0.9, w.y)) * (1.0 - 0.45 * smoothstep(0.75, 0.98, f)) + vec3(0.10, 0.24, 0.26) * pow(1.0 - f, 2.5) + vec3(0.45, 0.65, 0.62) * smoothstep(0.93, 0.985, dot(up, normalize(vec3(-0.7, 2.4, -0.5)))), asleep); }

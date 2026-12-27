@@ -195,16 +195,29 @@ def make_clown(key):
         sheet(out, lambda u: [0, edge(-0.012 - 0.082 * u, -1) + 0.004, -0.012 - 0.082 * u], lambda u: [0, edge(-0.012 - 0.082 * u, -1) - 0.050 * math.sin(math.pi * (0.06 + 0.94 * u)) ** 0.6, -0.04 - 0.082 * u], 13, fin, rows=14, notch=0.05)
         sheet(out, lambda u: [0, 0.001 + (0.5 - u) * 0.060, -0.146], lambda u: [0, 0.001 + math.sin((0.5 - u) * 2.35) * 0.066, -0.146 - 0.074 * math.cos((0.5 - u) * 2.35) ** 0.5], 15, fin, rows=14, notch=0.04)
         for s in (-1, 1):
-            sheet(out, lambda u, s=s: [s * (0.043 + 0.003 * math.sin(u * 3)), -0.012 + (0.5 - u) * 0.040, 0.046 - 0.006 * u], lambda u, s=s: [s * (0.0745 + 0.030 * math.cos((0.5 - u) * 2.7)), -0.018 + math.sin((0.5 - u) * 2.7) * 0.052, 0.021 - 0.046 * math.cos((0.5 - u) * 2.7) ** 0.6], 14, fin, rows=14, notch=0.05)
+            sheet(out, lambda u, s=s: [s * (0.043 + 0.003 * math.sin(u * 3)), -0.012 + (0.5 - u) * 0.040, 0.046 - 0.006 * u], lambda u, s=s: [s * (0.0790 + 0.034 * math.cos((0.5 - u) * 2.7)), -0.018 + math.sin((0.5 - u) * 2.7) * 0.052, 0.021 - 0.046 * math.cos((0.5 - u) * 2.7) ** 0.6], 14, fin, rows=14, notch=0.05)
             sheet(out, lambda u, s=s: [s * 0.014, -0.074, 0.050 - u * 0.028], lambda u, s=s: [s * (0.026 + 0.006 * u), -0.128 + 0.026 * u, 0.034 - u * 0.052 - 0.010 * math.sin(u * 3.1)], 7, fin, rows=12, notch=0.05)
-    fish(key, [[0.173, 0.004, -0.004, -0.016], [0.166, 0.018, 0.013, -0.031], [0.150, 0.030, 0.038, -0.048], [0.120, 0.041, 0.065, -0.065], [0.075, 0.047, 0.086, -0.080], [0.020, 0.046, 0.093, -0.087], [-0.035, 0.039, 0.085, -0.081], [-0.080, 0.028, 0.063, -0.061], [-0.112, 0.018, 0.041, -0.039], [-0.135, 0.013, 0.034, -0.032], [-0.150, 0.010, 0.034, -0.032]], look, 0.070, (-0.010, 0.020), (0.126, 0.018, 0.0150), "#b9601a", fins, rings=190, sides=64)
+    fish(key, [[0.173, 0.004, -0.004, -0.016], [0.166, 0.018, 0.013, -0.031], [0.150, 0.030, 0.038, -0.048], [0.120, 0.041, 0.065, -0.065], [0.075, 0.047, 0.086, -0.080], [0.020, 0.046, 0.093, -0.087], [-0.035, 0.039, 0.085, -0.081], [-0.080, 0.028, 0.063, -0.061], [-0.112, 0.018, 0.041, -0.039], [-0.135, 0.013, 0.034, -0.032], [-0.150, 0.010, 0.034, -0.032]], look, 0.070, (-0.010, 0.020), (0.126, 0.018, 0.0150), "#b9601a", fins, rings=330, sides=132)
+    # Bewegung nach derselben Formel wie im Spiel (clown() in residents.js): Nur die Brustflossen fächeln. Vom nächsten Nachbarn abgeschaut gerieten sie sonst in den Körper
+    d = dict(np.load(f"{TARGET}/{key}.npz")); x, y, z = d["p"].astype(float).T; wing = (np.abs(x) > 0.0485) & (z < 0.06) & (z > -0.08); far = np.abs(x) - 0.048; still = np.zeros_like(x)
+    d["a_aBend"] = np.where(wing[:, None], np.stack([np.sign(x) * 0.35 * far, still, 0.9 * far, np.where(x > 0, 0, 2.6)], 1), np.stack([0.045 * smooth(z, 0.10, -0.22) + 0.010 * smooth(z, 0.08, 0.17), still, still, -z * 8], 1)).astype(np.float32)
+    d["scaly"] = d["scaly"] * 0.5; np.savez(f"{TARGET}/{key}.npz", **d)
 
 
 
 # ---- Was schon eine gute Gestalt hat, bekommt nur feinere Haut: Die verfeinerte Form aus polish.py wird Ecke für Ecke nachgearbeitet
-def touch(key, how):
+def halved(d):
+    """Teilt jedes Dreieck in vier, damit feine Zeichnungen genug Ecken haben"""
+    f = d["f"].astype(int); e = np.sort(np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]), 1); u, back = np.unique(e, axis=0, return_inverse=True); back = back.reshape(-1); n = len(d["p"]); a, b, c = (n + back[k * len(f):(k + 1) * len(f)] for k in range(3))
+    out = {k: v if k == "f" else np.concatenate([v, (v[u[:, 0]].astype(float) + v[u[:, 1]]) / 2]).astype(v.dtype if v.dtype.kind == "f" else float) for k, v in d.items()}; out["n"] = out["n"] / np.maximum(1e-9, np.linalg.norm(out["n"], axis=1, keepdims=True))
+    out["f"] = np.concatenate([np.stack(q, 1) for q in ((f[:, 0], a, c), (a, f[:, 1], b), (c, b, f[:, 2]), (a, b, c))]); return out
+
+
+def touch(key, how, finer=0):
     """how(p, n, c) -> (wie weit jede Ecke nach außen rückt, neue Farbe)"""
-    d = dict(np.load(f"{TARGET}/../fein/{key}.npz")); p, n = d["p"].astype(float), d["n"].astype(float); c = d["a_color"].astype(float) if "a_color" in d else np.ones_like(p); out, color = how(p, n, c)
+    d = dict(np.load(f"{TARGET}/../fein/{key}.npz"))
+    for _ in range(finer): d = halved(d)
+    p, n = d["p"].astype(float), d["n"].astype(float); c = d["a_color"].astype(float) if "a_color" in d else np.ones_like(p); out, color = how(p, n, c)
     m = Mesh(p + n * out[:, None], d["f"].astype(int)); m.f = d["f"].astype(int); d["p"], d["n"] = m.p, normals(m)
     if "a_color" in d: d["a_color"] = np.clip(color, 0, 4).astype(np.float32)
     np.savez(f"{TARGET}/{key}.npz", **d); print("NEU", key, len(m.f), "Dreiecke", flush=True)
@@ -219,16 +232,17 @@ def make_turtle(key):
         x, y, z = p.T; long = np.where(z > 0, 0.32, 0.375); b = z / long; a = x / (0.275 * (1 - 0.24 * np.clip(-b, 0, None) ** 2)); q = np.hypot(a, b); dome = 0.02 + 0.165 * np.clip(1 - q ** 2.3, 0, 1) ** 0.72; shell = (q < 1.02) & (y > dome - 0.035) & (y > 0.022); inner = smooth(q, 0.86, 0.83)
         d = np.hypot(a[:, None] - plates[:, 0], b[:, None] - plates[:, 1]); who = d.argmin(1); s = np.sort(d, 1); far, edge = s[:, 0], s[:, 1] - s[:, 0]; way = np.arctan2(b - plates[who, 1], a - plates[who, 0]); w = way + who * 1.7
         ray = 0.5 + 0.5 * noise(np.stack([np.cos(w) * 9, np.sin(w) * 9, who + far * 2.2], 1), 5) + 0.35 * noise(np.stack([np.cos(w) * 24, np.sin(w) * 24, who + far * 5], 1), 6); amber, brown, black = rgb("#c08a45"), rgb("#4a2d16"), rgb("#150d07"); paint = lerp(lerp(brown, amber, smooth(ray, 0.42, 0.80) * smooth(far, 0.02, 0.10)), black, smooth(ray, 0.38, 0.12) * 0.8)
-        seam = smooth(edge, 0.05, 0.0) * inner; paint = lerp(paint, black, seam * 0.8); green = smooth(fbm(p * 14, 4, 9), 0.02, 0.28); paint = lerp(paint, rgb("#3d4524"), green * 0.45); rim = rgb("#8d6f3c") * (0.55 + 0.6 * smooth(noise(np.stack([way * 0 + np.arctan2(a, b) * 7.6, q * 0, q * 0], 1), 3), -0.2, 0.3))[:, None]; paint = lerp(rim, paint, inner)
-        plate, mark, _ = scutes(p, 0.021); skin = lerp(rgb("#a7a77c"), lerp(rgb("#26331f"), rgb("#45532f"), mark), plate); skin = lerp(skin, rgb("#cfc8a4"), smooth(n[:, 1], 0.0, -0.6) * 0.85); dark = (c.max(1) < 0.012)
+        seam = smooth(edge, 0.05, 0.0) * inner; paint = lerp(paint, black, seam * 0.8); green = smooth(fbm(p * 14, 4, 9), 0.02, 0.28); paint = lerp(paint, rgb("#3d4524"), green * 0.45); rim = rgb("#8d6f3c") * (0.55 + 0.6 * smooth(noise(np.stack([way * 0 + np.arctan2(a, b) * 7.6, q * 0, q * 0], 1), 3), -0.2, 0.3))[:, None]; turn = np.arctan2(a, b); part_ = (turn / TAU * 24 + 0.5) % 1; gap = np.minimum(part_, 1 - part_); fan = 0.5 + 0.5 * noise(np.stack([turn * 26, q * 5, np.floor(turn / TAU * 24 + 0.5)], 1), 8)
+        rim = lerp(rgb("#b98d4c"), rgb("#3a2413"), smooth(gap, 0.10, 0.34) * smooth(q, 1.02, 0.90) * (0.45 + 0.75 * fan)); rim = lerp(rim, black, smooth(gap, 0.045, 0.0) * 0.8); paint = lerp(rim, paint, inner); seam = np.maximum(seam, (1 - inner) * smooth(gap, 0.06, 0.0) * 0.8); seam = np.maximum(seam, 0.8 * np.exp(-((q - 0.845) / 0.012) ** 2))
+        plate, mark, _ = scutes(p, 0.024); skin = lerp(rgb("#b9b48a"), lerp(rgb("#241d12"), rgb("#4b3d22"), mark), plate); skin = lerp(skin, rgb("#cfc8a4"), smooth(n[:, 1], 0.0, -0.6) * 0.85); dark = (c.max(1) < 0.012)
         color = np.where(dark[:, None], c, np.where(shell[:, None], paint, skin)); out = np.where(shell, 0.0009 * np.sin(far * 150) * inner * smooth(edge, 0.0, 0.10) - 0.0042 * seam + 0.0016 * fbm(p * 60, 3, 4), 0.0016 * plate - 0.0004); return np.where(dark, 0, out), color * (0.88 + 0.35 * fbm(p * 40, 3, 7))[:, None]
-    touch(key, how)
+    touch(key, how, 1)
 
 
 def make_limb(key):
     def how(p, n, c):
-        plate, mark, _ = scutes(p * [1, 0.6, 1], 0.019); skin = lerp(rgb("#a7a77c"), lerp(rgb("#26331f"), rgb("#4a5733"), mark), plate); skin = lerp(skin, rgb("#d6cfac"), smooth(n[:, 1], 0.0, -0.6) * 0.85); return 0.0013 * plate, skin * (0.88 + 0.35 * fbm(p * 40, 3, 7))[:, None]
-    touch(key, how)
+        big, mark, _ = scutes(p * [1, 0.35, 1], 0.031, 5); little, mark2, _ = scutes(p * [1, 0.35, 1], 0.0125, 9); lead = smooth(fbm(p * 9 + 4, 2, 3), 0.10, -0.06); plate = big * lead + little * (1 - lead); mark = mark * lead + mark2 * (1 - lead); skin = lerp(rgb("#bdb78e"), lerp(rgb("#241d12"), rgb("#55452a"), mark), plate); skin = lerp(skin, rgb("#d6cfac"), smooth(n[:, 1], 0.0, -0.6) * 0.85); return 0.0013 * plate, skin * (0.88 + 0.35 * fbm(p * 40, 3, 7))[:, None]
+    touch(key, how, 1)
 
 
 def make_crab(key):
