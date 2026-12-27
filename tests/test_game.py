@@ -2921,7 +2921,7 @@ class TrialTests(CodeCase):
     def test_a_slow_computer_is_not_a_stuck_program(self):
         """Bekommt das Programm keine Rechenzeit, hängt es nicht fest. Eine Schleife, die nur rechnet, schon."""
         self.assertIsNone(self.examine(practice.by_key("crystal_column"), practice.by_key("crystal_column").solution))
-        session = SimpleNamespace(trace=[1], _job=None, thread=threading.Thread(target=time.sleep, args=(1.5,)))
+        session = SimpleNamespace(trace=[1], _job=None, asking=None, thread=threading.Thread(target=time.sleep, args=(1.5,)))
         for effort, okay in ((lambda job: 5.0, True), (lambda job: time.monotonic(), False), (lambda job: None, False)):
             session.thread = threading.Thread(target=time.sleep, args=(1.0,), daemon=True)
             session.thread.start()
@@ -2931,6 +2931,13 @@ class TrialTests(CodeCase):
             begin = time.monotonic()
             self.assertIn("Schleife hängen", self.examine(practice.by_key("crystal_column"), "collect()\nwhile True:\n    pass"))
             self.assertLess(time.monotonic() - begin, 20)
+
+    def test_nobody_waits_for_an_answer_that_never_comes(self):
+        """Fragt ein Programm öfter, als die Probe Antworten hat, wartete die Hilfe zwei Minuten je Testfeld."""
+        mission = next(m for m in missions.MISSIONS if m.key == "guess")
+        begin = time.monotonic()
+        self.assertIn("hört nicht von selbst auf", self.examine(mission, "while True:\n    if int(input()) > 100:\n        break"))
+        self.assertLess(time.monotonic() - begin, 30)
 
     def test_the_other_way_works_too(self):
         """„Geht auch so“ darf nichts Falsches zeigen."""

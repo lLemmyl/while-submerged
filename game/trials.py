@@ -211,6 +211,8 @@ def follow(session, cancelled, nap=None):
         return used is None or before is None or used - before >= seconds
 
     while session.thread.is_alive() and not cancelled():
+        if session.asking:   # Alle Antworten sind verbraucht, und hier sitzt niemand, der eine neue eintippt
+            break
         session.thread.join(0.02)
         now = time.monotonic()
         if len(session.trace) != seen:
