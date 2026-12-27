@@ -638,7 +638,7 @@ export class Environment {
         vec3 belly = mix(vec3(0.52, 0.56, 0.56), vec3(0.055, 0.068, 0.078), clamp(edge + gill + spots, 0.0, 1.0) * 0.9);
         #ifdef RICH
           float mark_ = texture2D(tRock, vPart.xz * vec2(1.1, 0.6)).a, small_ = texture2D(tRock, vPart.zx * 3.7).a, scar_ = smoothstep(0.012, 0.0, abs(texture2D(tRock, vPart.xz * vec2(0.35, 1.3) + 0.2).a - 0.5)) * smoothstep(0.55, 0.62, texture2D(tRock, vPart.xz * 0.8 + 0.6).a);
-          top = mix(vec3(0.016, 0.021, 0.026) * (0.5 + 1.0 * mark_), vec3(0.30, 0.33, 0.33), shoulder * smoothstep(0.30, 0.55, mark_ * 0.6 + small_ * 0.4 + shoulder * 0.25) * 0.85); top = mix(top, vec3(0.12, 0.13, 0.13), scar_ * 0.40 + 0.22 * smoothstep(0.58, 0.76, small_)); top *= mix(1.0, 0.55, smoothstep(0.75, 1.0, a));
+          top = mix(vec3(0.016, 0.021, 0.026) * (0.5 + 1.0 * mark_), vec3(0.30, 0.33, 0.33), shoulder * smoothstep(0.30, 0.55, mark_ * 0.6 + small_ * 0.4 + shoulder * 0.25) * 0.85); top = mix(top, vec3(0.12, 0.13, 0.13), scar_ * 0.40 + 0.22 * smoothstep(0.58, 0.76, small_)); top *= mix(1.0, 0.55, smoothstep(0.75, 1.0, a)) * 0.34; top += vec3(0.030, 0.033, 0.034) * smoothstep(0.50, 0.75, texture2D(tRock, vPart.xz * 5.3 + texture2D(tRock, vPart.zx * 0.7).ab * 0.8).a) * smoothstep(0.52, 0.68, texture2D(tRock, vPart.zx * 0.83 + 0.7).a);
           belly *= 0.75 + 0.45 * mark_; belly = mix(belly, vec3(0.20, 0.17, 0.14), 0.5 * smoothstep(0.60, 0.70, small_) * smoothstep(0.55, 0.45, mark_));
         #endif
         diffuseColor.rgb = mix(belly, top, back);
@@ -647,7 +647,7 @@ export class Environment {
         totalEmissiveRadiance += belly * vec3(0.10, 0.27, 0.30) * (round_ + net * 1.8) * (1.0 - 0.5 * crease) * (0.86 + 0.28 * grain) * (1.0 - back);   // Licht, das der Meeresgrund zurückwirft, mit seinen Kringeln
       }` });
     const far = new Whale(1.7, 0.5);
-    const geometry = manta();
+    const geometry = manta(); geometry.userData.better = () => manta(true);
     this.travellers = [
       { mesh: new T.Mesh(geometry, ray), size: 1.5, speed: 0.085, at: (t) => [Math.cos(t) * 13, 4.0 + Math.sin(t * 2) * 0.7, Math.sin(t) * 4.5 - 13] },
       { mesh: new T.Mesh(geometry, ray), size: 1.05, speed: 0.1, at: (t) => [Math.cos(t + 2.6) * 9 + 1, 2.2 + Math.sin(t * 2) * 0.5, Math.sin(t + 2.6) * 5 - 11] },
