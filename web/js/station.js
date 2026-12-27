@@ -1,6 +1,7 @@
 // Die Tiefseestation, das große Ziel des Spiels: Adas Entwurf mit Garten, Labor und Werft. Was sie zeigt, muss zum Text am
 // Ende von Kapitel 2 passen (game/story.py) und zur Zeichnung an der Tafel neben der Meridian (plan() unten).
 import * as T from '../vendor/three.js';
+import { garden, grown, sprout, twigs } from './garden.js';
 import { cylinder, part, random, strut, toyDrone, weld } from './models.js';
 import { tube } from './nature.js';
 import { furnished, PANE, PANE_HEAD, QUARTERS, quarters } from './quarters.js';
@@ -59,8 +60,29 @@ function fineLeaf(length, width, bend, low, high, what) {
   g.computeVertexNormals(); g.setAttribute('color', new T.Float32BufferAttribute(c, 3)); g.setAttribute('aLeaf', new T.Float32BufferAttribute(at, 3)); g.deleteAttribute('uv');
   return g.toNonIndexed();
 }
+/** Eine Frucht am Stiel, oben mit Kelch */
+const hung = (at, r, color, drop) => [mark(part(berry(r), color, { at: [at.x, at.y - drop - r, at.z], scale: [1, 0.93, 1] }), 'fruit'), tube([V(at.x, at.y, at.z), V(at.x + 0.004, at.y - drop * 0.5, at.z), V(at.x, at.y - drop - r * 0.10, at.z)], 0.0030, 0.0036, '#4a6a26', '#5d7a2c', 6, 5),
+  ...around(5, (s, c, a) => [leaf(r * 0.95, r * 0.42, 1.7, '#35591c', '#5d7a2c').rotateX(1.25).rotateY(a).translate(at.x, at.y - drop - r * 0.12, at.z)])];
+/** Abfotografierte Pflanzen, siehe garden.js. Tomaten ranken am Stab */
+const SPROUTS = { salad: ['salad1', 'salad2', 'salad3', 'salad2'], fern: ['fern1', 'fern3', 'fern2', 'fern4'], tomato: ['tomato1', 'tomato2', 'tomato3'], '#e85a8a': ['pink1', 'pink2', 'pink3'], '#8a6ae0': ['purple1', 'purple2', 'purple3'], '#e8a03a': ['orange1', 'orange3', 'orange2'] };
+let row = 0;
+function scanned(kind, rnd) {
+  const list = SPROUTS[kind], n = ++row, one = (i, x, z, size) => sprout(list[(n + i) % list.length]).scale(size, size, size).rotateY(rnd() * TAU).translate(x, 0, z);
+  if (kind === 'salad') return [one(0, 0, 0, 0.92), one(1, 0.10, 0.09, 0.55), sprout('low2').scale(0.6, 0.6, 0.6).rotateY(n).translate(-0.12, 0, 0.09)];
+  if (kind === 'fern') return [one(0, 0, 0, 0.95), sprout('low2').scale(0.7, 0.7, 0.7).rotateY(n).translate(0.10, 0, 0.10)];
+  if (kind !== 'tomato') return [one(0, 0, 0, 1), one(1, 0.09, 0.07, 0.85), one(2, -0.09, 0.06, 0.8), one(3, 0.01, -0.10, 0.8)];
+  const p = [];
+  for (let k = 0; k < 3; k++) {
+    const x = Math.cos(k * 2.1) * 0.075, z = Math.sin(k * 2.1) * 0.075, g = one(k, 0, 0, 1);
+    p.push(tube([V(x + 0.012, -0.01, z), V(x + 0.012, 0.31, z), V(x + 0.012, 0.62, z)], 0.0042, 0.0036, '#7a6238', '#8f7646', 8, 7));
+    for (const at of twigs(g, 3, 0.12, 0.42)) { const s = 0.021 + 0.006 * rnd(); p.push(...hung(at.multiply(V(0.55, 1, 0.55)), s, rnd() < 0.72 ? '#c9260f' : rnd() < 0.5 ? '#d9781e' : '#7d9a34', 0.018).map((q) => q.translate(x, 0, z))); }
+    p.push(g.translate(x, 0, z));
+  }
+  return p;
+}
 /** Pflanzen für den Garten. Jede ist erkennbar etwas: Salat, Farn, Tomate, Mais, Blume */
 function plant(kind, rnd) {
+  if (fine && grown() && kind !== 'corn') return scanned(kind, rnd);
   const p = [], blades = (n, length, width, bend, lean, low, high, y = 0) => { for (let i = 0; i < n; i++) p.push(leaf(length * (0.8 + rnd() * 0.4), width, bend, low, high, kind === 'fern' ? 'fern' : 'plain').rotateX(lean * (0.6 + 0.8 * i / n)).rotateY(i * 2.39996 + rnd() * 0.4).translate(0, y, 0)); };
   if (kind === 'salad') blades(16, 0.17, 0.12, 1.5, 0.75, '#2f6a1c', '#9fd04a');
   else if (kind === 'fern') blades(13, 0.42, 0.075, 1.9, 0.5, '#1d5a26', '#5fb04a');
@@ -76,6 +98,7 @@ function plant(kind, rnd) {
 }
 /** Ein kleiner Orangenbaum: Stamm, Äste und viele einzelne Blätter */
 function tree(rnd) {
+  if (fine && grown()) { const g = sprout('tree'); return [g, ...twigs(g, 11, 0.50, 0.92).flatMap((at) => hung(at.multiplyScalar(0.96), 0.034, '#f08a1c', 0.035))]; }
   const p = [tube([V(0, 0, 0), V(0.03, 0.18, 0.01), V(-0.01, 0.36, 0), V(0.02, 0.52, 0.01)], 0.045, 0.026, '#4a3423', '#7a5a3a', ...(fine ? [24, 24] : [8, 9]))].map((g) => mark(g, 'bark')), tips = [];
   for (let i = 0; i < 7; i++) { const a = i * 2.4, o = 0.20 + rnd() * 0.12, y = 0.60 + (i % 3) * 0.09, to = V(Math.cos(a) * o, y, Math.sin(a) * o); p.push(mark(tube([V(0, 0.34 + i * 0.025, 0), V(to.x * 0.45, 0.48 + i * 0.02, to.z * 0.45), to], 0.018, 0.007, '#5a4028', '#7a5a3a', ...(fine ? [14, 12] : [5, 5])), 'bark')); tips.push(to); }
   tips.push(V(0.02, 0.84, 0));
@@ -329,13 +352,22 @@ export class Station {
         roughnessFactor = mix(roughnessFactor, 0.80, pale); metalnessFactor *= 1.0 - 0.8 * pale;
         nw = normalize(nw + vec3(0.0, wall * rivet * 0.18, 0.0));
         for (int i = 0; i < 2; i++) if (uWeld[i].w > 0.0) { vec3 to = uWeld[i].xyz - vPart; float far = dot(to, to); totalEmissiveRadiance += (diffuseColor.rgb + 0.04) * vec3(1.0, 0.78, 0.52) * uWeld[i].w * (0.25 + 0.75 * max(0.0, dot(nw, to * inversesqrt(far + 1e-6)))) * 0.10 / (far + 0.012); } }` });   // hier wird gerade geschweißt
-    const leaves = sea(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, side: T.DoubleSide }), { thin: '0.10', silt: '0.0', skin: '', caustics: '0.5',
-      vertexHead: `${LAND.vertexHead}\n#ifdef RICH\nattribute vec3 aLeaf; varying vec3 vLeaf;\n#endif`, vertex: `${LAND.vertex}\n#ifdef RICH\nvLeaf = aLeaf;\n#endif`, fragmentHead: `${LAND.fragmentHead}\n#ifdef RICH\nvarying vec3 vLeaf;\n#endif`,
+    const leaves = sea(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, side: T.DoubleSide }), { thin: '0.10', silt: '0.0', skin: '', caustics: '0.5', uniforms: { ...this.look, ...garden },
+      vertexHead: `${LAND.vertexHead}\n#ifdef RICH\nattribute vec3 aLeaf; varying vec3 vLeaf;\n#endif`, vertex: `${LAND.vertex}\n#ifdef RICH\nvLeaf = aLeaf;\n#endif`, fragmentHead: `${LAND.fragmentHead}\n#ifdef RICH\nvarying vec3 vLeaf; uniform mediump sampler2DArray tGarden;\n#endif`,
       fragment: /* glsl */`
       #ifdef RICH
       { // Echtes Grün: Mittelrippe, Adern, gezackter Rand, Flecken; das Licht scheint durch das Blatt
         int what = int(vLeaf.z + 0.01); float seed = fract(vLeaf.z) * 12.0, e = abs(vLeaf.x), t = vLeaf.y, spots = texture2D(tRock, vPart.xz * 3.1 + vPart.y * 2.3).a, fine_ = texture2D(tRock, vPart.xy * 11.0 + vPart.z * 9.0).a; vec3 v = normalize(cameraPosition - vWorld);
-        if (what < 5) {
+        if (what >= 10) {   // abfotografiert: Farbe und Umriss aus dem Bild, dazu Wölbung aus der Helligkeit und Licht, das durch das Blatt scheint
+          float sheet = float(what - 10); bool wood = what == 11; vec4 c = texture(tGarden, vec3(vLeaf.xy, sheet));
+          if (!wood && c.a < 0.42) discard;
+          vec3 g = c.rgb; float l = dot(g, vec3(0.3, 0.6, 0.1)), high = dot(texture(tGarden, vec3(vLeaf.xy + vec2(0.0016, 0.0), sheet)).rgb, vec3(0.3, 0.6, 0.1)) - l, up = dot(texture(tGarden, vec3(vLeaf.xy + vec2(0.0, 0.0016), sheet)).rgb, vec3(0.3, 0.6, 0.1)) - l;
+          vec3 px = dFdx(vWorld), py = dFdy(vWorld); vec2 ux = dFdx(vLeaf.xy), uy = dFdy(vLeaf.xy); vec3 t1 = normalize(px * uy.y - py * ux.y + 1e-9), t2 = normalize(py * ux.x - px * uy.x + 1e-9);
+          nw = normalize(nw - (t1 * high + t2 * up) * (ux.x * uy.y - ux.y * uy.x < 0.0 ? -1.0 : 1.0) * (wood ? 5.0 : 3.0));
+          diffuseColor.rgb = g * (wood ? 0.9 : 0.95); roughnessFactor = wood ? 0.9 : mix(0.52, 0.36, smoothstep(0.02, 0.20, l));
+          float through = pow(clamp(dot(-v, uSunDir) * 0.5 + 0.5, 0.0, 1.0), 2.0);
+          totalEmissiveRadiance += wood ? g * uLit * 0.08 : g * g * vec3(2.4, 2.9, 0.9) * (0.08 + 0.40 * through) + g * vec3(1.0, 0.80, 0.62) * uLit * 0.16;
+        } else if (what < 5) {
           float teeth = what == 1 ? 0.0 : what == 2 ? 0.02 : what == 3 ? 0.03 : 0.10;
           if (what == 1) { float leaflet = abs(fract(t * 19.0 - e * 1.3) - 0.5) * 2.0; if (e > 0.08 && (leaflet > 1.02 - 0.42 * e * e || e > 0.97 - 0.10 * leaflet)) discard; }   // Farn: lauter Fiedern
           else if (e > 1.0 - teeth * abs(fract(t * 17.0 + seed) * 2.0 - 1.0) - teeth * 0.4 * abs(fract(t * 41.0) * 2.0 - 1.0)) discard;
@@ -377,7 +409,7 @@ export class Station {
 
   /** Dieselben Pflanzen noch einmal mit feinen Blättern, erst wenn sie jemand sehen will (siehe polish.js) */
   foliage(ground) {
-    fine = true; nth = 0; const all = [];
+    fine = true; nth = row = 0; const all = [];
     try { for (const [turn, out] of build(ground)) for (const g of out.leaf) { const what = g.userData.what ?? OTHERS.stem, s = this.stamp(g); s.setAttribute('aStep', new T.BufferAttribute(s.attributes.aStep.array.map((v, i) => (i % 3 ? v : turn)), 3)); if (!s.attributes.aLeaf) { const n = s.attributes.position.count, data = new Float32Array(n * 3); for (let i = 0; i < n; i++) data[i * 3 + 2] = what; s.setAttribute('aLeaf', new T.BufferAttribute(data, 3)); } all.push(s); } }
     finally { fine = false; }
     return weld(T.mergeGeometries(all));

@@ -20,6 +20,7 @@ import { Surroundings } from './surroundings.js';
 import { dressed, loadSkins } from './skins.js';
 import { loadForms } from './sculpt.js';
 import { loadModels, polish } from './polish.js';
+import { loadGarden } from './garden.js';
 import { loadQuarters } from './quarters.js';
 import { bakeTextures } from './textures.js';
 import { Visitors } from './visitors.js';
@@ -303,7 +304,7 @@ export class Scene {
    * nebenbei übersetzt hat. Die Stufe gilt dafür nur kurz, danach wird wieder mit der aktuellen gezeichnet.
    */
   async compile(level, scene = this.scene, camera = this.camera, calm = level !== this.level) {
-    if (QUALITY[level].rich) { const [forms] = await Promise.all([loadForms(), loadSkins(this.renderer), loadModels(), loadQuarters(this.renderer)]); this.forms = forms; this.environment.refine(forms, true); if (this.level !== level) this.environment.refine(forms, false); }
+    if (QUALITY[level].rich) { const [forms] = await Promise.all([loadForms(), loadSkins(this.renderer), loadModels(), loadQuarters(this.renderer), loadGarden(this.renderer)]); this.forms = forms; this.environment.refine(forms, true); if (this.level !== level) this.environment.refine(forms, false); }
     const r = this.renderer, q = QUALITY[level], programs = new Set(), objects = [], post = this.post.materials(q);
     const parallel = Boolean(r.extensions.get('KHR_parallel_shader_compile'));
     const sample = this.sample ??= createDrone(0).group;   // Drohnen kommen erst später dazu
