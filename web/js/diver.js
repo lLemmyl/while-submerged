@@ -33,12 +33,19 @@ function watch() {
   x.fillStyle = '#101c17'; x.textAlign = 'center'; x.font = '700 150px "Courier New", monospace'; x.fillText('12.4', 236, 262); x.font = '700 54px "Courier New", monospace'; x.fillText('m', 420, 262); x.fillRect(66, 292, 380, 5); x.font = '700 74px "Courier New", monospace'; x.fillText('07:31', 256, 366); x.font = '700 46px "Courier New", monospace'; x.fillText('9°C', 256, 426); x.fillText('DIVE', 256, 118);
   for (let i = 0; i < 9; i++) x.fillRect(150 + i * 24, 136, 16, i < 6 ? 18 : 5); dial = new T.CanvasTexture(c); dial.colorSpace = T.SRGBColorSpace; dial.anisotropy = 8; return dial;
 }
+/** Aus den eigenen Augen sieht man die Ärmel von ganz nah: Zum Ellenbogen hin sind sie so schlank wie echte, am Handgelenk passen sie an den Handschuh */
+const lean_ = {};
+function lean(name, share) {
+  if (lean_[name]) return lean_[name]; const g = lean_[name] = named(name).clone(), p = g.attributes.position = new T.Float32BufferAttribute(named(name).attributes.position.count * 3, 3), from = named(name).attributes.position; g.userData = { shared: true };
+  for (let i = 0; i < p.count; i++) { const y = from.getY(i), k = share(y); p.setXYZ(i, from.getX(i) * k, y, from.getZ(i) * k); } return g;
+}
+const taper = (y) => T.MathUtils.lerp(0.72, 1, T.MathUtils.smoothstep(-y, 0.018, 0.082));
 function own(arm, cloth) {
   const { shoulder, elbow, wrist, side } = arm;
   const put = (to, g) => { const m = new T.Mesh(g, cloth); m.frustumCulled = false; to.add(m); return m; };
   for (const j of [shoulder, elbow]) for (const m of j.children) if (m.isMesh) m.visible = false;
-  put(shoulder, named('yard-sleeve-upper')); put(elbow, named('yard-sleeve-fore')); arm.glove = put(wrist, glove()); arm.glove.scale.x = side; arm.glove.updateMorphTargets(); arm.glove.morphTargetInfluences = MOODS.map((_, i) => Number(!i));
-  if (side > 0) { const w = put(elbow, named('yard-dive-watch')), face = new T.Mesh(new T.CircleGeometry(0.0105, 48), new T.MeshPhysicalMaterial({ map: watch(), roughness: 0.55, clearcoat: 1, clearcoatRoughness: 0.06, envMapIntensity: 1.5 })); face.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(new T.Vector3(0, -1, 0), new T.Vector3(0, 0, -1), new T.Vector3(1, 0, 0))); face.position.set(0.0162 + 0.00705, -0.0560, 0); face.frustumCulled = false; w.add(face); }
+  put(shoulder, lean('yard-sleeve-upper', () => 0.74)); put(elbow, lean('yard-sleeve-fore', taper)); arm.glove = put(wrist, glove()); arm.glove.scale.x = side; arm.glove.updateMorphTargets(); arm.glove.morphTargetInfluences = MOODS.map((_, i) => Number(!i));
+  if (side > 0) { const w = put(elbow, lean('yard-dive-watch', () => taper(-0.056))), face = new T.Mesh(new T.CircleGeometry(0.0105, 48), new T.MeshPhysicalMaterial({ map: watch(), roughness: 0.55, clearcoat: 1, clearcoatRoughness: 0.06, envMapIntensity: 1.5 })); face.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(new T.Vector3(0, -1, 0), new T.Vector3(0, 0, -1), new T.Vector3(1, 0, 0))); face.position.set((0.0162 + 0.00705) * taper(-0.056) + 0.0001, -0.0560, 0); face.frustumCulled = false; w.add(face); }
 }
 /** boots: Füßlinge statt Flossen, die gibt es nur auf der Stufe „Tiefsee“ */
 export function createDiver({ whole = false, boots = false, mine = false, dress = (m) => m } = {}) {

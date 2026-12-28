@@ -46,6 +46,15 @@ export function propeller(hand = 1) {
 const nozzle = (at) => [skin(turned([[0.176, -0.088], [0.186, -0.086], [0.197, -0.060], [0.211, -0.010], [0.217, 0.040], [0.213, 0.068], [0.203, 0.080]], orange, at, 48)),
   skin(turned([[0.203, 0.080], [0.192, 0.077], [0.183, 0.050], [0.179, 0.010], [0.177, -0.040], [0.176, -0.088]], '#3b4549', at, 48))];
 
+/** Ein Rundinstrument am Pult: helles Blatt, Strichkranz, roter Bereich, Zeiger, Messingrand und Schraubenkranz */
+function gauge(cab, [x, y, z], seed) {
+  const lift = (h) => [x - Math.sin(1.07) * h, y + Math.cos(1.07) * h, z], frame = new T.Matrix4().compose(V(x, y, z), new T.Quaternion().setFromEuler(new T.Euler(0, 0, 1.07)), V(1, 1, 1)), on = (g) => cab(g.applyMatrix4(frame)), a0 = 2.2 + seed * 9;
+  cab(part(cylinder(0.0275, 0.0275, 0.0012, 40), '#e6dec6', { at: lift(0.0068), turn: [0, 0, 1.07] })); on(ring(0.0290, 0.0030, brass, [0, 0.0085, 0], flat)); on(ring(0.0325, 0.0016, '#2a2f30', [0, 0.0050, 0], flat));
+  for (let i = 0; i <= 20; i++) { const a = 0.75 + i / 20 * 4.78, long = i % 5 ? 0.0028 : 0.0055, r = 0.0245 - long / 2, red_ = i > 16; on(box(long, 0.0006, i % 5 ? 0.0005 : 0.0010, red_ ? '#b3271c' : '#1d2122', [Math.cos(a) * r, 0.0076, -Math.sin(a) * r], [0, a, 0], 0.0001)); }
+  on(box(0.0230, 0.0007, 0.0013, '#b3271c', [Math.cos(a0) * 0.0075, 0.0089, -Math.sin(a0) * 0.0075], [0, a0, 0], 0.0002)); on(can(0.0026, 0.0030, 0.0022, '#1d2122', [0, 0.0088, 0], [0, 0, 0], 16)); on(box(0.0100, 0.0005, 0.0036, '#54595a', [-0.0085, 0.0076, 0], [0, Math.PI / 2, 0], 0.0001));
+  for (let i = 0; i < 6; i++) on(can(0.0016, 0.0016, 0.0020, '#8d9698', [Math.cos(i * 1.047) * 0.0350, 0.0045, Math.sin(i * 1.047) * 0.0350], [0, 0, 0], 8));
+}
+
 /** Was in der Kabine auf „Tiefsee“ dazukommt: Spanten, Nieten, Kabel mit Schellen, Nähte am Sitz, ein Ventilator, Zettel und eine Thermoskanne */
 function details(cab, soft) {
   const rnd = random(7), at = (x, y, z) => [x, UP + y, z], wall = [[0.445, 0.374], [0.34, 0.350], [0.22, 0.328], [0.10, 0.308]], deep = (r) => { for (let i = 1; i < wall.length; i++) if (r >= wall[i][0]) { const [a, x] = wall[i - 1], [b, y] = wall[i]; return y + (x - y) * Math.min(1, (r - b) / (a - b)); } return 0.306; };
@@ -126,7 +135,7 @@ export function skiff(lean = true, manned = false) {   // manned: Den Menschen a
   for (const s of [-1, 1]) cab(box(0.010, 0.27, 0.026, '#c9b98c', [0.446, UP - 0.02, s * 0.075], [0, 0, 0.18], 0.003)), cab(box(0.30, 0.022, 0.030, '#59625d', [0.52, UP - 0.145, s * 0.175], [0, 0, 0.06], 0.008)), cab(strut([0.42, UP - 0.30, s * 0.12], [0.44, UP - 0.22, s * 0.12], 0.014, steel, 8));
   // Das Pult bleibt ganz unter der Kuppel (innen 0,44 um x = 0,505) und steht auf zwei Streben
   cab(box(0.11, 0.12, 0.34, '#39443f', [0.700, UP - 0.225, 0], [0, 0, -0.5], 0.018)); cab(box(0.018, 0.108, 0.31, '#20282a', [0.652, UP - 0.199, 0], [0, 0, -0.5], 0.006)); for (const z of [-0.09, 0.09]) cab(strut([0.690, UP - 0.275, z], [0.430, UP - 0.315, z], 0.012, steel, 8));
-  for (const z of [-0.10, 0, 0.10]) { cab(part(cylinder(0.032, 0.032, 0.012, 24), '#a88a4a', { at: [0.661, UP - 0.172, z], turn: [0, 0, 1.07] })); light.push(part(cylinder(0.025, 0.025, 0.014, 20), '#ffd59a', { at: [0.6605, UP - 0.171, z], turn: [0, 0, 1.07] })); }
+  for (const z of [-0.10, 0, 0.10]) { cab(part(cylinder(0.032, 0.032, 0.012, 24), '#a88a4a', { at: [0.661, UP - 0.172, z], turn: [0, 0, 1.07] })); if (manned) { gauge(cab, [0.661, UP - 0.172, z], z); continue; } light.push(part(cylinder(0.025, 0.025, 0.014, 20), '#ffd59a', { at: [0.6605, UP - 0.171, z], turn: [0, 0, 1.07] })); }
   for (let i = 0; i < 7; i++) cab(can(0.008, 0.008, 0.016, [red, cream, cream, '#7fae6a', cream, orange, cream][i], [0.630, UP - 0.228, -0.12 + i * 0.04], [0, 0, 1.07], 10));
   for (const z of [-0.19, 0.19]) cab(strut([0.62, UP - 0.25, z], [0.60, UP - 0.08, z], 0.011, steel, 8)), cab(ball(0.024, red, [0.60, UP - 0.07, z])), cab(can(0.026, 0.032, 0.030, '#14191b', [0.62, UP - 0.24, z], [0, 0, 0], 14));
   light.push(part(new T.SphereGeometry(0.026, 12, 8), '#ffe7bd', { at: [0.42, UP + 0.325, 0] })); cab(can(0.034, 0.040, 0.022, '#59625d', [0.41, UP + 0.350, 0], [0, 0, 0], 16));

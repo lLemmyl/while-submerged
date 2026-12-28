@@ -1207,7 +1207,7 @@ function showMissions() {
     ...(list[0] <= now ? [el('div', { className: 'story' }, drawing(game.missions[list[0]].picture), el('p', { textContent: game.missions[list[0]].story }),
       ...(done === list.length ? [el('b', { className: 'stamp', textContent: tr('Kapitel geschafft', 'Chapter done') })] : []))] : []),
     ...(list[0] === 0 ? [el('button', { type: 'button', className: 'again', textContent: `${tr('Noch einmal ansehen', 'Watch again')}: ${tr('Wie alles begann', 'How it all began')}`, onclick: () => { box.close(); opening(true); } })] : []),
-    ...(state.mission >= game.missions.findIndex((m) => m.key === 'counting') && list.some((i) => game.missions[i].key === 'counting') && scene.level === 'beyond' ? [el('button', { type: 'button', className: 'again', textContent: `${tr('Noch einmal ansehen', 'Watch again')}: ${tr('Der Umzug', 'Moving in')}`, onclick: () => { box.close(); guard(voyage)(true); } })] : []),
+    ...(state.mission >= game.missions.findIndex((m) => m.key === 'counting') && list.some((i) => game.missions[i].key === 'counting') ? [el('button', { type: 'button', className: 'again', textContent: `${tr('Noch einmal ansehen', 'Watch again')}: ${tr('Der Umzug', 'Moving in')}`, onclick: () => { box.close(); guard(voyage)(true); } })] : []),
     ...['surface', 'station'].filter((key) => state[key === 'surface' ? 'won' : 'station'] !== null && list.some((i) => game.missions[i].key === key)).map((key) => el('button', { type: 'button', className: 'again',
       textContent: `${tr('Noch einmal ansehen', 'Watch again')}: ${game.endings[key][1]}`, onclick: () => { box.close(); finale(key, true); } })),
     el('ul', {}, ...list.map((i) => {

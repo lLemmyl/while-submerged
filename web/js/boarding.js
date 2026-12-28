@@ -57,9 +57,9 @@ const picture = async (url, srgb, renderer) => {
 
 export class Boarding {
   static SETS = ['lock', 'parts', 'corridor'];
-  static async load(renderer, base = '/rich/') {
-    const answer = await fetch(`${base}move.json`); if (!answer.ok) return null;
-    const index = await answer.json(); if (!this.SETS.every((name) => index.skins[name])) return null;
+  /** Die großen Bilder gibt es nur mit dem Bildpaket. Sonst nimmt der Film die kleinen, die im Spiel liegen (richpack/boarding_small.py) */
+  static async load(renderer, base = rich.on ? '/rich/' : '/move/') {
+    const answer = await fetch(`${base}move.json`), index = answer.ok ? await answer.json() : null; if (!index || !this.SETS.every((name) => index.skins[name])) return base === '/move/' ? null : this.load(renderer, '/move/');
     const film = new this(renderer, base, index); await Promise.all(this.SETS.map((name) => film.fetch(name))); film.dress(); return film;
   }
 
