@@ -901,7 +901,7 @@ function drawBoat(fresh) {
   if (small === document.documentElement.classList.contains('skiff') || moving) return;
   if (fresh || view !== 'play' || document.hidden) return void dress(small);
   moving = true;
-  leave().then((stay) => (stay ? dress(inSkiff()) : move(inSkiff(), { calm: $('#still').checked, sound: { off: () => sound.dark(), on: (pitch) => sound.light(pitch) } }))).finally(() => { moving = false; refit(); });
+  leave().then((stay) => (stay ? dress(inSkiff()) : !inSkiff() && game.story ? voyage() : move(inSkiff(), { calm: $('#still').checked, sound: { off: () => sound.dark(), on: (pitch) => sound.light(pitch) } }))).finally(() => { moving = false; refit(); });
 }
 /** Erst die Belohnung zu Ende zeigen, dann das Licht aus. Wer inzwischen im Hauptmenü ist, zieht ohne Umstände um */
 async function leave() {
@@ -1207,6 +1207,7 @@ function showMissions() {
     ...(list[0] <= now ? [el('div', { className: 'story' }, drawing(game.missions[list[0]].picture), el('p', { textContent: game.missions[list[0]].story }),
       ...(done === list.length ? [el('b', { className: 'stamp', textContent: tr('Kapitel geschafft', 'Chapter done') })] : []))] : []),
     ...(list[0] === 0 ? [el('button', { type: 'button', className: 'again', textContent: `${tr('Noch einmal ansehen', 'Watch again')}: ${tr('Wie alles begann', 'How it all began')}`, onclick: () => { box.close(); opening(true); } })] : []),
+    ...(state.mission >= game.missions.findIndex((m) => m.key === 'counting') && list.some((i) => game.missions[i].key === 'counting') && scene.level === 'beyond' ? [el('button', { type: 'button', className: 'again', textContent: `${tr('Noch einmal ansehen', 'Watch again')}: ${tr('Der Umzug', 'Moving in')}`, onclick: () => { box.close(); guard(voyage)(true); } })] : []),
     ...['surface', 'station'].filter((key) => state[key === 'surface' ? 'won' : 'station'] !== null && list.some((i) => game.missions[i].key === key)).map((key) => el('button', { type: 'button', className: 'again',
       textContent: `${tr('Noch einmal ansehen', 'Watch again')}: ${game.endings[key][1]}`, onclick: () => { box.close(); finale(key, true); } })),
     el('ul', {}, ...list.map((i) => {
@@ -2296,6 +2297,49 @@ const opening = guard(async (again = false) => {
   }
 });
 
+/** Tag 9: der Umzug in die Meridian mit eigenen Augen. Erst hinüber (crossing.js), dann hinein (boarding.js), am Ende gehen am neuen Pult die Lichter an.
+    Fehlen die Bilder dafür, gehen wie früher nur kurz die Lichter aus und wieder an */
+const moveTexts = () => ({
+  leave: tr('Tag 9. Im kleinen Boot fällt schon wieder der Strom aus.', 'Day 9. The power in the small boat is failing again.'),
+  over: tr('Drüben liegt die Meridian. Dort ist Platz für alles, was noch kommt.', 'The Meridian lies just over there. She has room for everything still to come.'),
+  hatch: tr('Das Rad klemmt. Dann gibt es nach.', 'The wheel sticks. Then it gives.'),
+  pump: tr('Die Pumpe hustet zweimal. Dann läuft sie.', 'The pump coughs twice. Then it runs.'),
+  hall: tr('Kein Licht. Es riecht nach Öl und Salz.', 'No light. It smells of oil and salt.'),
+  bunks: tr('Die Kojen sind noch gemacht.', 'The bunks are still made.'),
+  study: tr('Auf dem Schreibtisch liegt alles so, wie es war.', 'Everything on the desk lies just as it was left.'),
+  power: tr('Der Hauptschalter.', 'The main switch.'),
+  home: tr('Hier ziehst du ein.', 'This is where you move in.') });
+const voyage = async (again = false) => {
+  const plain = () => move(inSkiff(), { calm: $('#still').checked, sound: { off: () => sound.dark(), on: (pitch) => sound.light(pitch) } });
+  if (view === 'ending' || !scene.ready) return again ? undefined : plain();
+  const before = view, box = $('#prologue'), line = box.querySelector('p'), veil = box.querySelector('.veil'), calm = scene.reduced; let skipped = false, there = false;
+  $('#skip').onclick = () => { skipped = true; };
+  for (const id of ['#upgrades', '#coach', '#handbook']) sheet(id, false);
+  tour.end(true);
+  line.textContent = moveTexts().leave; line.classList.remove('on'); box.querySelector('.years').classList.remove('on');
+  veil.classList.add('soft'); veil.style.opacity = 0; box.classList.toggle('stills', calm); box.hidden = false; show('ending'); $('#skip').focus();
+  await pause(30); veil.style.opacity = 1; await pause(450); veil.classList.remove('soft'); line.classList.add('on');
+  const tape = sound.film('berth').catch(() => null);
+  try {
+    there = await Promise.race([scene.prepareMove().catch(() => false), (async () => { while (!skipped) await pause(60); return null; })()]);
+    if (there && !skipped) {
+      const [{ AT, SAID, STILLS }, { LEG }] = await Promise.all([import('./boarding.js'), import('./crossing.js')]), words = moveTexts(), texts = Object.entries(SAID).map(([key, [from, to]]) => [from, to, words[key]]), reel = await tape, all = LEG.end + AT.end, near = (s, at, half) => Math.max(0, 1 - Math.abs(s - at) / half), stride = strides(), EACH = 3.2;
+      let s = calm ? STILLS[0] : 0.01, shown = 0;
+      await animate(1e9, () => {
+        const dt = stride(); if (calm) { shown += dt; s = STILLS[Math.min(STILLS.length - 1, Math.floor(shown / EACH))]; } else s = Math.min(all, s + dt);
+        if (s < LEG.end) { if (scene.crossing) scene.crossing.s = s; } else { if (scene.crossing) scene.enter(); scene.age = s - LEG.end; }
+        reel?.follow(s); const part = shown % EACH;
+        veil.style.opacity = (calm ? Math.max(0, 1 - part / 0.7, 1 - (EACH - part) / 0.7) : Math.max(1 - s / 1.2, near(s, LEG.end, 0.34) * 1.3, near(s, all, 1.5) * 1.1)).toFixed(3);
+        const text = calm ? texts.findLast(([at]) => at <= s + 1.5) : texts.find(([at, to]) => s >= at && s < to); line.classList.toggle('on', Boolean(text) && (!calm || (part > 0.5 && part < EACH - 0.6))); if (text && line.textContent !== text[2]) line.textContent = text[2];
+      }, () => skipped || (calm ? shown >= STILLS.length * EACH : s >= all));
+    }
+  } finally {
+    veil.style.opacity = 1; await pause(60); await tape; if (sound.reel) sound.filmed(skipped); scene.endMove(); line.classList.remove('on'); show(before);
+    if (!again) { const on = move(inSkiff(), { calm, sound: { off: () => sound.dark(), on: (pitch) => sound.light(pitch) }, dark: true }); await pause(40); box.hidden = true; await on; }
+    else { veil.classList.add('soft'); veil.style.opacity = 0; await pause(450); veil.classList.remove('soft'); box.hidden = true; }
+  }
+};
+
 /** Hinein ins Spiel. Ein ganz neues beginnt mit dem Film. Ist die Grafik noch nicht so weit, geht es damit los, sobald sie bereit ist */
 const dive = () => { dive.soon = untouched() && !scene.ready; if (dive.soon) show('menu'); else if (untouched()) opening(); else show('play'); };
 
@@ -2583,7 +2627,7 @@ function buildDeveloper() {
       ...Object.fromEntries(['nodule', 'ore', 'crystal', 'data', 'relic', 'pearl', 'coin', 'alloy', 'glass', 'circuit', 'engine', 'module'].map((item) => [`gain ${item}`, () => sound.gain(item)])),
       arrive: () => { for (let i = 0; i < 6; i++) setTimeout(() => sound.arrive(i / 6, i === 5), i * 75); }, mission: () => sound.mission(), 'mission section': () => sound.mission('section'), 'mission smart': () => sound.mission('smart') },
     scenes: {
-      [tr('Anfang', 'Opening')]: () => opening(true), [tr('Auftauchen', 'Surfacing')]: () => finale('surface'), [tr('Station', 'Station')]: () => finale('station'),
+      [tr('Anfang', 'Opening')]: () => opening(true), [tr('Umzug', 'Moving in')]: () => voyage(true), [tr('Auftauchen', 'Surfacing')]: () => finale('surface'), [tr('Station', 'Station')]: () => finale('station'),
       [tr('Logbuch und Erklärung', 'Logbook and explanation')]: act(() => { seen.drop('log:'); openNews(state.mission ?? 0, true); }),
       [tr('Einführung', 'Introduction')]: act(() => startTour(true)),
       [tr('Geht auch so', 'Another way')]: act(() => showBetter(mission().better ? mission() : game.missions.find((m) => m.better))),

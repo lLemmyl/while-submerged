@@ -527,7 +527,7 @@ export class Scene {
     }
     if (this.surface) this.ascent.film(this.surface, z, w / h, this.camera.position, vector);
     const yard = this.assembly?.film(z, w / h, this.camera.position, vector) ?? 0;   // der Bau der Station: ebenso
-    const film = this.prologue?.active ? this.prologue.film(z, w / h, this.camera.position, vector) : 0;   // 1: Der Film bestimmt den Blick, 0: wieder wie immer
+    const film = this.crossing ? this.crossing.film(z, w / h, this.camera.position, vector) : this.prologue?.active ? this.prologue.film(z, w / h, this.camera.position, vector) : 0;   // 1: Der Film bestimmt den Blick, 0: wieder wie immer
     if (free) { this.lens.clear(this.camera.position, dt, vector); this.aside = null; }
     else if (this.surface < 2.4 && !film) {   // um Felsen herum, aber weich, damit es beim Drehen nie ruckt
       const p = this.camera.position, raw = p.toArray();
@@ -544,7 +544,7 @@ export class Scene {
     this.camera.setViewOffset(w, h, w / 2 - this.middle[0] - e * w * clamp(0.13 + (1366 - w) * 0.00022, 0.13, 0.24), h / 2 - this.middle[1], w, h);
     if (this.mode === 'play' && !(e > 0.01 || v > 0.01 || g > 0.01 || film)) this.lens.follow(); else this.lens.hold = null;
     const close = free ? 1 - T.MathUtils.smoothstep(this.lens.sharp / this.far, 0.35, 0.85) : 0;   // je näher man etwas ist, desto mehr zählt nur noch das
-    this.shut = damp(this.shut ?? 0, close, 4, dt); this.camera.near = 0.5 - Math.max(0.44 * this.shut, 0.3 * yard); this.camera.updateProjectionMatrix();
+    this.shut = damp(this.shut ?? 0, close, 4, dt); this.camera.near = this.crossing ? 0.03 : 0.5 - Math.max(0.44 * this.shut, 0.3 * yard); this.camera.updateProjectionMatrix();
     this.scene.fog.density = (0.4 / (Math.max(d, this.framed * (this.far ?? 0) * 0.6) + 5)) * (1 - e) + e * 0.030 / z;
     if (QUALITY[this.level]?.rich) this.scene.fog.density *= 1.22;   // echtes Meer ist nie so klar wie Luft
     if (this.surface) this.scene.fog.density = T.MathUtils.lerp(this.scene.fog.density, 0.024 / z, T.MathUtils.smoothstep(this.surface, 0, 2));
@@ -736,6 +736,7 @@ export class Scene {
     const step = Math.min(dt, 0.05);
     uniforms.uTime.value += step;
     const time = uniforms.uTime.value;
+    this.crossing?.advance(dt);
     if (this.prologue?.active) this.prologue.advance(dt);   // in echter Zeit, damit Ton und Texte auch auf langsamen Rechnern passen
     if (this.above) {   // über Wasser: nur diese eine Szene, der Meeresgrund wartet
       this.age += step;
@@ -781,6 +782,7 @@ export class Scene {
     }
     this.environment.still = this.reduced;
     if (this.prologue?.active) this.prologue.update(step, scale, time);
+    this.crossing?.update(step, scale, time);
     this.environment.visit = this.visit > 0.002 ? this.visit : 0;
     if (hidden) return;
     if (this.studio) this.studio.frame(step, time); else this.draw();
@@ -885,6 +887,18 @@ export class Scene {
     this.environment.parade = null;
     this.restage(this.sea ?? 0);
   }
+
+  /** Der Umzug an Tag 9: erst hinüber schwimmen (crossing.js), dann hinein (boarding.js). Ohne die Bilder dafür gibt es ihn nicht */
+  async prepareMove() {
+    const [{ Crossing }, { Boarding }] = await Promise.all([import('./crossing.js'), import('./boarding.js')]);
+    this.boarding ??= await Boarding.load(this.renderer).catch(() => null); if (!this.boarding) return false;
+    if (this.environment.meridian.chapter !== CHAPTERS.indexOf('counting')) this.rewind('counting');
+    this.crossing = new Crossing(this); this.crossing.film(1, 16 / 9, new T.Vector3(), new T.Vector3());
+    await this.compile(this.level); await this.compile(this.level, this.boarding.scene, this.boarding.camera); return true;
+  }
+  /** Die Luke ist offen: ab jetzt spielt es drinnen */
+  enter() { this.crossing?.end(); this.crossing = null; this.above = this.boarding; this.age = 0; }
+  endMove() { this.crossing?.end(); this.crossing = null; if (this.above === this.boarding) this.above = null; this.boarding?.done(); this.boarding = null; this.resume(); }
 
   /** Der Bau der Station am Ende von Kapitel 2, siehe assembly.js. Er endet genau auf der Kamera, mit der man sie auch sonst ansieht */
   async prepareAssembly() {
