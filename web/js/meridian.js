@@ -753,6 +753,12 @@ export class Meridian {
   }
   young(meshes) { for (const mesh of meshes) { mesh.removeFromParent(); mesh.geometry.dispose(); mesh.material.dispose(); } this.build(this.after); }
 
+  /** Wo ein Punkt des eigenen Boots liegt, solange es neben dem Feld im Sand steht, im Maß der Umgebung */
+  aboard(x, y, z) {
+    const thing = THINGS.find(({ make }) => make === skiff); this.shapes(thing);
+    return V(x, y, z).applyMatrix4(new T.Matrix4().makeRotationFromEuler(new T.Euler(LEAN[0], 0, LEAN[1])).setPosition(0, -0.05, 0)).applyAxisAngle(V(0, 1, 0), thing.turn).add(V(...thing.root));
+  }
+
   /** Das eigene Boot als bewegliche Gruppe. home: sein Platz, lean: wie es dort liegt */
   loose() {
     const thing = THINGS.find(({ make }) => make === skiff), [x, , z] = this.shapes(thing) && thing.root, group = new T.Group(), lamps = this.materials.light.clone(), glow = { value: 0 }, crash = { value: 0 }, coat = hide(crash);

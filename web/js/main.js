@@ -2329,7 +2329,7 @@ const voyage = async (again = false) => {
         const dt = stride(); if (calm) { shown += dt; s = STILLS[Math.min(STILLS.length - 1, Math.floor(shown / EACH))]; } else s = Math.min(all, s + dt);
         if (s < LEG.end) { if (scene.crossing) scene.crossing.s = s; } else { if (scene.crossing) scene.enter(); scene.age = s - LEG.end; }
         reel?.follow(s); const part = shown % EACH;
-        veil.style.opacity = (calm ? Math.max(0, 1 - part / 0.7, 1 - (EACH - part) / 0.7) : Math.max(1 - s / 1.2, near(s, LEG.end, 0.34) * 1.3, near(s, all, 1.5) * 1.1)).toFixed(3);
+        veil.style.opacity = (calm ? Math.max(0, 1 - part / 0.7, 1 - (EACH - part) / 0.7) : Math.max(1 - s / 1.2, near(s, LEG.rise, 0.30) * 1.2, near(s, LEG.end, 0.34) * 1.3, near(s, all, 1.5) * 1.1)).toFixed(3);
         const text = calm ? texts.findLast(([at]) => at <= s + 1.5) : texts.find(([at, to]) => s >= at && s < to); line.classList.toggle('on', Boolean(text) && (!calm || (part > 0.5 && part < EACH - 0.6))); if (text && line.textContent !== text[2]) line.textContent = text[2];
       }, () => skipped || (calm ? shown >= STILLS.length * EACH : s >= all));
     }

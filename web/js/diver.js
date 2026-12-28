@@ -19,8 +19,29 @@ const GLASS = /* glsl */`
     vec3 sky_ = waterColor(normalize(vec3(up_.x, abs(up_.y) * 0.8 + 0.12, up_.z))) * (1.1 + 1.5 * smoothstep(0.0, 0.8, up_.y)); float glow_ = smoothstep(0.004, 0.034, vStick.y - 0.052 + 0.25 * vStick.x);
     diffuseColor = vec4(vec3(0.02, 0.05, 0.055), 0.40 + 0.40 * f_ + 0.10 * haze_ + 0.20 * glow_); metalnessFactor = 0.0; roughnessFactor = 0.10; totalEmissiveRadiance = sky_ * (0.16 + 0.75 * f_ + 0.62 * glow_ + 0.05 * haze_) * uDim; }
   #endif`;
+/** Deine eigenen Hände, wenn der Film mit deinen Augen schaut: Finger, die sich krümmen, feine Ärmel, links der Tauchcomputer. Siehe richpack/hands.py */
+const MOODS = ['rest', 'grip', 'flat'], CENTRE = { old: [0.022, 0.012], open: [0.030, 0.008], rest: [0.032, 0.012], grip: [0.0409, 0.0136], flat: [0.034, 0.0065] };   // wie weit vor dem Handgelenk und vor der Handfläche das liegt, was sie anfasst
+let glove_ = null, dial = null;
+function glove() {
+  if (glove_) return glove_; const open = named('yard-hand-open'), g = glove_ = new T.BufferGeometry(); for (const [k, a] of Object.entries(open.attributes)) g.setAttribute(k, a); g.setIndex(open.index); g.boundingSphere = open.boundingSphere; g.userData.shared = true;
+  const less = (a, b, scale) => { const out = new Float32Array(a.count * 3); for (let i = 0; i < a.count; i++) { out[i * 3] = a.getX(i) - b.getX(i); out[i * 3 + 1] = a.getY(i) - b.getY(i); out[i * 3 + 2] = a.getZ(i) - b.getZ(i); } return new T.Float32BufferAttribute(out, 3); }, all = MOODS.map((m) => named(`yard-hand-${m}`));
+  g.morphTargetsRelative = true; g.morphAttributes.position = all.map((q) => less(q.attributes.position, open.attributes.position)); g.morphAttributes.normal = all.map((q) => less(q.attributes.normal, open.attributes.normal)); return g;
+}
+/** Die Anzeige: Tiefe groß, darunter Zeit und Wassertemperatur, wie auf einem Flüssigkristall */
+function watch() {
+  if (dial) return dial; const c = document.createElement('canvas'); c.width = c.height = 512; const x = c.getContext('2d'); x.fillStyle = '#0d1a18'; x.fillRect(0, 0, 512, 512); const g = x.createRadialGradient(230, 210, 20, 256, 256, 260); g.addColorStop(0, '#9fb8a0'); g.addColorStop(1, '#6f8a76'); x.fillStyle = g; x.beginPath(); x.arc(256, 256, 232, 0, 7); x.fill();
+  x.fillStyle = '#101c17'; x.textAlign = 'center'; x.font = '700 150px "Courier New", monospace'; x.fillText('12.4', 236, 262); x.font = '700 54px "Courier New", monospace'; x.fillText('m', 420, 262); x.fillRect(66, 292, 380, 5); x.font = '700 74px "Courier New", monospace'; x.fillText('07:31', 256, 366); x.font = '700 46px "Courier New", monospace'; x.fillText('9°C', 256, 426); x.fillText('DIVE', 256, 118);
+  for (let i = 0; i < 9; i++) x.fillRect(150 + i * 24, 136, 16, i < 6 ? 18 : 5); dial = new T.CanvasTexture(c); dial.colorSpace = T.SRGBColorSpace; dial.anisotropy = 8; return dial;
+}
+function own(arm, cloth) {
+  const { shoulder, elbow, wrist, side } = arm;
+  const put = (to, g) => { const m = new T.Mesh(g, cloth); m.frustumCulled = false; to.add(m); return m; };
+  for (const j of [shoulder, elbow]) for (const m of j.children) if (m.isMesh) m.visible = false;
+  put(shoulder, named('yard-sleeve-upper')); put(elbow, named('yard-sleeve-fore')); arm.glove = put(wrist, glove()); arm.glove.scale.x = side; arm.glove.updateMorphTargets(); arm.glove.morphTargetInfluences = MOODS.map((_, i) => Number(!i));
+  if (side > 0) { const w = put(elbow, named('yard-dive-watch')), face = new T.Mesh(new T.CircleGeometry(0.0105, 48), new T.MeshPhysicalMaterial({ map: watch(), roughness: 0.55, clearcoat: 1, clearcoatRoughness: 0.06, envMapIntensity: 1.5 })); face.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(new T.Vector3(0, -1, 0), new T.Vector3(0, 0, -1), new T.Vector3(1, 0, 0))); face.position.set(0.0162 + 0.00705, -0.0560, 0); face.frustumCulled = false; w.add(face); }
+}
 /** boots: Füßlinge statt Flossen, die gibt es nur auf der Stufe „Tiefsee“ */
-export function createDiver({ whole = false, boots = false, dress = (m) => m } = {}) {
+export function createDiver({ whole = false, boots = false, mine = false, dress = (m) => m } = {}) {
   const cloth = dress(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.05 })), glass = seaMaterial(new T.MeshStandardMaterial({ color: '#1d3a44', roughness: 0.05, metalness: 0.9, envMapIntensity: 2.2 }), { caustics: '0.0', fragment: GLASS, skin: '' });
   const group = new T.Group(), head = new T.Group(), arms = [-1, 1].map((s) => {
     const shoulder = new T.Group(), elbow = new T.Group(), wrist = new T.Group(); wrist.position.y = -0.093; elbow.add(wrist);
@@ -59,16 +80,19 @@ export function createDiver({ whole = false, boots = false, dress = (m) => m } =
   const equip = () => {
     if (rich.on && !equipped && named('yard-glove')) {
       equipped = true; Object.assign(glass, { transparent: true, depthWrite: false, needsUpdate: true }); const add = (to, name) => { const m = new T.Mesh(named(name), cloth); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; to.add(m); return m; };
-      for (const a of arms) add(a.wrist, 'yard-glove').scale.x = a.side;   // die Handfläche zeigt nach innen
+      if (mine && named('yard-hand-open')) for (const a of arms) own(a, cloth);
+      else for (const a of arms) add(a.wrist, 'yard-glove').scale.x = a.side;   // die Handfläche zeigt nach innen
       if (boots) for (const l of legs) { for (const m of l.foot.children) m.visible = false; add(l.foot, 'yard-boot'); }
     }
     for (const a of arms) a.wrist.visible = rich.on;
   };
   /** Führt eine Hand an eine Stelle. at: Mitte der Handfläche, palm: wohin die Handfläche zeigt, fingers: wohin die Finger, pole: wohin der Ellenbogen, alles wie der Körper gedreht. k: wie sehr */
   const LONG = 0.112, FORE = 0.093;
-  const reach = ({ shoulder, elbow, wrist, side }, { at, palm, fingers, pole }, k = 1) => {
-    if (k <= 0) return;
-    const f = C.set(...fingers).normalize(), n = D.set(...palm).addScaledVector(f, -f.dot(D)).normalize(), to = A.set(...at).addScaledVector(f, -0.022).addScaledVector(n, -0.012).sub(shoulder.position), far = Math.min(to.length(), (LONG + FORE) * 0.995), bent = Math.PI - Math.acos(T.MathUtils.clamp((LONG * LONG + FORE * FORE - far * far) / (2 * LONG * FORE), -1, 1));
+  const home = arms.map((a) => a.shoulder.position.clone());
+  const reach = ({ shoulder, elbow, wrist, side, glove }, { at, palm, fingers, pole, hand }, k = 1) => {
+    if (k <= 0) return; if (glove) MOODS.forEach((m, i) => { glove.morphTargetInfluences[i] += ((m === hand ? 1 : 0) - glove.morphTargetInfluences[i]) * k; });
+    const [down, out] = glove ? CENTRE[hand] ?? CENTRE.open : CENTRE.old; if (glove) { const f = A.set(...fingers).normalize(), n = B.set(...palm).addScaledVector(f, -f.dot(B)).normalize(), to = C.set(...at).addScaledVector(f, -down).addScaledVector(n, -out).sub(home[arms.findIndex((a) => a.shoulder === shoulder)]), far = to.length(), more = Math.max(0, Math.min(0.10, far - (LONG + FORE) * 0.965)); shoulder.position.addScaledVector(to, more / far * k); }   // die ganze Schulter schiebt sich mit vor
+    const f = C.set(...fingers).normalize(), n = D.set(...palm).addScaledVector(f, -f.dot(D)).normalize(), to = A.set(...at).addScaledVector(f, -down).addScaledVector(n, -out).sub(shoulder.position), far = Math.min(to.length(), (LONG + FORE) * 0.995), bent = Math.PI - Math.acos(T.MathUtils.clamp((LONG * LONG + FORE * FORE - far * far) / (2 * LONG * FORE), -1, 1));
     const axis = (m, y, x) => { y.normalize(); x.addScaledVector(y, -x.dot(y)).normalize(); return m.makeBasis(x.clone(), y.clone(), new T.Vector3().crossVectors(x, y)); };
     axis(N, new T.Vector3(0, -LONG - FORE * Math.cos(bent), FORE * Math.sin(bent)), new T.Vector3(1, 0, 0)); axis(M, to.clone(), new T.Vector3().crossVectors(to, B.set(...pole)));
     Q.setFromRotationMatrix(M.multiply(N.transpose())); shoulder.quaternion.slerp(Q, k); P.setFromAxisAngle(B.set(1, 0, 0), -bent); elbow.quaternion.slerp(P, k);
@@ -86,7 +110,7 @@ export function createDiver({ whole = false, boots = false, dress = (m) => m } =
     reach(arm, { at: [s * (ex + up * Math.sin(fore)), ey + up * Math.cos(fore) * 0.985, ez + 0.026 + 0.006 * late], palm: [s * -0.22 + 0.16 * sway * s, -0.10, 1], fingers: [s * Math.sin(hand), Math.cos(hand), 0.10 + 0.05 * late], pole: [s * 0.95, -0.28, 0.30] }, k);
   };
   const pose = (time, { rest = 1, wave = 0, yaw = 0, nod = 0, pace = 7.4 } = {}) => {
-    equip(); head.rotation.set(nod, yaw, 0, 'YXZ');
+    equip(); head.rotation.set(nod, yaw, 0, 'YXZ'); for (const { glove } of arms) glove?.morphTargetInfluences.fill(0).fill(1, 0, 1); arms.forEach((a, i) => a.shoulder.position.copy(home[i]));
     for (const { shoulder, elbow, wrist, side } of arms) {
       const w = side > 0 && !rich.on ? wave : 0, r = rest * (1 - w), swing = Math.sin(time * 6.2) * 0.42 * w;
       shoulder.rotation.set(-0.10 * (1 - r) - 0.62 * r - 0.15 * w, 0, side * (0.12 + 0.62 * r + 2.45 * w));
