@@ -149,7 +149,7 @@ export class Ascent {
   /** Die Drohne schwimmt vom Feld herüber, richtet sich vor dem Bug steil auf und steigt dann aus eigener Kraft mit. Oben fängt sie sich wieder ab */
   escort(s, d) {
     const z = this.z, { m, at } = this.pose(s), go = smooth(s, 1.6, 6.2), t = uniforms.uTime.value, yaw = Math.atan2(this.along.x, this.along.z), g = d.group, rise = smooth(s, FREE - 0.3, FREE + 2.5), up = smooth(s, 7.0, 9.2) * (1 - smooth(s, CUT.end - 2.4, CUT.end - 0.4));
-    w.copy(at).addScaledVector(this.along, 3.15 + Math.sin(t * 0.7) * 0.10 - 0.25 * rise).addScaledVector(this.out, 1.75 + Math.sin(t * 0.5 + 2) * 0.10); w.y += 0.35 + Math.sin(t * 1.3) * 0.08 + 0.80 * rise + 0.25 * Math.sin((s - FREE) * 0.5) * rise; w.multiplyScalar(z);
+    w.copy(at).addScaledVector(this.along, 3.15 + Math.sin(t * 0.7) * 0.10 - 0.25 * rise).addScaledVector(this.out, 2.02 + Math.sin(t * 0.5 + 2) * 0.08); w.y += 0.35 + Math.sin(t * 1.3) * 0.08 + 0.80 * rise + 0.25 * Math.sin((s - FREE) * 0.5) * rise; w.multiplyScalar(z);
     const arc = Math.sin(Math.PI * go) * 1.15;   // im Bogen über alles, was im Hof steht
     g.position.lerp(w, go); g.position.y += arc;
     g.scale.setScalar(lerp(g.scale.x, 0.92 * z, go));

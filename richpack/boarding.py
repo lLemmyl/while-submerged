@@ -127,7 +127,7 @@ def lock():
             w, h, d = 0.115 + random.uniform(-0.018, 0.018), 0.27 + random.uniform(-0.03, 0.03), 0.045 + (i % 4) * 0.019; tube([(w * math.sin(t) * (1 - 0.25 * math.cos(t)), -d - 0.006 * math.sin(3 * t + i), 1.40 - h * (1 - math.cos(t)) ) for t in [2 * pi * j / 40 for j in range(41)]], 0.0095, jute, 0.0)
         for j in range(5): tube([(0.05 * math.cos(t) + 0.0, -0.075 - 0.055 * math.sin(t), 1.24 - 0.021 * j) for t in [2 * pi * q / 24 for q in range(25)]], 0.0095, jute, 0.0)
     hang(round_wall(0.62), rope)
-    hang(round_wall(-pi / 2 + 0.98), lambda: put('life_jacket', 0, -0.13, 1.22, 0.05, 0.62)); hang(round_wall(pi / 2 + 0.80), lambda: put('old_gas_mask', 0.0, -0.12, 1.30, 0.1, 0.9))
+    hang(round_wall(-pi / 2 + 1.24), lambda: put('life_jacket', 0, -0.13, 1.22, 0.05, 0.62)); hang(round_wall(pi / 2 + 0.80), lambda: put('old_gas_mask', 0.0, -0.12, 1.30, 0.1, 0.9))
     hang(round_wall(-pi / 2), lambda: (text('DOCK' if STATION else 'MERIDIAN', 0, 1.72, 0.085, plain((0.66, 0.60, 0.46), 0.6, 0, 0, 0.9), -0.001)))
     put('medical_box', -0.30, -0.42, 0.0, 0.9, 0.62); None if STATION else put('industrial_pipe_lamp', 0.30, 0.52, 0.0, 2.4, 0.8)
     for a, z in ((0.22, 2.10),): pass
@@ -145,10 +145,11 @@ def station(make):
 def sealight(strength=1.0):
     """Was durch ein Bullauge im Stollen zu sehen ist: ein Bild aus dem Spiel, das leuchtet"""
     m = bpy.data.materials.new('meer'); m.use_nodes = True; n, l = m.node_tree.nodes, m.node_tree.links; b = next(x for x in n if x.type == 'BSDF_PRINCIPLED'); t = n.new('ShaderNodeTexImage'); t.image = bpy.data.images.load(f'{STUFF}/meer.jpg', check_existing=True); l.new(t.outputs[0], b.inputs['Emission Color']); b.inputs['Emission Strength'].default_value = strength; b.inputs['Base Color'].default_value = (0.01, 0.02, 0.02, 1); b.inputs['Roughness'].default_value = 0.08; return m
-def porthole(r=0.20, part=0.0):
+def porthole(r=0.20, part=0.0, glass=True):
     """Rundes Fenster in der Wand (x an der Wand entlang, y = 0 die Wand, davor negativ)"""
-    turned([(r, 0.06), (r, -0.030), (r + 0.006, -0.038), (r + 0.040, -0.038), (r + 0.048, -0.030), (r + 0.048, 0.02)], BRASS(), (0, 0, 0), 'Y', 80, False); turned([(r - 0.012, 0.018), (r - 0.010, 0.004), (r + 0.002, 0.002)], BLACK(), (0, 0, 0), 'Y', 80, False)
+    turned([(r, -0.06), (r, 0.030), (r + 0.006, 0.038), (r + 0.040, 0.038), (r + 0.048, 0.030), (r + 0.048, -0.02)], BRASS(), (0, 0, 0), 'Y', 80, False); turned([(r - 0.012, -0.018), (r - 0.010, -0.004), (r + 0.002, -0.002)], BLACK(), (0, 0, 0), 'Y', 80, False)
     for i in range(10): a = 2 * pi * (i + 0.5) / 10; bolt((math.cos(a) * (r + 0.023), -0.038, math.sin(a) * (r + 0.023)), (0, -1, 0), 0.009)
+    if not glass: return
     b = bmesh.new(); n = 64; mid = b.verts.new((0, 0.020, 0)); edge = [b.verts.new((r * math.cos(2 * pi * i / n), 0.020, r * math.sin(2 * pi * i / n))) for i in range(n)]; uv = b.loops.layers.uv.new('UVMap')
     for i in range(n):
         f = b.faces.new((mid, edge[(i + 1) % n], edge[i]))

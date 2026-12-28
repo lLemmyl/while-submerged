@@ -900,6 +900,17 @@ export class Scene {
   enter() { this.crossing?.end(); this.crossing = null; this.above = this.boarding; this.age = 0; }
   endMove() { this.crossing?.end(); this.crossing = null; if (this.above === this.boarding) this.above = null; this.boarding?.done(); this.boarding = null; this.resume(); }
 
+  /** Der Rundgang durch die fertige Station gleich nach dem Bau: hinschwimmen und Garten (stroll.js), dazwischen die Räume (visit.js) */
+  async prepareStroll() {
+    const [{ Stroll }, { Visit }] = await Promise.all([import('./stroll.js'), import('./visit.js')]); if (this.crossing) return true;
+    this.boarding ??= await Visit.load(this.renderer).catch(() => null); if (!this.boarding) return false;
+    const walk = new Stroll(this); await walk.load(this.renderer, this.boarding.base, this.boarding.index); this.crossing = walk; walk.film(1, 16 / 9, new T.Vector3(), new T.Vector3());
+    await this.compile(this.level); await this.compile(this.level, this.boarding.scene, this.boarding.camera); return true;
+  }
+  /** Drinnen oder draußen? Der Rundgang wechselt zweimal */
+  indoors(on) { if (on === (this.above === this.boarding && Boolean(this.boarding))) return; this.above = on ? this.boarding : null; }
+  endStroll() { this.crossing?.end(); this.crossing = null; if (this.above === this.boarding) this.above = null; this.boarding?.done(); this.boarding = null; }
+
   /** Der Bau der Station am Ende von Kapitel 2, siehe assembly.js. Er endet genau auf der Kamera, mit der man sie auch sonst ansieht */
   async prepareAssembly() {
     const { Assembly } = await import('./assembly.js');

@@ -1,8 +1,9 @@
 // Die Station von innen, nach ihrem Bau (Issue 309): durch das Dock hinein, das Wasser läuft ab, ein kurzer Stollen, der runde Mittelraum und seine fünf Zimmer,
 // dann die Leiter hinauf zum Garten. Räume aus richpack/boarding_bake.py und hub.py, die beiden Leute aus guests.py. Wasser, Hände und Material wie in boarding.js.
 import * as T from '../vendor/three.js';
-import { aboutX, aboutZ, along, AXIS, Boarding, clamp, FLAP, lerp, LEVER, placed, RADIUS, shift, SIZE, smooth, V, wobble } from './boarding.js';
-import { rich } from './shaders.js';
+import { aboutX, aboutZ, along, AXIS, Boarding, FLAP, lerp, LEVER, placed, RADIUS, shift, SIZE, smooth, V, wobble } from './boarding.js';
+import { relief } from './relief.js';
+import { rich, uniforms } from './shaders.js';
 
 const HUB = 4.07, DEEP = 1.65, SIDES = 7, STAY = 4.7;   // Mitte des Mittelraums, Abstand seiner Wände, wie viele, Sekunden je Zimmer
 /** Wann was passiert, in Sekunden seit dem Schnitt ins Dock */
@@ -26,6 +27,9 @@ const EYES = [], LOOKS = [];
   e(AT.ladder + 0.4, [HUB + 0.02, 1.46, 0]); e(AT.ladder + 1.3, [HUB + 0.08, 1.52, 0]); e(AT.top, [HUB + 0.10, 3.35, 0]); e(AT.end, [HUB + 0.10, 3.62, 0]);
   l(AT.ladder + 0.3, [HUB + 0.47, 1.30, 0.10]); l(AT.ladder + 1.3, [HUB + 0.40, 2.70, 0]); l(AT.top, [HUB + 0.30, 5.0, 0]); l(AT.end, [HUB + 0.45, 5.2, 0]);
 }
+/** Wann was zu lesen ist, in Sekunden des ganzen Rundgangs. Die Worte stehen in main.js. 7.4: siehe PATH.gate in stroll.js */
+const IN = 7.4, room = (name) => IN + AT.rooms + ORDER.indexOf(name) * STAY;
+export const SAID = { gate: [1.4, 5.6], pump: [IN + AT.pump + 0.2, IN + AT.dry - 1.0], hub: [IN + AT.hub, IN + AT.rooms + 0.6], library: [room('library') + 0.8, room('library') + 4.0], lab: [room('lab') + 0.8, room('lab') + 4.0], cabin: [room('cabin') + 0.8, room('cabin') + 4.0], garden: [IN + AT.end + 0.8, IN + AT.end + 5.0], home: [IN + AT.end + 13.2, IN + AT.end + 18.0] };
 /** Was die ruhige Fassung zeigt */
 export const STILLS = [AT.dry - 1.6, AT.hub + 0.9, ...ORDER.map((_, i) => AT.rooms + i * STAY + 2.7), AT.ladder + 2.2];
 
@@ -36,6 +40,11 @@ export class Visit extends Boarding {
     if (name === 'hub') group.position.set(HUB, 0, 0); else if (ORDER.includes(name)) { group.matrixAutoUpdate = false; group.matrix.copy(placed(...wall(ORDER.indexOf(name) + 1), shift(0, 0.12, 0))); }
     if (this.seen) this.mirror(name, name === 'dock' ? V(0, 1.4, 0) : V(...(ORDER.includes(name) ? at(ORDER.indexOf(name) + 1, 0, 1.0, 1.2) : [HUB, 1.4, 0])), group);
   }
+  /** In zwei Zimmern ist jemand: im Labor bei der Arbeit, in der unteren Koje im Schlaf */
+  fetch(name) {
+    const known = this.sets[name], got = super.fetch(name), info = this.index.reliefs?.[name]; if (!known && info) got.then(async (group) => { const m = await relief(this.renderer, this.base, name, info, uniforms.uTime); if (!this.skins[name]) return m.drop(); (this.people ??= {})[name] = m; group.add(m); }).catch(() => {}); return got;
+  }
+  drop(name) { this.people?.[name]?.drop(); if (this.people) delete this.people[name]; super.drop(name); }
   /** Was sich im Zimmer spiegelt: es selbst */
   mirror(name, spot, group) {
     if (!rich.on) return; const s = this.skins[name], pm = new T.PMREMGenerator(this.renderer), target = new T.WebGLCubeRenderTarget(256, { type: T.HalfFloatType }), eye = new T.CubeCamera(0.05, 20, target), shown = this.scene.children.map((o) => [o, o.visible]), level = this.shared.uLevel.value;
@@ -60,6 +69,8 @@ export class Visit extends Boarding {
       const i = ORDER.indexOf(name); power.fill(1); group.visible = name === 'dock' || name === 'dockparts' ? t < AT.rooms + 0.6 : name === 'hub' ? t > AT.door : this.leaves[i] > 0.01 && t < AT.rooms + (i + 1) * STAY + 0.35;
       wet.value = name === 'dock' ? (t > AT.pump ? 1 - 0.3 * smooth(t, AT.dry, AT.dry + 10) : 0) * 1 : name === 'dockparts' ? 0.8 * Number(t > AT.pump) : 0;
     }
+    if (this.people?.lab) { const { live } = this.people.lab; live.uBreath.value = 0.0045; live.uNod.value.set(0.006 * wobble(t * 0.5, 41) + 0.010 * smooth(t, AT.rooms + 3 * STAY + 2.2, AT.rooms + 3 * STAY + 3.2), 0.003 * wobble(t * 0.6, 43), 0); }
+    if (this.people?.cabin) this.people.cabin.live.uBreath.value = 0.0030;
     this.damp.value = t < AT.pump ? 0 : 1 - 0.7 * smooth(t, AT.dry, AT.end); this.look_(t, time, aspect, running); this.hands_(t, time, wheel);
   }
 
@@ -96,4 +107,3 @@ export class Visit extends Boarding {
     for (const [arm, s, k] of [[left, 1, within(AT.ladder + 0.7, AT.ladder + 1.3, AT.end + 1, AT.end + 2)], [right, -1, within(AT.ladder + 0.9, AT.ladder + 1.5, AT.end + 1, AT.end + 2)]]) { const y = c.position.y - 0.06 + (s > 0 ? 0.13 : 0), n = (y - 0.30) / 0.262, i = Math.round(n), f = n - i, off = smooth(Math.abs(f), 0.32, 0.5); wrap(arm, V(HUB + 0.445, 0.30 + 0.262 * (i + smooth(Math.abs(f), 0.36, 0.5) * 0.5 * Math.sign(f)), -s * 0.095), V(0, 0, s), V(1, -0.35, 0), V(0.1, -0.8, -s * 0.7), k, off); }
   }
 }
-export { clamp };

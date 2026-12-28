@@ -2216,6 +2216,7 @@ const finale = guard(async (key, again = false) => {
         await animate(1e9, () => { film.advance(stride()); reel?.follow(film.s); }, () => skipped || film.over);
       } else { reel?.picture?.(); await watch(2000); }
       scene.endAssembly();   // übersprungen oder zu Ende: Sie steht da wie immer, und die Kamera schaut schon richtig hin
+      if (!skipped) await stroll(() => skipped).catch(() => {});   // hinein, einmal ansehen
       if (skipped) { scene.visit = 1; await pause(120); }
     }
     const picture = await scene.photo();
@@ -2309,6 +2310,32 @@ const moveTexts = () => ({
   study: tr('Auf dem Schreibtisch liegt alles so, wie es war.', 'Everything on the desk lies just as it was left.'),
   power: tr('Der Hauptschalter.', 'The main switch.'),
   home: tr('Hier ziehst du ein.', 'This is where you move in.') });
+/** Der Rundgang durch die Station gleich nach ihrem Bau: hinschwimmen, Schleuse, fünf Zimmer, Garten, ein Blick hinaus. Siehe stroll.js und visit.js */
+const strollTexts = () => ({
+  gate: tr('Das Tor steht offen. Drinnen brennt schon Licht.', 'The gate stands open. The lights are already on inside.'),
+  pump: tr('Die Pumpe läuft beim ersten Versuch.', 'The pump starts on the first try.'),
+  hub: tr('Fünf Türen. Es riecht nach Holz und frischer Farbe.', 'Five doors. It smells of wood and fresh paint.'),
+  library: tr('Die Bücher sind schon eingeräumt.', 'The books are already on the shelves.'),
+  lab: tr('Im Labor arbeitet jemand. Nicht stören.', 'Someone is at work in the lab. Best not to disturb.'),
+  cabin: tr('Hier schläft jemand nach einer langen Schicht.', 'Someone is asleep here after a long shift.'),
+  garden: tr('Ganz oben wächst etwas.', 'Right at the top, something is growing.'),
+  home: tr('Ab heute wohnt hier jemand.', 'From today on, people live here.') });
+const stroll = async (stop) => {
+  const box = $('#prologue'), line = box.querySelector('p'), veil = box.querySelector('.veil'), calm = scene.reduced; veil.classList.remove('soft'); box.classList.toggle('stills', calm); line.classList.remove('on'); box.querySelector('.years').classList.remove('on'); veil.style.opacity = 0; box.hidden = false;
+  try {
+    for (const from = performance.now(); performance.now() < from + 500 && !stop();) { veil.style.opacity = Math.min(1, (performance.now() - from) / 450); await pause(16); }
+    veil.style.opacity = 1; if (sound.reel) sound.filmed(false); const tape = sound.film('welcome').catch(() => null);
+    if (!await Promise.race([scene.prepareStroll().catch(() => false), (async () => { while (!stop()) await pause(60); return false; })()])) return;
+    const [{ AT, ORDER, SAID, STILLS }, { PATH }] = await Promise.all([import('./visit.js'), import('./stroll.js')]), reel = await tape, words = strollTexts(), inside = PATH.gate, back = inside + AT.end, all = back + PATH.end - PATH.garden, near = (s, at, half) => Math.max(0, 1 - Math.abs(s - at) / half), texts = Object.entries(SAID).map(([key, [from, to]]) => [from, to, words[key]]), stills = [2.2, ...STILLS.map((t) => inside + t), back + 5, back + 14], EACH = 3.2, stride = strides();
+    let s = calm ? stills[0] : 0.01, shown = 0; scene.mode = 'station';
+    await animate(1e9, () => {
+      const dt = stride(); if (calm) { shown += dt; s = stills[Math.min(stills.length - 1, Math.floor(shown / EACH))]; } else s = Math.min(all, s + dt);
+      const indoors = s >= inside && s < back; scene.indoors(indoors); if (indoors) scene.age = s - inside; else scene.crossing.s = s < inside ? s : s - back + PATH.garden; reel?.follow(s); const part = shown % EACH;
+      veil.style.opacity = (calm ? Math.max(0, 1 - part / 0.7, 1 - (EACH - part) / 0.7) : Math.max(1 - s / 0.9, near(s, inside, 0.30) * 1.3, near(s, back, 0.45) * 1.3, near(s, back + PATH.window - PATH.garden, 0.40) * 1.3, near(s, all, 1.0) * 1.1)).toFixed(3);
+      const text = calm ? texts.findLast(([at]) => at <= s + 1.5) : texts.find(([at, to]) => s >= at && s < to); line.classList.toggle('on', Boolean(text) && (!calm || (part > 0.5 && part < EACH - 0.6))); if (text && line.textContent !== text[2]) line.textContent = text[2];
+    }, () => stop() || (calm ? shown >= stills.length * EACH : s >= all));
+  } finally { veil.style.opacity = 1; line.classList.remove('on'); scene.endStroll(); scene.visit = 1; await pause(120); veil.classList.add('soft'); veil.style.opacity = 0; setTimeout(() => { veil.classList.remove('soft'); box.hidden = true; box.classList.remove('stills'); }, 460); }
+};
 const voyage = async (again = false) => {
   const plain = () => move(inSkiff(), { calm: $('#still').checked, sound: { off: () => sound.dark(), on: (pitch) => sound.light(pitch) } });
   if (view === 'ending' || !scene.ready) return again ? undefined : plain();
