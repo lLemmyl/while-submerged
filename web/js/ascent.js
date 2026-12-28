@@ -127,7 +127,7 @@ export class Ascent {
     } else if (s < CUT.back) {   // tief im Sand vor ihr: Sie steht wie ein Haus darüber
       const u = clamp((s - CUT.loose) / (CUT.back - CUT.loose), 0, 1), tug = this.tug(s), shake = 0.030 * tug + 0.10 * Math.exp(-Math.max(0, s - FREE) * 2.2) * Number(s > FREE), a = 5.3 - 0.7 * u, o = (5.6 - 0.4 * u) * far;
       w.set(m.x, 0, m.z).addScaledVector(along, a).addScaledVector(out, o); const ground = this.scene.environment.height(w.x, w.z);
-      eye.copy(w).setY(Math.max(ground + 0.42, m.ground - 0.25) + y * 0.20 + drift[1] * 0.5); eye.x += either() * shake; eye.y += either() * shake; eye.multiplyScalar(z);
+      eye.copy(w).setY(Math.max(ground + 0.66, m.ground - 0.05) + y * 0.20 + drift[1] * 0.5); eye.x += either() * shake; eye.y += either() * shake; eye.multiplyScalar(z);
       look.copy(of(0.55, 0.45 + 0.05 * u, 0)).multiplyScalar(z);
     } else if (s < CUT.deep) {   // von oben: Unter ihr werden Feld, Hof und das kleine Boot immer kleiner
       const u = (s - CUT.back) / (CUT.deep - CUT.back); eye.copy(of(-2.9 + 1.0 * u + drift[0], 5.4 - 1.0 * u, -4.4 + 0.8 * u + drift[1])).multiplyScalar(z);

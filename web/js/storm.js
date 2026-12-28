@@ -147,16 +147,16 @@ const SEA_FRAGMENT = /* glsl */`
 const DOME_FRAGMENT = /* glsl */`
   varying vec3 vDir; ${GLSL} ${HEAVEN}
   float dice(float n) { return fract(sin(n * 91.345) * 47453.5453); }
-  float edge(float y, float seed) { float x = 0.0, a = 0.075, k = 11.0; for (int i = 0; i < 6; i++) { float q = y * k + seed * 31.0 + float(i) * 7.0, n = floor(q); x += a * (mix(dice(n), dice(n + 1.0), q - n) - 0.5); a *= 0.50; k *= 2.15; } return x; }   // geknickt, nicht geschwungen
+  float edge(float y, float seed) { float x = 0.0, a = 0.052, k = 13.0; for (int i = 0; i < 7; i++) { float q = y * k + seed * 31.0 + float(i) * 7.0, n = floor(q); x += a * (mix(dice(n), dice(n + 1.0), q - n) - 0.5); a *= 0.56; k *= 1.95; } return x; }   // geknickt, nicht geschwungen
   void main() {
     vec3 d = normalize(vDir), c = heaven(d, 1.0);
     if (uBolt.z > 0.01 && d.y > -0.02 && d.y < 0.55) {   // die Zacke: ein haarfeiner heller Kanal, davon ab viele schwache Äste, die nach unten auslaufen
-      float side = atan(d.x, -d.z) - uBolt.y; side = atan(sin(side), cos(side)); float y = d.y, seed = floor(uBolt.y * 97.0) * 0.137, near = abs(side - edge(y, seed)), line = 1.5 * smoothstep(0.0017, 0.0004, near) + 0.16 * exp(-near * 170.0) + 0.045 * exp(-near * 20.0);
+      float side = atan(d.x, -d.z) - uBolt.y; side = atan(sin(side), cos(side)); float y = d.y, seed = floor(uBolt.y * 97.0) * 0.137, near = abs(side - edge(y, seed)), line = 5.0 * smoothstep(0.0013, 0.0004, near) + 0.050 * exp(-near * 260.0) + 0.016 * exp(-near * 16.0);
       for (int i = 0; i < 9; i++) {
         float n = float(i), at = 0.07 + 0.042 * n + 0.03 * dice(n + seed), run = at - y, long_ = 0.035 + 0.11 * dice(n * 3.1 + seed); if (run < 0.0 || run > long_) continue;
         float lean = (dice(n * 5.7 + seed) > 0.45 ? 1.0 : -1.0) * (0.30 + 0.75 * dice(n * 2.3 + seed)), way = edge(at, seed) + lean * run + (edge(y * 1.6, seed + n + 0.5) - edge(at * 1.6, seed + n + 0.5)) * 0.75, off = abs(side - way), thin = 1.0 - run / long_;
-        line += thin * (0.55 * smoothstep(0.0012, 0.0003, off) + 0.05 * exp(-off * 190.0));
-        float from = long_ * (0.25 + 0.4 * dice(n * 7.9)), twig = run - from; if (twig > 0.0) { off = abs(side - way + sign(lean) * twig * (0.7 + dice(n * 1.7)) + (edge(y * 2.6, n) - edge((at - from) * 2.6, n)) * 0.4); line += thin * smoothstep(0.045, 0.0, twig) * 0.30 * smoothstep(0.0010, 0.0003, off); }
+        line += thin * (0.95 * smoothstep(0.0010, 0.0003, off) + 0.012 * exp(-off * 260.0));
+        float from = long_ * (0.25 + 0.4 * dice(n * 7.9)), twig = run - from; if (twig > 0.0) { off = abs(side - way + sign(lean) * twig * (0.7 + dice(n * 1.7)) + (edge(y * 2.6, n) - edge((at - from) * 2.6, n)) * 0.4); line += thin * smoothstep(0.045, 0.0, twig) * 0.45 * smoothstep(0.0009, 0.0003, off); }
       }
       c += vec3(1.5, 1.9, 2.7) * line * uBolt.z * smoothstep(0.52, 0.24, y + 0.10 * (texture2D(tSand, d.xz * 0.6).a - 0.5));   // oben verschwindet er in den Wolken
     }

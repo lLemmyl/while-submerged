@@ -805,7 +805,7 @@ export class Scene {
     if (top) {
       top.update(this.reduced ? 3 : uniforms.uTime.value, top.clock ?? (this.reduced ? OVER.end : this.age), this.width / this.height);
       top.scale.value = this.particles.material.uniforms.uScale.value; top.before?.(this.width * this.ratio, this.height * this.ratio);
-      this.post.focus(0, 1e3, 1);
+      this.post.focus(0, 1e7, 1);   // alles scharf, auch der Himmel: Mit einer Grenze davor verschwammen Blitz und Wolken
       this.post.shared.uShafts.value = 0; this.post.shared.uCrease.value = top.crease ?? 1;   // Schatten in Ecken: nicht dort, wo dichter Dunst davor hängt, sonst scheinen sie hindurch
       this.post.shared.uTint.value.setScalar(1);
     }
