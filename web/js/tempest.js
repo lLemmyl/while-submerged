@@ -46,6 +46,10 @@ export const fineFragment = (fragment) => swap(fragment, [CURTAIN,
   ['varying vec3 vPoint;', 'uniform sampler2D tMove[2], tSlope[2], tFoam, tTwin; uniform float uTile[2]; uniform mat4 uTwin; varying vec3 vPoint;'],
   ['  vec3 ripples(', `  ${SURFACE} ${FROTH}
   vec3 ripples(`],
+  // Der Vorhang bekommt keine Löcher: Dahinter sähe man seine Rückseite, wie bei zerrissenem Papier. Ausgefranst wird er durch Schaum und Gischt
+  ['    if (state.w * (0.78 + 0.22 * t3 + 0.18 * t2) > hold) discard;   // der Rand der Lippe zerreißt in Fetzen\n', ''],
+  // Wo er aufschlägt, kocht das Wasser weit nach vorn
+  ['broke * smoothstep(2.6, -0.6, front)', 'broke * smoothstep(2.6 + 4.6 * smoothstep(0.0, 0.16, state.y), -0.6, front)'],
   ['calm = 1.0 / (1.0 + away * 0.024)', 'calm = 1.0, rough = 0.0012 + 0.006 * smoothstep(20.0, 160.0, away)'],
   ['vec3 small = ripples(at, uSwell);', `vec3 small = vec3(0.0, 0.0, clamp(0.34 + 1.15 * (1.0 - texture2D(tSlope[0], at * uTile[0]).w), 0.0, 1.3)); float gust = 0.75 + 0.6 * texture2D(tSand, at * 0.013 - uSwell * 0.004).a;
     add(tSlope[0], at * uTile[0], mat2(1.0), 1.0, small.xy, rough); add(tSlope[0], at * uTile[0] * 0.29, TURN2, 0.42, small.xy, rough); add(tSlope[1], at * uTile[1], mat2(1.0), gust, small.xy, rough); add(tSlope[1], at * uTile[1] * 3.9, TURN1, 0.85 * gust, small.xy, rough); small.xy *= 1.0 - 0.5 * state.w;`],
@@ -59,7 +63,7 @@ export const fineFragment = (fragment) => swap(fragment, [CURTAIN,
     'vec4 skin = froth(at * 0.9 + slope * 0.10, clamp(cover * (0.70 + 0.5 * t1), 0.0, 1.0), uSwell); vec4 lace_ = froth(vec2(s_, l_ * 0.8) * 0.75, clamp(veil_ * (0.16 + 0.50 * max(top * top, tip) + 1.1 * (lump_ - 0.5) + 0.5 * (t1 - 0.5)), 0.0, 1.0), uSwell); float foam = max(skin.x * mix(0.70, 1.0, skin.w), max(thread_ * (0.10 + 0.30 * max(top, tip)), lace_.x * mix(0.45, 0.95, lace_.w) * veil_)); skin = mix(skin, lace_, veil_ * step(skin.x, lace_.x));'],
   // Die Wand der großen Welle: Wasser wird in Bahnen hochgezogen, dick und dünn wechseln, Schaumfäden laufen mit hinauf
   ['    c += vec3(0.013, 0.078, 0.076) * thin *', `    // Gemessen wird an der Wand entlang (l_), nicht von oben: Sonst zieht sich jede Zeichnung in der Steile zu Vorhangfalten. Die Bahnen biegen sich, laufen zusammen und reißen ab
-    float s_ = dot(vFrom, S), l_ = u * 0.6 - vPoint.y; s_ += 2.6 * (texture2D(tSand, vec2(s_ * 0.045, l_ * 0.050) + 0.3).a - 0.5) + 0.9 * (texture2D(tSand, vec2(s_ * 0.16 + 0.6, l_ * 0.15)).a - 0.5); l_ += 1.6 * (texture2D(tSand, vec2(s_ * 0.075 + 0.1, l_ * 0.040)).a - 0.5);
+    float s_ = dot(vFrom, S), l_ = u * 0.6 - vPoint.y; s_ += 1.5 * (textureLod(tSand, vec2(s_ * 0.045, l_ * 0.050) + 0.3, 3.0).a - 0.5) + 0.35 * (textureLod(tSand, vec2(s_ * 0.16 + 0.6, l_ * 0.15), 3.0).a - 0.5); l_ += 1.0 * (texture2D(tSand, vec2(s_ * 0.075 + 0.1, l_ * 0.040)).a - 0.5);
     float rise_ = texture2D(tSand, vec2(s_ * 0.31 + small.x * 0.05, l_ * 0.11 + uSwell * 0.05)).a * 0.48 + texture2D(tSand, vec2(s_ * 1.13 + 0.3, l_ * 0.42 + uSwell * 0.09)).a * 0.32 + texture2D(tSand, vFrom * 0.83 + small.xy * 0.2).a * 0.20;
     float wall_ = smoothstep(0.30, 0.62, top) * smoothstep(0.0, 0.35, g.y), thread_ = wall_ * smoothstep(0.50, 0.74, texture2D(tSand, vec2(s_ * 0.62 + small.y * 0.10, l_ * 0.22 + uSwell * 0.07)).a * 0.55 + texture2D(tSand, vec2(s_ * 2.3, l_ * 0.85 + uSwell * 0.12)).a * 0.45);
     thin *= mix(1.0, (0.10 + 2.3 * smoothstep(0.34, 0.74, rise_)) * smoothstep(0.34, 0.92, top + (rise_ - 0.5) * 0.75), wall_);
