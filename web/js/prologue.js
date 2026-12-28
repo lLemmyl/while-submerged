@@ -91,7 +91,8 @@ export class Prologue {
   /** Aussehen des Rumpfs: k = 0 neu, 1 so, wie man ihn findet */
   past(k) {
     const { look: l } = this.scene.environment.meridian;
-    l.uMoss.value = 0.70 * smooth(k, 0.02, 0.20) + 0.30 * smooth(k, 0.30, 0.95); l.uCreep.value = k >= 1 ? 1 : 0.02 + 0.98 * soft(k, 0.03, 0.80);   // erst ein dünner Film aus den Nähten, dann Seepocken l.uRust.value = smooth(k, 0.05, 0.8); l.uPaint.value = 1; l.uFray.value = smooth(k, 0.08, 0.92); l.uName.value = 1 - smooth(k, 0.12, 0.62); l.uFlood.value = 0;
+    l.uMoss.value = 0.70 * smooth(k, 0.02, 0.20) + 0.30 * smooth(k, 0.30, 0.95); l.uCreep.value = k >= 1 ? 1 : 0.02 + 0.98 * soft(k, 0.03, 0.80);   // erst ein dünner Film aus den Nähten, dann Seepocken
+    l.uRust.value = smooth(k, 0.05, 0.8); l.uPaint.value = 1; l.uFray.value = smooth(k, 0.08, 0.92); l.uName.value = 1 - smooth(k, 0.12, 0.62); l.uFlood.value = 0;
   }
 
   /** Die Kamera. Erst am Grund auf das sinkende Boot, dann langsam herum zu dem Platz, an dem das eigene landet, zuletzt in die gewohnte Ansicht */
