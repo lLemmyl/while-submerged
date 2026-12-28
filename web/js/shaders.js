@@ -3,7 +3,7 @@ import * as T from '../vendor/three.js';
 
 export const SUN = new T.Vector3(-0.7, 2.4, -0.5).normalize();   // Richtung zur Sonne
 export const uniforms = { uTime: { value: 0 }, uCaustics: { value: 1 }, tCaustic: { value: null },
-  tSand: { value: null }, tRock: { value: null }, tSkin: { value: null }, tBump: { value: null }, tGround: { value: null }, uGround: { value: 1 }, uMean: { value: Array.from({ length: 16 }, () => new T.Vector3(1, 1, 1)) }, uSunDir: { value: SUN }, uGlow: { value: 1 }, uReef: { value: 1 }, uWake: { value: 1 }, uDim: { value: 1 },
+  tSand: { value: null }, tRock: { value: null }, tSkin: { value: null }, tBump: { value: null }, tGround: { value: null }, uGround: { value: 1 }, uMean: { value: Array.from({ length: 16 }, () => new T.Vector3(1, 1, 1)) }, uSunDir: { value: SUN }, uGlow: { value: 1 }, uReef: { value: 1 }, uWake: { value: 1 }, uDim: { value: 1 }, uBed: { value: 1 },   // uBed: 1 am Meeresgrund, 0 über Wasser und in Räumen, dort liegt kein Sand auf den Dingen
   uEmber: { value: new T.Vector4(0, 0, 0, 0) },   // Schein der ausbrechenden Quelle: Ort und Stärke, siehe eruption.js
   uQuake: { value: new T.Vector4(0, 0, 0, 0) },   // Beben: Ort des Ausbruchs und Stärke, Ringe laufen durch den Sand
   uShade: { value: new T.Vector4(0, 0, 1, 0) }, uShadeSize: { value: new T.Vector3(1, 1, 0) },   // weicher Schatten des großen Wals: Ort, Richtung, halbe Länge und Breite, Stärke
@@ -159,7 +159,7 @@ const LAYERS = ['SAND', 'RIPPLES', 'SHELLS', 'CRUST', 'REEF', 'LIME', 'ROCK', 'M
 const RICH_HEAD = /* glsl */`
 precision mediump sampler2DArray;
 ${LAYERS.map((name, i) => `#define ${name} ${i}.0`).join('\n')}
-uniform mediump sampler2DArray tSkin, tBump; uniform sampler2D tGround; uniform float uGround; uniform vec3 uMean[16]; varying vec3 vStick, vRaw; varying mat3 vTurned; varying vec3 vWear;
+uniform mediump sampler2DArray tSkin, tBump; uniform sampler2D tGround; uniform float uGround, uBed; uniform vec3 uMean[16]; varying vec3 vStick, vRaw; varying mat3 vTurned; varying vec3 vWear;
 struct Skin { vec3 color, slope; float high, rough, shade; };
 vec3 lean(vec4 b) { return vec3(b.xy * 2.0 - 1.0, 0.0); }
 /** Eine Schicht von allen drei Seiten. p: Ort auf dem Ding in Metern mal Kacheln je Meter, w: Anteile der Seiten */
@@ -181,7 +181,7 @@ vec3 stuck, sides; float stain, blot;
 /** Flecken im Raum statt auf einer Fläche: Nichts zieht sich an Hängen in die Länge. xy Gefälle, z fein, w grob */
 vec4 speck(vec3 p, vec3 w) { return texture2D(tRock, p.zy) * w.x + texture2D(tRock, p.xz + 0.37) * w.y + texture2D(tRock, p.xy + 0.71) * w.z; }
 /** Wie hoch etwas über dem Meeresgrund liegt. Weit draußen gibt es keine Karte, dort: hoch */
-float above() { vec2 q = vWorld.xz / (uGround * ${GROUND_SPAN.toFixed(1)}) + 0.5; return any(greaterThan(abs(q - 0.5), vec2(0.495))) ? 9.0 : vWorld.y - texture2D(tGround, q).r * uGround; }
+float above() { vec2 q = vWorld.xz / (uGround * ${GROUND_SPAN.toFixed(1)}) + 0.5; return uBed < 0.5 || any(greaterThan(abs(q - 0.5), vec2(0.495))) ? 9.0 : vWorld.y - texture2D(tGround, q).r * uGround; }
 /** Zieht dem Ding eine Schicht über. own: 1 = Farbe des Fotos, 0 = eigene Farbe mit der Zeichnung des Fotos */
 void dress(float layer, float scale, float own, float deep, inout vec4 color, inout vec3 n, inout float rough, out float high) {
   Skin s = skin(layer, stuck * scale, sides), t = skin(layer, stuck.yzx * scale * 3.7 + 0.3, sides.yzx); int i = int(layer);
@@ -573,6 +573,17 @@ export const PARTICLE_VERTEX = /* glsl */`
     gl_PointSize = aSize * uScale / -mv.z;
     gl_Position = projectionMatrix * mv;
   }`;
+/** Schwaden: vRise sagt, wie hoch die Mitte über dem Grund liegt, in halben Breiten der Wolke */
+export const SILT_VERTEX = /* glsl */`
+  attribute vec4 aColor; attribute float aSize; uniform float uScale, uGround; uniform sampler2D tGround;
+  varying vec4 vColor; varying float vSeed, vRise;
+  void main() {
+    vColor = aColor; vSeed = fract(float(gl_VertexID) * 0.61803); vec4 at = modelMatrix * vec4(position, 1.0);
+    vec4 mv = viewMatrix * at; vColor.a *= smoothstep(0.8, 2.6, -mv.z);
+    vRise = (at.y - textureLod(tGround, at.xz / (uGround * ${GROUND_SPAN.toFixed(1)}) + 0.5, 0.0).r * uGround) / max(0.5 * aSize, 1e-3);
+    gl_PointSize = aSize * uScale / -mv.z;
+    gl_Position = projectionMatrix * mv;
+  }`;
 export const PARTICLE_FRAGMENT = /* glsl */`
   varying vec4 vColor;
   void main() {
@@ -584,13 +595,13 @@ export const PARTICLE_FRAGMENT = /* glsl */`
 
 /** Tiefsee: aufgewirbelter Sand. Jeder Ballen ist eine Wolke mit Falten, oben heller, und löst sich zum Ende in Schleier auf */
 export const SILT_FRAGMENT = /* glsl */`
-  varying vec4 vColor; varying float vSeed; uniform sampler2D tSand; uniform float uTime;
+  varying vec4 vColor; varying float vSeed, vRise; uniform sampler2D tSand; uniform float uTime, uDim;
   void main() {
     vec2 p = gl_PointCoord * 2.0 - 1.0; float d = length(p); if (d > 1.0) discard;
     float turn = vSeed * 40.0 + uTime * 0.10 * (vSeed > 0.5 ? 1.0 : -1.0), c = cos(turn), s = sin(turn); vec2 q = mat2(c, s, -s, c) * p;
     float n = texture2D(tSand, q * 0.10 + vSeed * 7.0).a * 0.44 + texture2D(tSand, q * 0.27 - vSeed * 3.0).a * 0.28 + texture2D(tSand, q * 0.71 + vSeed * 5.0).a * 0.18 + texture2D(tSand, q * 1.9 + vSeed * 2.0).a * 0.10;
     float ball = sqrt(max(0.0, 1.0 - d * d)), body = smoothstep(0.30, 0.86, ball * 0.80 + (n - 0.5) * 2.0) * smoothstep(1.0, 0.35, d), grain = smoothstep(0.66, 0.80, texture2D(tSand, q * 5.3 + vSeed).a);
-    gl_FragColor = vec4(vColor.rgb * (0.50 + 0.55 * smoothstep(0.32, 0.66, n) - 0.28 * p.y + 0.25 * grain), vColor.a * body);
+    gl_FragColor = vec4(vColor.rgb * (0.50 + 0.55 * smoothstep(0.32, 0.66, n) - 0.28 * p.y + 0.25 * grain) * uDim, vColor.a * body * smoothstep(0.02, 0.62, vRise - p.y));   // zum Boden hin durchsichtig, sonst schneidet der Grund die Wolke gerade ab
   }`;
 
 export const SNOW_VERTEX = /* glsl */`
@@ -660,7 +671,7 @@ export const MARK_FRAGMENT = /* glsl */`
 
 // Offenes Wasser mit der Oberfläche darüber
 export const SKY_FRAGMENT = /* glsl */`
-  varying vec3 vDir; uniform float uTime, uRich; uniform sampler2D tCaustic; uniform vec3 uWater;
+  varying vec3 vDir; uniform float uTime, uRich, uOpen; uniform sampler2D tCaustic; uniform vec3 uWater;
   ${WATER}
   void main() {
     vec3 dir = normalize(vDir), c = waterColor(dir); c = mix(c, c * 1.15 + vec3(0.0020, 0.0170, 0.0210), uRich);   // genau die Farbe, in der auch der Nebel endet: So hat das Meer keinen Rand
@@ -668,7 +679,7 @@ export const SKY_FRAGMENT = /* glsl */`
       vec2 p = dir.xz / dir.y;
       float a = texture2D(tCaustic, p * 0.11 + uTime * 0.004).r, b = texture2D(tCaustic, p * 0.19 - uTime * 0.005).r;
       float window = smoothstep(2.6, 0.3, length(p - vec2(-0.29, -0.21)));
-      c += vec3(0.10, 0.50, 0.52) * (a * b * 2.4 + 0.10 * a) * smoothstep(0.04, 0.5, dir.y) * (0.12 + window) * mix(1.0, 0.55, uRich);
+      c += vec3(0.10, 0.50, 0.52) * (a * b * 2.4 + 0.10 * a) * smoothstep(0.04, 0.5, dir.y) * (0.12 + window) * mix(1.0, 0.55, uRich) * uOpen;
     }
     gl_FragColor = vec4(c * uWater, 1.0);
   }`;

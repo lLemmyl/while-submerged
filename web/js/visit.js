@@ -51,6 +51,11 @@ export class Visit extends Boarding {
     const lone = !group.parent; if (lone) this.scene.add(group); for (const [o] of shown) o.visible = false; group.visible = true; s.power.fill(1); this.shared.uLevel.value = -9; eye.position.copy(spot); eye.update(this.renderer, this.scene);
     s.material.envMap = pm.fromCubemap(target.texture).texture; s.material.envMapIntensity = 0.7; s.material.needsUpdate = true; for (const [o, v] of shown) o.visible = v; if (lone) this.scene.remove(group); this.shared.uLevel.value = level; target.dispose(); pm.dispose();
   }
+  /** Über der Leiter sieht man schon den Garten */
+  open(picture) {
+    const far = 2.6, m = this.garden = new T.Mesh(new T.PlaneGeometry(1, 1).rotateX(Math.PI / 2), new T.MeshBasicMaterial({ map: picture.texture, toneMapped: false })); m.scale.setScalar(2 * far * Math.tan(50 * Math.PI / 180)); m.position.set(HUB + 0.1, 3.2 + far, 0); m.visible = false; this.scene.add(m); this.picture = picture;
+  }
+  done() { super.done(); this.picture?.dispose(); }
   probe() { this.seen = true; for (const name of ['dock', 'hub']) this.seat(name, this.skins[name].group); if (this.skins.dock.material.envMap) Object.assign(this.skins.dockparts.material, { envMap: this.skins.dock.material.envMap, envMapIntensity: 0.7, needsUpdate: true }); }
 
   supply(t) { ORDER.forEach((name, i) => { const from = AT.rooms + i * STAY; if (t > from - 8 && t < from + STAY) this.fetch(name); else if (t > from + STAY + 0.4) this.drop(name); }); }
@@ -69,6 +74,7 @@ export class Visit extends Boarding {
       const i = ORDER.indexOf(name); power.fill(1); group.visible = name === 'dock' || name === 'dockparts' ? t < AT.rooms + 0.6 : name === 'hub' ? t > AT.door : this.leaves[i] > 0.01 && t < AT.rooms + (i + 1) * STAY + 0.35;
       wet.value = name === 'dock' ? (t > AT.pump ? 1 - 0.3 * smooth(t, AT.dry, AT.dry + 10) : 0) * 1 : name === 'dockparts' ? 0.8 * Number(t > AT.pump) : 0;
     }
+    if (this.garden) this.garden.visible = t > AT.hub - 1;
     if (this.people?.lab) { const { live } = this.people.lab; live.uBreath.value = 0.0045; live.uNod.value.set(0.006 * wobble(t * 0.5, 41) + 0.010 * smooth(t, AT.rooms + 3 * STAY + 2.2, AT.rooms + 3 * STAY + 3.2), 0.003 * wobble(t * 0.6, 43), 0); }
     if (this.people?.cabin) this.people.cabin.live.uBreath.value = 0.0030;
     this.damp.value = t < AT.pump ? 0 : 1 - 0.7 * smooth(t, AT.dry, AT.end); this.look_(t, time, aspect, running); this.hands_(t, time, wheel);

@@ -799,7 +799,7 @@ export class Scene {
 
   /** Zeichnet, was gerade zu sehen ist: den Meeresgrund oder die Szene über Wasser. */
   draw() {
-    const top = this.above;
+    const top = this.above; uniforms.uBed.value = Number(!top); this.environment.skyMesh.material.uniforms.uOpen.value = Number(!this.ascent?.ceiling.visible);
     const yard = this.environment.meridian; if (QUALITY[this.level]?.rich && ((this.sweep = (this.sweep ?? 0) + 1) % 10 === 1 || yard?.fresh)) { if (yard) yard.fresh = false; this.polish(true); }   // was inzwischen dazukam
     if (!top) this.coarse?.update(this.camera, this.height * this.ratio);
     if (top) {
@@ -905,7 +905,7 @@ export class Scene {
     const [{ Stroll }, { Visit }] = await Promise.all([import('./stroll.js'), import('./visit.js')]); if (this.crossing) return true;
     this.boarding ??= await Visit.load(this.renderer).catch(() => null); if (!this.boarding) return false;
     const walk = new Stroll(this); await walk.load(this.renderer, this.boarding.base, this.boarding.index, this.boarding); this.crossing = walk; walk.film(1, 16 / 9, new T.Vector3(), new T.Vector3());
-    await this.compile(this.level); await this.compile(this.level, this.boarding.scene, this.boarding.camera); return true;
+    await this.compile(this.level); this.boarding.open(walk.vista(this.renderer)); await this.compile(this.level, this.boarding.scene, this.boarding.camera); return true;
   }
   /** Drinnen oder draußen? Der Rundgang wechselt zweimal */
   indoors(on) { if (on === (this.above === this.boarding && Boolean(this.boarding))) return; this.above = on ? this.boarding : null; }
@@ -1174,7 +1174,10 @@ export class Scene {
   smoke(dt, scale) {
     for (const { top: v } of this.environment.vents) {
       if (Math.random() > dt * 9) continue;
-      const hot = Math.random() < 0.35; if (!hot && QUALITY[this.level]?.rich) continue;   // dort steigt echter Rauch auf, siehe plume.js
+      const hot = Math.random() < 0.35; if (QUALITY[this.level]?.rich) {   // dort steigt echter Rauch auf, siehe plume.js. Hier nur feine glühende Körner, die im Wasser gleich verlöschen
+        for (let i = hot ? 4 : 1; i--;) this.particles.spawn((v.x + (Math.random() - 0.5) * 0.10) * scale, v.y * scale, (v.z + (Math.random() - 0.5) * 0.10) * scale, (Math.random() - 0.5) * 0.5, 0.7 + Math.random() * 1.3, (Math.random() - 0.5) * 0.5, 0.22 + Math.random() * 0.45, (0.010 + 0.016 * Math.random()) * scale, vectorTint.setRGB(7, 2.3, 0.5), 1, 0.4);
+        continue;
+      }
       this.particles.spawn(v.x * scale, v.y * scale, v.z * scale, (Math.random() - 0.5) * 0.3, 1.1,
         (Math.random() - 0.5) * 0.3, hot ? 1.4 : 4, (hot ? 0.12 : 1) * scale,
         hot ? vectorTint.setRGB(3, 0.9, 0.2) : vectorTint.setRGB(0.22, 0.34, 0.36), hot ? 0.9 : 0.10, 0.9);

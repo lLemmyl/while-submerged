@@ -20,13 +20,13 @@ const HEIGHT = climb(SECONDS) + 3.2, LIFT = 29;   // LIFT: Wal, Schwarm und Qual
 
 // Blasen: dünner heller Rand, ein Lichtpunkt oben links, innen fast durchsichtig
 const BUBBLE = /* glsl */`
-  varying vec4 vColor; varying float vSeed; uniform float uRich, uTime;
+  varying vec4 vColor; varying float vSeed; uniform float uRich, uTime, uDim;
   void main() {
     vec2 p = gl_PointCoord * 2.0 - 1.0; float d = length(p);
     if (uRich > 0.5) {   // Luft im Wasser: Große Blasen sind flach und wabern. Am Rand spiegeln sie alles, oben fängt sich der Himmel, unten ein zweiter, schwächerer Bogen
       float a = atan(p.y, p.x), big = smoothstep(0.35, 1.0, vSeed); p.y *= 1.08 + 0.55 * big; p.y += 0.12 * big * (1.0 - p.x * p.x); d = length(p) * (1.02 + 0.05 * big * sin(a * 3.0 + uTime * 5.0 + vSeed * 40.0) + 0.03 * big * sin(a * 5.0 - uTime * 7.0 + vSeed * 70.0)); if (d > 1.0) discard;
       float up = -p.y / max(d, 0.05), arc = exp(-pow((d - 0.87) / 0.065, 2.0)) * (0.16 + 1.25 * smoothstep(-0.1, 1.0, up)), low = 0.42 * exp(-pow((d - 0.70) / 0.13, 2.0)) * smoothstep(0.25, 1.0, -up), glint = 1.9 * exp(-dot(p - vec2(-0.26, -0.44), p - vec2(-0.26, -0.44)) * 60.0);
-      gl_FragColor = vec4(vColor.rgb * vec3(0.92, 1.0, 1.0) * (arc + low + glint + 0.035), vColor.a * smoothstep(1.0, 0.93, d)); return;
+      gl_FragColor = vec4(vColor.rgb * vec3(0.92, 1.0, 1.0) * (arc + low + glint + 0.035) * min(1.0, 0.04 + uDim), vColor.a * smoothstep(1.0, 0.93, d)); return;
     }
     if (d > 1.0) discard;
     float rim = exp(-pow((d - 0.80) / 0.13, 2.0)), spark = exp(-dot(p - vec2(-0.32, -0.38), p - vec2(-0.32, -0.38)) * 16.0);
@@ -72,7 +72,7 @@ const FINE_CEILING = /* glsl */`
       c = mix(c, vec3(0.055, 0.085, 0.115) + vec3(0.55, 0.72, 1.05) * uBolt * (0.35 + 0.65 * texture2D(tCaustic, at * 0.05).g), uStorm);
       c = mix(c, deep, mirror);
     } else c = deep;
-    float t = away * uDensity; vec3 through = exp(-t * vec3(2.10, 0.62, 0.55) - t * t * vec3(1.9, 1.35, 1.25)), veil = waterColor(ray) * 1.15 + vec3(0.0020, 0.0170, 0.0210);
+    float t = away * uDensity; vec3 through = exp(-t * vec3(2.10, 0.62, 0.55) - t * t * vec3(1.9, 1.35, 1.25)) * smoothstep(195.0, 90.0, length(vPoint.xz - cameraPosition.xz)), veil = waterColor(ray) * 1.15 + vec3(0.0020, 0.0170, 0.0210);
     gl_FragColor = vec4(c * through + veil * uWater * (1.0 - through), 1.0);
   }`;
 

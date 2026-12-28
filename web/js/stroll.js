@@ -41,17 +41,22 @@ export class Stroll {
     for (const o of skins.dock.group.children) if (o.isMesh) set(o.geometry, lit); for (const o of skins.dockparts.group.children) set(o.geometry, bare, o.name === 'dock-flap' ? placed(...FLAP, shift(0, -0.60, 0)) : placed(...LEVER, aboutX(1.35)));
     this.scene.environment.station.traverse?.((o) => { const kind = o.geometry?.attributes?.aRoom; if (!kind || this.pane) return; const p = o.geometry.attributes.position, own = [], old = p.array.slice(); for (let i = 0; i < p.count; i++) if (kind.getZ(i) % 64 === 9.5) own.push(i); this.pane = { p, old }; for (const i of own) p.setXYZ(i, 0, -9, 0); p.needsUpdate = true; });
   }
+  /** Der Garten von unten, so wie ihn gleich der erste Blick oben zeigt. visit.js hängt dieses Bild über die Leiter */
+  vista(renderer) {
+    const { root, scene } = this, target = new T.WebGLRenderTarget(1536, 1536, { type: T.HalfFloatType, samples: 4 }), c = new T.PerspectiveCamera(100, 1, 0.01, 200), z = root.parent.scale.x, shown = root.visible, from = V(...GROVE.garden[0][1]).add(this.at); root.visible = false; root.parent.updateMatrixWorld(true);
+    root.parent.localToWorld(c.position.copy(from)); c.up.set(Math.sin(0.46), 0, Math.cos(0.46)); c.lookAt(c.position.clone().add(V(0, 1, 0))); c.updateMatrixWorld(); const old = renderer.getRenderTarget(), tone = renderer.toneMapping; renderer.toneMapping = T.NoToneMapping; renderer.setRenderTarget(target); renderer.clear(); renderer.render(scene.scene, c); renderer.setRenderTarget(old); renderer.toneMapping = tone; root.visible = shown; return target;
+  }
   near = 0.010;
   advance() {}   // die Zeit gibt main.js vor
 
   film(z, aspect, eye, look) {
-    const { s } = this, t = s - PATH.garden; let e, l; this.scene.camera.fov = s < PATH.garden ? 62 : s < PATH.window ? 60 : 2 * Math.atan(Math.min(Math.tan(28 * Math.PI / 180), Math.tan(44 * Math.PI / 180) / aspect)) * 180 / Math.PI;
+    const { s } = this, t = s - PATH.garden; let e, l; this.scene.camera.fov = s < PATH.garden ? 62 : s < PATH.window ? 60 : 2 * Math.atan(Math.min(Math.tan(29.5 * Math.PI / 180), Math.tan(45 * Math.PI / 180) / aspect)) * 180 / Math.PI;
     if (s < PATH.gate) {
       e = V(...along(EYE, s)); l = V(...along(LOOK, s)); const beat = s / STROKE * Math.PI * 2, swims = 1 - smooth(s, 5.6, 6.6); this.beat = beat; this.swims = swims; e.y += 0.018 * swims * Math.sin(beat); e.x += 0.005 * wobble(s, 2); e.z += 0.005 * wobble(s, 4);
     } else if (s < PATH.window) {
       e = V(...along(GROVE.garden, t)); l = V(...along(GROVE.look, t)); const walk = smooth(t, 2.4, 3.0) * (1 - smooth(t, 6.2, 7)), k = t * 1.5 * Math.PI; e.y += 0.0022 * walk * Math.abs(Math.sin(k)) + 0.0010 * Math.sin(t * 1.5); e.x += 0.0014 * wobble(t, 2); e.z += 0.0014 * wobble(t, 6); l.x += 0.010 * wobble(t, 8); l.y += 0.008 * wobble(t, 12);
     } else {
-      const k = s - PATH.window, o = this.outward ?? V(0, 0, 1), side = V(o.z, 0, -o.x), near = lerp(-0.01, 0.075, 1 - (1 - clamp(k / 7, 0, 1)) ** 1.6); e = o.clone().multiplyScalar(1.52 + near * METRE).addScaledVector(side, (-0.05 + 0.05 * smooth(k, 0, 6)) * METRE); e.y = 0.60 + (1.30 - 1.27 + 0.006 * Math.sin(k * 1.4)) * METRE; l = e.clone().addScaledVector(o, 1).addScaledVector(side, 0.03 * smooth(k, 1, 6) - 0.015); l.y = e.y - 0.06 + 0.03 * smooth(k, 0, 6);
+      const k = s - PATH.window, o = this.outward ?? V(0, 0, 1), side = V(o.z, 0, -o.x), near = lerp(-0.01, 0.075, 1 - (1 - clamp(k / 7, 0, 1)) ** 1.6); e = o.clone().multiplyScalar(1.52 + near * METRE).addScaledVector(side, (-0.05 + 0.05 * smooth(k, 0, 6)) * METRE); e.y = 0.60 + (1.30 - 1.27 + 0.006 * Math.sin(k * 1.4)) * METRE; l = e.clone().addScaledVector(o, 1).addScaledVector(side, 0.03 * smooth(k, 1, 6) - 0.015); l.y = e.y - 0.135 + 0.05 * smooth(k, 0, 7);
     }
     this.eye = e; this.goal = l; eye.copy(e).add(this.at).multiplyScalar(z); look.copy(l).add(this.at).multiplyScalar(z); return 1;
   }

@@ -17,8 +17,13 @@ for name in WHICH:
     use = np.zeros((gh - 1, gw - 1), bool); cover = a[..., 0] > 0.004
     for i in range(STEP):
         for j in range(STEP): use |= cover[i::STEP, j::STEP][:gh - 1, :gw - 1]
-    if name == 'window':   # an Kanten kein Gummituch: Wo die Tiefe springt, gilt die nähere Seite
-        pass
+    if name == 'window':   # dünne Blätter vor weitem Wasser: Die nähere Seite gilt auch ein Stück daneben, danach weich, sonst verschmiert der Rand beim Heranfahren
+        near = 1 / np.maximum(g, 0.05)
+        for turn in range(2):
+            for axis in (0, 1): near = np.max([np.roll(near, k, axis) for k in range(-2, 3)], 0)
+        for turn in range(3):
+            for axis in (0, 1): near = np.mean([np.take(near, np.clip(np.arange(near.shape[axis]) + k, 0, near.shape[axis] - 1), axis) for k in range(-3, 4)], 0)
+        g = 1 / near
     f = np.tan(np.radians(float(z['fov'])) / 2); X, Y = np.meshgrid(np.arange(gw) * STEP / W * 2 - 1, 1 - np.arange(gh) * STEP / H * 2); p = np.stack([X * f * g, Y * f * H / W * g, -g], -1).reshape(-1, 3); uv = np.stack([(X + 1) / 2, (1 - Y) / 2], -1).reshape(-1, 2)
     i = np.arange(gh * gw).reshape(gh, gw); q = np.stack([i[:-1, :-1], i[1:, :-1], i[1:, 1:], i[:-1, 1:]], -1)[use]; t = q[:, [0, 1, 2, 0, 2, 3]].reshape(-1); keep, t = np.unique(t, return_inverse=True); p, uv = p[keep], uv[keep]
     with open(f'{OUT}/relief-{name}.bin', 'wb') as o: o.write(p.astype('<f4').tobytes() + uv.astype('<f4').tobytes() + t.reshape(-1).astype('<u4').tobytes())

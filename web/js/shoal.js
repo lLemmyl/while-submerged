@@ -80,7 +80,7 @@ export class Shoal {
         transformed = look * transformed * size + here; objectNormal = look * objectNormal; }`,
       fragmentHead: 'varying vec3 vFlank;', fragment: /* glsl */`{ float dark = smoothstep(0.010, 0.021, vFlank.y + 0.003 * sin(vFlank.z * 90.0)) * step(-0.17, vFlank.z), side = smoothstep(0.35, 0.85, vFlank.x) * (1.0 - 0.92 * dark), shine = pow(max(nw.y, 0.0), 2.2) * side, scale = 0.88 + 0.24 * texture2D(tRock, vWorld.xy * 2.7 + vWorld.z).b;
         vec3 back = vec3(0.020, 0.050, 0.060), silver = vec3(0.66, 0.74, 0.74) * scale; float spots = smoothstep(0.0045, 0.002, length(vec2(mod(vFlank.z + 0.01, 0.034) - 0.017, vFlank.y - 0.006))) * step(-0.09, vFlank.z) * step(vFlank.z, 0.10); silver *= 1.0 - 0.75 * spots; diffuseColor.rgb = mix(back, silver, clamp(side * smoothstep(0.02, 0.30, diffuseColor.g) + smoothstep(0.55, 0.9, diffuseColor.g) * 0.8 * (1.0 - dark), 0.0, 1.0)) * smoothstep(0.0, 0.02, diffuseColor.g);
-        totalEmissiveRadiance += vec3(0.60, 0.78, 0.80) * shine * 1.5 + silver * side * vec3(0.055, 0.100, 0.105) * step(0.02, diffuseColor.g); }` });   // die spiegelnde Flanke wirft das Licht von oben zurück
+        totalEmissiveRadiance += uDim * (vec3(0.60, 0.78, 0.80) * shine * 1.5 + silver * side * vec3(0.055, 0.100, 0.105) * step(0.02, diffuseColor.g)); }` });   // die spiegelnde Flanke wirft das Licht von oben zurück
     this.mesh = new T.InstancedMesh(weld(sardine()), material, MANY);
     this.mesh.geometry.userData.better = () => weld(sardine(true));
     const one = new T.Matrix4(); for (let i = 0; i < MANY; i++) this.mesh.setMatrixAt(i, one);

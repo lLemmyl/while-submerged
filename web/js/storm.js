@@ -107,7 +107,7 @@ const SEA_FRAGMENT = /* glsl */`
     return vec3(sum, top);
   }
   void main() {
-    vec3 eye = cameraPosition - vPoint, view = normalize(eye); float away = length(eye), calm = 1.0 / (1.0 + away * 0.024), u, tip; vec4 state; if (away < uClear) discard;   // innen im Boot ist kein Meer
+    vec3 eye = cameraPosition - vPoint, view = normalize(eye); float away = length(eye), calm = 1.0 / (1.0 + away * 0.024), u, tip; vec4 state; if (1.0 / gl_FragCoord.w < uClear) discard;   // innen im Boot ist kein Meer
     vec4 w = waves(vFrom), g = giant(vFrom, u, tip, state); vec2 at = vFrom; vec3 small = ripples(at, uSwell);
     // Regen: Aus der Nähe prasselt die Haut des Wassers, zu fein für einzelne Ringe
     float beat = floor(uSwell * 14.0); vec2 patter = (texture2D(tSand, vPoint.xz * 1.9 + fract(beat * vec2(0.371, 0.713))).ba - 0.5) * 0.55 * smoothstep(13.0, 3.0, away);
@@ -138,7 +138,7 @@ const SEA_FRAGMENT = /* glsl */`
     // Die Lampen des Boots liegen warm auf dem Wasser und leuchten noch, wenn es schon darunter ist
     vec3 to = vec3(uBoat.x, uLamps.x, uBoat.y) - vPoint; float reach = dot(to, to); vec3 warm = vec3(1.0, 0.62, 0.26) * uLamps.y;
     froth += warm * 0.40 / (1.0 + reach * 0.20) * max(0.0, 0.35 + 0.65 * dot(n, normalize(to)));
-    c += warm * pow(max(dot(mirror, normalize(to)), 0.0), 20.0) * 0.9 / (1.0 + reach * 0.03) + warm * uLamps.z * vec3(0.35, 0.85, 1.0) * exp(-dot(q, q) * 0.10) * 0.55 * (0.7 + 0.6 * t2);
+    c += warm * pow(max(dot(mirror, normalize(to)), 0.0), 20.0) * 0.9 / (1.0 + reach * 0.03) + warm * uLamps.z * vec3(0.26, 0.80, 1.0) * exp(-dot(q, q) * 0.10) * 0.36 * (0.7 + 0.6 * t2);
     c = mix(c, froth, foam * 0.92 * mix(1.0, 0.45, smoothstep(24.0, 110.0, away)));
     vec3 far = heaven(normalize(vec3(-view.x, 0.010, -view.z)), 0.0); c = mix(c, far, smoothstep(30.0, 230.0, away) * 0.94);   // Regen und Gischt schlucken die Ferne
     gl_FragColor = vec4(c, 1.0);
@@ -146,13 +146,19 @@ const SEA_FRAGMENT = /* glsl */`
 
 const DOME_FRAGMENT = /* glsl */`
   varying vec3 vDir; ${GLSL} ${HEAVEN}
-  float edge(float y, float seed) { float x = 0.0, a = 0.10, k = 5.0; for (int i = 0; i < 6; i++) { x += a * (texture2D(tSand, vec2(y * k * 0.11 + seed, seed * 3.7)).a - 0.5); a *= 0.62; k *= 2.1; } return x; }
+  float dice(float n) { return fract(sin(n * 91.345) * 47453.5453); }
+  float edge(float y, float seed) { float x = 0.0, a = 0.075, k = 11.0; for (int i = 0; i < 6; i++) { float q = y * k + seed * 31.0 + float(i) * 7.0, n = floor(q); x += a * (mix(dice(n), dice(n + 1.0), q - n) - 0.5); a *= 0.50; k *= 2.15; } return x; }   // geknickt, nicht geschwungen
   void main() {
     vec3 d = normalize(vDir), c = heaven(d, 1.0);
-    if (uBolt.z > 0.01 && d.y > -0.02 && d.y < 0.55) {   // die Zacke mit zwei Ästen, unten dicker und heller
-      float side = atan(d.x, -d.z) - uBolt.y; side = atan(sin(side), cos(side)); float y = d.y, seed = floor(uBolt.y * 97.0) * 0.137, x = edge(y, seed), near = abs(side - x), line = smoothstep(0.0030, 0.0006, near) + 0.42 * exp(-near * 95.0) + 0.10 * exp(-near * 22.0);
-      for (int i = 0; i < 2; i++) { float at = i == 0 ? 0.20 : 0.31, run = at - y, way = edge(at, seed) + (i == 0 ? 1.0 : -1.0) * run * 0.62 + edge(y * 1.7, seed + float(i) + 0.5) * smoothstep(0.0, 0.05, run); line += step(0.0, run) * smoothstep(0.17, 0.02, run) * (smoothstep(0.0022, 0.0005, abs(side - way)) * 0.8 + 0.2 * exp(-abs(side - way) * 110.0)); }
-      c += vec3(1.5, 1.9, 2.7) * line * uBolt.z * smoothstep(0.55, 0.36, y);
+    if (uBolt.z > 0.01 && d.y > -0.02 && d.y < 0.55) {   // die Zacke: ein haarfeiner heller Kanal, davon ab viele schwache Äste, die nach unten auslaufen
+      float side = atan(d.x, -d.z) - uBolt.y; side = atan(sin(side), cos(side)); float y = d.y, seed = floor(uBolt.y * 97.0) * 0.137, near = abs(side - edge(y, seed)), line = 1.5 * smoothstep(0.0017, 0.0004, near) + 0.16 * exp(-near * 170.0) + 0.045 * exp(-near * 20.0);
+      for (int i = 0; i < 9; i++) {
+        float n = float(i), at = 0.07 + 0.042 * n + 0.03 * dice(n + seed), run = at - y, long_ = 0.035 + 0.11 * dice(n * 3.1 + seed); if (run < 0.0 || run > long_) continue;
+        float lean = (dice(n * 5.7 + seed) > 0.45 ? 1.0 : -1.0) * (0.30 + 0.75 * dice(n * 2.3 + seed)), way = edge(at, seed) + lean * run + (edge(y * 1.6, seed + n + 0.5) - edge(at * 1.6, seed + n + 0.5)) * 0.75, off = abs(side - way), thin = 1.0 - run / long_;
+        line += thin * (0.55 * smoothstep(0.0012, 0.0003, off) + 0.05 * exp(-off * 190.0));
+        float from = long_ * (0.25 + 0.4 * dice(n * 7.9)), twig = run - from; if (twig > 0.0) { off = abs(side - way + sign(lean) * twig * (0.7 + dice(n * 1.7)) + (edge(y * 2.6, n) - edge((at - from) * 2.6, n)) * 0.4); line += thin * smoothstep(0.045, 0.0, twig) * 0.30 * smoothstep(0.0010, 0.0003, off); }
+      }
+      c += vec3(1.5, 1.9, 2.7) * line * uBolt.z * smoothstep(0.52, 0.24, y + 0.10 * (texture2D(tSand, d.xz * 0.6).a - 0.5));   // oben verschwindet er in den Wolken
     }
     gl_FragColor = vec4(c, 1.0);
   }`;
@@ -356,7 +362,7 @@ export class Storm {
     const heading = Math.atan2(glance.x - c.position.x, -(glance.z - c.position.z)), look = inside ? Math.atan2(-out[0], out[1]) : heading;   // Blickrichtung, 0 = nach -z
     glow = [look + (inside ? 0.25 : age < SHOTS.bow ? 0.35 : age < SHOTS.inside ? -0.4 : age < SHOTS.after ? 0.42 : -0.35), inside ? 1.15 : 1];
     this.crease = inside ? 1 : 1 - smooth(age, BREAK + 1.2, BREAK + 1.7) * (1 - smooth(age, HIT + 2.4, HIT + 4));
-    shared.uClear.value = inside ? 1.15 : 0; shared.uGlowAt.value.set(...glow); shared.uBolt.value.set(light, look + side, seen * light);
+    shared.uClear.value = inside ? 0.985 : 0; shared.uGlowAt.value.set(...glow); shared.uBolt.value.set(light, look + side, seen * light);
     shared.uCenter.value.set(lerp(c.position.x, bx, 0.6), lerp(c.position.z, bz, 0.6));
     c.aspect = aspect; c.fov = fov * (aspect < 1 ? 1.12 : 1); c.near = inside ? 0.08 : 0.3;
     c.updateProjectionMatrix();
@@ -366,6 +372,6 @@ export class Storm {
     beam(this.flash, look + side, 5, 0.55); beam(this.rim, glow[0], 4.5, 1); beam(this.front, look + 0.6, 5, -1);
     this.flash.intensity = inside ? 0 : light * 5.5; this.rim.intensity = inside ? 0 : 1.05; this.front.intensity = inside ? 0 : 0.42; this.air.intensity = inside ? 0.35 : 0.55; this.scene.environmentIntensity = inside ? 0.8 : 2.2;
     boat.visible = !inside; this.streaks.visible = !inside; this.window.group.visible = inside;
-    if (inside) this.window.update({ age, light, roll, pitch, eye: c.position, level: (dx) => swell(c.position.x + along[0] * dx - out[0] * 0.6, c.position.z + along[1] * dx - out[1] * 0.6, age) - c.position.y, blink: this.blink });
+    if (inside) this.window.update({ age, light, roll, pitch, eye: c.position, level: (dx) => swell(c.position.x + along[0] * dx - out[0] * 0.94, c.position.z + along[1] * dx - out[1] * 0.94, age) - c.position.y, blink: this.blink });
   }
 }

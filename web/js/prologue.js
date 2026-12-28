@@ -152,7 +152,8 @@ export class Prologue {
     const a = -6.4 * (1 - way) - 0.35 * (1 - drop), high = lerp(3.0, 2.0, way) + 0.07 * Math.sin(s * 1.9), o = 0.5 * (1 - way);
     group.position.set(home.x + this.along.x * a + this.out.x * o, home.y + high * (1 - drop * drop), home.z + this.along.z * a + this.out.z * o);
     group.rotation.set(lerp(lerp(0.05 * Math.sin(s * 1.6), 0.30 * Math.sin((s - CUT.fail) * 2.4), loose), this.skiff.lean[0], still), turn + 0.45 * (1 - way) + 0.34 * (1 - drop), lerp(lerp(-0.10, -0.30, loose), this.skiff.lean[1], still), 'YXZ');
-    group.updateMatrixWorld();
+    group.updateMatrixWorld(); this.skiff.steer?.(s, z, smooth(s, CUT.fail, CUT.fail + 0.7), still);
+    for (const mesh of m.wire ?? []) mesh.visible = s > CUT.dark + 1.6;   // im Dunkeln, da sieht es niemand
     env.movers.push({ at: [group.position.x, group.position.y + 0.7, group.position.z], r: [1.6, 1.15, 1.15], turn, k: Number(group.visible) });
     // Die Propeller laufen schnell, solange es zügig fährt, und nach dem Stromausfall langsam aus. Beim Aufprall verbeult das Blech
     const push = s < CUT.boat ? 0 : s < CUT.fail ? 11 + 19 * (1 - near) ** 0.7 : 11 * Math.exp(-(s - CUT.fail) * 1.5) * (1 - smooth(s, FALL - 0.5, FALL));

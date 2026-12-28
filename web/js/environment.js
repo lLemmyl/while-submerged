@@ -400,7 +400,7 @@ export class Environment {
 
   sky(scene) {
     const sky = this.skyMesh = new T.Mesh(new T.SphereGeometry(140, 32, 20), new T.ShaderMaterial({
-      side: T.BackSide, depthWrite: false, fog: false, fragmentShader: SKY_FRAGMENT, uniforms: { uTime: uniforms.uTime, uRich: uniforms.uRich, tCaustic: uniforms.tCaustic, uWater: { value: new T.Vector3(1, 1, 1) } },
+      side: T.BackSide, depthWrite: false, fog: false, fragmentShader: SKY_FRAGMENT, uniforms: { uTime: uniforms.uTime, uRich: uniforms.uRich, uOpen: { value: 1 }, tCaustic: uniforms.tCaustic, uWater: { value: new T.Vector3(1, 1, 1) } },
       vertexShader: 'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     }));
     // Zuletzt von allem Undurchsichtigen: Dann rechnet es nur die Pixel, die nichts anderes verdeckt. Es schreibt keine
@@ -683,7 +683,7 @@ export class Environment {
     // vWear.z sagt bei der Riesenmuschel, woraus sie besteht (siehe make_clam in finds.py): Perle, Mantel oder Schale. Alles andere ist Koralle
     this.coral = seaMaterial(standard({ roughness: 0.75, side: T.DoubleSide }), { relief: true, silt: '(vWear.z > 0.55 ? 0.0 : 0.15)', skin: `if (vWear.z > 0.85) {
         nw = normalize(vWorldNormal); vec3 look_ = normalize(cameraPosition - vWorld); float facing = clamp(dot(nw, look_), 0.0, 1.0); vec3 sheen = 0.5 + 0.5 * cos(6.283 * (facing * 0.9 + vec3(0.05, 0.36, 0.68) + 0.10 * texture2D(tRock, stuck.xy * 1.3).a));
-        diffuseColor.rgb = mix(vec3(0.78, 0.73, 0.68), vec3(0.62, 0.55, 0.58) + 0.26 * sheen, 0.6); roughnessFactor = 0.20; totalEmissiveRadiance += sheen * vec3(0.05, 0.045, 0.05) * (0.4 + pow(1.0 - facing, 2.0));
+        diffuseColor.rgb = mix(vec3(0.78, 0.73, 0.68), vec3(0.62, 0.55, 0.58) + 0.26 * sheen, 0.6); roughnessFactor = 0.20; totalEmissiveRadiance += uDim * sheen * vec3(0.05, 0.045, 0.05) * (0.4 + pow(1.0 - facing, 2.0));
       } else if (vWear.z > 0.55) {
         float cell_ = texture2D(tRock, stuck.xz * 3.1 + stuck.y).a * 0.45 + texture2D(tRock, stuck.zx * 9.7).a * 0.55, big_ = texture2D(tRock, stuck.xz * 0.9 + 0.3).a * 0.5 + texture2D(tRock, stuck.zx * 2.9 + 0.1).a * 0.5, thin_ = texture2D(tRock, stuck.zx * 27.0).a; vec3 look_ = normalize(cameraPosition - vWorld); float turn_ = dot(nw, look_);
         ${dress('HIDE', '2.2', '0.0', '0.7')} float dots_ = smoothstep(0.50, 0.62, cell_ * 0.65 + thin_ * 0.35); vec3 iris_ = mix(vec3(0.02, 0.55, 0.60), vec3(0.10, 0.25, 0.95), smoothstep(0.2, 0.9, turn_ + (big_ - 0.5) * 0.8));
@@ -773,7 +773,7 @@ export class Environment {
         diffuseColor.rgb = mix(belly, top, back);
         float round_ = 0.62 + 0.38 * smoothstep(0.42, 0.05, a) * smoothstep(-0.45, 0.15, z), crease = smoothstep(0.012, 0.002, abs(a - 0.20 - 0.10 * smoothstep(0.1, -0.3, z))) * smoothstep(0.28, 0.1, z) * smoothstep(-0.42, -0.2, z);   // der Körper wölbt sich, wo die Flügel ansetzen, liegt eine Falte
         vec2 ripple = vPart.xz * 0.42 + vec2(uTime * 0.021, -uTime * 0.017); float net = min(texture2D(tCaustic, ripple).r, texture2D(tCaustic, ripple.yx * 1.21 + 0.3).r);
-        totalEmissiveRadiance += belly * vec3(0.10, 0.27, 0.30) * (round_ + net * 1.8) * (1.0 - 0.5 * crease) * (0.86 + 0.28 * grain) * (1.0 - back);   // Licht, das der Meeresgrund zurückwirft, mit seinen Kringeln
+        totalEmissiveRadiance += belly * vec3(0.10, 0.27, 0.30) * (round_ + net * 1.8) * (1.0 - 0.5 * crease) * (0.86 + 0.28 * grain) * (1.0 - back) * uDim;   // Licht, das der Meeresgrund zurückwirft, mit seinen Kringeln
       }` });
     const far = new Whale(1.7, 0.5);
     const geometry = manta(); geometry.userData.better = () => manta(true);

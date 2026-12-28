@@ -21,6 +21,8 @@ const GLASS = (heaven, waves) => /* glsl */`
     float drop = smoothstep(0.17, 0.10, head), trail = smoothstep(0.055, 0.02, abs(x)) * smoothstep(0.12, 0.2, cell) * smoothstep(0.85, 0.3, cell) * 0.6;
     return vec3(vec2(x * 6.0, (cell - 0.12) * 20.0) * drop + vec2(x * 14.0, 0.0) * trail * (1.0 - drop), max(drop, trail) * on);
   }
+  /** Luftbläschen im Wasser: x Glanz am Rand, y Trübung */
+  vec2 fizz(vec2 p, float size, float many) { p.x += 0.02 * sin(p.y * 7.0 + size); vec2 id = floor(p * size), h = hash(id + size), q = fract(p * size) - 0.5 - 0.5 * (h - 0.5); float r = 0.05 + 0.19 * h.x * h.x, d = length(q) / r, on = step(hash(id + 4.7).x, many); return on * vec2(exp(-pow((d - 0.78) / 0.16, 2.0)) * (0.35 + 0.65 * smoothstep(-0.4, 1.0, q.y / r)) + 1.2 * exp(-dot(q / r - vec2(-0.3, 0.4), q / r - vec2(-0.3, 0.4)) * 14.0), smoothstep(1.0, 0.85, d)); }
   void main() {
     vec2 p = vAt; float r = length(p); if (r > 1.0) discard;
     vec3 a = beads(p + 3.0, 9.0, 0.55), b = beads(p * 1.0 + 11.0, 21.0, 0.40), c = trickle(p * 0.9), d = trickle(p.yx * vec2(1.0, 0.0) + p * vec2(1.7, 1.6) - vec2(p.y, 0.0) + 4.0);
@@ -33,8 +35,11 @@ const GLASS = (heaven, waves) => /* glsl */`
     float line = uLevel.x + uLevel.y * p.x + uLevel.z * p.x * p.x + 0.035 * sin(p.x * 6.0 + uNow * 2.6) + 0.02 * sin(p.x * 15.0 - uNow * 4.0), deep = line - p.y;
     float n = texture2D(tSand, p * 0.35 + vec2(uNow * 0.05, uNow * 0.12)).a, m = texture2D(tSand, p * 1.1 - vec2(uNow * 0.07, -uNow * 0.21)).a;
     vec3 sea = mix(vec3(0.0085, 0.052, 0.058), vec3(0.0015, 0.0105, 0.0145), smoothstep(0.0, 1.1, deep)) * (0.6 + 0.9 * n) * (1.0 + 5.0 * uBolt.x), foam = (vec3(0.085, 0.118, 0.135) + vec3(0.4, 0.52, 0.72) * uBolt.x) * (0.5 + m);
-    float froth = smoothstep(0.55, 0.0, deep) * smoothstep(0.38, 0.62, m * 0.6 + n * 0.4 + 0.20 * smoothstep(0.25, 0.0, deep)) + smoothstep(0.05, 0.0, abs(deep)) * 0.8, bubble = smoothstep(0.60, 0.72, m) * 0.25;
-    look = mix(look, vec4(mix(sea, foam, clamp(froth + bubble, 0.0, 1.0)), 0.96), smoothstep(-0.012, 0.012, deep));
+    float froth = smoothstep(0.55, 0.0, deep) * smoothstep(0.38, 0.62, m * 0.6 + n * 0.4 + 0.20 * smoothstep(0.25, 0.0, deep)) + smoothstep(0.05, 0.0, abs(deep)) * 0.8;
+    // Luft, die der Wellenschlag mit hinunterreißt: Bläschen in Schwaden, dicht unter der Oberfläche viele, tiefer immer weniger
+    vec2 turned_ = mat2(0.80, 0.60, -0.60, 0.80) * p; float swarm = smoothstep(0.34, 0.66, texture2D(tSand, turned_ * 0.21 + vec2(0.13, uNow * 0.05)).a * 0.6 + texture2D(tSand, turned_ * 0.53 + vec2(uNow * 0.03, uNow * 0.11)).a * 0.4) * mix(1.0, 0.25, smoothstep(0.1, 1.2, deep));
+    vec2 air = fizz(p - vec2(0.0, uNow * 0.31), 13.0, 0.42 * swarm) + fizz(p - vec2(0.02 * uNow, uNow * 0.22), 29.0, 0.60 * swarm) + 0.8 * fizz(p + vec2(0.03 * uNow, -uNow * 0.15), 61.0, 0.75 * swarm); float bubble = 0.07 * swarm;
+    look = mix(look, vec4(mix(sea, foam, clamp(froth + bubble, 0.0, 1.0)) + foam * air.x * 0.55 * (1.0 - 0.6 * froth) + foam * air.y * 0.05, 0.96), smoothstep(-0.012, 0.012, deep));
     // Die Lampe spiegelt sich schwach im Glas, zum Rand hin mehr
     vec2 q = p - vec2(-0.42 + uLevel.y * 0.3, 0.48); float shine = exp(-dot(q, q) * 26.0) * 0.16 + 0.030 * smoothstep(0.7, 1.0, r);
     look.rgb = look.rgb * look.a + vec3(1.0, 0.62, 0.28) * shine * uLevel.w; look.a = max(look.a, shine);

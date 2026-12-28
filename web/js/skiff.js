@@ -2,7 +2,7 @@
 // Es kommt dreimal vor und muss jedes Mal dasselbe sein: im Film (prologue.js), im Sand neben dem Feld und später als halbe Hülle (wreckage).
 import * as T from '../vendor/three.js';
 import { ball, box, brass, can, cream, dark, flat, orange, red, ring, steel, V, wood } from './forms.js';
-import { cylinder, part, soften, strut } from './models.js';
+import { cylinder, part, random, soften, strut, toys } from './models.js';
 import { tube, wing } from './nature.js';
 import { GEAR, seaMaterial } from './shaders.js';
 
@@ -46,8 +46,41 @@ export function propeller(hand = 1) {
 const nozzle = (at) => [skin(turned([[0.176, -0.088], [0.186, -0.086], [0.197, -0.060], [0.211, -0.010], [0.217, 0.040], [0.213, 0.068], [0.203, 0.080]], orange, at, 48)),
   skin(turned([[0.203, 0.080], [0.192, 0.077], [0.183, 0.050], [0.179, 0.010], [0.177, -0.040], [0.176, -0.088]], '#3b4549', at, 48))];
 
+/** Was in der Kabine auf „Tiefsee“ dazukommt: Spanten, Nieten, Kabel mit Schellen, Nähte am Sitz, ein Ventilator, Zettel und eine Thermoskanne */
+function details(cab, soft) {
+  const rnd = random(7), at = (x, y, z) => [x, UP + y, z], wall = [[0.445, 0.374], [0.34, 0.350], [0.22, 0.328], [0.10, 0.308]], deep = (r) => { for (let i = 1; i < wall.length; i++) if (r >= wall[i][0]) { const [a, x] = wall[i - 1], [b, y] = wall[i]; return y + (x - y) * Math.min(1, (r - b) / (a - b)); } return 0.306; };
+  const cord = (points, r, color, n = 26) => cab(tube(points.map((q) => V(...at(...q))), r, r, color, color, 8, n));
+  // Rückwand: Spanten vom Rand zur Mitte, zwei Reihen Nieten, dazwischen aufgesetzte Bleche
+  for (let i = 0; i < 12; i++) { const a = 0.26 + i * TAU / 12, line = [0.438, 0.36, 0.28, 0.19, 0.12].map((r) => [deep(r) + 0.004, Math.cos(a) * r, Math.sin(a) * r]); cord(line, 0.0075, '#5b615b', 14); for (const r of [0.42, 0.385, 0.35, 0.315, 0.28, 0.245, 0.21]) for (const q of [-1, 1]) cab(can(0.0032, 0.0040, 0.004, '#747a73', at(deep(r) + 0.002, Math.cos(a) * r - Math.sin(a) * q * 0.013, Math.sin(a) * r + Math.cos(a) * q * 0.013), across, 8)); }
+  for (const r of [0.300, 0.405]) cab(ring(r, 0.0055, '#5b615b', at(deep(r) + 0.003, 0, 0), [0, Math.PI / 2, 0]));
+  cab(...[0.52, 1.57, 2.62, 3.67, 4.71, 5.76].map((a) => can(0.010, 0.012, 0.010, brass, at(0.402, Math.cos(a) * 0.437, Math.sin(a) * 0.437), across, 6)));
+  // Kabelbaum vom Sicherungskasten zur Lampe und zum Pult, alle Handbreit eine Schelle
+  ['#1b2023', '#8c2f22', '#c9a227', '#2c5a68', '#1b2023'].forEach((color, i) => { const o = (i - 2) * 0.0062; cord([[0.376, 0.082, 0.150 + o], [0.380, 0.145, 0.166 + o], [0.374, 0.190, 0.182 + o * 0.6], [0.372, 0.270, 0.120 + o * 0.5], [0.382, 0.335, 0.030 + o * 0.4], [0.405, 0.352, 0.006 + o * 0.3]], 0.0027, color, 30); cord([[0.378, -0.018, 0.140 + o], [0.392, -0.10, 0.138 + o], [0.400, -0.215, 0.150 + o * 0.6], [0.440, -0.300, 0.150 + o * 0.4], [0.560, -0.318, 0.120 + o * 0.4], [0.668, -0.292, 0.080 + o]], 0.0027, color, 34); });
+  for (const [x, y, z, t] of [[0.379, 0.135, 0.163, 0], [0.373, 0.232, 0.150, 0.8], [0.376, 0.302, 0.076, 0.9], [0.396, -0.120, 0.139, 0]]) cab(box(0.010, 0.010, 0.044, '#3a4246', at(x + 0.004, y, z), [t, 0, 0], 0.003));
+  // Luftflasche: zwei Spannbänder, Ventil, Schlauch; Lampe mit Drahtkorb und Wendelkabel
+  for (const y of [-0.115, 0.045]) cab(can(0.0425, 0.0425, 0.016, '#30383a', at(0.40, y, 0.245), [0, 0, 0], 26), box(0.020, 0.022, 0.014, brass, at(0.440, y, 0.262), [0, 0, 0], 0.003));
+  cab(can(0.011, 0.011, 0.034, brass, at(0.420, 0.140, 0.245), across, 10)); cord([[0.436, 0.140, 0.245], [0.470, 0.135, 0.240], [0.480, 0.060, 0.225], [0.462, -0.060, 0.190], [0.440, -0.150, 0.150]], 0.0058, '#14181a', 30);
+  for (let i = 0; i < 6; i++) { const a = i * TAU / 6; cord([[0.42 + Math.cos(a) * 0.024, 0.342, Math.sin(a) * 0.024], [0.42 + Math.cos(a) * 0.034, 0.322, Math.sin(a) * 0.034], [0.42 + Math.cos(a) * 0.026, 0.296, Math.sin(a) * 0.026], [0.42, 0.288, 0]], 0.0016, bare, 12); } cab(ring(0.0345, 0.0018, bare, at(0.42, 0.322, 0), flat));
+  // Sitz: Keder an den Kanten, Nähte, Knöpfe, zwei Stangen für die Kopfstütze, Gurtschlösser
+  for (const [y, h] of [[-0.115, 0.105], [-0.010, 0.095], [0.085, 0.085]]) { const x = 0.4405 - y * 0.18; for (const q of [-1, 1]) soft(tube([V(...at(x - 0.004, y + q * h * 0.44, -0.122)), V(...at(x + 0.001, y + q * h * 0.44, 0)), V(...at(x - 0.004, y + q * h * 0.44, 0.122))], 0.0032, 0.0032, '#4a2115', '#4a2115', 7, 20)); for (const z of [-0.075, 0, 0.075]) soft(ball(0.0062, '#3b1a10', at(x + 0.0005, y, z), [0.5, 1, 1])); }
+  for (const z of [-0.040, 0.040]) cab(strut(at(0.384, 0.115, z), at(0.374, 0.165, z), 0.0062, bare, 10)); for (const s of [-1, 1]) cab(box(0.012, 0.030, 0.034, bare, at(0.452, -0.105, s * 0.075), [0, 0, 0.18], 0.004), box(0.006, 0.012, 0.016, red, at(0.460, -0.105, s * 0.075), [0, 0, 0.18], 0.002));
+  // Armlehnen mit Polster, Hebel mit Gummibalg und Schaltkabel
+  for (const s of [-1, 1]) { soft(box(0.150, 0.014, 0.034, '#3a2018', at(0.515, -0.1285, s * 0.175), [0, 0, 0.06], 0.006)); for (let i = 0; i < 5; i++) cab(ring(0.026 - i * 0.0034, 0.0046, '#1a1f21', at(0.6195 - i * 0.0011, -0.222 + i * 0.0085, s * 0.19), flat)); cord([[0.62, -0.250, s * 0.19], [0.60, -0.290, s * 0.180], [0.66, -0.300, s * 0.130]], 0.0050, '#14181a', 16); cab(ring(0.0135, 0.0035, bare, at(0.602, -0.093, s * 0.19), flat)); }
+  // Pult von vorn: verschraubte Klappe mit Lüftungsschlitzen, Typenschild, zwei dicke Stecker
+  const c = Math.cos(0.5), sn = Math.sin(0.5), desk = (x, y, z) => at(0.700 + c * x + sn * y, -0.225 - sn * x + c * y, z), tilt = [0, 0, -0.5];
+  cab(box(0.005, 0.088, 0.286, '#46534d', desk(0.0565, 0.002, 0), tilt, 0.002)); for (const y of [-0.036, 0.040]) for (const z of [-0.134, -0.045, 0.045, 0.134]) cab(can(0.0048, 0.0048, 0.004, bare, desk(0.0600, y, z), [0, 0, Math.PI / 2 - 0.5], 10));
+  for (let i = 0; i < 7; i++) for (const z of [-0.088, 0.088]) cab(box(0.003, 0.0040, 0.060, '#0d1112', desk(0.0588, -0.024 + i * 0.0085, z), tilt, 0.001)); cab(box(0.002, 0.026, 0.056, '#b9ae90', desk(0.0596, 0.010, 0), tilt, 0.001)); for (let i = 0; i < 3; i++) cab(box(0.001, 0.0022, 0.040 - i * 0.008, '#2a2a26', desk(0.0610, 0.017 - i * 0.007, -0.002 * i), tilt, 0.0004));
+  for (const z of [-0.075, 0.020]) { cab(can(0.013, 0.015, 0.022, bare, desk(0.030, -0.068, z), [0, 0, -0.5], 6)); const q = desk(0.030, -0.080, z); cord([[q[0], q[1] - UP, z], [q[0] - 0.012, q[1] - UP - 0.022, z], [q[0] - 0.070, q[1] - UP - 0.030, z * 0.7]], 0.0070, '#14181a', 14); }
+  cord([[0.722, -0.158, -0.150], [0.742, -0.150, -0.150], [0.742, -0.150, 0.150], [0.722, -0.158, 0.150]], 0.0052, brass, 26);   // Haltestange über dem Pult
+  // Kleiner Ventilator gegen das Beschlagen, Zettel, Thermoskanne, Kopfhörer am Haken
+  const [fx, fy, fz] = [0.470, 0.285, -0.200]; cab(...[0.036, 0.024, 0.012].map((r) => ring(r, 0.0016, bare, at(fx + 0.012, fy, fz), [0, Math.PI / 2, 0])), ring(0.037, 0.0034, '#33403f', at(fx, fy, fz), [0, Math.PI / 2, 0]), can(0.014, 0.018, 0.034, '#33403f', at(fx - 0.020, fy, fz), across, 16)); for (let i = 0; i < 3; i++) { const a = i * TAU / 3; cab(box(0.004, 0.028, 0.017, '#c8b46a', at(fx + 0.003, fy + Math.cos(a) * 0.018, fz + Math.sin(a) * 0.018), [a, 0.5, 0], 0.002)); } cord([[fx - 0.03, fy, fz], [0.415, 0.320, -0.215], [0.392, 0.345, -0.205]], 0.0060, '#33403f', 12);
+  for (const [y, z, h, w, a, color] of [[0.205, -0.075, 0.052, 0.038, 0.06, '#d8d0b4'], [0.196, -0.122, 0.040, 0.046, -0.09, '#cbbf98'], [0.140, -0.115, 0.034, 0.030, 0.12, '#b8c4bd']]) { cab(box(0.0012, h, w, color, at(deep(Math.hypot(y, z)) + 0.0115, y, z), [a, 0, 0], 0.0004)); for (let i = 0; i < 4; i++) cab(box(0.0008, 0.0011, w * (0.45 + 0.35 * rnd()), '#3b4044', at(deep(Math.hypot(y, z)) + 0.0126, y + h * (0.30 - i * 0.17), z), [a, 0, 0], 0.0002)); }
+  cab(can(0.0165, 0.0165, 0.066, '#3f5b48', at(0.373, 0.246, 0.166), [0, 0, 0], 20), can(0.0140, 0.0165, 0.018, '#a9b0ad', at(0.373, 0.288, 0.166), [0, 0, 0], 20), ring(0.0168, 0.0016, bare, at(0.373, 0.225, 0.166), flat)); cab(box(0.004, 0.012, 0.200, '#5d4129', at(0.394, 0.224, 0.10), [0, 0, 0], 0.001));
+  cab(ring(0.034, 0.0036, '#1a1f21', at(0.392, 0.180, -0.205), [0, Math.PI / 2, 0], Math.PI)); for (const s of [-1, 1]) cab(can(0.0150, 0.0150, 0.014, '#1a1f21', at(0.392, 0.178, -0.205 + s * 0.034), flat, 18)); cab(can(0.004, 0.004, 0.030, brass, at(0.384, 0.216, -0.205), across, 8));
+}
+
 /** lean: im Sand liegend und ohne Strom, sonst fahrbereit mit jemandem am Steuer. Die Propeller fehlen dann, denn sie drehen sich einzeln */
-export function skiff(lean = true) {
+export function skiff(lean = true, manned = false) {   // manned: Den Menschen am Steuer bringt meridian.js mit
   const hide = [], p = [], cabin = [], light = [], dome = [], coat = (g, kind = 0) => hide.push(skin(g, kind));
   const bolt = (x, y, z, r, turn = across, color = steel) => p.push(can(r, r, r * 1.1, color, [x, y, z], turn, 6));
   const pipe = (points, r, color, n = 18) => p.push(tube(points.map((q) => V(...q)), r, r, color, color, 9, n));
@@ -75,7 +108,7 @@ export function skiff(lean = true) {
   dome.push(bubble(0.462), bubble(0.440, true));
 
   // ---------------------------------------------------------------- Innen
-  const cab = (g) => cabin.push(g), wire = (points, r, color) => cab(tube(points.map(([x, y, z]) => V(x, UP + y, z)), r, r, color, color, 7, 20));
+  const more = manned || toys.mark, pads = [], cab = (...g) => cabin.push(...g), soft = (...g) => (manned ? pads : cabin).push(...g), wire = (points, r, color) => cab(tube(points.map(([x, y, z]) => V(x, UP + y, z)), r, r, color, color, 7, 20));
   cab(turned([[0.452, 0.415], [0.448, 0.375], [0.34, 0.350], [0.22, 0.328], [0.10, 0.308], [0, 0.303]], '#4d534e', undefined, 44));
   cab(turned([[0.455, 0.418], [0.430, 0.416], [0.430, 0.398], [0.452, 0.392]], '#6d7269', undefined, 44));   // Spant, an dem die Kuppel sitzt
   for (const y of [-0.16, 0.13]) cab(box(0.022, 0.028, 0.70 - Math.abs(y) * 0.5, '#6d7269', [0.352, UP + y, 0], [0, 0, 0], 0.006));
@@ -87,8 +120,9 @@ export function skiff(lean = true) {
   cab(can(0.040, 0.040, 0.25, '#c8871f', [0.40, UP - 0.03, 0.245], [0, 0, 0], 18)); cab(ball(0.040, '#c8871f', [0.40, UP + 0.095, 0.245])); cab(can(0.014, 0.014, 0.05, brass, [0.40, UP + 0.145, 0.245], [0, 0, 0], 8)); cab(ring(0.018, 0.005, red, [0.40, UP + 0.172, 0.245], flat));
   cab(box(0.05, 0.016, 0.20, wood, [0.372, UP + 0.205, 0.10], [0, 0, 0], 0.004)); cab(box(0.036, 0.085, 0.026, '#7a2f22', [0.378, UP + 0.256, 0.055], [0, 0, 0], 0.004)); cab(box(0.036, 0.075, 0.022, '#2c5a68', [0.378, UP + 0.251, 0.084], [0, 0, 0], 0.004)); cab(box(0.036, 0.08, 0.028, '#c9b98c', [0.378, UP + 0.252, 0.118], [0.16, 0, 0], 0.004));
   // Sitz mit Nähten, Kopfstütze und Gurten, davor das Pult
-  for (const [y, h] of [[-0.115, 0.105], [-0.010, 0.095], [0.085, 0.085]]) cab(box(0.075, h, 0.27, '#7a3b26', [0.400 - y * 0.18, UP + y, 0], [0, 0, 0.18], 0.028));
-  cab(box(0.055, 0.075, 0.15, '#6b321f', [0.372, UP + 0.180, 0], [0, 0, 0.18], 0.024)); for (const x of [0.445, 0.535]) cab(box(0.095, 0.075, 0.28, '#7a3b26', [x, UP - 0.20 + (x - 0.49) * 0.1, 0], [0, 0, 0.05], 0.028));
+  if (more) details(cab, soft);
+  for (const [y, h] of [[-0.115, 0.105], [-0.010, 0.095], [0.085, 0.085]]) soft(box(0.075, h, 0.27, '#7a3b26', [0.400 - y * 0.18, UP + y, 0], [0, 0, 0.18], 0.028));
+  soft(box(0.055, 0.075, 0.15, '#6b321f', [0.372, UP + 0.180, 0], [0, 0, 0.18], 0.024)); for (const x of [0.445, 0.535]) soft(box(0.095, 0.075, 0.28, '#7a3b26', [x, UP - 0.20 + (x - 0.49) * 0.1, 0], [0, 0, 0.05], 0.028));
   for (const s of [-1, 1]) cab(box(0.010, 0.27, 0.026, '#c9b98c', [0.446, UP - 0.02, s * 0.075], [0, 0, 0.18], 0.003)), cab(box(0.30, 0.022, 0.030, '#59625d', [0.52, UP - 0.145, s * 0.175], [0, 0, 0.06], 0.008)), cab(strut([0.42, UP - 0.30, s * 0.12], [0.44, UP - 0.22, s * 0.12], 0.014, steel, 8));
   // Das Pult bleibt ganz unter der Kuppel (innen 0,44 um x = 0,505) und steht auf zwei Streben
   cab(box(0.11, 0.12, 0.34, '#39443f', [0.700, UP - 0.225, 0], [0, 0, -0.5], 0.018)); cab(box(0.018, 0.108, 0.31, '#20282a', [0.652, UP - 0.199, 0], [0, 0, -0.5], 0.006)); for (const z of [-0.09, 0.09]) cab(strut([0.690, UP - 0.275, z], [0.430, UP - 0.315, z], 0.012, steel, 8));
@@ -96,7 +130,7 @@ export function skiff(lean = true) {
   for (let i = 0; i < 7; i++) cab(can(0.008, 0.008, 0.016, [red, cream, cream, '#7fae6a', cream, orange, cream][i], [0.630, UP - 0.228, -0.12 + i * 0.04], [0, 0, 1.07], 10));
   for (const z of [-0.19, 0.19]) cab(strut([0.62, UP - 0.25, z], [0.60, UP - 0.08, z], 0.011, steel, 8)), cab(ball(0.024, red, [0.60, UP - 0.07, z])), cab(can(0.026, 0.032, 0.030, '#14191b', [0.62, UP - 0.24, z], [0, 0, 0], 14));
   light.push(part(new T.SphereGeometry(0.026, 12, 8), '#ffe7bd', { at: [0.42, UP + 0.325, 0] })); cab(can(0.034, 0.040, 0.022, '#59625d', [0.41, UP + 0.350, 0], [0, 0, 0], 16));
-  if (!lean) {   // Solange das Boot fährt, sitzt man am Steuer: im Taucheranzug mit Haube, beide Hände an den Hebeln
+  if (!lean && !manned) {   // Solange das Boot fährt, sitzt man am Steuer: im Taucheranzug mit Haube, beide Hände an den Hebeln
     const suit = '#c9622a', hood = '#22424c', limb = (points, r, color) => cab(tube(points.map(([x, y, z]) => V(x, UP + y, z)), r, r * 0.86, color, color, 10, 18));
     cab(part(new T.CapsuleGeometry(0.078, 0.15, 8, 20), suit, { at: [0.485, UP - 0.045, 0], turn: [0, 0, 0.10], scale: [0.86, 1, 1.22] })); cab(ring(0.052, 0.017, hood, [0.474, UP + 0.085, 0], [Math.PI / 2, 0.1, 0]));
     cab(part(new T.SphereGeometry(0.066, 26, 20), hood, { at: [0.478, UP + 0.150, 0], scale: [1, 1.12, 0.96] })); cab(part(new T.SphereGeometry(0.056, 24, 18), '#b98463', { at: [0.497, UP + 0.144, 0], scale: [0.92, 1.05, 0.80] }));
@@ -139,7 +173,7 @@ export function skiff(lean = true) {
     const [lx, ly, lz] = [0.45, UP + 0.612, s * 0.20];
     p.push(turned([[0, -0.070], [0.030, -0.066], [0.042, -0.045], [0.050, 0.010], [0.066, 0.040], [0.066, 0.058], [0.058, 0.060], [0.054, 0.046]], coal, [lx, ly, lz], 26)); for (const q of [-0.040, -0.026, -0.012]) p.push(can(0.055, 0.055, 0.005, bare, [lx + q, ly, lz], across, 22));
     p.push(ring(0.062, 0.006, brass, [lx + 0.058, ly, lz], [0, Math.PI / 2, 0]), strut([0.405, UP + 0.572, lz - 0.055], [lx, ly, lz - 0.055], 0.008, steel, 7), strut([0.405, UP + 0.572, lz + 0.055], [lx, ly, lz + 0.055], 0.008, steel, 7), can(0.030, 0.030, 0.140, steel, [0.402, UP + 0.578, lz], flat, 14));
-    light.push(can(0.054, 0.054, 0.010, '#fff2d2', [lx + 0.052, ly, lz], across, 24)); pipe([[lx - 0.068, ly, lz], [lx - 0.110, ly - 0.010, lz + s * 0.02], [0.345, UP + 0.500, s * 0.255], [0.310, UP + 0.440, s * 0.240]], 0.007, '#14191b', 22); p.push(can(0.014, 0.017, 0.022, brass, [0.308, UP + 0.430, s * 0.236], [s * 0.5, 0, 0], 8));
+    light.push(more ? part(new T.SphereGeometry(0.0545, 30, 10, 0, TAU, 0, Math.PI / 2), '#fff2d2', { at: [lx + 0.046, ly, lz], turn: [0, 0, -Math.PI / 2], scale: [1, 0.26, 1] }) : can(0.054, 0.054, 0.010, '#fff2d2', [lx + 0.052, ly, lz], across, 24)); pipe([[lx - 0.068, ly, lz], [lx - 0.110, ly - 0.010, lz + s * 0.02], [0.345, UP + 0.500, s * 0.255], [0.310, UP + 0.440, s * 0.240]], 0.007, '#14191b', 22); p.push(can(0.014, 0.017, 0.022, brass, [0.308, UP + 0.430, s * 0.236], [s * 0.5, 0, 0], 8));
     // Haltegriff auf zwei Füßen
     p.push(tube([V(-0.58, UP + 0.395, s * 0.215), V(-0.565, UP + 0.475, s * 0.245), V(-0.40, UP + 0.500, s * 0.255), V(-0.22, UP + 0.510, s * 0.255), V(-0.185, UP + 0.430, s * 0.220)], 0.0125, 0.0125, orange, orange, 10, 26), can(0.026, 0.030, 0.016, steel, [-0.58, UP + 0.392, s * 0.213], [s * 0.5, 0, 0], 14), can(0.026, 0.030, 0.016, steel, [-0.185, UP + 0.430, s * 0.220], [s * 0.45, 0, 0], 14));
     if (lean) p.push(...propeller(s).map((g) => g.applyMatrix4(new T.Matrix4().makeRotationX(s * 0.7)).translate(...at)));
@@ -173,7 +207,7 @@ export function skiff(lean = true) {
 
   const plain = (g) => { if (!g.attributes.color) g.setAttribute('color', new T.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(0.6), 3)); return g; };
   if (lean) for (const g of light) { const c = g.attributes.color; for (let i = 0; i < c.count; i++) c.setXYZ(i, 0.20, 0.23, 0.22); }   // kein Strom: Die Lampen sind nur noch Glas
-  const out = lean ? { hide: hide.map(plain), steel: [...p, ...cabin, ...light].map(plain), dome } : { hide: hide.map(plain), steel: p.map(plain), cabin: cabin.map(plain), light, dome };
+  const out = lean ? { hide: hide.map(plain), steel: [...p, ...cabin, ...light].map(plain), dome } : { hide: hide.map(plain), steel: p.map(plain), cabin: cabin.map(plain), light, dome, ...(pads.length && { soft: pads.map(plain) }) };
   if (lean) { const m = new T.Matrix4().makeRotationFromEuler(new T.Euler(LEAN[0], 0, LEAN[1])).setPosition(0, -0.05, 0); for (const parts of Object.values(out)) for (const g of parts) g.applyMatrix4(m); }
   return out;
 }
