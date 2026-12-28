@@ -110,7 +110,7 @@ export class Twin {
     this.camera = new T.PerspectiveCamera(); this.matrix = { value: new T.Matrix4() }; this.target = new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter, samples: 2 });
     this.at = new T.Vector3(); this.look = new T.Vector3(); this.turn = new T.Matrix4(); this.plane = new T.Plane(); this.cut = new T.Vector4(); this.q = new T.Vector4(); this.clear = new T.Color();
   }
-  draw(renderer, scene, eye, level, hide, w, h) {
+  draw(renderer, scene, eye, level, hide, w, h, below = false) {
     const { camera: c, at, look, target, cut, q } = this;
     if (target.width !== w || target.height !== h) target.setSize(w, h);
     eye.updateMatrixWorld(); at.setFromMatrixPosition(eye.matrixWorld); this.turn.extractRotation(eye.matrixWorld); look.set(0, 0, -1).applyMatrix4(this.turn).add(at);
@@ -118,7 +118,7 @@ export class Twin {
     c.up.set(0, 1, 0).applyMatrix4(this.turn).reflect(T.Object3D.DEFAULT_UP); c.lookAt(look); c.far = eye.far; c.updateMatrixWorld(); c.projectionMatrix.copy(eye.projectionMatrix);
     this.matrix.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(c.projectionMatrix).multiply(c.matrixWorldInverse);
     // Was unter Wasser liegt, gehört nicht ins Spiegelbild: Die vordere Schnittebene wird zur Wasserfläche
-    this.plane.set(T.Object3D.DEFAULT_UP, -level + 0.02).applyMatrix4(c.matrixWorldInverse); cut.set(this.plane.normal.x, this.plane.normal.y, this.plane.normal.z, this.plane.constant); const p = c.projectionMatrix, e = p.elements;
+    this.plane.normal.set(0, below ? -1 : 1, 0); this.plane.constant = (below ? level : -level) + 0.02; this.plane.applyMatrix4(c.matrixWorldInverse); cut.set(this.plane.normal.x, this.plane.normal.y, this.plane.normal.z, this.plane.constant); const p = c.projectionMatrix, e = p.elements;
     q.set((Math.sign(cut.x) + e[8]) / e[0], (Math.sign(cut.y) + e[9]) / e[5], -1, (1 + e[10]) / e[14]); cut.multiplyScalar(2 / cut.dot(q)); e[2] = cut.x; e[6] = cut.y; e[10] = cut.z + 1; e[14] = cut.w; c.projectionMatrixInverse.copy(p).invert();
     const back = renderer.getRenderTarget(), alpha = renderer.getClearAlpha(), auto = renderer.shadowMap.needsUpdate, seen = hide.map((o) => o.visible); renderer.getClearColor(this.clear); renderer.shadowMap.needsUpdate = false;
     for (const o of hide) o.visible = false; renderer.setClearColor(0, 0); renderer.setRenderTarget(target); renderer.clear(); renderer.render(scene, c);

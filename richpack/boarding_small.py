@@ -1,6 +1,7 @@
 """Die kleine Fassung der Räume für die anderen Grafikstufen: dieselben Stücke mit wenigen Dreiecken und kleinen Bildern, sie liegen im Spiel selbst (web/move/).
 Erst die Formen:   blender -b -P boarding_small.py -- web/rich web/move
-Dann die Bilder:   py -3.11 boarding_small.py web/rich web/move"""
+Dann die Bilder:   py -3.11 boarding_small.py web/rich web/move
+Zuletzt die Zimmer: py -3.11 relief_pack.py ORDNER web/move lab,cabin,window klein"""
 import json, os, sys
 import numpy as np
 A = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else sys.argv[1:]

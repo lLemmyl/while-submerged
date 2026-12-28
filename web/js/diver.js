@@ -39,7 +39,7 @@ function lean(name, share) {
   if (lean_[name]) return lean_[name]; const g = lean_[name] = named(name).clone(), p = g.attributes.position = new T.Float32BufferAttribute(named(name).attributes.position.count * 3, 3), from = named(name).attributes.position; g.userData = { shared: true };
   for (let i = 0; i < p.count; i++) { const y = from.getY(i), k = share(y); p.setXYZ(i, from.getX(i) * k, y, from.getZ(i) * k); } return g;
 }
-const taper = (y) => T.MathUtils.lerp(0.72, 1, T.MathUtils.smoothstep(-y, 0.018, 0.082));
+const taper = (y) => T.MathUtils.lerp(0.72, 1, T.MathUtils.smoothstep(-y, 0.018, 0.082)) * T.MathUtils.lerp(1, 1.36, T.MathUtils.smoothstep(-y, 0.0785, 0.0850));   // ganz vorn ein runder Saum, in dem der Handschuh steckt
 function own(arm, cloth) {
   const { shoulder, elbow, wrist, side } = arm;
   const put = (to, g) => { const m = new T.Mesh(g, cloth); m.frustumCulled = false; to.add(m); return m; };
@@ -73,7 +73,7 @@ export function createDiver({ whole = false, boots = false, mine = false, dress 
   ], cloth), visor);
   const legs = whole ? [-1, 1].map((s) => {
     const hip = new T.Group(), knee = new T.Group(), foot = new T.Group();
-    hip.position.set(s * 0.046, 0.025, 0); knee.position.y = -0.165; foot.position.y = -0.165;
+    hip.position.set(s * 0.046, 0.025, 0); knee.position.y = -0.165; if (mine) knee.position.z = -0.005; foot.position.y = -0.165;
     hip.add(mesh([capsule(0.043, 0.120, suit, [0, -0.075, 0], [0, 0, 0], [1, 1, 0.95]), orb(0.048, suit, [0, -0.005, 0]), ...(s > 0 ? [box(0.014, 0.075, 0.030, coal, [0.046, -0.085, 0], [0, 0, 0], 0.004), can(0.007, 0.007, 0.035, brass, [0.046, -0.040, 0], [0, 0, 0], 8)] : [])], cloth), knee);   // am rechten Bein ein Messer
     knee.add(mesh([capsule(0.033, 0.110, suit, [0, -0.080, 0]), orb(0.036, coal, [0, 0, 0.004], [1, 1.1, 1]), ring(0.030, 0.005, seam, [0, -0.128, 0], [Math.PI / 2, 0, 0])], cloth), foot);
     foot.add(mesh([orb(0.032, coal, [0, -0.008, 0.012], [0.95, 0.80, 1.5]), box(0.074, 0.011, 0.105, coal, [0, -0.020, 0.095], [0.06, 0, 0], 0.004), box(0.094, 0.007, 0.100, '#d8b23c', [0, -0.026, 0.185], [0.06, 0, 0], 0.003), ...[-1, 1].map((q) => box(0.007, 0.015, 0.180, coal, [q * 0.040, -0.022, 0.140], [0.06, q * 0.05, 0], 0.003))], cloth));

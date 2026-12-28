@@ -1,8 +1,8 @@
 """Macht aus den Fotos mit Tiefe (guests.py) ein Relief fürs Spiel: relief-NAME.webp (Farbe, Wurzel 2.4, mit Durchsicht) und relief-NAME.bin (Netz aus der Tiefe).
-py -3.11 relief_pack.py ORDNER ZIEL [NAME,NAME]    Die Maße kommen nach move.json unter "reliefs"."""
+py -3.11 relief_pack.py ORDNER ZIEL [NAME,NAME] [klein]    klein: halbes Bild und gröberes Netz für die anderen Grafikstufen (web/move/). Die Maße kommen nach move.json unter "reliefs"."""
 import json, os, sys, numpy as np
 from PIL import Image
-D, OUT = sys.argv[1:3]; WHICH = sys.argv[3].split(',') if len(sys.argv) > 3 else ['lab', 'cabin', 'window']; STEP = 4
+D, OUT = sys.argv[1:3]; WHICH = sys.argv[3].split(',') if len(sys.argv) > 3 else ['lab', 'cabin', 'window']; SMALL = 'klein' in sys.argv[4:]
 def half(a): return a.reshape(a.shape[0] // 2, 2, a.shape[1] // 2, 2, a.shape[2]).mean((1, 3))
 def spread(a, w):
     """Füllt Leeres mit dem, was daneben steht: immer halb so groß, dann zurück"""
@@ -10,9 +10,10 @@ def spread(a, w):
     n = half(w); below = spread(half(a * w) / np.maximum(n, 1e-6), (n > 0).astype(np.float32)); return np.where(w > 0, a, below.repeat(2, 0).repeat(2, 1))
 path = f'{OUT}/move.json'; index = json.load(open(path)) if os.path.exists(path) else dict(sets={}, skins={})
 for name in WHICH:
+    STEP = (8 if name == 'window' else 16) if SMALL else 4; REACH = 1 if SMALL else 2
     if not os.path.exists(f'{D}/{name}.npz'): print('fehlt', name); continue
     z = np.load(f'{D}/{name}.npz'); c = z['color'].astype(np.float32); d = z['depth'].astype(np.float32)[..., None]; a = np.clip(c[..., 3:], 0, 1); H, W = a.shape[:2]; rgb = np.maximum(c[..., :3], 0) / np.maximum(a, 1e-3); rgb = spread(rgb, (a > 0.6).astype(np.float32)); top = float(np.percentile(rgb[a[..., 0] > 0.6].max(-1), 99.8))
-    im = np.concatenate([np.clip(rgb / top, 0, 1) ** (1 / 2.4), a], -1); Image.fromarray((im * 255 + 0.5).astype(np.uint8)).save(f'{OUT}/relief-{name}.webp', quality=92, method=5, exact=True)
+    im = np.concatenate([np.clip(rgb / top, 0, 1) ** (1 / 2.4), a], -1); im = half(im) if SMALL else im; Image.fromarray((im * 255 + 0.5).astype(np.uint8)).save(f'{OUT}/relief-{name}.webp', quality=80 if SMALL else 92, method=5, exact=True)
     full = spread(d, ((d > 0) & (a > 0.5)).astype(np.float32)); gh, gw = H // STEP + 1, W // STEP + 1; ys, xs = np.minimum(np.arange(gh) * STEP, H - 1), np.minimum(np.arange(gw) * STEP, W - 1); g = full[ys][:, xs, 0]
     use = np.zeros((gh - 1, gw - 1), bool); cover = a[..., 0] > 0.004
     for i in range(STEP):
@@ -20,9 +21,9 @@ for name in WHICH:
     if name == 'window':   # dünne Blätter vor weitem Wasser: Die nähere Seite gilt auch ein Stück daneben, danach weich, sonst verschmiert der Rand beim Heranfahren
         near = 1 / np.maximum(g, 0.05)
         for turn in range(2):
-            for axis in (0, 1): near = np.max([np.roll(near, k, axis) for k in range(-2, 3)], 0)
+            for axis in (0, 1): near = np.max([np.roll(near, k, axis) for k in range(-REACH, REACH + 1)], 0)
         for turn in range(3):
-            for axis in (0, 1): near = np.mean([np.take(near, np.clip(np.arange(near.shape[axis]) + k, 0, near.shape[axis] - 1), axis) for k in range(-3, 4)], 0)
+            for axis in (0, 1): near = np.mean([np.take(near, np.clip(np.arange(near.shape[axis]) + k, 0, near.shape[axis] - 1), axis) for k in range(-REACH - 1, REACH + 2)], 0)
         g = 1 / near
     f = np.tan(np.radians(float(z['fov'])) / 2); X, Y = np.meshgrid(np.arange(gw) * STEP / W * 2 - 1, 1 - np.arange(gh) * STEP / H * 2); p = np.stack([X * f * g, Y * f * H / W * g, -g], -1).reshape(-1, 3); uv = np.stack([(X + 1) / 2, (1 - Y) / 2], -1).reshape(-1, 2)
     i = np.arange(gh * gw).reshape(gh, gw); q = np.stack([i[:-1, :-1], i[1:, :-1], i[1:, 1:], i[:-1, 1:]], -1)[use]; t = q[:, [0, 1, 2, 0, 2, 3]].reshape(-1); keep, t = np.unique(t, return_inverse=True); p, uv = p[keep], uv[keep]

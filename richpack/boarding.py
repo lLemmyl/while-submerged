@@ -178,7 +178,7 @@ dock = station(lambda: (lock(), gangway()))
 
 def lid():
     """Der Deckel von unten gesehen, Mitte im Nullpunkt, geschlossen liegt z = 0 auf dem Gummi"""
-    rib = RIB(); turned([(0.0001, 0.105), (0.12, 0.100), (0.24, 0.078), (0.33, 0.040), (0.385, 0.018), (0.392, 0.0), (0.338, 0.0), (0.330, 0.006), (0.31, 0.020), (0.24, 0.050), (0.12, 0.070), (0.0001, 0.075)], stuff('rusty_painted_metal', 0.8, (0.46, 0.44, 0.36, 2.2), mix=0.6), n=144, caps=False)
+    rib = RIB(); turned([(0.0001, 0.105), (0.12, 0.100), (0.24, 0.078), (0.33, 0.040), (0.385, 0.018), (0.392, 0.0), (0.338, 0.0), (0.330, 0.006), (0.31, 0.020), (0.24, 0.050), (0.12, 0.070), (0.0001, 0.075)], stuff('green_metal_rust', 0.55, (0.46, 0.46, 0.37, 3.6), mix=0.75), n=144, caps=False)
     turned([(0.305, 0.018), (0.300, -0.002), (0.318, -0.002), (0.322, 0.014)], BRASS(), n=144, caps=False)
     for i in range(8):
         a = 2 * pi * i / 8 + 0.2; c, s = math.cos(a), math.sin(a); o = box(0.07, 0.31, -0.005, 0.005, 0.000, 0.055, rib, 0.002); o.matrix_world = Matrix.Rotation(a, 4, 'Z') @ Matrix.Translation(o.location); [rivet(((0.12 + j * 0.055) * c - 0.03 * s * e, (0.12 + j * 0.055) * s + 0.03 * c * e, 0.066 - j * 0.013), (0, 0, -1), rib, 0.007) for j in range(4) for e in (-1, 1)]

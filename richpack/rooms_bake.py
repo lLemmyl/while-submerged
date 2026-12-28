@@ -20,7 +20,7 @@ def solid():
     for o in old:
         me = bpy.data.meshes.new_from_object(o.evaluated_get(dg), preserve_all_data_layers=True, depsgraph=dg)
         if not len(me.polygons): continue
-        n = len(me.vertices); co = np.empty(n * 3, np.float32); me.vertices.foreach_get('co', co); at = me.attributes.new('objco', 'FLOAT_VECTOR', 'POINT'); at.data.foreach_set('vector', co)
+        n = len(me.vertices); co = np.empty(n * 3, np.float32); me.vertices.foreach_get('co', co); at = me.attributes.new('objco', 'FLOAT_VECTOR', 'POINT'); at.data.foreach_set('vector', (co.reshape(-1, 3) @ np.array(o.matrix_world.to_3x3(), np.float32).T).astype(np.float32).ravel())   # gedreht wie das Ding selbst, sonst passen Maß und Richtung der Fläche nicht zusammen und das Foto wird zu Streifen gezogen
         names = [u.name for u in me.uv_layers]; keep = next((u.name for u in me.uv_layers if u.active_render), None)
         for k in names:
             if k != keep: me.uv_layers.remove(me.uv_layers[k])

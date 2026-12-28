@@ -3,6 +3,7 @@
 // Filmzeit, nichts am Bild davor: So stimmt jede Stelle auch beim Vorspulen. Maße in Metern, der Gang läuft nach +x, oben ist +y.
 import * as T from '../vendor/three.js';
 import { createDiver } from './diver.js';
+import { Twin } from './daybreak.js';
 import { rich, OWNSUIT, seaMaterial, uniforms } from './shaders.js';
 
 const { clamp, lerp, smoothstep: smooth } = T.MathUtils, V = (x, y, z) => new T.Vector3(x, y, z);
@@ -37,7 +38,7 @@ const HEAD = /* glsl */`varying vec3 vPlace; uniform float uLevel, uWet, uTime, 
   float soft_(vec3 p) { vec3 f = fract(p); f = f * f * (3.0 - 2.0 * f); vec2 e = vec2(1.0, 0.0);
     return mix(mix(mix(damp_(p), damp_(p + e.xyy), f.x), mix(damp_(p + e.yxy), damp_(p + e.xxy), f.x), f.y), mix(mix(damp_(p + e.yyx), damp_(p + e.xyx), f.x), mix(damp_(p + e.yxx), damp_(p + e.xxx), f.x), f.y), f.z); }`;
 /** Eine Lampe ist kein Punkt: Was fast dranhält, wird nicht unendlich hell */
-const NEARBY = T.ShaderChunk.lights_pars_begin.replace('max( pow( lightDistance, decayExponent ), 0.01 )', '( 0.22 + pow( lightDistance, decayExponent ) )');
+const NEARBY = T.ShaderChunk.lights_pars_begin.replace('max( pow( lightDistance, decayExponent ), 0.01 )', '( 0.42 + pow( lightDistance, decayExponent ) )');
 /** Nasse Wände, Wasser zwischen Auge und Ding */
 const SOAK = /* glsl */`{ float run_ = uWet * step(uLevel, vPlace.y), trail_ = soft_(vec3(vPlace.x * 38.0, vPlace.y * 2.2 + uTime * 0.55, vPlace.z * 38.0)), fine_ = soft_(vPlace * vec3(120.0, 30.0, 120.0) + vec3(0.0, uTime * 3.0, 0.0));
     float film_ = run_ * (0.55 + 0.45 * smoothstep(0.35, 0.75, trail_)); diffuseColor.rgb *= mix(vec3(1.0), vec3(0.60), film_ * (1.0 - 0.7 * metalnessFactor)); roughnessFactor = mix(roughnessFactor, 0.10 + 0.16 * fine_, 0.82 * film_);
@@ -67,14 +68,14 @@ export class Boarding {
     Object.assign(this, { renderer, base, index, sets: {}, skins: {}, crease: 1, scale: { value: 800 } });
     this.scene = new T.Scene(); this.scene.background = new T.Color(0, 0, 0); this.camera = new T.PerspectiveCamera(68, 1, 0.025, 40); this.camera.rotation.order = 'YXZ';
     this.shared = { uLevel: { value: 9 }, uTime: uniforms.uTime, uDay: { value: 1 }, uMurk: { value: new T.Vector3() }, tCaustic: uniforms.tCaustic, uTorch: { value: V(0, 0, 0) }, uWay: { value: V(0, -1, 0) }, uBeam: { value: 1 }, uStir: { value: 0 }, uHole: { value: new T.Vector4(0.2, 0.3, 0, 0) }, uLamp: { value: V(0, 0, 0) } };
-    const torch = this.torch = new T.SpotLight('#ffe9cd', 10, 0, 0.60, 0.80, 2); torch.castShadow = true; torch.shadow.mapSize.set(2048, 2048); Object.assign(torch.shadow.camera, { near: 0.05, far: 9 }); torch.shadow.bias = -0.0006; torch.shadow.radius = 3; torch.map = this.lens();
-    this.bounce = new T.PointLight('#d9b48c', 0, 0, 2); this.spark = new T.PointLight('#a9c8ff', 0, 0, 2); this.scene.add(torch, torch.target, this.bounce, this.spark);
+    const torch = this.torch = new T.SpotLight('#ffe9cd', 10, 0, 0.86, 0.90, 2); torch.castShadow = true; torch.shadow.mapSize.set(2048, 2048); Object.assign(torch.shadow.camera, { near: 0.05, far: 9 }); torch.shadow.bias = -0.0006; torch.shadow.radius = 3; torch.map = this.lens();
+    this.bounce = new T.PointLight('#d9b48c', 0, 0, 2); this.spark = new T.PointLight('#a9c8ff', 0, 0, 2); this.fill = new T.AmbientLight('#d8c8ac', 0); this.scene.add(torch, torch.target, this.bounce, this.spark, this.fill);
   }
 
   /** Das Bild der Lampe: heller Kern, weicher Hof, ein paar schwache Ringe vom Reflektor */
   lens() {
     const n = 256, data = new Uint8Array(n * n * 4);
-    for (let i = 0; i < n * n; i++) { const x = (i % n + 0.5) / n * 2 - 1, y = (Math.floor(i / n) + 0.5) / n * 2 - 1, r = Math.hypot(x, y), a = Math.atan2(y, x), v = 0.62 * Math.exp(-((r / 0.30) ** 2)) + 0.34 * (1 - smooth(r, 0.35, 0.98)) + 0.035 * Math.sin(r * 46) * (1 - r) + 0.02 * Math.sin(a * 3 + r * 5); data.set([v * 255, v * 250, v * 240, 255].map((q) => clamp(q, 0, 255)), i * 4); }
+    for (let i = 0; i < n * n; i++) { const x = (i % n + 0.5) / n * 2 - 1, y = (Math.floor(i / n) + 0.5) / n * 2 - 1, r = Math.hypot(x, y), a = Math.atan2(y, x), v = 0.50 * Math.exp(-((r / 0.27) ** 2)) + 0.26 * Math.exp(-((r / 0.52) ** 2)) + 0.13 * (1 - smooth(r, 0.40, 1.0)) + 0.012 * Math.sin(r * 58) * (1 - r) + 0.010 * Math.sin(a * 3 + r * 5) * (1 - r); data.set([v * 255, v * 250, v * 240, 255].map((q) => clamp(q, 0, 255)), i * 4); }
     return Object.assign(new T.DataTexture(data, n, n), { minFilter: T.LinearFilter, magFilter: T.LinearFilter, needsUpdate: true });
   }
 
@@ -86,6 +87,7 @@ export class Boarding {
       m.onBeforeCompile = (shader) => {
         Object.assign(shader.uniforms, this.shared, { uWet: wet, ...(peaks.length && { uPower: power }) }, Object.fromEntries(light.map((t, i) => [`tLit${i}`, { value: t }]))); this.soak(shader);
         shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${peaks.length ? `uniform float uPower[${peaks.length}];` : ''} ${peaks.map((_, i) => `uniform sampler2D tLit${i};`).join(' ')}`)
+          .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.a = textureLod(map, vMapUv, 0.0).a;')   // in den kleinen Bildstufen verschwimmt der leere Rand herein, schmale Kanten bekämen Zacken
           .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${peaks.map((peak, i) => `{ float p_ = uPower[${i}]; if (p_ > 0.0) totalEmissiveRadiance += pow(texture2D(tLit${i}, vMapUv).rgb, vec3(2.4)) * ${peak.toFixed(4)} * p_ * ${name === 'lock' ? '(0.55 + 3.4 * texture2D(tCaustic, vPlace.xz * 0.55 + vPlace.y * vec2(0.13, 0.09) + uTime * 0.012).r)' : 'vec3(1.0, pow(p_, 0.30), pow(p_, 0.75))'}; }`).join('\n')}`);
       };
       m.customProgramCacheKey = () => `boarding ${name === 'lock'} ${peaks}`;
@@ -99,8 +101,19 @@ export class Boarding {
       this.seat(name, group); group.visible = false; this.scene.add(group); return group;
     })();
   }
+  /** Vor jedem Bild mit Wasserspiegel: die Kammer einmal ohne ihn und einmal gespiegelt zeichnen. Im Spiegel hat man einen Kopf */
+  before(w, h) {
+    const { renderer: r, surface, camera: c, clear, twin, scene } = this; if (!surface.visible) return; const part = rich.on ? 1 : 2, size = (k, by) => Math.max(2, Math.round(k / by)), level = surface.position.y;
+    if (clear.width !== size(w, part) || clear.height !== size(h, part)) clear.setSize(size(w, part), size(h, part));
+    const back = r.getRenderTarget(), again = r.shadowMap.needsUpdate; r.shadowMap.needsUpdate = false; surface.visible = false; r.setRenderTarget(clear); r.clear(); r.render(scene, c); r.setRenderTarget(back); r.shadowMap.needsUpdate = again;
+    this.self.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(c.projectionMatrix).multiply(c.matrixWorldInverse);
+    const { head } = this.diver, was = head.visible; head.visible = true; twin.draw(r, scene, c, level, [surface], size(w, part * 1.5), size(h, part * 1.5), c.position.y < level); head.visible = was; surface.visible = true;
+  }
   seat(name, group) { if (name === 'bridge') { group.position.set(BRIDGE, 0, 0); group.rotation.y = -Math.PI / 2; } }
   drop(name) { const s = this.skins[name]; if (!s) return; this.scene.remove(s.group); s.group.traverse((o) => o.geometry?.dispose()); s.textures.forEach((t) => t.dispose()); s.material.dispose(); delete this.skins[name]; delete this.sets[name]; }
+
+  /** Was nicht gebacken ist, bekommt das Tageslicht aus der offenen Luke hier: von oben hell, von unten kaum */
+  daylit(shader) { shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight += diffuseColor.rgb * uDay * vec3(0.20, 0.46, 0.47) * (0.18 + 0.82 * smoothstep(-0.7, 1.0, inverseTransformDirection(normal, viewMatrix).y)) * smoothstep(1.2, 3.1, vPlace.y);\n#include <opaque_fragment>'); }
 
   /** Wasser und Nässe für jedes Material hier drin */
   soak(shader) {
@@ -111,24 +124,27 @@ export class Boarding {
 
   /** Was nicht gebacken ist: du selbst, das Seil am Deckel, Glühbirnen, Wasser, Tropfen, Staub, Funken */
   dress() {
-    const { shared, scene } = this, wet = this.damp = { value: 1 }, suit = (c) => { const m = seaMaterial(c, { caustics: '0.0', skin: OWNSUIT() }), before = m.onBeforeCompile; m.onBeforeCompile = (s) => { before(s); const { uTime: _, tCaustic: __, ...rest } = shared; Object.assign(s.uniforms, rest, { uWet: wet }); this.soak(s); }; const key = m.customProgramCacheKey; m.customProgramCacheKey = () => `${key()} boarding`; return m; };
+    const { shared, scene } = this, wet = this.damp = { value: 1 }, suit = (c) => { const m = seaMaterial(c, { caustics: '0.0', skin: OWNSUIT() }), before = m.onBeforeCompile; m.onBeforeCompile = (s) => { before(s); this.daylit(s); const { uTime: _, tCaustic: __, ...rest } = shared; Object.assign(s.uniforms, rest, { uWet: wet }); this.soak(s); s.fragmentShader = s.fragmentShader.replace('( 0.42 + pow( lightDistance', '( 0.95 + pow( lightDistance'); };   /* die eigene Lampe blendet auf dem eigenen Ärmel nicht */ const key = m.customProgramCacheKey; m.customProgramCacheKey = () => `${key()} boarding`; return m; };
     const diver = this.diver = createDiver({ whole: true, boots: true, mine: true, dress: suit }); diver.group.scale.setScalar(SIZE); diver.head.visible = false; diver.group.rotation.order = 'YXZ'; diver.group.traverse((o) => { o.castShadow = o.receiveShadow = true; }); scene.add(diver.group);
-    const rope = this.rope = new T.Mesh(this.cord(), new T.MeshStandardMaterial({ color: '#8d7550', roughness: 0.95 })); rope.castShadow = rope.receiveShadow = true; rope.frustumCulled = false; scene.add(rope);
+    const twine = new T.MeshStandardMaterial({ color: '#8d7550', roughness: 0.95 }); twine.onBeforeCompile = (s) => { Object.assign(s.uniforms, shared, { uWet: wet }); this.daylit(s); this.soak(s); }; twine.customProgramCacheKey = () => 'boarding rope'; const rope = this.rope = new T.Mesh(this.cord(), twine); rope.castShadow = rope.receiveShadow = true; rope.frustumCulled = false; scene.add(rope);
+    const paint = new T.MeshStandardMaterial({ color: '#59645c', roughness: 0.6, side: T.DoubleSide }); paint.onBeforeCompile = twine.onBeforeCompile; paint.customProgramCacheKey = () => 'boarding hem'; this.hem = new T.Mesh(new T.LatheGeometry([[0.3308, 3.1093], [0.3388, 3.1172], [0.374, 3.1172]].map((p) => new T.Vector2(...p)), 144), paint); this.hem.visible = false; this.hem.receiveShadow = true; scene.add(this.hem);   // Unterlage für den Lukenrand, dort fehlen beim Backen schmale Dreiecke
     this.bulbs = LAMPS.map((x) => { const m = new T.Mesh(new T.SphereGeometry(0.030, 24, 16).scale(1, 1.35, 1), new T.MeshBasicMaterial({ color: 0 })); m.position.set(x, AXIS + PIPE - 0.125, -0.10); scene.add(m); return m; });
-    const surface = this.surface = new T.Mesh(new T.CircleGeometry(1, 160).rotateX(-Math.PI / 2), new T.ShaderMaterial({ uniforms: shared, side: T.DoubleSide, transparent: true, depthWrite: false, vertexShader: 'varying vec3 vPlace; void main() { vec4 p = modelMatrix * vec4(position, 1.0); vPlace = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }',
-      fragmentShader: /* glsl */`varying vec3 vPlace; uniform vec3 uTorch, uWay, uMurk; uniform float uBeam, uDay; ${WAVES}
+    this.twin = new Twin(); this.clear = new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType, samples: 2 }); this.self = { value: new T.Matrix4() };
+    const surface = this.surface = new T.Mesh(new T.CircleGeometry(1, 160).rotateX(-Math.PI / 2), new T.ShaderMaterial({ uniforms: { ...shared, tTwin: { value: this.twin.target.texture }, uTwin: this.twin.matrix, tClear: { value: this.clear.texture }, uSelf: this.self }, side: T.DoubleSide, transparent: true, depthWrite: false, vertexShader: 'varying vec3 vPlace; void main() { vec4 p = modelMatrix * vec4(position, 1.0); vPlace = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }',
+      fragmentShader: /* glsl */`varying vec3 vPlace; uniform vec3 uTorch, uWay, uMurk; uniform float uBeam, uDay; uniform sampler2D tTwin, tClear; uniform mat4 uTwin, uSelf; ${WAVES}
+        // Bis zur runden Wand, zur Decke oder zum Boden
+        float reach_(vec3 o, vec3 d) { float a = max(1e-4, dot(d.xz, d.xz)), b = dot(o.xz, d.xz), side = (-b + sqrt(max(0.0, b * b - a * (dot(o.xz, o.xz) - 0.5476)))) / a, end = d.y > 0.0 ? (2.24 - o.y) / d.y : d.y < 0.0 ? -o.y / d.y : 9.0; return max(0.0, min(side, end)); }
+        vec3 seen_(sampler2D map, mat4 eye, vec3 at, vec3 flat_) { vec4 p = eye * vec4(at, 1.0), q = eye * vec4(flat_, 1.0); vec2 u = p.xy / max(p.w, 1e-3), v = q.xy / max(q.w, 1e-3), o = abs(u - 0.5); float out_ = p.w < 0.02 ? 1.0 : smoothstep(0.44, 0.52, max(o.x, o.y)); return textureLod(map, clamp(mix(u, v, out_), 0.002, 0.998), 0.0).rgb; }
         void main() {
           vec2 e = vec2(0.004, 0.0); float h = ripple(vPlace.xz); vec3 n = normalize(vec3(h - ripple(vPlace.xz + e.xy), e.x, h - ripple(vPlace.xz + e.yx))), look = vPlace - cameraPosition; float far = length(look); look /= far; bool below = look.y > 0.0; if (below) n = -n;
           float c = clamp(-dot(look, n), 0.0, 1.0), f; if (below) { float s2 = 1.77 * (1.0 - c * c); f = s2 > 1.0 ? 1.0 : 0.02 + 0.98 * pow(1.0 - sqrt(1.0 - s2), 5.0); } else f = 0.02 + 0.98 * pow(1.0 - c, 5.0);
-          vec3 to = uTorch - vPlace; float d = length(to); to /= d; float cone = smoothstep(0.80, 0.97, dot(-to, uWay)), shine = pow(max(0.0, dot(reflect(look, n), to)), 1600.0) * 26.0 + pow(max(0.0, dot(reflect(look, n), to)), 60.0) * 0.35;
-          vec3 up = reflect(look, n); float lit = min(1.4, uBeam * cone / (0.25 + d * d));
-          // Was sich spiegelt: die runde Wand, dort wo der Strahl sie trifft, mit ihren Laschen, Spanten und dem Licht deiner Lampe
-          float a_ = max(1e-4, dot(up.xz, up.xz)), b_ = dot(vPlace.xz, up.xz), far_ = (-b_ + sqrt(max(0.0, b_ * b_ - a_ * (dot(vPlace.xz, vPlace.xz) - 0.5476)))) / a_, top_ = up.y > 0.0 ? (2.24 - vPlace.y) / up.y : up.y < 0.0 ? -vPlace.y / up.y : 9.0; float run_ = max(0.0, min(far_, top_)); vec3 at_ = vPlace + up * run_, back_ = uTorch - at_; float e_ = length(back_);
-          float turn_ = atan(at_.z, at_.x), plate_ = smoothstep(0.05, 0.035, abs(fract(turn_ / 1.0472 + 0.2) - 0.5) * 1.0472), rib_ = smoothstep(0.036, 0.028, abs(at_.y - 1.5)), hatch_ = step(length(at_.xz), 0.36) * step(2.2, at_.y);
-          vec3 wall_ = vec3(0.115, 0.125, 0.088) * (0.75 + 0.35 * plate_ + 0.45 * rib_) * (0.030 + uBeam * 3.0 * smoothstep(0.78, 0.98, dot(-back_ / e_, uWay)) / (0.12 + e_ * e_)) + hatch_ * uDay * vec3(0.10, 0.42, 0.46);
-          vec3 mirror = min(wall_, vec3(1.2)) + uDay * vec3(0.02, 0.08, 0.09), color = mirror * f + vec3(1.0, 0.94, 0.84) * shine * lit;
-          float alpha = below ? 0.35 + 0.65 * f : 0.10 + 0.90 * f; float edge = smoothstep(0.10, 0.02, far); color *= 1.0 - 0.7 * edge; alpha = max(alpha, 0.75 * edge);
-          gl_FragColor = vec4(color + uMurk * 0.6 * (1.0 - f), clamp(alpha + shine * lit, 0.0, 1.0));
+          // Spiegelbild und Durchblick sind echte Bilder der Kammer. Jede Welle knickt den Strahl, und dort, wo er die Wand trifft, wird nachgesehen
+          vec3 up = reflect(look, n), through = refract(look, n, below ? 1.33 : 0.752); if (below == (up.y > 0.0)) up.y = -up.y;
+          vec3 mirror = seen_(tTwin, uTwin, vPlace + up * reach_(vPlace, up), vPlace), clear = dot(through, through) < 0.5 ? vec3(0.0) : seen_(tClear, uSelf, vPlace + through * reach_(vPlace, through), vPlace);
+          if (below) { vec3 thin = exp(-vec3(1.05, 0.40, 0.34) * far); mirror = mirror * thin + uMurk * (1.0 - thin); }
+          vec3 to = uTorch - vPlace; float d = length(to); to /= d; float cone = smoothstep(0.70, 0.97, dot(-to, uWay)), hit = max(0.0, dot(reflect(look, n), to)), shine = pow(hit, 1400.0) * 5.0 + pow(hit, 90.0) * 0.12, lit = min(1.2, uBeam * cone / (0.35 + d * d));
+          vec3 color = mix(clear, mirror, f) + vec3(1.0, 0.94, 0.84) * shine * lit; color *= 1.0 - 0.45 * smoothstep(0.08, 0.015, far);
+          gl_FragColor = vec4(color, 1.0);
         }` })); surface.frustumCulled = false; surface.renderOrder = 6; scene.add(surface);
     // Schwebteilchen im Wasser, später Staub in der Luft: hell nur, wo der Lichtkegel oder eine Lampe hinkommt
     let s = 7; const next = () => (s = (s * 16807) % 2147483647) / 2147483647, cloud = (n, make) => { const p = [], k = []; for (let i = 0; i < n; i++) { p.push(...make()); k.push(next(), next(), next()); } return new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(p, 3)).setAttribute('aDice', new T.Float32BufferAttribute(k, 3)); };
@@ -161,7 +177,19 @@ export class Boarding {
     const strand = (k) => { const g = new T.TubeGeometry(new T.CatmullRomCurve3(Array.from({ length: 121 }, (_, i) => { const a = i * 0.62 + k * 2.094; return V(Math.cos(a) * 0.0042, -i / 120, Math.sin(a) * 0.0042); })), 240, 0.0046, 7); return g; };
     const g = [0, 1, 2].map(strand), all = g.reduce((n, q) => n + q.attributes.position.count, 0), p = new Float32Array(all * 3), n = new Float32Array(all * 3), index = []; let at = 0;
     for (const q of g) { p.set(q.attributes.position.array, at * 3); n.set(q.attributes.normal.array, at * 3); for (const i of q.index.array) index.push(i + at); at += q.attributes.position.count; q.dispose(); }
-    return new T.BufferGeometry().setAttribute('position', new T.BufferAttribute(p, 3)).setAttribute('normal', new T.BufferAttribute(n, 3)).setIndex(index);
+    this.straight = { p: p.slice(), n: n.slice() }; return new T.BufferGeometry().setAttribute('position', new T.BufferAttribute(p, 3)).setAttribute('normal', new T.BufferAttribute(n, 3)).setIndex(index);
+  }
+
+  /** Das Seil durch diese Punkte legen, die Litzen laufen mit */
+  lay(points) {
+    const curve = new T.CatmullRomCurve3(points, false, 'centripetal'), n = 72, { p, n: q } = this.straight, { position: at, normal: way } = this.rope.geometry.attributes, spots = curve.getSpacedPoints(n), x = [], z = [], along_ = spots.map((s, i) => spots[Math.min(n, i + 1)].clone().sub(spots[Math.max(0, i - 1)]).normalize()); let side = V(1, 0, 0);
+    for (let i = 0; i <= n; i++) { side = side.clone().addScaledVector(along_[i], -side.dot(along_[i])).normalize(); x.push(side); z.push(along_[i].clone().cross(side).negate()); }
+    for (let i = 0; i < at.count; i++) {
+      const k = clamp(-p[i * 3 + 1], 0, 1) * n, a = Math.min(n - 1, Math.floor(k)), f = k - a, b = a + 1, u = p[i * 3], w = p[i * 3 + 2], nu = q[i * 3], nv = q[i * 3 + 1], nw = q[i * 3 + 2], mix = (g, h) => g + (h - g) * f;
+      const X = [mix(x[a].x, x[b].x), mix(x[a].y, x[b].y), mix(x[a].z, x[b].z)], Z = [mix(z[a].x, z[b].x), mix(z[a].y, z[b].y), mix(z[a].z, z[b].z)], T_ = along_[a], s = spots[a], e = spots[b];
+      at.setXYZ(i, mix(s.x, e.x) + X[0] * u + Z[0] * w, mix(s.y, e.y) + X[1] * u + Z[1] * w, mix(s.z, e.z) + X[2] * u + Z[2] * w); way.setXYZ(i, X[0] * nu + Z[0] * nw - T_.x * nv, X[1] * nu + Z[1] * nw - T_.y * nv, X[2] * nu + Z[2] * nw - T_.z * nv);
+    }
+    at.needsUpdate = way.needsUpdate = true;
   }
 
   /** Was sich in Messing und nassem Stahl spiegelt: Schleuse und Gang einmal rundherum, mit ihrem eigenen Licht */
@@ -190,7 +218,7 @@ export class Boarding {
     const lidAngle = -along([[AT.rope + 0.5, 1.50], [AT.rope + 1.3, 1.18], [AT.shut - 0.45, 0.26], [AT.shut, 0]], t), knock = Math.exp(-Math.max(0, t - AT.shut) * 5) * Number(t > AT.shut), spun = 4.6 * along([[AT.wheel, 0], [AT.wheel + 0.95, 0.33], [AT.wheel + 1.25, 0.33], [AT.wheel + 2.1, 0.68], [AT.wheel + 2.4, 0.68], [AT.locked - 0.15, 1]], t), bolted = clamp(spun / 4.6, 0, 1);
     const cover = new T.Matrix4().makeTranslation(0, RIM + 0.004 * knock * Math.sin(t * 60), HINGE).multiply(aboutX(lidAngle)).multiply(shift(0, 0, -HINGE)), gone = 1 - smooth(-lidAngle, 0, 0.35) * 0.9 - 0.1 * smooth(-lidAngle, 0.3, 1.5);
     this.lid.matrix.copy(cover); this.bars.matrix.copy(cover).multiply(new T.Matrix4().makeScale(0.87 + 0.13 * bolted, 1, 0.87 + 0.13 * bolted)); this.spin.matrix.copy(cover).multiply(shift(0, KNOB, 0)).multiply(new T.Matrix4().makeRotationY(-spun));
-    s.uDay.value = 1 - gone; this.day.visible = t < AT.shut + 0.1;
+    s.uDay.value = 1 - gone; this.day.visible = this.hem.visible = t < AT.shut + 0.1;
     // Das Wasser: erst voll, dann saugt die Pumpe es ab
     const level = along([[AT.pump, 3.3], [AT.pump + 0.7, 3.02], [AT.pump + 1.8, 2.25], [AT.eyes, 1.44], [AT.dry - 1.2, 0.30], [AT.dry, -0.12]], t), running = smooth(t, AT.pump, AT.pump + 0.5) * (1 - smooth(t, AT.dry, AT.dry + 0.8));
     s.uLevel.value = t < AT.pump ? 9 : level; s.uStir.value = 0.25 + 1.1 * running; this.surface.visible = t > AT.pump && level > -0.1 && inLock; this.surface.position.set(0, level, 0); const wide = level > 2.225 ? NECK : level > 2.02 ? lerp(RADIUS, NECK + 0.05, (level - 2.02) / 0.205) : RADIUS; this.surface.scale.set(wide, 1, wide);
@@ -231,9 +259,9 @@ export class Boarding {
     torch.position.set(0.09, 0.12, -0.02).applyMatrix4(c.matrixWorld); const way = V(-0.035 + 0.05 * wobble(t * 1.3, 21), 0.02 + 0.03 * wobble(t * 1.1, 25), -1).transformDirection(c.matrixWorld); torch.target.position.copy(torch.position).add(way); torch.target.updateMatrixWorld();
     const power = dim * cut * sick; s.uTorch.value.copy(torch.position); s.uWay.value.copy(way); s.uBeam.value = power;
     // Wo der Kegel hinfällt, wirft die Wand ein bisschen Licht zurück
-    let hit = 2; if (!room) { const o = torch.position; if (t < AT.open + 0.4) { const a = way.x ** 2 + way.z ** 2, b = o.x * way.x + o.z * way.z, k = b * b - a * (o.x * o.x + o.z * o.z - RADIUS ** 2); hit = a > 1e-4 && k > 0 ? (-b + Math.sqrt(k)) / a : 3; if (way.y < 0) hit = Math.min(hit, o.y / -way.y); } else { const y = o.y - AXIS, a = way.y ** 2 + way.z ** 2, b = y * way.y + o.z * way.z, k = b * b - a * (y * y + o.z * o.z - PIPE ** 2); hit = a > 1e-4 && k > 0 ? (-b + Math.sqrt(k)) / a : 4; hit = Math.min(hit, way.x > 0 ? (4.75 - o.x) / way.x : 4, way.y < 0 ? o.y / -way.y : 9); } }
-    hit = clamp(hit, 0.3, 4); torch.intensity = 9 * power * clamp((hit / 1.15) ** 1.15, 0.30, 3.2);   // das Auge gewöhnt sich: nah nicht grell, weit weg noch zu erkennen
-     this.bounce.position.copy(torch.position).addScaledVector(way, hit * 0.72); this.bounce.intensity = 0.55 * power / (0.6 + hit * hit * 0.35);
+    let hit = 2; if (!room) { const o = torch.position; if (t < AT.open + 0.4) { const a = way.x ** 2 + way.z ** 2, b = o.x * way.x + o.z * way.z, k = b * b - a * (o.x * o.x + o.z * o.z - RADIUS ** 2); hit = a > 1e-4 && k > 0 ? (-b + Math.sqrt(k)) / a : 3; if (way.y < 0) hit = Math.min(hit, o.y / -way.y); else if (t < AT.floor && t > AT.rope) hit = Math.min(hit, lerp(1.6, Math.max(0.3, (RIM - 0.10 - o.y) / Math.max(way.y, 0.2)), smooth(t, AT.rope + 0.6, AT.shut))); } else { const y = o.y - AXIS, a = way.y ** 2 + way.z ** 2, b = y * way.y + o.z * way.z, k = b * b - a * (y * y + o.z * o.z - PIPE ** 2); hit = a > 1e-4 && k > 0 ? (-b + Math.sqrt(k)) / a : 4; hit = Math.min(hit, way.x > 0 ? (4.75 - o.x) / way.x : 4, way.y < 0 ? o.y / -way.y : 9); } }
+    hit = clamp(hit, 0.3, 4); torch.intensity = 11.5 * power * clamp((hit / 1.15) ** 1.15, 0.24, 3.2);   // das Auge gewöhnt sich: nah nicht grell, weit weg noch zu erkennen
+     this.bounce.position.copy(torch.position).addScaledVector(way, hit * 0.72); this.bounce.intensity = 1.5 * power / (0.6 + hit * hit * 0.35); this.fill.intensity = 0.22 * power;
     s.uMurk.value.set(0.016, 0.105, 0.118).multiplyScalar(s.uDay.value).add(this.glow_ ??= V(0, 0, 0)).add(V(0.020, 0.034, 0.032).multiplyScalar(power));
     // Der Funke am Hauptschalter
     const on = arc > 0 && arc < 0.32; this.spark.intensity = on ? (3 + 5 * Math.abs(Math.sin(arc * 210))) * Math.exp(-arc * 9) : 0; this.spark.position.copy(V(0, -0.10, 0.075).applyMatrix4(this.panel ??= new T.Matrix4().multiplyMatrices(TURN, BOARD.reduce((m, q) => m.multiply(q), new T.Matrix4())))); this.sparks.visible = arc > 0 && arc < 1.1;
@@ -256,8 +284,10 @@ export class Boarding {
     const rung = (s) => { const y = c.position.y - 0.10 + (s > 0 ? 0.13 : 0); return V(-0.11 * s * -1, 0.24 + 0.262 * Math.round((y - 0.24) / 0.262), -0.295); }, slide = (s) => { const y = c.position.y - 0.10 + (s > 0 ? 0.13 : 0), k = (y - 0.24) / 0.262, i = Math.round(k), f = k - i; return { p: V(0, 0.24 + 0.262 * (i + smooth(Math.abs(f), 0.36, 0.5) * 0.5 * Math.sign(f)), -0.295), off: smooth(Math.abs(f), 0.32, 0.5) }; };
     for (const [arm, s, k] of [[left, 1, within(-1, 0, AT.wheel - 0.6, AT.wheel - 0.1) + within(AT.locked, AT.locked + 0.5, AT.floor - 0.9, AT.floor - 0.3)], [right, -1, within(-1, 0, AT.rope - 0.6, AT.rope) + within(AT.locked + 0.2, AT.locked + 0.7, AT.floor - 1.1, AT.floor - 0.6)]]) { const { p, off } = slide(s); p.x = -s * 0.090; wrap(arm, p, V(s, 0, 0), V(0, -0.35, -1), sideWay.clone().multiplyScalar(s).add(V(0, -0.8, 0.3)), k, off); }
     // Das Seil am Handrad: Die rechte Hand zieht daran den Deckel zu
-    const pulling = within(AT.rope - 0.4, AT.rope + 0.3, AT.shut + 0.05, AT.shut + 0.45), rest = wheelAt.clone().add(V(0.02 * wobble(t, 31), -0.60, 0.03 * wobble(t, 33))), grip = c.position.clone().add(V(0.13, 0.04, -0.20)).sub(wheelAt).normalize().multiplyScalar(0.56).add(wheelAt), end = rest.clone().lerp(grip, pulling);
-    this.rope.visible = t < AT.open + 1; this.rope.position.copy(wheelAt); this.rope.quaternion.setFromUnitVectors(V(0, -1, 0), end.clone().sub(wheelAt).normalize()); this.rope.scale.set(1, end.distanceTo(wheelAt) + 0.06, 1);
+    const pulling = within(AT.rope - 0.4, AT.rope + 0.3, AT.shut + 0.05, AT.shut + 0.45), drape = smooth(t, AT.shut + 0.15, AT.shut + 1.1), sway = (k, much) => V(much * wobble(t * 0.7, k), 0, much * wobble(t * 0.7, k + 2)), grip = c.position.clone().add(V(0.13, 0.04, -0.20)).sub(wheelAt).normalize().multiplyScalar(0.56).add(wheelAt), end = wheelAt.clone().add(V(0, -0.50, 0)).lerp(grip, pulling);
+    this.rope.visible = t < AT.open + 1; if (t < AT.shut + 1.5 || this.laid !== true) {   // straff in der Hand, danach liegt es in einem Bogen an der Wand des Halses
+      const hang = [0, 0.16, 0.33, 0.52, 0.70, 0.86].map((s, i) => wheelAt.clone().lerp(end, s / 0.52).lerp(end.clone().add(V(0.02, -(s - 0.52), 0.01)), Number(i > 3)).add(sway(31 + i, 0.03 * s))), wall = [[0, 0, 0], [0.13, -0.095, 0.06], [0.265, -0.150, 0.13], [0.345, -0.300, 0.165], [0.352, -0.470, 0.172], [0.350, -0.640, 0.170]].map((p) => V(...p).add(V(0, RIM + KNOB, 0)));
+      this.lay(hang.map((p, i) => p.lerp(wall[i], drape))); this.laid = t > AT.shut + 1.4; }
     { const line = wheelAt.clone().sub(end).normalize(); wrap(right, end, line, V(-0.9, 0, -0.35), V(0.7, -0.8, 0.3), pulling); }
     // Das Handrad: drehen, loslassen, nachgreifen
     { const k = within(AT.wheel - 0.45, AT.wheel, AT.locked, AT.locked + 0.4), local_ = (t - AT.wheel) / (AT.locked - AT.wheel) * 3, i = clamp(Math.floor(local_), 0, 2), part = clamp(local_ - i, 0, 1), starts = [0, 0.33, 0.68][i], turn = -(spun - starts * 4.6), swing = part > 0.86 && i < 2 ? smooth(part, 0.86, 1) : 0, let_ = Math.sin(Math.PI * clamp((part - 0.80) / 0.2, 0, 1)) * Number(i < 2);
@@ -273,5 +303,5 @@ export class Boarding {
   }
 
   compile() { return this.renderer.compileAsync(this.scene, this.camera); }
-  done() { for (const name of Object.keys(this.skins)) this.drop(name); this.scene.traverse((o) => { o.geometry?.dispose(); o.material?.dispose?.(); }); this.torch.map.dispose(); this.torch.shadow.dispose(); }
+  done() { for (const name of Object.keys(this.skins)) this.drop(name); this.scene.traverse((o) => { o.geometry?.dispose(); o.material?.dispose?.(); }); this.torch.map.dispose(); this.twin.target.dispose(); this.clear.dispose(); this.torch.shadow.dispose(); }
 }

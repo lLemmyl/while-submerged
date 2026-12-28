@@ -90,9 +90,12 @@ def bake(name):
     for m in todo: m.use_nodes = True; t = m.node_tree.nodes.new('ShaderNodeTexImage'); t.image = im; [setattr(n, 'select', False) for n in m.node_tree.nodes]; t.select = True; m.node_tree.nodes.active = t
     bk = sc.render.bake; bk.view_from = 'ACTIVE_CAMERA'; bk.margin = 8; bk.margin_type = 'ADJACENT_FACES'; bk.normal_space = 'OBJECT'
     def shot(kind, samples): sc.cycles.samples = samples; bpy.ops.object.bake(type=kind, use_clear=True); a = np.empty(SIZE * SIZE * 4, np.float32); im.pixels.foreach_get(a); return a.reshape(SIZE, SIZE, 4)[..., :3].copy()
-    out = {}; out['normal'] = (shot('NORMAL', 4) * 255 + 0.5).clip(0, 255).astype(np.uint8); say('Oberfläche'); out['ao'] = (shot('AO', 24)[..., 0] * 255).clip(0, 255).astype(np.uint8); say('Ecken')
-    if want.get('lit'): out['lit0'] = calm(shot('COMBINED', SAMPLES)).astype(np.float16); bpy.context.window.scene = sc; say('Licht')
+    old = np.load(f'{OUT}/{name}.npz') if 'stoffe' in A else None   # nur die Stoffe neu, das Licht bleibt
+    out = {}; out['normal'] = (shot('NORMAL', 4) * 255 + 0.5).clip(0, 255).astype(np.uint8); say('Oberfläche'); out['ao'] = old['ao'] if old else (shot('AO', 24)[..., 0] * 255).clip(0, 255).astype(np.uint8); say('Ecken')
+    if old and want.get('lit'): out['lit0'] = old['lit0']
+    elif want.get('lit'): out['lit0'] = calm(shot('COMBINED', SAMPLES)).astype(np.float16); bpy.context.window.scene = sc; say('Licht')
     for i, l in enumerate(lights):
+        if old: out[f'lit{i}'] = old[f'lit{i}']; continue
         for q in lights: q.hide_render = q is not l
         out[f'lit{i}'] = calm(shot('COMBINED', SAMPLES)).astype(np.float16); bpy.context.window.scene = sc; say('Lampe', i)
     glow = {}
@@ -112,5 +115,6 @@ def bake(name):
     for o in objects:
         me = o.data; v = np.empty(len(me.vertices) * 3, np.float32); me.vertices.foreach_get('co', v); v = v.reshape(-1, 3); i = np.empty(len(me.loops), int); me.loops.foreach_get('vertex_index', i); u = np.empty(len(me.loops) * 2, np.float32); me.uv_layers['lm'].uv.foreach_get('vector', u); u = u.reshape(-1, 2); w = np.zeros(len(me.polygons), np.int32); me.attributes['who'].data.foreach_get('value', w); out['who'] = np.concatenate([out['who'], w]) if 'who' in out else w
         key = np.stack([i, np.round(u[:, 0] * 65535), np.round(u[:, 1] * 65535)], 1).astype(np.int64); _, first, back = np.unique(key, axis=0, return_index=True, return_inverse=True); P.append(v[i[first]]); V2.append(u[first]); F.append(back.reshape(-1, 3) + base); base += len(first)
+    if old: assert np.abs(old['p'] - np.concatenate(P)).max() < 1e-4 and np.abs(old['u'] - np.concatenate(V2)).max() < 1e-4, 'andere Abwicklung, bitte ganz neu backen'
     os.makedirs(OUT, exist_ok=True); np.savez(f'{OUT}/{name}.npz', p=np.concatenate(P).astype(np.float32), u=np.concatenate(V2), f=np.concatenate(F).astype(np.uint32), **out); say('FERTIG', name, base, 'Ecken', sum(len(x) for x in F), 'Dreiecke')
 for name in WHICH.split(','): bake(name)

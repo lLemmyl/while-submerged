@@ -23,7 +23,7 @@ export class Crossing {
     const own = env.group.matrixWorld.clone().invert(), inside = (o, x, y, z) => o.localToWorld(V(x, y, z)).applyMatrix4(own);
     // Im kleinen Boot sitzt du selbst: dieselbe eingerichtete Kabine wie im Film am Anfang, dafür verschwindet das Boot vom Hof so lange
     this.things = m.things; m.build(this.fewer = m.things.filter(({ sight }) => sight !== 'skiff')); const own_ = this.skiff = m.loose(true); own_.group.position.copy(own_.home); own_.group.rotation.set(own_.lean[0], own_.turn, own_.lean[1], 'YXZ'); own_.group.updateMatrixWorld(); own_.crash.value = 1; own_.beam.visible = false;
-    this.seat = m.aboard(0.562, 0.880, 0); this.dash = m.aboard(0.70, 0.53, 0.015); this.ahead = m.aboard(2.6, 0.62, 0.0); this.deck = m.aboard(0.10, 1.30, 0); this.top = this.deck.clone().add(V(0, 0.42, 0)); this.hatch = inside(m.boat, HATCH[0], HATCH[1], 0); this.bow = inside(m.boat, HATCH[0] + 1, HATCH[1], 0).sub(this.hatch).normalize(); this.up = inside(m.boat, HATCH[0], HATCH[1] + 1, 0).sub(this.hatch).normalize(); this.side = this.bow.clone().cross(this.up).normalize();
+    this.seat = m.aboard(0.550, 0.885, 0); this.dash = m.aboard(0.96, 0.50, 0.015); this.ahead = m.aboard(2.6, 0.62, 0.0); this.deck = m.aboard(0.10, 1.30, 0); this.top = this.deck.clone().add(V(0, 0.42, 0)); this.hatch = inside(m.boat, HATCH[0], HATCH[1], 0); this.bow = inside(m.boat, HATCH[0] + 1, HATCH[1], 0).sub(this.hatch).normalize(); this.up = inside(m.boat, HATCH[0], HATCH[1] + 1, 0).sub(this.hatch).normalize(); this.side = this.bow.clone().cross(this.up).normalize();
     // HATCH ist das Scharnier, die Öffnung liegt eine Handbreit davor. Der Weg: aus der Kuppel nach oben, im Bogen an der Flanke hinauf und von oben auf die Luke zu
     const h = this.hatch, way = h.clone().sub(this.top), mid = (k, up, out) => this.top.clone().addScaledVector(way, k).add(V(0, up, 0)).addScaledVector(this.side, out);
     this.stand = h.clone().addScaledVector(this.up, 0.285).addScaledVector(this.side, 0.185);   // Augen, wenn man vor der Luke kniet
@@ -35,7 +35,7 @@ export class Crossing {
   get over() { return this.s >= LEG.end; }
 
   film(z, aspect, eye, goal) {
-    const { s, hatch: h, up, side, bow } = this, sit = s < LEG.rise, p = along([[LEG.rise, 0], [LEG.swim, 0.035], [LEG.land, 0.965], [LEG.wheel, 1]], s), at = sit ? this.seat.clone() : this.path.getPointAt(clamp(p, 0, 1)); this.sit = sit; this.scene.camera.fov = sit ? 66 : 62;
+    const { s, hatch: h, up, side, bow } = this, sit = s < LEG.rise, p = along([[LEG.rise, 0], [LEG.swim, 0.035], [LEG.land, 0.965], [LEG.wheel, 1]], s), at = sit ? this.seat.clone() : this.path.getPointAt(clamp(p, 0, 1)); this.sit = sit; this.scene.camera.fov = 62;
     const swims = smooth(s, LEG.swim - 0.6, LEG.swim + 0.4) * (1 - smooth(s, LEG.land - 0.8, LEG.land + 0.3)), beat = (s - LEG.swim) / STROKE * Math.PI * 2; this.beat = beat; this.swims = swims;
     const calm = sit ? 0.25 : 1; at.y += 0.030 * swims * Math.sin(beat) + 0.006 * calm * Math.sin(s * 1.6) + (sit ? 0 : 0.22 * (smooth(s, LEG.rise, LEG.rise + 1.6) - 1)); at.x += 0.007 * calm * wobble(s, 2); at.z += 0.007 * calm * wobble(s, 4);
     const peek = smooth(s, LEG.look - 0.5, LEG.end - 0.2); at.lerp(h.clone().addScaledVector(up, 0.25).addScaledVector(side, 0.05), peek);
