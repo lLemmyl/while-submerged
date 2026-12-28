@@ -32,16 +32,18 @@ const BOARD = [shift(4.40, -0.79, 1.24), aboutZ(Math.PI)], LEVER = [aboutZ(-Math
 
 export { clamp, lerp, smooth, V, aboutX, aboutZ, placed, shift, FLAP, KNOB, LEVER, PIPE, RADIUS, SIZE, AXIS };
 
-const HEAD = /* glsl */`varying vec3 vPlace; uniform float uLevel, uWet, uTime, uDay; uniform vec3 uGlow; uniform sampler2D tCaustic;
+const HEAD = /* glsl */`varying vec3 vPlace; uniform float uLevel, uWet, uTime, uDay; uniform vec3 uMurk; uniform sampler2D tCaustic;
   float damp_(vec3 p) { return fract(sin(dot(floor(p), vec3(127.1, 311.7, 74.7))) * 43758.5453); }
   float soft_(vec3 p) { vec3 f = fract(p); f = f * f * (3.0 - 2.0 * f); vec2 e = vec2(1.0, 0.0);
     return mix(mix(mix(damp_(p), damp_(p + e.xyy), f.x), mix(damp_(p + e.yxy), damp_(p + e.xxy), f.x), f.y), mix(mix(damp_(p + e.yyx), damp_(p + e.xyx), f.x), mix(damp_(p + e.yxx), damp_(p + e.xxx), f.x), f.y), f.z); }`;
+/** Eine Lampe ist kein Punkt: Was fast dranhält, wird nicht unendlich hell */
+const NEARBY = T.ShaderChunk.lights_pars_begin.replace('max( pow( lightDistance, decayExponent ), 0.01 )', '( 0.22 + pow( lightDistance, decayExponent ) )');
 /** Nasse Wände, Wasser zwischen Auge und Ding */
 const SOAK = /* glsl */`{ float run_ = uWet * step(uLevel, vPlace.y), trail_ = soft_(vec3(vPlace.x * 38.0, vPlace.y * 2.2 + uTime * 0.55, vPlace.z * 38.0)), fine_ = soft_(vPlace * vec3(120.0, 30.0, 120.0) + vec3(0.0, uTime * 3.0, 0.0));
     float film_ = run_ * (0.55 + 0.45 * smoothstep(0.35, 0.75, trail_)); diffuseColor.rgb *= mix(vec3(1.0), vec3(0.60), film_ * (1.0 - 0.7 * metalnessFactor)); roughnessFactor = mix(roughnessFactor, 0.10 + 0.16 * fine_, 0.82 * film_);
     normal = normalize(normal + mat3(viewMatrix) * (vec3(dFdx(trail_), 0.0, dFdy(trail_)) * 0.35 * run_)); }`;
 const FOG = /* glsl */`{ vec3 ray_ = vPlace - cameraPosition; float len_ = length(ray_), a_ = uLevel - cameraPosition.y, b_ = uLevel - vPlace.y, wet_ = a_ > 0.0 ? (b_ > 0.0 ? 1.0 : a_ / max(a_ - b_, 1e-4)) : (b_ > 0.0 ? b_ / max(b_ - a_, 1e-4) : 0.0);
-    vec3 thin_ = exp(-vec3(1.05, 0.40, 0.34) * len_ * wet_); outgoingLight = outgoingLight * thin_ + uGlow * (1.0 - thin_); }`;
+    vec3 thin_ = exp(-vec3(1.05, 0.40, 0.34) * len_ * wet_); outgoingLight = outgoingLight * thin_ + uMurk * (1.0 - thin_); }`;
 
 const WAVES = /* glsl */`uniform float uTime, uStir; uniform vec4 uHole;
   float ripple(vec2 p) { float t = uTime, h = 0.0; vec2 q = p * 9.0; for (int i = 0; i < 5; i++) { float a = float(i) * 2.4; h += sin(dot(q, vec2(cos(a), sin(a))) + t * (2.6 + float(i) * 0.7)) / (1.0 + float(i) * 0.6); q = q * 1.55 + vec2(1.7, -0.9); }
@@ -64,7 +66,7 @@ export class Boarding {
   constructor(renderer, base, index) {
     Object.assign(this, { renderer, base, index, sets: {}, skins: {}, crease: 1, scale: { value: 800 } });
     this.scene = new T.Scene(); this.scene.background = new T.Color(0, 0, 0); this.camera = new T.PerspectiveCamera(68, 1, 0.025, 40); this.camera.rotation.order = 'YXZ';
-    this.shared = { uLevel: { value: 9 }, uTime: uniforms.uTime, uDay: { value: 1 }, uGlow: { value: new T.Vector3() }, tCaustic: uniforms.tCaustic, uTorch: { value: V(0, 0, 0) }, uWay: { value: V(0, -1, 0) }, uBeam: { value: 1 }, uStir: { value: 0 }, uHole: { value: new T.Vector4(0.2, 0.3, 0, 0) }, uLamp: { value: V(0, 0, 0) } };
+    this.shared = { uLevel: { value: 9 }, uTime: uniforms.uTime, uDay: { value: 1 }, uMurk: { value: new T.Vector3() }, tCaustic: uniforms.tCaustic, uTorch: { value: V(0, 0, 0) }, uWay: { value: V(0, -1, 0) }, uBeam: { value: 1 }, uStir: { value: 0 }, uHole: { value: new T.Vector4(0.2, 0.3, 0, 0) }, uLamp: { value: V(0, 0, 0) } };
     const torch = this.torch = new T.SpotLight('#ffe9cd', 10, 0, 0.60, 0.80, 2); torch.castShadow = true; torch.shadow.mapSize.set(2048, 2048); Object.assign(torch.shadow.camera, { near: 0.05, far: 9 }); torch.shadow.bias = -0.0006; torch.shadow.radius = 3; torch.map = this.lens();
     this.bounce = new T.PointLight('#d9b48c', 0, 0, 2); this.spark = new T.PointLight('#a9c8ff', 0, 0, 2); this.scene.add(torch, torch.target, this.bounce, this.spark);
   }
@@ -103,8 +105,8 @@ export class Boarding {
   /** Wasser und Nässe für jedes Material hier drin */
   soak(shader) {
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPlace;').replace('#include <project_vertex>', '#include <project_vertex>\nvPlace = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${/uniform float uTime;/.test(shader.fragmentShader) ? HEAD.replace('uTime, ', '').replace(' uniform sampler2D tCaustic;', '') : HEAD}`)
-      .replace('#include <lights_physical_fragment>', `${SOAK}\n#include <lights_physical_fragment>`).replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n#if defined( RE_IndirectDiffuse )\niblIrradiance = vec3(0.0);\n#endif').replace('#include <opaque_fragment>', `${FOG}\n#include <opaque_fragment>`);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${/uniform float uTime\b/.test(shader.fragmentShader) ? HEAD.replace('uTime, ', '').replace(' uniform sampler2D tCaustic;', '') : HEAD}`)
+      .replace('#include <lights_pars_begin>', NEARBY).replace('#include <lights_physical_fragment>', `${SOAK}\n#include <lights_physical_fragment>`).replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n#if defined( RE_IndirectDiffuse )\niblIrradiance = vec3(0.0);\n#endif').replace('#include <opaque_fragment>', `${FOG}\n#include <opaque_fragment>`);
   }
 
   /** Was nicht gebacken ist: du selbst, das Seil am Deckel, Glühbirnen, Wasser, Tropfen, Staub, Funken */
@@ -114,15 +116,19 @@ export class Boarding {
     const rope = this.rope = new T.Mesh(this.cord(), new T.MeshStandardMaterial({ color: '#8d7550', roughness: 0.95 })); rope.castShadow = rope.receiveShadow = true; rope.frustumCulled = false; scene.add(rope);
     this.bulbs = LAMPS.map((x) => { const m = new T.Mesh(new T.SphereGeometry(0.030, 24, 16).scale(1, 1.35, 1), new T.MeshBasicMaterial({ color: 0 })); m.position.set(x, AXIS + PIPE - 0.125, -0.10); scene.add(m); return m; });
     const surface = this.surface = new T.Mesh(new T.CircleGeometry(1, 160).rotateX(-Math.PI / 2), new T.ShaderMaterial({ uniforms: shared, side: T.DoubleSide, transparent: true, depthWrite: false, vertexShader: 'varying vec3 vPlace; void main() { vec4 p = modelMatrix * vec4(position, 1.0); vPlace = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }',
-      fragmentShader: /* glsl */`varying vec3 vPlace; uniform vec3 uTorch, uWay, uGlow; uniform float uBeam, uDay; ${WAVES}
+      fragmentShader: /* glsl */`varying vec3 vPlace; uniform vec3 uTorch, uWay, uMurk; uniform float uBeam, uDay; ${WAVES}
         void main() {
           vec2 e = vec2(0.004, 0.0); float h = ripple(vPlace.xz); vec3 n = normalize(vec3(h - ripple(vPlace.xz + e.xy), e.x, h - ripple(vPlace.xz + e.yx))), look = vPlace - cameraPosition; float far = length(look); look /= far; bool below = look.y > 0.0; if (below) n = -n;
           float c = clamp(-dot(look, n), 0.0, 1.0), f; if (below) { float s2 = 1.77 * (1.0 - c * c); f = s2 > 1.0 ? 1.0 : 0.02 + 0.98 * pow(1.0 - sqrt(1.0 - s2), 5.0); } else f = 0.02 + 0.98 * pow(1.0 - c, 5.0);
-          vec3 to = uTorch - vPlace; float d = length(to); to /= d; float cone = smoothstep(0.80, 0.97, dot(-to, uWay)), shine = pow(max(0.0, dot(reflect(look, n), to)), 380.0) * 60.0 + pow(max(0.0, dot(reflect(look, n), to)), 30.0) * 0.8;
-          vec3 up = reflect(look, n); float wall = 0.5 + 0.5 * sin(up.y * 23.0 + up.x * 9.0), lit = uBeam * cone / (0.25 + d * d);
-          vec3 mirror = vec3(0.10, 0.115, 0.105) * (0.35 + 0.65 * wall) * uBeam * 0.55 + uDay * vec3(0.06, 0.20, 0.23), color = mirror * f + vec3(1.0, 0.94, 0.84) * shine * lit;
+          vec3 to = uTorch - vPlace; float d = length(to); to /= d; float cone = smoothstep(0.80, 0.97, dot(-to, uWay)), shine = pow(max(0.0, dot(reflect(look, n), to)), 1600.0) * 26.0 + pow(max(0.0, dot(reflect(look, n), to)), 60.0) * 0.35;
+          vec3 up = reflect(look, n); float lit = min(1.4, uBeam * cone / (0.25 + d * d));
+          // Was sich spiegelt: die runde Wand, dort wo der Strahl sie trifft, mit ihren Laschen, Spanten und dem Licht deiner Lampe
+          float a_ = max(1e-4, dot(up.xz, up.xz)), b_ = dot(vPlace.xz, up.xz), far_ = (-b_ + sqrt(max(0.0, b_ * b_ - a_ * (dot(vPlace.xz, vPlace.xz) - 0.5476)))) / a_, top_ = up.y > 0.0 ? (2.24 - vPlace.y) / up.y : up.y < 0.0 ? -vPlace.y / up.y : 9.0; float run_ = max(0.0, min(far_, top_)); vec3 at_ = vPlace + up * run_, back_ = uTorch - at_; float e_ = length(back_);
+          float turn_ = atan(at_.z, at_.x), plate_ = smoothstep(0.05, 0.035, abs(fract(turn_ / 1.0472 + 0.2) - 0.5) * 1.0472), rib_ = smoothstep(0.036, 0.028, abs(at_.y - 1.5)), hatch_ = step(length(at_.xz), 0.36) * step(2.2, at_.y);
+          vec3 wall_ = vec3(0.115, 0.125, 0.088) * (0.75 + 0.35 * plate_ + 0.45 * rib_) * (0.030 + uBeam * 3.0 * smoothstep(0.78, 0.98, dot(-back_ / e_, uWay)) / (0.12 + e_ * e_)) + hatch_ * uDay * vec3(0.10, 0.42, 0.46);
+          vec3 mirror = min(wall_, vec3(1.2)) + uDay * vec3(0.02, 0.08, 0.09), color = mirror * f + vec3(1.0, 0.94, 0.84) * shine * lit;
           float alpha = below ? 0.35 + 0.65 * f : 0.10 + 0.90 * f; float edge = smoothstep(0.10, 0.02, far); color *= 1.0 - 0.7 * edge; alpha = max(alpha, 0.75 * edge);
-          gl_FragColor = vec4(color + uGlow * 0.6 * (1.0 - f), clamp(alpha + shine * lit, 0.0, 1.0));
+          gl_FragColor = vec4(color + uMurk * 0.6 * (1.0 - f), clamp(alpha + shine * lit, 0.0, 1.0));
         }` })); surface.frustumCulled = false; surface.renderOrder = 6; scene.add(surface);
     // Schwebteilchen im Wasser, später Staub in der Luft: hell nur, wo der Lichtkegel oder eine Lampe hinkommt
     let s = 7; const next = () => (s = (s * 16807) % 2147483647) / 2147483647, cloud = (n, make) => { const p = [], k = []; for (let i = 0; i < n; i++) { p.push(...make()); k.push(next(), next(), next()); } return new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(p, 3)).setAttribute('aDice', new T.Float32BufferAttribute(k, 3)); };
@@ -138,7 +144,7 @@ export class Boarding {
           vec4 mv = viewMatrix * vec4(p, 1.0); float size = (0.0012 + 0.0030 * aDice.y * aDice.y) * uScale / max(0.05, -mv.z); vBlur = smoothstep(4.0, 26.0, size); vLight *= smoothstep(0.06, 0.20, -mv.z) * min(1.0, size * size) / (1.0 + size * size * 0.02); gl_PointSize = clamp(size, 1.3, 46.0); gl_Position = projectionMatrix * mv; }`,
       fragmentShader: 'varying float vLight, vBlur; void main() { float d = length(gl_PointCoord - 0.5) * 2.0; if (d > 1.0 || vLight < 0.002) discard; float a = mix(1.0 - d * d, smoothstep(1.0, 0.75, d) * (0.6 + 0.4 * d), vBlur); gl_FragColor = vec4(vec3(1.0, 0.95, 0.86) * vLight * a, 1.0); }' })); m.frustumCulled = false; m.renderOrder = 7; scene.add(m); return m; };
     this.drift = mote(cloud(1400, () => { const a = next() * 6.283, y = next() * 4, r = (y > 2.2 ? NECK : RADIUS) * Math.sqrt(next()) * 0.97; return [Math.cos(a) * r, y, Math.sin(a) * r]; }), false);
-    this.haze = mote(cloud(2600, () => { const a = next() * 6.283, r = Math.sqrt(next()) * 0.95; return [0.98 + next() * 3.75, AXIS + Math.sin(a) * r, Math.cos(a) * r]; }), true);
+    this.haze = mote(cloud(1100, () => { const a = next() * 6.283, r = Math.sqrt(next()) * 0.95; return [0.98 + next() * 3.75, AXIS + Math.sin(a) * r, Math.cos(a) * r]; }), true);
     // Tropfen von Deckel, Rand und Rohren, sobald das Wasser fällt
     const drops = [], dice = []; for (let i = 0; i < 260; i++) { const a = next() * 6.283, high = next() < 0.6, r = high ? NECK * (0.75 + 0.24 * next()) : RADIUS * (0.55 + 0.43 * next()), y = high ? 2.24 + next() * 0.8 : 1.98; for (const k of [0, 1]) { drops.push(Math.cos(a) * r, y, Math.sin(a) * r); dice.push(i * 0.6180339 % 1, 0.5 + next() * 0 + (i * 0.37 % 1) * 1.8, k); } }
     this.rain = new T.LineSegments(new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(drops, 3)).setAttribute('aDice', new T.Float32BufferAttribute(dice, 3)), new T.ShaderMaterial({ uniforms: { ...shared, uFall: this.fall = { value: 0 } }, transparent: true, depthWrite: false, blending: T.AdditiveBlending,
@@ -171,7 +177,7 @@ export class Boarding {
 
   /** Kurz vorher holen, was gleich gebraucht wird, und loslassen, was vorbei ist */
   supply(t) {
-    for (const [name, from, to] of [...ROOMS, ['bridge', AT.board, 1e3]]) if (t > from - 9 && t < to) this.fetch(name); else if (t > to + 0.5) this.drop(name);
+    for (const [name, from, to] of [...ROOMS, ['bridge', AT.board, 1e3]]) if (t > from - 9 && t < to) this.fetch(name).catch(() => {}); else if (t > to + 0.5) this.drop(name);
   }
 
   /** Helligkeit einer Glühlampe, die gerade angeht: ein Flackern, kurz aus, dann wird der Faden warm */
@@ -220,14 +226,15 @@ export class Boarding {
     if (t > AT.rope - 0.6 && t < AT.locked + 0.5) yaw *= smooth(flat, 0.0, 0.05);   // senkrecht nach oben hat links und rechts keine Bedeutung
     c.rotation.set(pitch + 0.006 * wobble(t, 3) + j * Math.sin(time * 71), yaw + 0.008 * wobble(t, 7) + j * Math.sin(time * 63 + 1), 0.010 * wobble(t, 11) + 0.004 * walk * Math.sin(step) + 0.012 * under * wobble(t, 13));
     const fov = room ? 70 : 72; c.fov = aspect >= 16 / 9 ? fov : 2 * Math.atan(Math.tan(fov * Math.PI / 360) * Math.min(1.35, 16 / 9 / aspect)) * 180 / Math.PI; c.aspect = aspect; c.updateProjectionMatrix(); c.updateMatrixWorld();
-    // Die Lampe sitzt an der Schulter und folgt dem Blick einen Augenblick später
+    // Die Lampe sitzt neben der Stirn und folgt dem Blick einen Augenblick später
     const dim = room ? 1 : 1 - 0.72 * smooth(t, AT.power + 1.2, AT.power + 4) - 0.28 * smooth(t, AT.bridge - 0.5, AT.bridge + 0.5), cut = ROOMS.reduce((k, [, a]) => k * (1 - Math.exp(-(((t - a) / 0.10) ** 2))), 1) * (1 - Math.exp(-(((t - AT.hall) / 0.10) ** 2))), sick = 1 - 0.55 * Number(Math.sin(t * 37) > 0.4) * smooth(t, AT.hall + 0.9, AT.hall + 1.0) * (1 - smooth(t, AT.hall + 1.35, AT.hall + 1.4));
-    torch.position.set(0.15, -0.13, 0.03).applyMatrix4(c.matrixWorld); const way = V(-0.035 + 0.05 * wobble(t * 1.3, 21), 0.02 + 0.03 * wobble(t * 1.1, 25), -1).transformDirection(c.matrixWorld); torch.target.position.copy(torch.position).add(way); torch.target.updateMatrixWorld();
-    const power = dim * cut * sick; torch.intensity = 9 * power; s.uTorch.value.copy(torch.position); s.uWay.value.copy(way); s.uBeam.value = power;
+    torch.position.set(0.09, 0.12, -0.02).applyMatrix4(c.matrixWorld); const way = V(-0.035 + 0.05 * wobble(t * 1.3, 21), 0.02 + 0.03 * wobble(t * 1.1, 25), -1).transformDirection(c.matrixWorld); torch.target.position.copy(torch.position).add(way); torch.target.updateMatrixWorld();
+    const power = dim * cut * sick; s.uTorch.value.copy(torch.position); s.uWay.value.copy(way); s.uBeam.value = power;
     // Wo der Kegel hinfällt, wirft die Wand ein bisschen Licht zurück
     let hit = 2; if (!room) { const o = torch.position; if (t < AT.open + 0.4) { const a = way.x ** 2 + way.z ** 2, b = o.x * way.x + o.z * way.z, k = b * b - a * (o.x * o.x + o.z * o.z - RADIUS ** 2); hit = a > 1e-4 && k > 0 ? (-b + Math.sqrt(k)) / a : 3; if (way.y < 0) hit = Math.min(hit, o.y / -way.y); } else { const y = o.y - AXIS, a = way.y ** 2 + way.z ** 2, b = y * way.y + o.z * way.z, k = b * b - a * (y * y + o.z * o.z - PIPE ** 2); hit = a > 1e-4 && k > 0 ? (-b + Math.sqrt(k)) / a : 4; hit = Math.min(hit, way.x > 0 ? (4.75 - o.x) / way.x : 4, way.y < 0 ? o.y / -way.y : 9); } }
-    hit = clamp(hit, 0.3, 4); this.bounce.position.copy(torch.position).addScaledVector(way, hit * 0.72); this.bounce.intensity = 0.55 * power / (0.6 + hit * hit * 0.35);
-    s.uGlow.value.set(0.016, 0.105, 0.118).multiplyScalar(s.uDay.value).add(this.glow_ ??= V(0, 0, 0)).add(V(0.020, 0.034, 0.032).multiplyScalar(power));
+    hit = clamp(hit, 0.3, 4); torch.intensity = 9 * power * clamp((hit / 1.15) ** 1.15, 0.30, 3.2);   // das Auge gewöhnt sich: nah nicht grell, weit weg noch zu erkennen
+     this.bounce.position.copy(torch.position).addScaledVector(way, hit * 0.72); this.bounce.intensity = 0.55 * power / (0.6 + hit * hit * 0.35);
+    s.uMurk.value.set(0.016, 0.105, 0.118).multiplyScalar(s.uDay.value).add(this.glow_ ??= V(0, 0, 0)).add(V(0.020, 0.034, 0.032).multiplyScalar(power));
     // Der Funke am Hauptschalter
     const on = arc > 0 && arc < 0.32; this.spark.intensity = on ? (3 + 5 * Math.abs(Math.sin(arc * 210))) * Math.exp(-arc * 9) : 0; this.spark.position.copy(V(0, -0.10, 0.075).applyMatrix4(this.panel ??= new T.Matrix4().multiplyMatrices(TURN, BOARD.reduce((m, q) => m.multiply(q), new T.Matrix4())))); this.sparks.visible = arc > 0 && arc < 1.1;
     if (this.sparks.visible) { const { position: p, color: k } = this.sparks.geometry.attributes, o = this.spark.position; this.dice.forEach(([a, b, e, f], i) => { const life = 0.25 + 0.7 * f, u = arc - 0.08 * e, x = (a - 0.5) * 2.6, y = 0.4 + b * 1.6, z = -0.5 - 1.5 * e, on = u > 0 && u < life, heat = on ? (1 - u / life) ** 1.5 * 9 : 0; for (const [n, w] of [[0, u], [1, Math.max(0, u - 0.016)]]) { p.setXYZ(i * 2 + n, o.x + x * w + (i % 2 ? 0.07 : -0.07), Math.max(0.01, o.y + y * w - 4.9 * w * w), o.z + z * w); k.setXYZ(i * 2 + n, heat, heat * 0.55, heat * 0.18); } }); p.needsUpdate = k.needsUpdate = true; }
@@ -236,8 +243,8 @@ export class Boarding {
   /** Deine Hände und dein Körper */
   act(t, time, { cover, spun, closed, room, level }) {
     const { diver: d, camera: c } = this, g = d.group; g.visible = !room; if (room) { this.rope.visible = false; return; }
-    const face = V(0, 0, -1).applyQuaternion(c.quaternion), climbing = t < AT.locked + 1.4; let yaw = Math.atan2(face.x, face.z); if (climbing) yaw = Math.PI; if (t > AT.locked + 1.4 && t < AT.floor + 0.2) yaw = Math.PI;
-    const turned = smooth(t, AT.locked + 1.2, AT.floor); yaw = climbing || turned < 1 ? lerp(Math.PI, Math.PI - 2.2, turned) : yaw;
+    const face = V(0, 0, -1).applyQuaternion(c.quaternion), climbing = t < AT.locked + 1.4; let yaw = Math.atan2(face.x, face.z); if (climbing) yaw = Math.PI; 
+    const turned = smooth(t, AT.locked + 1.2, AT.floor); yaw = climbing ? Math.PI : Math.PI + (((yaw - Math.PI) % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI) * turned;
     g.rotation.set(0, yaw, 0); const back = V(0, 0.334, 0.085).multiplyScalar(SIZE).applyQuaternion(g.quaternion.setFromEuler(g.rotation)); g.position.copy(c.position).sub(back); g.updateMatrixWorld();
     d.pose(time, { rest: 0 }); const steps = t * 1.75 * Math.PI, walking = smooth(t, AT.through + 0.8, AT.through + 1.6);
     for (const { hip, knee, foot, side } of d.legs) { const on = climbing ? 1 : 0, k = Math.max(0, Math.sin(c.position.y * 12 + (side > 0 ? Math.PI : 0))), w = walking * Math.sin(steps + (side > 0 ? Math.PI : 0)); hip.rotation.set(on * (-0.5 - 0.6 * k) - 0.28 * w, 0, side * 0.05); knee.rotation.x = on * (0.7 + 0.9 * k) + 0.15 * walking + 0.35 * Math.max(0, -w) + 0.05; foot.rotation.x = 0; }

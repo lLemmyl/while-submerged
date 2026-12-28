@@ -544,7 +544,7 @@ export class Scene {
     this.camera.setViewOffset(w, h, w / 2 - this.middle[0] - e * w * clamp(0.13 + (1366 - w) * 0.00022, 0.13, 0.24), h / 2 - this.middle[1], w, h);
     if (this.mode === 'play' && !(e > 0.01 || v > 0.01 || g > 0.01 || film)) this.lens.follow(); else this.lens.hold = null;
     const close = free ? 1 - T.MathUtils.smoothstep(this.lens.sharp / this.far, 0.35, 0.85) : 0;   // je näher man etwas ist, desto mehr zählt nur noch das
-    this.shut = damp(this.shut ?? 0, close, 4, dt); this.camera.near = this.crossing ? 0.03 : 0.5 - Math.max(0.44 * this.shut, 0.3 * yard); this.camera.updateProjectionMatrix();
+    this.shut = damp(this.shut ?? 0, close, 4, dt); this.camera.near = this.crossing ? this.crossing.near ?? 0.03 : 0.5 - Math.max(0.44 * this.shut, 0.3 * yard); this.camera.updateProjectionMatrix();
     this.scene.fog.density = (0.4 / (Math.max(d, this.framed * (this.far ?? 0) * 0.6) + 5)) * (1 - e) + e * 0.030 / z;
     if (QUALITY[this.level]?.rich) this.scene.fog.density *= 1.22;   // echtes Meer ist nie so klar wie Luft
     if (this.surface) this.scene.fog.density = T.MathUtils.lerp(this.scene.fog.density, 0.024 / z, T.MathUtils.smoothstep(this.surface, 0, 2));
@@ -904,7 +904,7 @@ export class Scene {
   async prepareStroll() {
     const [{ Stroll }, { Visit }] = await Promise.all([import('./stroll.js'), import('./visit.js')]); if (this.crossing) return true;
     this.boarding ??= await Visit.load(this.renderer).catch(() => null); if (!this.boarding) return false;
-    const walk = new Stroll(this); await walk.load(this.renderer, this.boarding.base, this.boarding.index); this.crossing = walk; walk.film(1, 16 / 9, new T.Vector3(), new T.Vector3());
+    const walk = new Stroll(this); await walk.load(this.renderer, this.boarding.base, this.boarding.index, this.boarding); this.crossing = walk; walk.film(1, 16 / 9, new T.Vector3(), new T.Vector3());
     await this.compile(this.level); await this.compile(this.level, this.boarding.scene, this.boarding.camera); return true;
   }
   /** Drinnen oder draußen? Der Rundgang wechselt zweimal */

@@ -6,7 +6,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if 'commons' not in globals():
     exec(compile(open(f'{HERE}/boarding.py', encoding='utf8').read().split("\nif __name__ == '__main__'")[0], 'boarding.py', 'exec'), globals())
     exec(compile('def engine():' + open(f'{HERE}/rooms.py', encoding='utf8').read().split('def engine():')[1].split('def render(name):')[0], 'rooms2.py', 'exec'), globals())
-EYE = dict(lab=((0.0, 0.10, 1.24), (0.22, 1.30, 1.02), 64), cabin=((0.0, 0.10, 1.10), (-0.15, 1.60, 0.62), 64), window=((0.02, 0.0, 1.30), (0.0, 0.80, 1.22), 84))   # Auge, Ziel, Bildwinkel: von hier werden sie fotografiert
+EYE = dict(lab=((0.0, 0.10, 1.24), (0.22, 1.30, 1.02), 64), cabin=((0.0, 0.10, 1.10), (-0.15, 1.60, 0.62), 64), window=((0.02, 0.0, 1.30), (0.0, 0.80, 1.22), 104))   # Auge, Ziel, Bildwinkel: von hier werden sie fotografiert
 
 CREW = None   # vor dem Zimmer laden: forms.py räumt beim Laden die Szene leer
 def crew_():
@@ -75,17 +75,17 @@ def windowseat():
     y, z, R = 0.80, 1.27, 0.255; wall = stuff('painted_plaster_wall', 1.2, (0.72, 0.69, 0.58, 1.9)); wood = stuff('wood_table_001', 0.8); boards = stuff('lacquered_cherry_wood', 0.9)
     n = 128; b = bmesh.new(); g = []
     for i in range(n):
-        a = 2 * pi * i / n; c, s_ = math.cos(a), math.sin(a); t = min(1.9 / max(abs(c), 1e-6), 1.4 / max(abs(s_), 1e-6)); g.append([b.verts.new((c * (R + 0.02 + (t - R) * k / 6), y, z + s_ * (R + 0.02 + (t - R) * k / 6))) for k in range(7)])
+        a = 2 * pi * i / n; c, s_ = math.cos(a), math.sin(a); t = min(2.4 / max(abs(c), 1e-6), 1.4 / max(abs(s_), 1e-6)); g.append([b.verts.new((c * (R + 0.02 + (t - R) * k / 6), y, z + s_ * (R + 0.02 + (t - R) * k / 6))) for k in range(7)])
     for i in range(n):
         for k in range(6): b.faces.new((g[i][k], g[i][k + 1], g[(i + 1) % n][k + 1], g[(i + 1) % n][k]))
     me = bpy.data.meshes.new('wand'); b.to_mesh(me); b.free(); add(me, wall); hang(Matrix.Translation((0, y, z)), lambda: porthole(R, 0, False)); turned([(R + 0.004, 0.0), (R + 0.004, -0.16)], stuff('blue_metal_plate', 1.0, (0.5, 0.48, 0.42, 5.0), mix=0.9), (0, y, z), 'Y', 128, False)
-    for i in range(16): box(-1.6 + i * 0.2 + 0.002, -1.4 + i * 0.2 - 0.002, y - 0.018, y, 0.0, 0.86, boards, 0.004)
-    box(-1.6, 1.6, y - 0.24, y + 0.01, 0.86, 0.895, wood, 0.008); box(-1.6, 1.6, y - 0.05, y, 0.80, 0.86, wood, 0.006); pipe([(-1.7, y - 0.05, 1.74), (1.7, y - 0.05, 1.74)], 0.022, COPPER())
+    for i in range(21): box(-2.1 + i * 0.2 + 0.002, -1.9 + i * 0.2 - 0.002, y - 0.018, y, 0.0, 0.86, boards, 0.004)
+    box(-2.1, 2.1, y - 0.24, y + 0.01, 0.86, 0.895, wood, 0.008); box(-2.1, 2.1, y - 0.05, y, 0.80, 0.86, wood, 0.006); pipe([(-1.7, y - 0.05, 1.74), (1.7, y - 0.05, 1.74)], 0.022, COPPER())
     top = 0.895; mug(-0.17, y - 0.12, top, (0.16, 0.34, 0.36)); put('potted_plant_02', 0.44, y - 0.12, top, 0.6, 0.55); put('vintage_binocular', -0.44, y - 0.13, top, 0.5, 0.7)
     turn = Matrix.Translation((0.13, y - 0.13, top)) @ Matrix.Rotation(0.22, 4, 'Z'); leather = stuff('brown_leather', 0.3, (0.16, 0.05, 0.025, 2.0)); cream = CREAM()
     hang(turn, lambda: (box(-0.075, 0.075, -0.10, 0.10, 0.0, 0.004, leather, 0.002), box(-0.071, 0.073, -0.096, 0.096, 0.004, 0.022, cream, 0.001), box(-0.075, 0.075, -0.10, 0.10, 0.022, 0.026, leather, 0.002), box(-0.077, -0.070, -0.10, 0.10, 0.0, 0.026, leather, 0.003), tube([(0.02, -0.12, 0.031), (0.055, 0.05, 0.031)], 0.0045, BRASS(), 0)))
     hang(Matrix.Translation((-0.62, y, 1.52)), lambda: framed('zettel', 0, 0, 0.15, 0.19, wood, 0.012, 0.03)); cage_lamp(0.62, y - 0.01, 1.62, 7); lamp(-0.5, -0.1, 1.75, 26, 0.10, (1.0, 0.76, 0.50))
-    a = bpy.data.lights.new('meer', 'AREA'); a.shape = 'DISK'; a.size = 0.5; a.energy = 5; a.color = (0.35, 0.80, 0.90); o = bpy.data.objects.new('meer', a); o.location = (0, y + 0.18, z); o.rotation_euler = (-pi / 2, 0, 0); C.objects.link(o); o.visible_camera = False
+    a = bpy.data.lights.new('meer', 'AREA'); a.shape = 'DISK'; a.size = 1.6; a.energy = 9; a.color = (0.35, 0.80, 0.90); o = bpy.data.objects.new('meer', a); o.location = (0, y + 0.50, z); o.rotation_euler = (-pi / 2, 0, 0); C.objects.link(o); o.visible_camera = False
 
 def shoot():
     import numpy as np
@@ -97,7 +97,7 @@ def shoot():
         for o in list(C.objects):
             if o.type == 'MESH' and not o.visible_camera: bpy.data.objects.remove(o)
         sc = bpy.context.scene; r = sc.render; r.engine = 'CYCLES'; sc.cycles.samples = SAMPLES; sc.cycles.use_denoising = True; sc.cycles.max_bounces = 8; sc.cycles.sample_clamp_indirect = 4; r.threads_mode = 'FIXED'; r.threads = 8; whole = 'ganz' in A; w = bpy.data.worlds.new('w'); sc.world = w; w.use_nodes = True; w.node_tree.nodes['Background'].inputs[1].default_value = 0.0
-        eye, to, fov = EYE[name]; cam = bpy.data.cameras.new('c'); o = bpy.data.objects.new('c', cam); C.objects.link(o); sc.camera = o; cam.clip_start = 0.02; cam.angle = math.radians(fov); o.location = eye; o.rotation_euler = (Vector(to) - Vector(eye)).to_track_quat('-Z', 'Y').to_euler(); r.resolution_x, r.resolution_y = WIDE, WIDE * 3 // 4
+        eye, to, fov = EYE[name]; cam = bpy.data.cameras.new('c'); o = bpy.data.objects.new('c', cam); C.objects.link(o); sc.camera = o; cam.clip_start = 0.02; cam.angle = math.radians(fov); o.location = eye; o.rotation_euler = (Vector(to) - Vector(eye)).to_track_quat('-Z', 'Y').to_euler(); r.resolution_x, r.resolution_y = WIDE, WIDE * 3 // 4 if room else WIDE * 9 // 16
         if whole: sc.view_settings.view_transform = 'AgX'; r.image_settings.file_format = 'JPEG'; r.filepath = f'{OUT}/{name}.jpg'; bpy.ops.render.render(write_still=True)
         else:
             if room:

@@ -80,7 +80,11 @@ def lock():
             b.faces.new((g[j][i], g[j][(i + 1) % n], g[j + 1][(i + 1) % n], g[j + 1][i]))
     for v in b.verts:   # der Rand des Lochs wird rund
         if v.co.x > 0.2 and v.is_boundary and -0.05 < v.co.z < 2.0: d = Vector((v.co.y, v.co.z - 0.92)); d = d.normalized() * 0.604; v.co = (math.sqrt(R * R - d.x * d.x), d.x, 0.92 + d.y)
-    turned([(0.612, 0.0), (0.612, 0.40)], hull, (0.40, 0, 0.92), 'X', 144, False); turned([(0.606, 0), (0.622, 0), (0.622, 0.012), (0.606, 0.012)], rib, (0.735, 0, 0.92), 'X', 144, False)
+    arch = turned([(0.612, 0.0), (0.612, 0.40)], hull, (0.40, 0, 0.92), 'X', 144, False)   # der Durchgang fängt genau dort an, wo die runde Wand aufhört, mit einer Schweißnaht rundherum
+    for v in arch.data.vertices:
+        if v.co.z < 0.2: v.co.z = math.sqrt(R * R - v.co.y ** 2) - 0.402
+    tube([(math.sqrt(R * R - (0.609 * math.cos(q)) ** 2) - 0.002, 0.609 * math.cos(q), 0.92 + 0.609 * math.sin(q)) for q in (2 * pi * i / 144 for i in range(145))], 0.0075, rib, 0, 10)
+    turned([(0.606, 0), (0.622, 0), (0.622, 0.012), (0.606, 0.012)], rib, (0.735, 0, 0.92), 'X', 144, False)
     me = bpy.data.meshes.new('wand'); b.to_mesh(me); b.free(); add(me, hull)
     if STATION:   # oben eine flache Kappe mit Lampe statt des Halses
         turned([(R, 2.02), (R - 0.02, 2.09), (R - 0.07, 2.155), (R - 0.15, 2.20), (0.30, 2.262), (0.0001, 2.285)], hull, n=144, caps=False); ring_rivets(R - 0.075, 2.150, 48, rib); turned([(0.150, 2.283), (0.150, 2.262), (0.140, 2.254), (0.0001, 2.254)], rib, n=96, caps=False)

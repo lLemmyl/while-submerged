@@ -11,13 +11,13 @@ SAMPLES = int(A[4]); SIZE = int(A[5]); exec(compile(open(f'{HERE}/hub.py', encod
 
 def line(*p, r=0.10, n=9): return [(tuple(Vector(a).lerp(Vector(b), i / n)), r) for a, b in zip(p, p[1:]) for i in range(n + 1)]
 def sunlight():   # Tageslicht fällt durch die offene Luke
-    a = bpy.data.lights.new('sky', 'AREA'); a.shape = 'DISK'; a.size = 0.64; a.energy = 30; a.color = (0.42, 0.80, 0.92); o = bpy.data.objects.new('sky', a); o.location = (0, 0, TOP + 0.10); C.objects.link(o); return o
+    a = bpy.data.lights.new('sky', 'AREA'); a.shape = 'DISK'; a.size = 2.6; a.energy = 250; a.color = (0.42, 0.80, 0.92); o = bpy.data.objects.new('sky', a); o.location = (0, 0, TOP + 0.80); C.objects.link(o); return o
 def tube_lamp(x): return lambda: lamp(x, 0.10, AXIS + PIPE - 0.125, 15, 0.034)
 SPOTS = {}   # wo die beweglichen Teile beim Backen stehen
 def loose():
     for i, name in enumerate(('lid', 'bars', 'spin', 'pull', 'flap', 'knife')): SPOTS[name] = (i * 3.0, 0.0, 0.0); place(name, Matrix.Translation(SPOTS[name]))
 ROOMSET = dict(
-    lock=dict(make=lock, eyes=line((0, -0.05, 3.3), (0, -0.05, 1.5), (0.1, 0, 1.5), (0.55, 0, 1.2)) + line((4.0, 0, 1.3), (1.1, 0, 1.3), n=4), lights=[sunlight]),
+    lock=dict(make=lock, eyes=line((0, -0.06, 3.5), (0, -0.05, 1.5), (0.1, 0, 1.5), (0.55, 0, 1.2)) + line((4.0, 0, 1.3), (1.1, 0, 1.3), n=4), lights=[sunlight]),
     corridor=dict(make=lambda: (corridor(), place('board', BOARD)), eyes=line((0.60, 0, 1.2), (4.60, 0, 1.35), r=0.22, n=16), lights=[tube_lamp(1.74), tube_lamp(3.02), tube_lamp(4.30)]),
     parts=dict(make=loose, eyes=None, lights=[]),
     bunks=dict(make=bunks), galley=dict(make=galley), study=dict(make=study), bridge=dict(make=bridge, lit=True))
@@ -39,20 +39,35 @@ def spied(objects, eyes, rays=1500000):
     if eyes is None: return [np.ones((owner == i).sum(), bool) for i in range(len(objects))]
     tree = BVHTree.FromPolygons(p.tolist(), f.tolist(), all_triangles=True); hit = np.zeros(len(f), bool); g = np.random.default_rng(3); at = np.array([e[0] for e in eyes]); r = np.array([e[1] for e in eyes]); k = g.integers(0, len(eyes), rays)
     o = at[k] + g.normal(size=(rays, 3)) * r[k][:, None] * 0.5; d = g.normal(size=(rays, 3)); d /= np.linalg.norm(d, axis=1)[:, None]; cast = tree.ray_cast
-    for q, w in zip(o.tolist(), d.tolist()):
-        for _ in range(4):
-            a, _n, j, _d = cast(q, w)
-            if j is None: break
-            hit[j] = True
-            if not soft[j]: break
-            q = [a[i] + w[i] * 2e-4 for i in range(3)]
-    wide = np.linalg.norm(np.cross(p[f[:, 1]] - p[f[:, 0]], p[f[:, 2]] - p[f[:, 0]]), axis=1) / 2
-    for _ in range(3): v = np.zeros(len(p), bool); v[f[hit].ravel()] = True; hit = hit | (v[f].any(1) & (wide < 5e-5))
-    say('Dreiecke', len(f), 'davon sichtbar', int(hit.sum())); return [hit[owner == i] for i in range(len(objects))]
+    cross = np.cross(p[f[:, 1]] - p[f[:, 0]], p[f[:, 2]] - p[f[:, 0]]); wide = np.linalg.norm(cross, axis=1) / 2; back = np.zeros(len(f)); face = cross.tolist()
+    def shoot(o, d, aim=None, reach=None):   # aim: nur nachsehen, ob gerade dieses Dreieck zu sehen ist
+        for i, (q, w) in enumerate(zip(o.tolist(), d.tolist())):
+            if aim is not None and hit[aim[i]]: continue
+            for _ in range(4):
+                a, _n, j, _d = cast(q, w)
+                if j is None: break
+                hit[j] = True; c = face[j]; back[j] += 1 if c[0] * w[0] + c[1] * w[1] + c[2] * w[2] > 0 else -1
+                if not soft[j]: break
+                q = [a[i] + w[i] * 2e-4 for i in range(3)]
+    shoot(o, d); say('erste Runde', int(hit.sum()))
+    # Kleine Dreiecke an Kanten treffen Zufallsstrahlen selten: auf jedes noch fehlende einzeln zielen
+    for turn in range(14):
+        miss = np.nonzero(~hit & (wide > 1e-8))[0]; k = g.integers(0, len(eyes), len(miss)); s = np.sqrt(g.random(len(miss))); v = g.random(len(miss)); q = p[f[miss]]; to = q[:, 0] * (1 - s)[:, None] + q[:, 1] * (s * (1 - v))[:, None] + q[:, 2] * (s * v)[:, None]
+        o = at[k] + g.normal(size=(len(miss), 3)) * r[k][:, None] * 0.5; d = to - o; d /= np.linalg.norm(d, axis=1)[:, None] + 1e-12; shoot(o, d, miss)
+    for _ in range(2): v = np.zeros(len(p), bool); v[f[hit].ravel()] = True; hit = hit | (v[f].any(1) & (wide < 5e-5))
+    say('Dreiecke', len(f), 'davon sichtbar', int(hit.sum()), 'andersherum', int((back > 0).sum())); TURNED[:] = [back[owner == i] > 0 for i in range(len(objects))]; return [hit[owner == i] for i in range(len(objects))]
+
+TURNED = []
+def outward(objects):
+    """Gebacken wird nur, was seine Vorderseite zum Auge dreht. Der Rumpf ist von außen gebaut, also umdrehen, was man nur von hinten sieht"""
+    for o, turn in zip(objects, TURNED):
+        if not turn.any(): continue
+        b = bmesh.new(); b.from_mesh(o.data); b.faces.ensure_lookup_table(); bmesh.ops.reverse_faces(b, faces=[b.faces[i] for i in np.nonzero(turn)[0]]); b.to_mesh(o.data); b.free()
 
 def bake(name):
     if name in EYE: crowd()   # vor dem Zimmer, siehe guests.py
-    want = ROOMSET[name]; clean(); want['make'](); name == 'cabin' and tuck(guest(name)); name == 'lab' and guest(name); light();   # die Leute werfen Schatten, gebacken werden sie nicht: Im Spiel stehen sie als Relief da sc = bpy.context.scene
+    want = ROOMSET[name]; clean(); want['make'](); name == 'cabin' and tuck(guest(name)); name == 'lab' and guest(name); light();   # die Leute werfen Schatten, gebacken werden sie nicht: Im Spiel stehen sie als Relief da
+    sc = bpy.context.scene
     if want.get('alone'):   # hat seine eigenen Lampen
         for o in [o for o in C.objects if o.type == 'LIGHT' and o.data.name.startswith('fill')]: bpy.data.objects.remove(o)
     if not want.get('lit'):
@@ -65,7 +80,8 @@ def bake(name):
             if not o.visible_camera: bpy.data.objects.remove(o)
         hang(Matrix.Rotation(pi / 2, 4, 'Z') @ Matrix.Translation((-0.045, 0, H - AXIS - 0.06)), lambda: bulkhead(0.0, DOOR, AXIS + 0.06, 0.05, 1.30))
     objects = solid(); say(name, 'gebaut')
-    for o, keep in zip(objects, spied(objects, want['eyes'])): split(o, keep) if not keep.all() else None
+    seen = spied(objects, want['eyes']); want['eyes'] and outward(objects)
+    for o, keep in zip(objects, seen): split(o, keep) if not keep.all() else None
     objects = [o for o in objects if len(o.data.polygons)]; bpy.ops.object.select_all(action='DESELECT')
     for o in objects: u = o.data.uv_layers.new(name='lm'); o.data.uv_layers.active = u; o.select_set(True)
     bpy.context.view_layer.objects.active = objects[0]; bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.smart_project(angle_limit=1.2, island_margin=1.5 / SIZE, area_weight=0.0, correct_aspect=False, scale_to_bounds=False)
