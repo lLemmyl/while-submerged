@@ -6,7 +6,7 @@ import { createDiver } from './diver.js';
 import { ball, can, dark, ring, V } from './forms.js';
 import { createDrone, part, random, soften, weld } from './models.js';
 import { named } from './polish.js';
-import { seaMaterial, SUITED, TARP, uniforms } from './shaders.js';
+import { seaMaterial, SUITED, TARP, uniforms, WATER } from './shaders.js';
 import { DOCK, GARDEN, LAB, PIECES, screw, screws } from './station.js';
 
 /** Acht Einstellungen: Blick nach oben, der große Raum setzt auf, alles hängt, verschrauben, Baum und Kuppel, abpumpen, Lichter, die ganze Station */
@@ -57,12 +57,31 @@ const CREW = [[[0, 6, [[-0.95, 0.34, 1.75], [-1.02, 0.36, 1.85]], [0, 1.6, 0], 1
   [[6, 12, [[-1.35, 0.34, 1.9], [-1.4, 0.34, 1.95]], [-2.25, 1.0, 0.7], 1], [12, 18, [[-1.0, 0.30, 2.15], [-1.0, 0.30, 2.2]], [-2.2, 1.3, 0.7], 1], [HOME[0] + 0.7, HOME[1], [[0.45, 0.70, 3.15], [1.6, 0.55, 2.95], [2.45, 0.45, 2.45], GATE], null, 0]]];
 const way = (points, u, out) => { const n = points.length - 1, k = Math.min(n - 1, Math.floor(u * n)), t = u * n - k, p = (i) => points[clamp(i, 0, n)]; for (let a = 0; a < 3; a++) { const [p0, p1, p2, p3] = [p(k - 1)[a], p(k)[a], p(k + 1)[a], p(k + 2)[a]]; out.setComponent(a, p1 + 0.5 * t * (p2 - p0 + t * (2 * p0 - 5 * p1 + 4 * p2 - p3 + t * (3 * (p1 - p2) + p3 - p0)))); } return out; };
 
-// Die Wasserscheibe in der Kuppel, während abgepumpt wird
-const SURFACE = { vertexShader: 'varying vec3 vPoint; void main() { vec4 p = modelMatrix * vec4(position, 1.0); vPoint = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }',
-  fragmentShader: /* glsl */`varying vec3 vPoint; uniform float uTime, uSize, uFade; uniform sampler2D tCaustic;
-  void main() { vec2 p = vPoint.xz / uSize; vec2 s = vec2(0.0); vec2 d = vec2(0.6, 0.8); float k = 9.0; for (int i = 0; i < 5; i++) { s += d * cos(dot(p, d) * k + uTime * sqrt(k) * 1.3); d = mat2(-0.74, 0.67, -0.67, -0.74) * d; k *= 1.6; }
-    vec3 ray = normalize(vPoint - cameraPosition), n = normalize(vec3(s.x * 0.035, 1.0, s.y * 0.035)); float edge = pow(1.0 - abs(dot(ray, n)), 3.0), spark = pow(max(0.0, dot(reflect(ray, n), normalize(vec3(-0.3, 0.8, -0.5)))), 60.0);
-    gl_FragColor = vec4(vec3(0.05, 0.24, 0.25) + vec3(0.35, 0.62, 0.62) * edge + vec3(0.12, 0.30, 0.28) * texture2D(tCaustic, p * 0.35 + uTime * 0.01).r * 2.0 + spark * 1.6, (0.34 + 0.45 * edge) * uFade); }` };
+// Der Wasserspiegel in der Kuppel, während abgepumpt wird: Er spiegelt das Meer draußen, die Rippen der Kuppel und den Lampenreif, und wer steil hineinsieht, sieht den Grund.
+// Zum Schluss bleiben Pfützen stehen, die auslaufen. Gerechnet wird in den Maßen der Station, uLevel ist die Höhe des Spiegels über dem Grund.
+const SURFACE = { vertexShader: 'varying vec3 vPoint, vHere; uniform float uSize, uLevel; void main() { vec4 p = modelMatrix * vec4(position, 1.0); vPoint = p.xyz; vHere = (p.xyz - modelMatrix[3].xyz) / uSize + vec3(0.0, uLevel, 0.0); gl_Position = projectionMatrix * viewMatrix * p; }',
+  fragmentShader: /* glsl */`varying vec3 vPoint, vHere; uniform float uTime, uFade, uLevel, uTurn, uPump; uniform vec3 uWater; uniform sampler2D tCaustic; ${WATER}
+  float line(float d, float w) { float e = fwidth(d) + 0.0015; return 1.0 - smoothstep(w - e, w + e, abs(d)); }
+  void main() {
+    vec2 p = vHere.xz, s = vec2(0.0), d = vec2(0.6, 0.8); float k = 8.0, high = 0.016;
+    for (int i = 0; i < 7; i++) { s += d * cos(dot(p, d) * k + uTime * sqrt(k) * 1.25 + float(i) * 1.7) * high * 2.2; d = mat2(-0.74, 0.67, -0.67, -0.74) * d; k *= 1.52; high *= 0.90; }
+    for (int i = 0; i < 3; i++) { float a = uTurn + 1.15 + float(i) * 1.95; vec2 q = p - vec2(sin(a), cos(a)) * 1.06; float r = length(q) + 0.02; s += q / r * sin(r * 62.0 - uTime * 15.0) * 0.085 * uPump * exp(-r * 4.2); }   // an den Absaugrohren zittert er
+    vec3 ray = normalize(vPoint - cameraPosition), n = normalize(vec3(s.x, 1.0, s.y)); if (ray.y > 0.0) n = -n;
+    float facing = max(0.02, -dot(ray, n)), fresnel = 0.02 + 0.98 * pow(1.0 - facing, 5.0); vec3 back = reflect(ray, n); back.y = abs(back.y);
+    vec3 mirror = waterColor(normalize(back * vec3(1.0, 0.8, 1.0) + vec3(0.0, 0.06, 0.0))) * uWater * 1.15;
+    // Was sich darin spiegelt, wird wirklich getroffen: der Strahl läuft bis zur Kuppel und zum Reif
+    vec3 o = (vHere - vec3(0.0, 0.85, 0.0)) / vec3(1.2, 1.1, 1.2), w = back / vec3(1.2, 1.1, 1.2); float A = dot(w, w), B = dot(o, w), t = (-B + sqrt(max(0.0, B * B - A * (dot(o, o) - 1.0)))) / A; vec3 hit = o + w * t;
+    float turn = (atan(hit.x, hit.z) - uTurn) / 0.5235988, rib = abs(fract(turn + 0.5) - 0.5) * 0.5235988 * length(hit.xz) * 1.2, soft = 0.002 + fwidth(hit.y) * 0.8, bars = 1.0 - smoothstep(0.015 - soft * 0.4, 0.015 + soft, rib);
+    bars = max(bars, max(line(hit.y - 0.454, 0.013), line(hit.y - 0.809, 0.013))); bars = max(bars, smoothstep(0.965, 0.985, hit.y)); mirror = mix(mirror, vec3(0.010, 0.020, 0.022) * uWater + 0.0015, bars * 0.92);
+    float up = (1.740 - vHere.y) / max(0.02, back.y); vec2 at = vHere.xz + back.xz * up; if (up > 0.0) mirror = mix(mirror, vec3(0.16, 0.19, 0.19) * uWater + 0.004, line(length(at) - 0.5, 0.026));
+    float deep = max(0.0, uLevel - 0.90) / max(0.10, -ray.y), gone = 1.0 - exp(-deep * 0.75); vec3 body = (waterColor(vec3(ray.x, 0.02, ray.z)) * 1.25 + vec3(0.002, 0.016, 0.018) * texture2D(tCaustic, p * 0.45 + s * 0.4 + uTime * 0.008).r) * uWater;
+    // Schaumbläschen am Rand und dort, wo die Pumpen ziehen
+    float rim = length(vHere.xz), edge = 1.20 * sqrt(max(0.0, 1.0 - pow(max(0.0, uLevel - 0.85) / 1.1, 2.0))), foam = texture2D(tCaustic, p * 1.9 + s * 0.5 + uTime * vec2(0.013, -0.009)).r * texture2D(tCaustic, p * 3.7 - uTime * vec2(0.011, 0.017)).r;
+    foam = smoothstep(0.32, 0.95, foam * 1.8) * (smoothstep(edge - 0.13, edge - 0.03, rim) * 0.7 + 0.10) * uPump;
+    float cover = 1.0 - (1.0 - fresnel) * (1.0 - gone); vec3 c = mirror * fresnel + body * gone * (1.0 - fresnel); c = mix(c, waterColor(vec3(0.0, 0.7, 0.0)) * uWater * 1.7, foam * 0.55); cover = mix(cover, 1.0, foam * 0.55);
+    float puddle = texture2D(tCaustic, p * 0.21 + 0.37).r * 0.6 + texture2D(tCaustic, p * 0.67 + 0.11).r * 0.4; cover *= smoothstep(0.0, 0.10, uFade * 1.25 - puddle * 0.9 + 0.02); if (cover < 0.002) discard;
+    gl_FragColor = vec4(c / max(cover, 0.02) * (cover > 0.02 ? 1.0 : cover / 0.02), cover);
+  }` };
 
 export class Assembly {
   constructor(scene) {
@@ -81,7 +100,7 @@ export class Assembly {
     this.bolts = many(weld(T.mergeGeometries(screw().map((g) => { g.deleteAttribute('uv'); return g.index ? g.toNonIndexed() : g; }))), sea(0, new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.28, metalness: 0.75, envMapIntensity: 1.6 })), 40); this.holes = screws();
     // Was vom Schiff herunterhing, wird erst einmal hochgezogen
     this.rig = env.meridian.rigging(); for (const [mesh] of this.rig) this.group.add(mesh);
-    this.water = new T.Mesh(new T.CircleGeometry(1, 72).rotateX(-Math.PI / 2), new T.ShaderMaterial({ ...SURFACE, transparent: true, depthWrite: false, side: T.DoubleSide, uniforms: { uTime: uniforms.uTime, tCaustic: uniforms.tCaustic, uSize: { value: 1 }, uFade: { value: 1 } } })); this.water.renderOrder = 2; this.water.visible = false; here.add(this.water);
+    this.water = new T.Mesh(new T.CircleGeometry(1, 72).rotateX(-Math.PI / 2), new T.ShaderMaterial({ ...SURFACE, transparent: true, depthWrite: false, side: T.DoubleSide, uniforms: { uTime: uniforms.uTime, tCaustic: uniforms.tCaustic, uSize: { value: 1 }, uFade: { value: 1 }, uLevel: { value: 2 }, uTurn: { value: GARDEN.turn }, uPump: { value: 0 }, uWater: env.skyMesh.material.uniforms.uWater } })); this.water.renderOrder = 2; this.water.visible = false; here.add(this.water);
     this.drones = [0, 1, 2].map((id) => { const d = createDrone(id); if (id === 1) d.paint.color.set('#e8b52c'); d.group.scale.setScalar(0.82); d.mark.visible = false; d.group.traverse((o) => { o.frustumCulled = false; }); here.add(d.group); return d; });
     this.crew = CREW.map(() => { const d = createDiver({ whole: true, dress: (c) => seaMaterial(c, { caustics: '0.6', skin: SUITED }) }); d.group.scale.setScalar(0.62); here.add(d.group); return d; });
     this.glow = [0, 1].map(() => { const mesh = new T.Mesh(new T.PlaneGeometry(1, 1), new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, uniforms: { uPower: { value: 0 } }, vertexShader: 'varying vec2 vAt; void main() { vAt = uv * 2.0 - 1.0; gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position, 1.0); }',
@@ -200,7 +219,8 @@ export class Assembly {
     // Die Seile vom Schiff gehen nach oben, das Licht bleibt noch, bis die Räume stehen
     for (const [mesh, name] of this.rig) { if (name === 'beam') { mesh.material.uniforms.uPower.value = 2.0 * (1 - smooth(s, 15, CUT.weld)); mesh.visible = s < CUT.weld; } else if (name === 'mark') mesh.visible = s < CUT.weld; else { mesh.position.y = 1.6 * Math.max(0, s - 0.5) ** 1.5; mesh.visible = mesh.position.y < 16; } }
     // Der Spiegel in der Kuppel, so breit wie sie auf dieser Höhe ist
-    const dry = look.uDry.value.x, level = lerp(2.02, 0.84, dry), on = s > CUT.pump - 0.5 && dry > 0.001 && dry < 0.965; this.water.visible = on; if (on) { this.water.position.set(0, level, 0); const r = 1.17 * Math.sqrt(Math.max(0.02, 1 - (Math.max(0, level - 0.85) / 1.10) ** 2)); this.water.scale.set(r, 1, r); }
+    const dry = look.uDry.value.x, level = Math.max(lerp(2.02, 0.84, dry), 0.862), on = s > CUT.pump - 0.5 && dry > 0.001 && s < DRAIN[0][1] + 3.4; this.water.visible = on;   // zuletzt bleiben Pfützen auf den Dielen
+    if (on) { const u = this.water.material.uniforms, r = 1.195 * Math.sqrt(Math.max(0.02, 1 - ((level - 0.85) / 1.10) ** 2)); this.water.position.set(0, level, 0); this.water.scale.set(r, 1, r); u.uLevel.value = level; u.uFade.value = 1 - smooth(s, DRAIN[0][1] - 0.7, DRAIN[0][1] + 3.2); u.uPump.value = smooth(s, DRAIN[0][0], DRAIN[0][0] + 0.8) * (1 - smooth(s, DRAIN[0][1] - 0.6, DRAIN[0][1] + 0.5)); }
   }
 
   /** Drohnen und Taucher */

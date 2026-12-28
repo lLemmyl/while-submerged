@@ -30,6 +30,8 @@ const TURN = new T.Matrix4().makeRotationX(-Math.PI / 2), BACK = TURN.clone().in
 const shift = (x, y, z) => new T.Matrix4().makeTranslation(x, y, z), aboutX = (a) => new T.Matrix4().makeRotationX(a), aboutZ = (a) => new T.Matrix4().makeRotationZ(a);
 const BOARD = [shift(4.40, -0.79, 1.24), aboutZ(Math.PI)], LEVER = [aboutZ(-Math.PI / 2 - 0.98), shift(0, RADIUS, 0), shift(-0.04, -0.05, 0.74)], FLAP = [shift(0.89, 0.60, AXIS + 0.06)];
 
+export { clamp, lerp, smooth, V, aboutX, aboutZ, placed, shift, FLAP, KNOB, LEVER, PIPE, RADIUS, SIZE, AXIS };
+
 const HEAD = /* glsl */`varying vec3 vPlace; uniform float uLevel, uWet, uTime, uDay; uniform vec3 uGlow; uniform sampler2D tCaustic;
   float damp_(vec3 p) { return fract(sin(dot(floor(p), vec3(127.1, 311.7, 74.7))) * 43758.5453); }
   float soft_(vec3 p) { vec3 f = fract(p); f = f * f * (3.0 - 2.0 * f); vec2 e = vec2(1.0, 0.0);
@@ -52,9 +54,11 @@ const picture = async (url, srgb, renderer) => {
 };
 
 export class Boarding {
+  static SETS = ['lock', 'parts', 'corridor'];
   static async load(renderer, base = '/rich/') {
     const answer = await fetch(`${base}move.json`); if (!answer.ok) return null;
-    const film = new Boarding(renderer, base, await answer.json()); await Promise.all(['lock', 'parts', 'corridor'].map((name) => film.fetch(name))); film.dress(); return film;
+    const index = await answer.json(); if (!this.SETS.every((name) => index.skins[name])) return null;
+    const film = new this(renderer, base, index); await Promise.all(this.SETS.map((name) => film.fetch(name))); film.dress(); return film;
   }
 
   constructor(renderer, base, index) {
@@ -90,10 +94,10 @@ export class Boarding {
         g.setAttribute('position', new T.BufferAttribute(spot, 3)); g.setAttribute('uv', new T.BufferAttribute(new Uint16Array(data, up(n * 6), n * 2), 2, true)); g.setIndex(new T.BufferAttribute(new Uint32Array(data, up(n * 6) + up(n * 4), i), 1));
         const mesh = new T.Mesh(g, m); mesh.name = part; mesh.castShadow = mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; group.add(mesh); this[part === name ? `whole_${name}` : part] = mesh;
       }));
-      if (name === 'bridge') { group.position.set(BRIDGE, 0, 0); group.rotation.y = -Math.PI / 2; }
-      group.visible = false; this.scene.add(group); return group;
+      this.seat(name, group); group.visible = false; this.scene.add(group); return group;
     })();
   }
+  seat(name, group) { if (name === 'bridge') { group.position.set(BRIDGE, 0, 0); group.rotation.y = -Math.PI / 2; } }
   drop(name) { const s = this.skins[name]; if (!s) return; this.scene.remove(s.group); s.group.traverse((o) => o.geometry?.dispose()); s.textures.forEach((t) => t.dispose()); s.material.dispose(); delete this.skins[name]; delete this.sets[name]; }
 
   /** Wasser und Nässe für jedes Material hier drin */

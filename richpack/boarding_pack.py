@@ -4,8 +4,9 @@ py -3.11 boarding_pack.py ORDNER ZIEL [STUECK,STUECK]    Blender hat z nach oben
 import json, os, sys, numpy as np
 from PIL import Image
 D, OUT = sys.argv[1:3]; ORDER = ['parts', 'lock', 'corridor', 'bridge', 'galley', 'bunks', 'study']; WHICH = sys.argv[3].split(',') if len(sys.argv) > 3 else ORDER
+STATION = ('hub', 'commons', 'pantry', 'library', 'lab', 'cabin')
 LOOSE = ('lid', 'bars', 'spin', 'pull', 'flap', 'knife')   # stehen in parts.npz je drei Meter auseinander
-EDGES = dict(lock=(4096, 4096, 2048, 2048), corridor=(4096, 4096, 2048, 2048), parts=(4096, 4096, 2048, 2048))   # Farbe, Oberfläche, Stoff, Licht
+EDGES = dict(lock=(4096, 4096, 2048, 2048), corridor=(4096, 4096, 2048, 2048), parts=(4096, 4096, 2048, 2048), dock=(4096, 4096, 2048, 2048), hub=(4096, 4096, 2048, 4096))   # Farbe, Oberfläche, Stoff, Licht
 
 def half(a): return a.reshape(a.shape[0] // 2, 2, a.shape[1] // 2, 2, *a.shape[2:]).mean((1, 3))
 def spread(a, full):
@@ -49,7 +50,7 @@ for name in WHICH:
     z = np.load(f'{D}/{name}.npz'); p, u, f = z['p'], z['u'], z['f'].astype(np.int64); H = z['albedo'].shape[0]; E = [min(H, e) for e in EDGES.get(name, (4096, 2048, 2048, 2048))]
     full = covered(u, f, H); n = z['normal'].astype(np.float32) / 255 * 2 - 1; L = np.linalg.norm(n, axis=-1, keepdims=True); bare = L[..., 0] < 0.3; n /= np.maximum(L, 1e-3); use = full & ~bare; n = spread(n, use); color = z['albedo'].astype(np.float32) / 255; rm = z['rm'].astype(np.float32) / 255; ao = z['ao'].astype(np.float32) / 255
     leaf = rm[..., 2].copy()
-    if name not in ('lock', 'parts'):
+    if name not in ('lock', 'parts', 'dock', 'dockparts', 'hub', 'commons', 'library', 'lab', 'cabin', 'pantry'):   # in der Station wird geputzt
         W = places(p, u, f, H); lin, rm = dust(name, color, n, rm, ao, W); color = np.clip(lin, 0, 1) ** (1 / 2.2)
     if name == 'lock':   # der Schacht unter der Luke ist weiß gestrichen wie außen (richpack/meridian.py), der alte Lack schimmert durch
         W = places(p, u, f, H); r = np.hypot(W[..., 0], W[..., 1]); neck = ((r > 0.388) & (r < 0.404) & (W[..., 2] > 2.262) & (W[..., 2] < 3.02) & full).astype(np.float32); old = cloud(W * 9, 4) * 0.6 + cloud(W * 31, 5) * 0.4; bare = np.clip((old - 0.66 + 0.10 * np.clip((2.42 - W[..., 2]) / 0.16, 0, 1)) / 0.05, 0, 1); lum = color.mean(-1, keepdims=True); mean = lum[neck > 0].mean() if neck.any() else 1; k = (neck * (1 - bare))[..., None]
@@ -62,8 +63,8 @@ for name in WHICH:
         if name == 'lock':   # In der Schleuse brannte beim Backen noch eine Glühbirne (1 : 0,3 rot zu blau). Dort darf nur das Tageslicht aus der Luke stehen (0,42 : 0,80 : 0,92)
             alb = np.maximum(z['albedo'].astype(np.float32) / 255, 0.10) ** 2.2; e = l / alb; warm = np.clip((e[..., 0] - 0.4565 * e[..., 2]) / 0.863, 0, None); day = np.clip((e[..., 2] - 0.3 * warm) / 0.92, 0, None); print('Glühbirne', round(float(warm[full].mean()), 3), 'Tageslicht', round(float(day[full].mean()), 3)); l = alb * day[..., None] * np.array([0.42, 0.80, 0.92], np.float32); del e, warm, day, alb
         l = shrink(spread(np.minimum(l, 40), full), np.ones_like(full), E[3]); top = float(np.percentile(l[l.max(-1) > 0].max(-1), 99.7)) if (l > 0).any() else 1.0; peaks.append(round(top, 4)); size.append(save(np.clip(l / top, 0, 1) ** (1 / 2.4), f'{OUT}/move-{name}-l{i}.webp', 93)); i += 1
-    for part, sel in ([(k, np.abs(p[f[:, 0], 0] - 3.0 * i) < 1.5) for i, k in enumerate(LOOSE)] if name == 'parts' else [(name, np.ones(len(f), bool))]):
-        g = f[sel]; used, back = np.unique(g, return_inverse=True); q = p[used] - ((3.0 * LOOSE.index(part), 0, 0) if name == 'parts' else (0, 0, 0)); q = np.stack([q[:, 0], q[:, 2], -q[:, 1]], 1); low = q.min(0); wide = np.maximum(q.max(0) - low, 1e-6)
+    for part, sel in ([(k if name == 'parts' else f'dock-{k}', np.abs(p[f[:, 0], 0] - 3.0 * i) < 1.5) for i, k in enumerate(LOOSE) if name == 'parts' or k in ('pull', 'flap')] if name in ('parts', 'dockparts') else [(f'{name}{k}' if k else name, z['who'] == k) for k in np.unique(z['who'])] if 'who' in z.files else [(name, np.ones(len(f), bool))]):
+        g = f[sel]; used, back = np.unique(g, return_inverse=True); q = p[used] - ((3.0 * LOOSE.index(part.removeprefix('dock-')), 0, 0) if name in ('parts', 'dockparts') else (0, 0, 0)); q = np.stack([q[:, 0], q[:, 2], -q[:, 1]], 1); low = q.min(0); wide = np.maximum(q.max(0) - low, 1e-6)
         blob = np.round((q - low) / wide * 65535).astype('<u2').tobytes(); w = np.round(np.clip(np.stack([u[used, 0], u[used, 1]], 1), 0, 1) * 65535).astype('<u2').tobytes(); t = back.reshape(-1).astype('<u4').tobytes(); pad = lambda b: b + b'\0' * (-len(b) % 4); open(f'{OUT}/move-{part}.bin', 'wb').write(pad(blob) + pad(w) + t)
         index['sets'][part] = dict(n=len(used), i=int(g.size), low=[round(float(x), 5) for x in low], size=[round(float(x), 5) for x in wide], skin=name)
     index.setdefault('skins', {})[name] = dict(peaks=peaks); print(name, len(f), 'Dreiecke', 'Bilder KB', size, 'Lampen', peaks, flush=True)

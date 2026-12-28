@@ -119,6 +119,15 @@ def walkway(b, m, r, y, n):
 def legs(b, m, n, start):
     """Beine: Rohr mit Muffe, blanker Kolben, Gelenk mit Bolzen, breiter Teller mit Rippen, halb im Sand. Dazwischen Zugstangen mit Spannschlössern"""
     r = m.r; feet = []
+    # Tragrahmen: Kastenring mit Querträgern zur Mitte. Daran hängen die Beine, wenn sie am Seil herunterkommen, und darauf setzt der Raum auf
+    b.ring(m, r * 0.975, FLOOR - 0.060, 0.026, 0.058, DARK * 1.45, 0.25); b.ring(m, r * 0.975 + 0.0145, FLOOR - 0.060, 0.040, 0.005, DARK * 1.2, 0.2); hub = V(m.x, FLOOR - 0.160, m.z)
+    b.put(lathe([(0, -0.030), (0.075, -0.030), (0.080, -0.024), (0.082, 0.018), (0.150, 0.018), (0.154, 0.022), (0.154, 0.030), (0, 0.030)], 64, hub), DARK * 1.4, 0.0008, 0.2)
+    for i in range(n):
+        a = start + i / n * TAU; o = V(math.sin(a), 0, math.cos(a)); side = V(o[2], 0, -o[0]); mid = V(m.x, 0, m.z)
+        way = np.array([mid + o * r * f + V(0, FLOOR + h, 0) for f, h in ((0.075 / r, -0.160), (0.30, -0.160), (0.60, -0.160), (0.88, -0.107), (0.965, -0.078))]); b.bar(way, V(0, 1, 0), 0.010, 0.040, DARK * 1.35, 0.25)
+        for h in (-0.0205, 0.0205): b.bar(way + V(0, h, 0), V(0, 1, 0), 0.040, 0.005, DARK * 1.3, 0.2)
+        for f in (0.22, 0.42): b.bar(np.array([mid + o * r * f + side * w * 0.020 + V(0, FLOOR - 0.160, 0) for w in (-1, 1)]), V(0, 1, 0), 0.005, 0.036, DARK * 1.3)
+        b.bolts([hub + o * 0.115 + side * w * 0.030 + V(0, 0.031, 0) for w in (-1, 1)], [0, 1, 0], 0.0075); b.bolts([mid + (o * r * 0.975 + side * w * 0.050) + o * 0.018 + V(0, FLOOR + h, 0) for w in (-1, 1) for h in (-0.074, -0.046)], o, 0.0070)
     for i in range(n):
         a = start + i / n * TAU; o = V(math.sin(a), 0, math.cos(a)); side = V(o[2], 0, -o[0]); R = r * 1.30; x, z = m.x + o[0] * R, m.z + o[2] * R; low = ground(x, z); foot = V(x, low + 0.012, z); hip = V(m.x + o[0] * r * 0.965, FLOOR - 0.012, m.z + o[2] * r * 0.965); belly = V(m.x + o[0] * r * 0.60, FLOOR - 0.145, m.z + o[2] * r * 0.60); ankle = foot + V(0, 0.082, 0); feet.append((foot, hip, a)); way = hip - ankle; long = np.linalg.norm(way); u = way / long
         b.turn(ankle + u * 0.02, hip - u * 0.02, [(0.020, 0), (0.0255, 0.01), (0.0255, 0.42), (0.0, 0.42)], paint("#b9c0c2"), 24); b.turn(ankle + way * 0.40, hip - u * 0.015, [(0.0, 0), (0.043, 0), (0.046, 0.03), (0.046, 0.11), (0.041, 0.13), (0.041, 0.86), (0.047, 0.88), (0.047, 0.98), (0.034, 1.0), (0, 1.0)], DARK * 1.5, 32, 0.0008, 0.2)

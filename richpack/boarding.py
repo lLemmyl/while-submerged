@@ -67,6 +67,7 @@ def treads(x0, x1, y0, y1, z, mat):
     n = round((y1 - y0) / 0.034); [box(x0, x1, y0 + i * (y1 - y0) / n - 0.0022, y0 + i * (y1 - y0) / n + 0.0022, z - 0.028, z, mat, 0) for i in range(n + 1)]; m = round((x1 - x0) / 0.11)
     for i in range(m + 1): box(x0 + i * (x1 - x0) / m - 0.004, x0 + i * (x1 - x0) / m + 0.004, y0, y1, z - 0.024, z - 0.002, mat, 0)
 
+STATION = False   # dieselbe Schleuse, aber neu, hell und an der Seite betreten: das Dock der Station (Issue 309)
 def lock():
     """Die Schleuse. Oben der Hals mit dem Rand der Luke, unten der runde Raum, bei +x das Schott zum Gang"""
     hull, rib = HULL(), RIB()
@@ -81,15 +82,20 @@ def lock():
         if v.co.x > 0.2 and v.is_boundary and -0.05 < v.co.z < 2.0: d = Vector((v.co.y, v.co.z - 0.92)); d = d.normalized() * 0.604; v.co = (math.sqrt(R * R - d.x * d.x), d.x, 0.92 + d.y)
     turned([(0.612, 0.0), (0.612, 0.40)], hull, (0.40, 0, 0.92), 'X', 144, False); turned([(0.606, 0), (0.622, 0), (0.622, 0.012), (0.606, 0.012)], rib, (0.735, 0, 0.92), 'X', 144, False)
     me = bpy.data.meshes.new('wand'); b.to_mesh(me); b.free(); add(me, hull)
-    turned([(R, 2.02), (R - 0.02, 2.09), (R - 0.07, 2.155), (R - 0.15, 2.20), (NECK + 0.05, 2.225), (NECK, 2.26), (NECK, 2.60), (NECK - 0.004, 2.60), (NECK - 0.004, 2.63), (NECK, 2.63), (NECK, TOP)], hull, n=144, caps=False)
-    turned([(NECK, TOP - 0.035), (0.335, TOP - 0.035), (0.330, TOP - 0.030), (0.330, TOP + 0.050), (0.338, TOP + 0.058), (0.372, TOP + 0.058), (0.380, TOP + 0.050), (0.380, TOP + 0.01), (0.46, TOP + 0.01), (0.46, TOP - 0.02)], rib, n=144, caps=False); turned([(0.346, TOP + 0.058), (0.348, TOP + 0.066), (0.364, TOP + 0.066), (0.366, TOP + 0.058)], BLACK(), n=144, caps=False)
-    ring_rivets(NECK - 0.001, TOP - 0.075, 36, rib); ring_rivets(NECK - 0.001, 2.30, 36, rib); ring_rivets(NECK - 0.005, 2.615, 36, rib)
+    if STATION:   # oben eine flache Kappe mit Lampe statt des Halses
+        turned([(R, 2.02), (R - 0.02, 2.09), (R - 0.07, 2.155), (R - 0.15, 2.20), (0.30, 2.262), (0.0001, 2.285)], hull, n=144, caps=False); ring_rivets(R - 0.075, 2.150, 48, rib); turned([(0.150, 2.283), (0.150, 2.262), (0.140, 2.254), (0.0001, 2.254)], rib, n=96, caps=False)
+        for i in range(6): a = 2 * pi * i / 6 + 0.26; o = box(0.14, R - 0.10, -0.006, 0.006, 0, 0.045, rib, 0.002); o.matrix_world = Matrix.Rotation(a, 4, 'Z') @ Matrix.Translation((0, 0, 2.225)) @ Matrix.Rotation(0.085, 4, 'Y') @ Matrix.Translation(o.location)
+        hang(Matrix.Translation((0, 0, 2.245)) @ Matrix.Rotation(pi / 2, 4, 'X'), lambda: cage_lamp(0, 0, 0, 14)); lamp(0, 0, 2.06, 55, 0.05, (1.0, 0.80, 0.58)); None
+    else:
+        turned([(R, 2.02), (R - 0.02, 2.09), (R - 0.07, 2.155), (R - 0.15, 2.20), (NECK + 0.05, 2.225), (NECK, 2.26), (NECK, 2.60), (NECK - 0.004, 2.60), (NECK - 0.004, 2.63), (NECK, 2.63), (NECK, TOP)], hull, n=144, caps=False)
+        turned([(NECK, TOP - 0.035), (0.335, TOP - 0.035), (0.330, TOP - 0.030), (0.330, TOP + 0.050), (0.338, TOP + 0.058), (0.372, TOP + 0.058), (0.380, TOP + 0.050), (0.380, TOP + 0.01), (0.46, TOP + 0.01), (0.46, TOP - 0.02)], rib, n=144, caps=False); turned([(0.346, TOP + 0.058), (0.348, TOP + 0.066), (0.364, TOP + 0.066), (0.366, TOP + 0.058)], BLACK(), n=144, caps=False)
+        ring_rivets(NECK - 0.001, TOP - 0.075, 36, rib); ring_rivets(NECK - 0.001, 2.30, 36, rib); ring_rivets(NECK - 0.005, 2.615, 36, rib)
     for z in (0.42, 1.50, 1.98):   # Ringspanten
         turned([(R, z - 0.004), (R - 0.050, z - 0.004), (R - 0.050, z - 0.030), (R - 0.058, z - 0.030), (R - 0.058, z + 0.030), (R - 0.050, z + 0.030), (R - 0.050, z + 0.004), (R, z + 0.004)], rib, n=144, caps=False) if z != 0.42 else None
         for i in range(64):
             a = 2 * pi * i / 64
             if z != 0.42: [rivet(((R - 0.058) * math.cos(a), (R - 0.058) * math.sin(a), z + e), (-math.cos(a), -math.sin(a), 0), rib, 0.006) for e in (-0.018, 0.018)]
-    for a in (0.95, 2.1, 3.35, 3.95, 5.5):   # senkrechte Laschen, wo zwei Bleche zusammenstoßen
+    for a in (0.95, 2.1, 2.95, 3.60, 5.82):   # senkrechte Laschen, wo zwei Bleche zusammenstoßen
         hang(round_wall(a), lambda: (box(-0.045, 0.045, -0.007, 0.004, 0.0, 2.03, hull, 0.003), [rivet((s * 0.028, -0.007, 0.05 + i * 0.075), (0, -1, 0), rib, 0.007) for s in (-1, 1) for i in range(27)]))
     # Boden: Gitterrost, darunter der Sumpf mit altem Wasserrand
     turned([(0.0001, -0.10), (R, -0.10)], RUST(), caps=False); turned([(R, -0.03), (R - 0.05, -0.03), (R - 0.05, 0.0), (R, 0.0)], rib, n=144, caps=False)
@@ -98,8 +104,9 @@ def lock():
     for i in range(13): x = -0.66 + i * 0.11; w = math.sqrt(max(0, (R - 0.045) ** 2 - x * x)); box(x - 0.004, x + 0.004, -w, w, -0.024, -0.002, rib, 0)
     # Leiter bei +y, sie geht in einem Zug bis unter die Luke
     y = NECK - 0.105; iron = stuff('rusty_painted_metal', 0.5, (0.52, 0.30, 0.06, 2.0), mix=0.6)
-    for x in (-0.17, 0.17): tube([(x, y, 0.0), (x, y, TOP - 0.10)], 0.017, iron, 0); [tube([(x, y, z), (x, yb, z)], 0.011, iron, 0) for z, yb in ((0.30, 0.71), (1.05, 0.71), (1.80, 0.71), (2.45, 0.36), (2.90, 0.36))]
-    for i in range(11): z = 0.24 + i * 0.262; tube([(-0.17, y, z), (0.17, y, z)], 0.0135, iron, 0); [turned([(0.017, -0.016), (0.023, -0.010), (0.023, 0.010), (0.017, 0.016)], iron, (x, y, z), 'X', 20) for x in (-0.150, 0.150)]
+    if not STATION:
+        for x in (-0.17, 0.17): tube([(x, y, 0.0), (x, y, TOP - 0.10)], 0.017, iron, 0); [tube([(x, y, z), (x, yb, z)], 0.011, iron, 0) for z, yb in ((0.30, 0.71), (1.05, 0.71), (1.80, 0.71), (2.45, 0.36), (2.90, 0.36))]
+        for i in range(11): z = 0.24 + i * 0.262; tube([(-0.17, y, z), (0.17, y, z)], 0.0135, iron, 0); [turned([(0.017, -0.016), (0.023, -0.010), (0.023, 0.010), (0.017, 0.016)], iron, (x, y, z), 'X', 20) for x in (-0.150, 0.150)]
     # Rohre, Ventile und Druckmesser an der Wand gegenüber dem Schott (bei -x)
     def pumps():
         for x, r, m, top in ((-0.24, 0.036, COPPER(), 1.93), (-0.12, 0.026, COPPER(), 1.93), (0.02, 0.030, CREAM(), 1.93), (0.15, 0.022, STEEL(), 1.93)):
@@ -121,11 +128,48 @@ def lock():
         for j in range(5): tube([(0.05 * math.cos(t) + 0.0, -0.075 - 0.055 * math.sin(t), 1.24 - 0.021 * j) for t in [2 * pi * q / 24 for q in range(25)]], 0.0095, jute, 0.0)
     hang(round_wall(0.62), rope)
     hang(round_wall(-pi / 2 + 0.98), lambda: put('life_jacket', 0, -0.13, 1.22, 0.05, 0.62)); hang(round_wall(pi / 2 + 0.80), lambda: put('old_gas_mask', 0.0, -0.12, 1.30, 0.1, 0.9))
-    hang(round_wall(-pi / 2), lambda: (text('MERIDIAN', 0, 1.72, 0.085, plain((0.66, 0.60, 0.46), 0.6, 0, 0, 0.9), -0.001)))
-    put('medical_box', -0.30, -0.42, 0.0, 0.9, 0.62); put('industrial_pipe_lamp', 0.30, 0.52, 0.0, 2.4, 0.8)
+    hang(round_wall(-pi / 2), lambda: (text('DOCK' if STATION else 'MERIDIAN', 0, 1.72, 0.085, plain((0.66, 0.60, 0.46), 0.6, 0, 0, 0.9), -0.001)))
+    put('medical_box', -0.30, -0.42, 0.0, 0.9, 0.62); None if STATION else put('industrial_pipe_lamp', 0.30, 0.52, 0.0, 2.4, 0.8)
     for a, z in ((0.22, 2.10),): pass
-    hang(round_wall(-pi / 2 + 0.42, R, 0.0), lambda: cage_lamp(0, -0.02, 1.80, 9))
+    hang(round_wall(-pi / 2 + 0.42, R, 0.0), lambda: cage_lamp(0, -0.02, 1.80, 20 if STATION else 9))
     bulkhead(0.80)
+
+def station(make):
+    """Baut ein Teil in den Farben der Station: heller Lack, Mennige, wenig Rost"""
+    def made():
+        global STATION, HULL, RIB, RUST
+        keep = HULL, RIB, RUST; STATION = True; HULL = lambda: stuff('blue_metal_plate', 1.5, (0.86, 0.83, 0.71, 9.5), mix=0.96); RIB = lambda: stuff('green_metal_rust', 0.8, (0.70, 0.27, 0.07, 5.0), mix=0.90); RUST = lambda: stuff('metal_plate', 0.7, (0.34, 0.35, 0.33, 2.4), metal=0.4)
+        try: make()
+        finally: STATION = False; HULL, RIB, RUST = keep
+    return made
+def sealight(strength=1.0):
+    """Was durch ein Bullauge im Stollen zu sehen ist: ein Bild aus dem Spiel, das leuchtet"""
+    m = bpy.data.materials.new('meer'); m.use_nodes = True; n, l = m.node_tree.nodes, m.node_tree.links; b = next(x for x in n if x.type == 'BSDF_PRINCIPLED'); t = n.new('ShaderNodeTexImage'); t.image = bpy.data.images.load(f'{STUFF}/meer.jpg', check_existing=True); l.new(t.outputs[0], b.inputs['Emission Color']); b.inputs['Emission Strength'].default_value = strength; b.inputs['Base Color'].default_value = (0.01, 0.02, 0.02, 1); b.inputs['Roughness'].default_value = 0.08; return m
+def porthole(r=0.20, part=0.0):
+    """Rundes Fenster in der Wand (x an der Wand entlang, y = 0 die Wand, davor negativ)"""
+    turned([(r, 0.06), (r, -0.030), (r + 0.006, -0.038), (r + 0.040, -0.038), (r + 0.048, -0.030), (r + 0.048, 0.02)], BRASS(), (0, 0, 0), 'Y', 80, False); turned([(r - 0.012, 0.018), (r - 0.010, 0.004), (r + 0.002, 0.002)], BLACK(), (0, 0, 0), 'Y', 80, False)
+    for i in range(10): a = 2 * pi * (i + 0.5) / 10; bolt((math.cos(a) * (r + 0.023), -0.038, math.sin(a) * (r + 0.023)), (0, -1, 0), 0.009)
+    b = bmesh.new(); n = 64; mid = b.verts.new((0, 0.020, 0)); edge = [b.verts.new((r * math.cos(2 * pi * i / n), 0.020, r * math.sin(2 * pi * i / n))) for i in range(n)]; uv = b.loops.layers.uv.new('UVMap')
+    for i in range(n):
+        f = b.faces.new((mid, edge[(i + 1) % n], edge[i]))
+        for q in f.loops: q[uv].uv = (0.25 + part + 0.22 * q.vert.co.x / r, 0.5 + 0.39 * q.vert.co.z / r)
+    me = bpy.data.meshes.new('glas'); b.to_mesh(me); b.free(); add(me, sealight())
+def gangway():
+    """Der kurze Stollen vom Dock zum Mittelraum: hell, zwei Bullaugen, Gitterrost, oben Rohre. Hier hinein schwenkt die runde Tür"""
+    x0, x1 = 0.83, 2.40; hull, rib = HULL(), RIB(); half = math.sqrt(PIPE ** 2 - AXIS ** 2) + 0.12; turned([(PIPE, 0.0), (PIPE, x1 - x0)], hull, (x0, 0, AXIS), 'X', 144, False)
+    for x in (1.02, 1.62, 2.22):
+        turned([(PIPE, -0.004), (PIPE - 0.045, -0.004), (PIPE - 0.045, -0.026), (PIPE - 0.052, -0.026), (PIPE - 0.052, 0.026), (PIPE - 0.045, 0.026), (PIPE - 0.045, 0.004), (PIPE, 0.004)], rib, (x, 0, AXIS), 'X', 144, False)
+        for i in range(72):
+            t = 2 * pi * i / 72; c, s = math.cos(t), math.sin(t)
+            if AXIS + s > 0.02: [rivet((x + e, (PIPE - 0.052) * c, AXIS + (PIPE - 0.052) * s), (0, -c, -s), rib, 0.006) for e in (-0.016, 0.016)]
+    treads(x0 + 0.04, x1, -half + 0.10, half - 0.10, 0.0, RIB() if False else STEEL()); turned([(PIPE - 0.10, 0.0), (PIPE - 0.10, x1 - x0)], plain((0.03, 0.035, 0.035), 0.7), (x0, 0, AXIS - 0.04), 'X', 96, False) if False else None
+    for s in (-1, 1): box(x0, x1, s * (half - 0.05) - 0.012, s * (half - 0.05) + 0.012, -0.03, 0.06, STEEL(), 0.004)
+    for s, part in ((1, 0.0), (-1, 0.5)): hang(Matrix.Translation((1.92, s * (PIPE - 0.035), 1.16)) @ Matrix.Rotation(0 if s > 0 else pi, 4, 'Z') @ Matrix.Rotation(-0.28, 4, 'X'), lambda: porthole(0.19, part))
+    pipe([(x0, 0.38, AXIS + 0.87), (x1, 0.38, AXIS + 0.87)], 0.030, COPPER()); pipe([(x0, 0.49, AXIS + 0.81), (x1, 0.49, AXIS + 0.81)], 0.020, CREAM()); random.seed(5)
+    for i in range(5): tube([(x0 + j * 0.23, -0.36 + i * 0.019, AXIS + 0.905 - 0.005 * i - (0.010 * math.sin(j * 2.1 + i) if j % 2 else 0)) for j in range(8)], 0.0075, (BLACK(), CREAM(), BLACK(), RED(), BLACK())[i], 0.05, 10)
+    for x, s, a in ((1.32, -1, 0.35),): hang(Matrix.Translation((x, s * 0.965, 1.34)) @ Matrix.Rotation(pi, 4, 'Z'), lambda: (box(-0.16, 0.16, 0.0, 0.02, 0.10, 0.14, stuff('wood_floor_worn', 0.6), 0.004), [tube([(q, 0.0, 0.12), (q, -0.05, 0.115), (q, -0.055, 0.15)], 0.007, BRASS(), 0.01) for q in (-0.10, 0.10)]))
+    hang(Matrix.Translation((1.62, 0, AXIS + PIPE - 0.055)) @ Matrix.Rotation(pi / 2, 4, 'X'), lambda: cage_lamp(0, 0, 0, 10)); lamp(1.62, 0, AXIS + PIPE - 0.24, 30, 0.05, (1.0, 0.80, 0.58)); bulkhead(2.38)
+dock = station(lambda: (lock(), gangway()))
 
 def lid():
     """Der Deckel von unten gesehen, Mitte im Nullpunkt, geschlossen liegt z = 0 auf dem Gummi"""
@@ -219,15 +263,16 @@ BOARD = Matrix.Translation((4.735, -0.66, 1.18)) @ Matrix.Rotation(-pi / 2, 4, '
 def place(name, M): hang(M, PARTS[name])
 
 def preview():
-    clean(); lock(); corridor(); place('lid', Matrix.Translation((0, 0, TOP + 0.066))); place('bars', Matrix.Translation((0, 0, TOP + 0.066))); place('spin', Matrix.Translation((0, 0, TOP + 0.066 - 0.075)))
+    clean(); dock() if 'dock' in A else (lock(), corridor()); place('lid', Matrix.Translation((0, 0, TOP + 0.066))); place('bars', Matrix.Translation((0, 0, TOP + 0.066))); place('spin', Matrix.Translation((0, 0, TOP + 0.066 - 0.075)))
     place('board', BOARD); place('knife', BOARD @ Matrix.Translation((0, -0.072, -0.19)) @ Matrix.Rotation(1.15, 4, 'X')); place('pull', round_wall(-pi / 2 - 0.98) @ Matrix.Translation((-0.04, -0.05, 0.74)) @ Matrix.Rotation(-0.5, 4, 'X'))
+    if 'dock' in A: [bpy.data.objects.remove(o) for o in list(C.objects) if o.type == 'MESH' and (max((o.matrix_world @ v.co).z for v in o.data.vertices) > 2.6 or min((o.matrix_world @ v.co).x for v in o.data.vertices) > 2.6)]
     place('flap', Matrix.Translation((0.80 + 0.09, 0.60, AXIS + 0.06)) @ Matrix.Rotation(1.75, 4, 'Z') @ Matrix.Translation((0, -0.60, 0)))
     sc = bpy.context.scene; r = sc.render; r.engine = 'CYCLES'; y = sc.cycles; y.samples = SAMPLES; y.use_denoising = True; y.max_bounces = 6; y.sample_clamp_indirect = 4; r.threads_mode = 'FIXED'; r.threads = 9; r.resolution_x, r.resolution_y = WIDE, WIDE * 9 // 16; sc.view_settings.view_transform = 'AgX'
     w = bpy.data.worlds.new('w'); sc.world = w; w.use_nodes = True; w.node_tree.nodes['Background'].inputs[1].default_value = 0.0
-    for x in (1.74, 3.02, 4.30): lamp(x, 0.10, AXIS + PIPE - 0.13, 0 if 'dunkel' in A else 14, 0.03)
-    VIEWS = dict(unten=((0.30, -0.42, 1.55), (-0.45, 0.10, 1.25), 74), oben=((0.05, -0.18, 1.45), (0.0, 0.12, 3.05), 72), hinein=((0.0, 0.0, 2.95), (0.05, 0.02, 0.0), 82), schott=((-0.52, 0.05, 1.45), (0.9, 0.0, 0.95), 74), gang=((1.10, 0.0, 1.38), (4.8, 0.0, 0.95), 72), zurueck=((4.4, 0.1, 1.38), (1.0, 0.0, 0.95), 72), tafel=((4.12, 0.10, 1.40), (4.42, -0.79, 1.20), 62), luke=((0.0, -0.05, 2.55), (0.0, 0.05, 3.2), 74))
+    for x in (1.74, 3.02, 4.30): lamp(x, 0.10, AXIS + PIPE - 0.13, 0 if 'dunkel' in A or 'dock' in A else 14, 0.03)
+    VIEWS = dict(stollen=((0.55, 0.0, 1.30), (2.4, 0.12, 1.00), 78), unten=((0.30, -0.42, 1.55), (-0.45, 0.10, 1.25), 74), oben=((0.05, -0.18, 1.45), (0.0, 0.12, 3.05), 72), hinein=((0.0, 0.0, 2.95), (0.05, 0.02, 0.0), 82), schott=((-0.52, 0.05, 1.45), (0.9, 0.0, 0.95), 74), gang=((1.10, 0.0, 1.38), (4.8, 0.0, 0.95), 72), zurueck=((4.4, 0.1, 1.38), (1.0, 0.0, 0.95), 72), tafel=((4.12, 0.10, 1.40), (4.42, -0.79, 1.20), 62), luke=((0.0, -0.05, 2.55), (0.0, 0.05, 3.2), 74))
     cam = bpy.data.cameras.new('c'); o = bpy.data.objects.new('c', cam); C.objects.link(o); sc.camera = o; cam.clip_start = 0.01
-    t = bpy.data.lights.new('t', 'SPOT'); t.energy = 60; t.spot_size = 1.0; t.spot_blend = 0.6; t.shadow_soft_size = 0.02; t.color = (1.0, 0.93, 0.82); torch = bpy.data.objects.new('t', t); C.objects.link(torch)
+    t = bpy.data.lights.new('t', 'SPOT'); t.energy = 0 if 'dock' in A else 60; t.spot_size = 1.0; t.spot_blend = 0.6; t.shadow_soft_size = 0.02; t.color = (1.0, 0.93, 0.82); torch = bpy.data.objects.new('t', t); C.objects.link(torch)
     for v in WHICH.split(','):
         eye, to, fov = VIEWS[v]; cam.angle = math.radians(fov); o.location = eye; o.rotation_euler = (Vector(to) - Vector(eye)).to_track_quat('-Z', 'Y').to_euler(); torch.location = Vector(eye) + o.rotation_euler.to_matrix() @ Vector((0.16, -0.14, 0)); torch.rotation_euler = (Vector(to) - torch.location).to_track_quat('-Z', 'Y').to_euler()
         r.filepath = f'{OUT}/{v}.jpg'; r.image_settings.file_format = 'JPEG'; r.image_settings.quality = 92; bpy.ops.render.render(write_still=True); print('BACK', v, flush=True)

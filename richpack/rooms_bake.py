@@ -26,6 +26,7 @@ def solid():
             if k != keep: me.uv_layers.remove(me.uv_layers[k])
         if keep: me.uv_layers[0].name = 'base'
         else: me.uv_layers.new(name='base')
+        w = me.attributes.new('who', 'INT', 'FACE'); w.data.foreach_set('value', np.full(len(me.polygons), int(o.name[4:o.name.index('_')]) if o.name.startswith('leaf') and '_' in o.name and o.name[4:o.name.index('_')].isdigit() else 0, np.int32))   # Türen bleiben eigene Teile, siehe hub.py
         me.transform(o.matrix_world)
         if o.matrix_world.determinant() < 0: me.flip_normals()
         q = bpy.data.objects.new('q', me); C.objects.link(q); groups[not o.visible_shadow].append(q)

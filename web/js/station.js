@@ -153,6 +153,9 @@ function drum(out, m, low, high) {
 /** Beine: Strebe, Kolben, Gelenk und Fußteller, der auf dem Boden steht, egal wie hoch der ist */
 function legs(out, m, n, from, ground) {
   const feet = around(n, (s, c) => { const R = m.r * 1.30, x = m.x + s * R, z = m.z + c * R; return [[x, ground(x, z) + 0.03, z, s, c]]; }, from);
+  // Tragrahmen: Ring und Querträger. Daran hängen die Beine, wenn sie am Seil herunterkommen, und darauf setzt der Raum auf
+  out.steel.push(ring(m.r * 0.975, 0.026, dark, [m.x, FLOOR - 0.06, m.z]), can(0.08, 0.15, 0.05, dark, [m.x, FLOOR - 0.19, m.z], [0, 0, 0], 14));
+  for (const [,,, s, c] of feet) { const at = (f, h) => [m.x + s * m.r * f, FLOOR + h, m.z + c * m.r * f]; out.steel.push(strut(at(0, -0.16), at(0.6, -0.16), 0.02, dark, 6), strut(at(0.6, -0.16), at(0.965, -0.078), 0.02, dark, 6)); }
   feet.forEach(([x, y, z, s, c], i) => {
     const hip = [m.x + s * m.r * 0.96, FLOOR + 0.02, m.z + c * m.r * 0.96], belly = [m.x + s * m.r * 0.62, FLOOR - 0.11, m.z + c * m.r * 0.62], knee = [x, y + 0.06, z], half = (a, b, t) => a.map((v, k) => v + (b[k] - v) * t);
     out.steel.push(strut(knee, hip, 0.052, dark, 9, 0.062), strut(knee, half(knee, belly, 0.55), 0.034, steel, 8), strut(half(knee, belly, 0.45), belly, 0.050, orange, 9),
@@ -442,7 +445,14 @@ export class Station {
     const glass = sea(new T.MeshPhysicalMaterial({ color: '#9fe8ee', roughness: 0.03, metalness: 0.1, transparent: true, opacity: 0.13, envMapIntensity: 5, depthWrite: false }), { caustics: '0.0', fragment: /* glsl */`
       { float edge = pow(max(1.0 - abs(dot(normalize(vViewPosition), normalize(vNormal))), 0.0), 2.0); diffuseColor.a = 0.05 + 0.34 * edge; totalEmissiveRadiance += vec3(1.0, 0.66, 0.36) * uLit * (0.035 + 0.10 * edge);
         float dry = vPart.x > 1.2 ? uDry.z : uDry.x, level = mix(vPart.x > 1.2 ? 1.50 : 2.02, 0.84, dry), under = smoothstep(0.004, -0.004, vPart.y - level) * step(dry, 0.999);   // solange noch Wasser darin steht
-        diffuseColor.a += 0.30 * under; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.10, 0.42, 0.44), under); totalEmissiveRadiance += vec3(0.25, 0.55, 0.55) * exp(-pow((vPart.y - level) / 0.008, 2.0)) * step(dry, 0.999) * step(0.001, dry); }` });
+        
+        #ifdef RICH
+        diffuseColor.a += 0.16 * under; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.06, 0.26, 0.29), under); float film = step(dry, 0.999) * step(0.001, dry), over = vPart.y - level;   // über dem Spiegel läuft das Wasser noch in Fäden an der Scheibe herunter
+        diffuseColor.a += film * (0.16 * exp(-pow((over - 0.003) / 0.0035, 2.0)) + 0.20 * step(0.0, over) * exp(-over * 5.5) * smoothstep(0.60, 0.82, texture2D(tRock, vec2(atan(vPart.x, vPart.z) * 5.0, vPart.y * 0.22 + uTime * 0.035)).a));
+        #else
+        diffuseColor.a += 0.30 * under; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.10, 0.42, 0.44), under); totalEmissiveRadiance += vec3(0.25, 0.55, 0.55) * exp(-pow((vPart.y - level) / 0.008, 2.0)) * step(dry, 0.999) * step(0.001, dry);
+        #endif
+        }` });
     const light = new T.MeshBasicMaterial({ vertexColors: true });
     light.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, uniforms, this.look);

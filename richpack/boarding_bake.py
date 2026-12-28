@@ -7,7 +7,7 @@ exec(compile(open(f'{HERE}/boarding.py', encoding='utf8').read(), 'boarding.py',
 exec(compile('def engine():' + open(f'{HERE}/rooms.py', encoding='utf8').read().split('def engine():')[1].split('def render(name):')[0], 'rooms2.py', 'exec'), globals())
 code = open(f'{HERE}/rooms_bake.py', encoding='utf8').read(); exec(compile(code[code.index('import numpy'):code.index('def bake(name):')], 'rooms_bake.py', 'exec'), globals())
 code = open(f'{HERE}/rooms_bake.py', encoding='utf8').read()
-SAMPLES = int(A[4]); SIZE = int(A[5])
+SAMPLES = int(A[4]); SIZE = int(A[5]); exec(compile(open(f'{HERE}/hub.py', encoding='utf8').read(), 'hub.py', 'exec'), globals()); exec(compile(open(f'{HERE}/guests.py', encoding='utf8').read(), 'guests.py', 'exec'), globals())
 
 def line(*p, r=0.10, n=9): return [(tuple(Vector(a).lerp(Vector(b), i / n)), r) for a, b in zip(p, p[1:]) for i in range(n + 1)]
 def sunlight():   # Tageslicht fällt durch die offene Luke
@@ -25,6 +25,9 @@ ROOMSET = dict(
 ROOMSET.update(commons=dict(make=commons, lit=True), library=dict(make=library, lit=True), lab=dict(make=lab, lit=True), cabin=dict(make=bunks, lit=True), pantry=dict(make=galley, lit=True)); WALKED = ('bunks', 'galley', 'study', 'bridge', 'commons', 'library', 'lab', 'cabin', 'pantry')
 for k in WALKED: ROOMSET[k].update(eyes=line((0, -0.5, 1.15), (0, 0.45, 1.25), r=0.14, n=8), lights=[])
 for k in ('commons', 'library', 'lab', 'cabin', 'pantry'): ROOMSET[k]['eyes'] = line((0, -0.5, 1.15), (0, 0.75, 1.30), r=0.20, n=12)
+ROOMSET['hub'] = dict(make=hub, lit=True, alone=True, lights=[], eyes=line((-2.3, 0, 1.25), (-1.2, 0, 1.30), (0, 0, 1.42), r=0.35, n=8) + line((0.0, 0, 1.4), (0.0, 0, 2.5), (0, 0, 3.0), r=0.25, n=8) + [((0.8 * math.cos(a / 8 * 2 * pi), 0.8 * math.sin(a / 8 * 2 * pi), 1.4), 0.3) for a in range(8)])   # der Mittelraum der Station
+
+ROOMSET['dock'] = dict(make=dock, lit=True, alone=True, lights=[], eyes=line((-0.45, 0, 1.45), (0.1, 0, 1.4), (0.75, 0, 1.0), r=0.3, n=10) + line((4.0, 0, 1.3), (1.1, 0, 1.3), n=4)); ROOMSET['dockparts'] = dict(make=station(loose), eyes=None, lights=[])
 
 def spied(objects, eyes, rays=1500000):
     """Welche Dreiecke sieht man von irgendwo auf dem Weg der Kamera?"""
@@ -48,7 +51,10 @@ def spied(objects, eyes, rays=1500000):
     say('Dreiecke', len(f), 'davon sichtbar', int(hit.sum())); return [hit[owner == i] for i in range(len(objects))]
 
 def bake(name):
-    want = ROOMSET[name]; clean(); want['make'](); light(); sc = bpy.context.scene
+    if name in EYE: crowd()   # vor dem Zimmer, siehe guests.py
+    want = ROOMSET[name]; clean(); want['make'](); name == 'cabin' and tuck(guest(name)); name == 'lab' and guest(name); light();   # die Leute werfen Schatten, gebacken werden sie nicht: Im Spiel stehen sie als Relief da sc = bpy.context.scene
+    if want.get('alone'):   # hat seine eigenen Lampen
+        for o in [o for o in C.objects if o.type == 'LIGHT' and o.data.name.startswith('fill')]: bpy.data.objects.remove(o)
     if not want.get('lit'):
         for o in list(C.objects):
             if o.type == 'LIGHT': bpy.data.objects.remove(o)
@@ -88,7 +94,7 @@ def bake(name):
     for m, (e, mix) in glow.items(): m.node_tree.links.new(mix.outputs[0], e.inputs[0])
     out['rm'] = (np.clip(shot('EMIT', 4), 0, 1) * 255 + 0.5).astype(np.uint8); say('Rauheit'); P, V2, F = [], [], []; base = 0
     for o in objects:
-        me = o.data; v = np.empty(len(me.vertices) * 3, np.float32); me.vertices.foreach_get('co', v); v = v.reshape(-1, 3); i = np.empty(len(me.loops), int); me.loops.foreach_get('vertex_index', i); u = np.empty(len(me.loops) * 2, np.float32); me.uv_layers['lm'].uv.foreach_get('vector', u); u = u.reshape(-1, 2)
+        me = o.data; v = np.empty(len(me.vertices) * 3, np.float32); me.vertices.foreach_get('co', v); v = v.reshape(-1, 3); i = np.empty(len(me.loops), int); me.loops.foreach_get('vertex_index', i); u = np.empty(len(me.loops) * 2, np.float32); me.uv_layers['lm'].uv.foreach_get('vector', u); u = u.reshape(-1, 2); w = np.zeros(len(me.polygons), np.int32); me.attributes['who'].data.foreach_get('value', w); out['who'] = np.concatenate([out['who'], w]) if 'who' in out else w
         key = np.stack([i, np.round(u[:, 0] * 65535), np.round(u[:, 1] * 65535)], 1).astype(np.int64); _, first, back = np.unique(key, axis=0, return_index=True, return_inverse=True); P.append(v[i[first]]); V2.append(u[first]); F.append(back.reshape(-1, 3) + base); base += len(first)
     os.makedirs(OUT, exist_ok=True); np.savez(f'{OUT}/{name}.npz', p=np.concatenate(P).astype(np.float32), u=np.concatenate(V2), f=np.concatenate(F).astype(np.uint32), **out); say('FERTIG', name, base, 'Ecken', sum(len(x) for x in F), 'Dreiecke')
 for name in WHICH.split(','): bake(name)
