@@ -69,6 +69,7 @@ def tasks():
         yield f"comfort_{lang}", ["node", os.path.join(clicks, "comfort.mjs"), lang, size]
         yield f"typing_{lang}", ["node", os.path.join(clicks, "typing.mjs"), lang, size]
         yield f"wanted_{lang}", ["node", os.path.join(clicks, "wanted.mjs"), lang, size]
+        yield f"signals_{lang}", ["node", os.path.join(clicks, "signals.mjs"), lang, size]
         yield f"windows_{lang}", ["node", os.path.join(clicks, "windows.mjs"), lang, size]
         yield f"safety_{lang}", ["node", os.path.join(clicks, "safety.mjs"), lang, size]
         for calm in ([], ["calm"]):
