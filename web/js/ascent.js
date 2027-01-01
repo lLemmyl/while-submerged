@@ -192,6 +192,8 @@ export class Ascent {
     boat.position.copy(at); boat.position.y -= 0.12 * tilt + 0.05 * (1 - free) - 0.035 * smooth(s, 4.5, HUSH[0]) * (1 - free);
     boat.rotation.set(-0.16 * tilt + Math.sin(time * 23) * 0.009 * tug + 0.07 * jolt + Math.sin(time * 1.1) * 0.03 * free, m.turn, 0.09 * tilt + Math.sin(time * 19 + 1) * 0.006 * tug + 0.42 * smooth(s, FREE + 0.2, FREE + 4.6) + 0.05 * jolt + 0.022 * smooth(s, 4.5, HUSH[0]) * (1 - free));
     boat.updateMatrixWorld();
+    // Alle Tiere machen ihr und der Drohne Platz, auch schon über ihr
+    this.scene.environment.movers = [{ at: w.copy(at).addScaledVector(this.along, 0.5).addScaledVector(this.out, 0.5).setY(at.y + 2).toArray(), r: [4.6, 6, 2.9], turn: m.turn, k: smooth(s, 0.3, 4.5) }];
     m.propeller.visible = true; m.propeller.rotation.x += dt * 16 * smooth(s, 2.0, 6);
     m.look.uFlood.value = m.now.flood * (1 - smooth(y, 0.5, 5));
     m.tones.forEach((tone, i) => { if (s > 0.3 + i * 0.35) tone.goal = 1; });
@@ -230,7 +232,7 @@ export class Ascent {
 
   end() {
     this.active = this.ceiling.visible = this.bubbles.points.visible = this.flakes.visible = false;
-    this.part();
+    this.part(); this.scene.environment.movers = [];
     this.bubbles.data.fill(0); this.scene.environment.meridian.rays.uniforms.uPower.value = 1;
     this.scene.environment.meridian.show();
   }
