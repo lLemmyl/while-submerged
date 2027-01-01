@@ -29,8 +29,13 @@ def gate_valve(x, z, r, deep=0.12, mat=None):
     """Handrad auf einem Ventil in einer senkrechten Leitung, die deep vor der Wand läuft"""
     turned([(0.030, -0.07), (0.046, -0.07), (0.046, -0.055), (0.036, -0.045), (0.050, 0), (0.036, 0.045), (0.046, 0.055), (0.046, 0.07), (0.030, 0.07)], BRASS(), (x, -deep, z), 'Z', 32)
     turned([(0.032, 0.0), (0.032, 0.05), (0.040, 0.055), (0.040, 0.066), (0.012, 0.072), (0.010, 0.13)], BRASS(), (x, -deep, z), 'Y', 24); wheel(x, -deep - 0.115, z, r, mat or RED(), 5, 0.009)
-def text(what, x, z, size, mat, y=-0.002, font=None):
-    cu = bpy.data.curves.new('t', 'FONT'); cu.body = what; cu.size = size; cu.align_x = 'CENTER'; cu.align_y = 'CENTER'; cu.extrude = 0.0006; cu.space_character = 1.12; o = bpy.data.objects.new('t', cu); C.objects.link(o); cu.materials.append(mat); o.location = (x, y, z); o.rotation_euler = (pi / 2, 0, 0); return o
+def text(what, x, z, size, mat, y=-0.002, font=None, bend=0):
+    cu = bpy.data.curves.new('t', 'FONT'); cu.body = what; cu.size = size; cu.align_x = 'CENTER'; cu.align_y = 'CENTER'; cu.extrude = 0.0006; cu.space_character = 1.12; o = bpy.data.objects.new('t', cu); C.objects.link(o); cu.materials.append(mat); o.location = (x, y, z); o.rotation_euler = (pi / 2, 0, 0)
+    if bend:   # an einer runden Wand muss die Schrift mit ihr gehen, sonst steckt sie an beiden Enden darin
+        bpy.context.view_layer.update(); me = bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get())); bpy.data.objects.remove(o); p = bpy.data.objects.new('t', me); C.objects.link(p); p.location = (x, y, z); p.rotation_euler = (pi / 2, 0, 0)
+        for v in me.vertices: v.co.z += bend - math.sqrt(bend * bend - v.co.x ** 2)
+        return p
+    return o
 def sign(what, x, z, w, h, size, back=None, ink=None):
     box(x - w / 2, x + w / 2, -0.010, -0.002, z - h / 2, z + h / 2, back or plain((0.70, 0.66, 0.54), 0.25, 0, 0, 0.55, 0.6), 0.004); text(what, x, z, size, ink or BLACK(), -0.0105)
     for sx in (-1, 1): rivet((x + sx * (w / 2 - 0.014), -0.010, z), (0, -1, 0), BRASS(), 0.005)
@@ -132,7 +137,7 @@ def lock():
         for j in range(5): tube([(0.05 * math.cos(t) + 0.0, -0.075 - 0.055 * math.sin(t), 1.24 - 0.021 * j) for t in [2 * pi * q / 24 for q in range(25)]], 0.0095, jute, 0.0)
     hang(round_wall(0.62), rope)
     hang(round_wall(-pi / 2 + 1.24), lambda: put('life_jacket', 0, -0.13, 1.22, 0.05, 0.62)); hang(round_wall(pi / 2 + 0.80), lambda: put('old_gas_mask', 0.0, -0.12, 1.30, 0.1, 0.9))
-    hang(round_wall(-pi / 2), lambda: (text('DOCK' if STATION else 'MERIDIAN', 0, 1.72, 0.085, plain((0.66, 0.60, 0.46), 0.6, 0, 0, 0.9), -0.001)))
+    hang(round_wall(-pi / 2), lambda: (text('DOCK' if STATION else 'MERIDIAN', 0, 1.72, 0.085, plain((0.66, 0.60, 0.46), 0.6, 0, 0, 0.9), -0.001, bend=R)))
     put('medical_box', -0.30, -0.42, 0.0, 0.9, 0.62); None if STATION else put('industrial_pipe_lamp', 0.30, 0.52, 0.0, 2.4, 0.8)
     for a, z in ((0.22, 2.10),): pass
     hang(round_wall(-pi / 2 + 0.42, R, 0.0), lambda: cage_lamp(0, -0.02, 1.80, 20 if STATION else 9))

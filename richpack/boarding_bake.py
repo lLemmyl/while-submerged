@@ -57,6 +57,31 @@ def spied(objects, eyes, rays=1500000):
     for _ in range(2): v = np.zeros(len(p), bool); v[f[hit].ravel()] = True; hit = hit | (v[f].any(1) & (wide < 5e-5))
     say('Dreiecke', len(f), 'davon sichtbar', int(hit.sum()), 'andersherum', int((back > 0).sum())); TURNED[:] = [back[owner == i] > 0 for i in range(len(objects))]; return [hit[owner == i] for i in range(len(objects))]
 
+def swung(objects, a):
+    """Die Türen des Mittelraums um ihr Scharnier drehen, wie visit.js es tut"""
+    for o in objects:
+        if 'who' not in o.data.attributes: continue
+        me = o.data; w = np.empty(len(me.polygons), np.int32); me.attributes['who'].data.foreach_get('value', w)
+        if not w.any(): continue
+        t = np.empty(len(me.loops), int); me.loops.foreach_get('vertex_index', t); t = t.reshape(-1, 3); v = np.empty(len(me.vertices) * 3, np.float32); me.vertices.foreach_get('co', v); v = v.reshape(-1, 3)
+        for k in range(1, w.max() + 1):
+            i = np.unique(t[w == k]); W = Matrix.Rotation(pi / 2 + 2 * pi * k / SIDES, 4, 'Z') @ Matrix.Translation((0, DEEP, 0)); m = np.array(W @ Matrix.Translation((0.60, -0.075, 0)) @ Matrix.Rotation(a, 4, 'Z') @ Matrix.Translation((-0.60, 0.075, 0)) @ W.inverted()); v[i] = v[i] @ m[:3, :3].T + m[:3, 3]
+        me.vertices.foreach_set('co', v.ravel()); me.update()
+    bpy.context.view_layer.update()
+
+def whole(objects, seen):
+    """Zu jedem gesehenen Dreieck gehört seine ganze ebene Nachbarschaft, sonst fehlen an großen Flächen schmale Splitter"""
+    out = []
+    for o, hit, turn in zip(objects, seen, TURNED):
+        me = o.data; t = np.empty(len(me.loops), int); me.loops.foreach_get('vertex_index', t); t = t.reshape(-1, 3); v = np.empty(len(me.vertices) * 3); me.vertices.foreach_get('co', v); v = v.reshape(-1, 3); n = np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]]); n /= np.linalg.norm(n, axis=1)[:, None] + 1e-20
+        _, at = np.unique(np.round(v, 5), axis=0, return_inverse=True); e = np.sort(at.ravel()[t.ravel()][np.array([[0, 1], [1, 2], [2, 0]])[None] + 3 * np.arange(len(t))[:, None, None]], axis=2).reshape(-1, 2); who = np.repeat(np.arange(len(t)), 3); key = e[:, 0].astype(np.int64) * (len(v) + 1) + e[:, 1]; order = np.argsort(key, kind='stable'); key, who = key[order], who[order]; same = key[1:] == key[:-1]; a, b = who[:-1][same], who[1:][same]; dot = (n[a] * n[b]).sum(1); flat = np.abs(dot) > 0.90; a, b, flip = np.r_[a[flat], b[flat]], np.r_[b[flat], a[flat]], np.tile(dot[flat] < 0, 2); hit = hit.copy(); was = hit.sum()
+        for _ in range(400):
+            go = hit[a] & ~hit[b]
+            if not go.any(): break
+            turn[b[go]] = turn[a[go]] ^ flip[go]; hit[b[go]] = True
+        say('ergänzt', int(hit.sum() - was)); out.append(hit)
+    return out
+
 TURNED = []
 def outward(objects):
     """Gebacken wird nur, was seine Vorderseite zum Auge dreht. Der Rumpf ist von außen gebaut, also umdrehen, was man nur von hinten sieht"""
@@ -80,7 +105,10 @@ def bake(name):
             if not o.visible_camera: bpy.data.objects.remove(o)
         hang(Matrix.Rotation(pi / 2, 4, 'Z') @ Matrix.Translation((-0.045, 0, H - AXIS - 0.06)), lambda: bulkhead(0.0, DOOR, AXIS + 0.06, 0.05, 1.30))
     objects = solid(); say(name, 'gebaut')
-    seen = spied(objects, want['eyes']); want['eyes'] and outward(objects)
+    seen = spied(objects, want['eyes'])
+    if name == 'hub':
+        turned_ = [t.copy() for t in TURNED]; swung(objects, 1.80); more = spied(objects, want['eyes']); swung(objects, -1.80); TURNED[:] = [np.where(s, a, b) for s, a, b in zip(seen, turned_, TURNED)]; seen = whole(objects, [a | b for a, b in zip(seen, more)])
+    want['eyes'] and outward(objects)
     for o, keep in zip(objects, seen): split(o, keep) if not keep.all() else None
     objects = [o for o in objects if len(o.data.polygons)]; bpy.ops.object.select_all(action='DESELECT')
     for o in objects: u = o.data.uv_layers.new(name='lm'); o.data.uv_layers.active = u; o.select_set(True)
@@ -94,6 +122,8 @@ def bake(name):
     out = {}; out['normal'] = (shot('NORMAL', 4) * 255 + 0.5).clip(0, 255).astype(np.uint8); say('Oberfläche'); out['ao'] = old['ao'] if old else (shot('AO', 24)[..., 0] * 255).clip(0, 255).astype(np.uint8); say('Ecken')
     if old and want.get('lit'): out['lit0'] = old['lit0']
     elif want.get('lit'): out['lit0'] = calm(shot('COMBINED', SAMPLES)).astype(np.float16); bpy.context.window.scene = sc; say('Licht')
+    if name == 'hub' and not old:   # noch einmal mit offenen Türen: Was geschlossen im Dunkeln liegt, bekommt sein Licht von dort
+        swung(objects, 1.80); out['lit0'] = np.maximum(out['lit0'], calm(shot('COMBINED', SAMPLES)).astype(np.float16)); bpy.context.window.scene = sc; out['ao'] = np.maximum(out['ao'], (shot('AO', 24)[..., 0] * 255).clip(0, 255).astype(np.uint8)); swung(objects, -1.80); say('Licht mit offenen Türen')
     for i, l in enumerate(lights):
         if old: out[f'lit{i}'] = old[f'lit{i}']; continue
         for q in lights: q.hide_render = q is not l

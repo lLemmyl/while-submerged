@@ -417,7 +417,7 @@ export class Environment {
       g.computeVertexNormals(); return g;
     }, g = dunes(176);
     g.userData.better = () => dunes(560);   // auf der höchsten Stufe liegt alles auf den Zentimeter genau auf
-    const mesh = new T.Mesh(g, seaMaterial(new T.MeshStandardMaterial({ roughness: 0.92 }), { relief: true, caustics: '1.15', skin: GROUND, uniforms: { uHollow: this.hollow = { value: 0 } }, vertexHead: `varying vec3 vPart; uniform float uHollow;\n${DRIFT}`, vertex: 'vPart = position; drift(transformed, objectNormal);', fragmentHead: 'varying vec3 vPart; uniform float uHollow;', fragment: /* glsl */`
+    const mesh = new T.Mesh(g, seaMaterial(new T.MeshStandardMaterial({ roughness: 0.92 }), { relief: true, caustics: '1.15', skin: GROUND, uniforms: { uHollow: this.hollow = { value: 0 }, uPit: this.pit = { value: new T.Vector4(0, 0, 1, 0) } }, vertexHead: `varying vec3 vPart; uniform vec4 uPit; uniform float uHollow;\n${DRIFT}`, vertex: 'vPart = position; drift(transformed, objectNormal); transformed.y -= uPit.w * smoothstep(uPit.z, uPit.z - 0.07, distance(position.xz, uPit.xy));', fragmentHead: 'varying vec3 vPart; uniform float uHollow;', fragment: /* glsl */`
       {
         vec2 p = vWorld.xz; const mat2 R = mat2(0.6, 0.8, -0.8, 0.6);
         float wide = texture2D(tSand, p * 0.023 + 0.3).a, soft = texture2D(tSand, p * 0.071).a;

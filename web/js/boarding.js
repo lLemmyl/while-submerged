@@ -151,7 +151,7 @@ export class Boarding {
     const mote = (g, air) => { const m = new T.Points(g, new T.ShaderMaterial({ uniforms: { ...shared, uScale: this.scale }, transparent: true, depthWrite: false, blending: T.AdditiveBlending, defines: air ? { AIR: 1 } : {},
       vertexShader: /* glsl */`attribute vec3 aDice; uniform vec3 uTorch, uWay, uLamp; uniform float uScale, uTime, uLevel, uBeam, uDay; varying float vLight; varying float vBlur;
         void main() { vec3 p = position + vec3(sin(uTime * 0.11 + aDice.x * 40.0), sin(uTime * 0.07 + aDice.y * 40.0) * 0.7, cos(uTime * 0.09 + aDice.z * 40.0)) * 0.10;
-          vec3 to = p - uTorch; float d = length(to), cone = smoothstep(0.84, 0.96, dot(to / d, uWay)); vLight = uBeam * cone / (0.12 + d * d) * 0.20;
+          vec3 to = p - uTorch; float d = length(to), cone = smoothstep(0.84, 0.96, dot(to / d, uWay)); vLight = uBeam * cone / (0.12 + d * d) * ${air ? '0.07' : '0.20'};
           #ifdef AIR
             vLight += (exp(-abs(p.x - 1.74) * 1.6) * uLamp.x + exp(-abs(p.x - 3.02) * 1.6) * uLamp.y + exp(-abs(p.x - 4.30) * 1.6) * uLamp.z) * 0.05;
           #else
@@ -160,7 +160,7 @@ export class Boarding {
           vec4 mv = viewMatrix * vec4(p, 1.0); float size = (0.0012 + 0.0030 * aDice.y * aDice.y) * uScale / max(0.05, -mv.z); vBlur = smoothstep(4.0, 26.0, size); vLight *= smoothstep(0.06, 0.20, -mv.z) * min(1.0, size * size) / (1.0 + size * size * 0.02); gl_PointSize = clamp(size, 1.3, 46.0); gl_Position = projectionMatrix * mv; }`,
       fragmentShader: 'varying float vLight, vBlur; void main() { float d = length(gl_PointCoord - 0.5) * 2.0; if (d > 1.0 || vLight < 0.002) discard; float a = mix(1.0 - d * d, smoothstep(1.0, 0.75, d) * (0.6 + 0.4 * d), vBlur); gl_FragColor = vec4(vec3(1.0, 0.95, 0.86) * vLight * a, 1.0); }' })); m.frustumCulled = false; m.renderOrder = 7; scene.add(m); return m; };
     this.drift = mote(cloud(1400, () => { const a = next() * 6.283, y = next() * 4, r = (y > 2.2 ? NECK : RADIUS) * Math.sqrt(next()) * 0.97; return [Math.cos(a) * r, y, Math.sin(a) * r]; }), false);
-    this.haze = mote(cloud(1100, () => { const a = next() * 6.283, r = Math.sqrt(next()) * 0.95; return [0.98 + next() * 3.75, AXIS + Math.sin(a) * r, Math.cos(a) * r]; }), true);
+    this.haze = mote(cloud(420, () => { const a = next() * 6.283, r = Math.sqrt(next()) * 0.95; return [0.98 + next() * 3.75, AXIS + Math.sin(a) * r, Math.cos(a) * r]; }), true);
     // Tropfen von Deckel, Rand und Rohren, sobald das Wasser fällt
     const drops = [], dice = []; for (let i = 0; i < 260; i++) { const a = next() * 6.283, high = next() < 0.6, r = high ? NECK * (0.75 + 0.24 * next()) : RADIUS * (0.55 + 0.43 * next()), y = high ? 2.24 + next() * 0.8 : 1.98; for (const k of [0, 1]) { drops.push(Math.cos(a) * r, y, Math.sin(a) * r); dice.push(i * 0.6180339 % 1, 0.5 + next() * 0 + (i * 0.37 % 1) * 1.8, k); } }
     this.rain = new T.LineSegments(new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(drops, 3)).setAttribute('aDice', new T.Float32BufferAttribute(dice, 3)), new T.ShaderMaterial({ uniforms: { ...shared, uFall: this.fall = { value: 0 } }, transparent: true, depthWrite: false, blending: T.AdditiveBlending,
@@ -205,7 +205,7 @@ export class Boarding {
 
   /** Kurz vorher holen, was gleich gebraucht wird, und loslassen, was vorbei ist */
   supply(t) {
-    for (const [name, from, to] of [...ROOMS, ['bridge', AT.board, 1e3]]) if (t > from - 9 && t < to) this.fetch(name).catch(() => {}); else if (t > to + 0.5) this.drop(name);
+    for (const [name, from, to] of [...ROOMS, ['bridge', AT.door, 1e3]]) if (t > from - 9 && t < to) this.fetch(name).catch(() => {}); else if (t > to + 0.5) this.drop(name);
   }
 
   /** Helligkeit einer Glühlampe, die gerade angeht: ein Flackern, kurz aus, dann wird der Faden warm */
@@ -230,7 +230,7 @@ export class Boarding {
     this.bulbs.forEach((b, i) => { const p = lamp[i]; b.material.color.setRGB(9 * p + 0.012, 5.6 * p ** 1.3 + 0.010, 2.6 * p ** 1.8 + 0.007); b.visible = hall; });
     // Welche Stücke stehen gerade da?
     for (const [name, { group, power, wet, material }] of Object.entries(skins)) {
-      group.visible = name === 'lock' ? !room && t < AT.hall : name === 'parts' ? !room : name === 'corridor' ? hall : name === 'bridge' ? hall && t > AT.power : name === room;
+      group.visible = name === 'lock' ? !room && t < AT.bridge + 2 : name === 'parts' ? !room : name === 'corridor' ? hall : name === 'bridge' ? hall : name === room;
       if (name === 'lock') { power[0] = 1 - gone; wet.value = t > AT.pump ? 1 - 0.35 * smooth(t, AT.dry, AT.dry + 14) : 0; material.envMapIntensity = 0.7 * (1 - gone) + 0.05; } else if (name === 'corridor') { lamp.forEach((p, i) => { power[i] = p; }); material.envMapIntensity = 0.55 * (lamp[0] + lamp[1] + lamp[2]) / 3; } else if (name === 'bridge') { power[0] = Boarding.warm(t - AT.bridge + 0.9) * 1.0; }
     }
     if (skins.parts) { skins.parts.wet.value = skins.lock ? 0.8 * Number(t > AT.pump && t < AT.dry + 6) : 0; skins.parts.material.envMapIntensity = (skins.lock?.material.envMapIntensity ?? 0) * Number(t < AT.dry) + 0.4 * lamp[2]; }
@@ -261,7 +261,7 @@ export class Boarding {
     // Wo der Kegel hinfällt, wirft die Wand ein bisschen Licht zurück
     let hit = 2; if (!room) { const o = torch.position; if (t < AT.open + 0.4) { const a = way.x ** 2 + way.z ** 2, b = o.x * way.x + o.z * way.z, k = b * b - a * (o.x * o.x + o.z * o.z - RADIUS ** 2); hit = a > 1e-4 && k > 0 ? (-b + Math.sqrt(k)) / a : 3; if (way.y < 0) hit = Math.min(hit, o.y / -way.y); else if (t < AT.floor && t > AT.rope) hit = Math.min(hit, lerp(1.6, Math.max(0.3, (RIM - 0.10 - o.y) / Math.max(way.y, 0.2)), smooth(t, AT.rope + 0.6, AT.shut))); } else { const y = o.y - AXIS, a = way.y ** 2 + way.z ** 2, b = y * way.y + o.z * way.z, k = b * b - a * (y * y + o.z * o.z - PIPE ** 2); hit = a > 1e-4 && k > 0 ? (-b + Math.sqrt(k)) / a : 4; hit = Math.min(hit, way.x > 0 ? (4.75 - o.x) / way.x : 4, way.y < 0 ? o.y / -way.y : 9); } }
     hit = clamp(hit, 0.3, 4); torch.intensity = 11.5 * power * clamp((hit / 1.15) ** 1.15, 0.24, 3.2);   // das Auge gewöhnt sich: nah nicht grell, weit weg noch zu erkennen
-     this.bounce.position.copy(torch.position).addScaledVector(way, hit * 0.72); this.bounce.intensity = 1.5 * power / (0.6 + hit * hit * 0.35); this.fill.intensity = 0.22 * power;
+     this.bounce.position.copy(torch.position).addScaledVector(way, hit * 0.72); this.bounce.intensity = 1.5 * power / (0.6 + hit * hit * 0.35); this.fill.intensity = (0.22 + 0.16 * smooth(t, AT.open, AT.through)) * power;
     s.uMurk.value.set(0.016, 0.105, 0.118).multiplyScalar(s.uDay.value).add(this.glow_ ??= V(0, 0, 0)).add(V(0.020, 0.034, 0.032).multiplyScalar(power));
     // Der Funke am Hauptschalter
     const on = arc > 0 && arc < 0.32; this.spark.intensity = on ? (3 + 5 * Math.abs(Math.sin(arc * 210))) * Math.exp(-arc * 9) : 0; this.spark.position.copy(V(0, -0.10, 0.075).applyMatrix4(this.panel ??= new T.Matrix4().multiplyMatrices(TURN, BOARD.reduce((m, q) => m.multiply(q), new T.Matrix4())))); this.sparks.visible = arc > 0 && arc < 1.1;

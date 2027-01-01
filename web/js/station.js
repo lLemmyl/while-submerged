@@ -349,7 +349,7 @@ function build(ground) {
   return pieces;
 }
 
-const LAND = { vertexHead: `attribute vec3 aStep; uniform float uLit; uniform vec4 uMove[${NAMES.length}], uHang[${NAMES.length}]; uniform vec3 uDry; varying vec3 vPart; varying float vOrder, vRoomDry;`, fragmentHead: 'uniform float uLit, uCrew; uniform vec3 uDry; uniform vec4 uWeld[2]; varying vec3 vPart; varying float vOrder, vRoomDry;',
+const LAND = { vertexHead: `attribute vec3 aStep; uniform float uLit; uniform vec4 uMove[${NAMES.length}], uHang[${NAMES.length}]; uniform vec3 uDry; varying vec3 vPart; varying float vOrder, vRoomDry;`, fragmentHead: 'uniform float uLit, uCrew, uGate; uniform vec3 uDry; uniform vec4 uWeld[2]; varying vec3 vPart; varying float vOrder, vRoomDry;',
   // Jedes Stück hängt an seinen Ballons: uMove verschiebt es, w = 0 heißt noch nicht da. uHang: Es pendelt um seine Mitte (x, z) und dreht sich (w), z: Neigung
   vertex: /* glsl */`vPart = position; vOrder = aStep.y; vRoomDry = aStep.z < 0.5 ? uDry.x : aStep.z < 1.5 ? uDry.y : uDry.z;
     { vec4 go = uMove[int(aStep.x + 0.5)], hang = uHang[int(aStep.x + 0.5)]; vec2 p = transformed.xz - hang.xy; float c = cos(hang.w), s = sin(hang.w);
@@ -359,7 +359,7 @@ export class Station {
   /** ground(x, z): Höhe des Bodens neben der Mitte der Station */
   constructor(ground) {
     this.group = new T.Group();
-    this.look = { uGreen: { value: 1 }, uLit: { value: 1 }, uCrew: { value: 1 }, uDry: { value: V(1, 1, 1) }, uWeld: { value: [new T.Vector4(), new T.Vector4()] }, uMove: { value: NAMES.map(() => new T.Vector4(0, 0, 0, 1)) }, uHang: { value: NAMES.map((name) => new T.Vector4(PIECES[name][0], PIECES[name][1], 0, 0)) } };
+    this.look = { uGate: { value: 0 }, uGreen: { value: 1 }, uLit: { value: 1 }, uCrew: { value: 1 }, uDry: { value: V(1, 1, 1) }, uWeld: { value: [new T.Vector4(), new T.Vector4()] }, uMove: { value: NAMES.map(() => new T.Vector4(0, 0, 0, 1)) }, uHang: { value: NAMES.map((name) => new T.Vector4(PIECES[name][0], PIECES[name][1], 0, 0)) } };
     const all = { steel: [], glass: [], light: [], leaf: [] }, rooms = [];
     for (const [turn, out] of build(ground)) {
       const module = (x) => (x < -1.3 ? 1 : x > 1.4 ? 2 : 0), stamp = (g, order = 0) => { g = g.index ? g.toNonIndexed() : g; g.deleteAttribute('uv'); const n = g.attributes.position.count, data = new Float32Array(n * 3); for (let i = 0; i < n; i++) { data[i * 3] = turn; data[i * 3 + 1] = order; } g.setAttribute('aStep', new T.BufferAttribute(data, 3)); return g; };
@@ -371,6 +371,7 @@ export class Station {
     const sea = (material, extra) => seaMaterial(material, { ...LAND, ...(material.transparent ? {} : { silt: '0.12', skin: `if (vOrder > 1.5) ${TIMBER} else ${GEAR(0.8, 0.45)}` }), uniforms: this.look, ...extra });
     const centers = [GARDEN, LAB, DOCK].map(({ x, z, r }) => `vec3(${x.toFixed(3)}, ${z.toFixed(3)}, ${r.toFixed(3)})`);
     const hull = sea(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.35 }), { relief: true, caustics: '0.6', fragment: /* glsl */`
+      if (uGate > 0.5) { vec3 in_ = vPart - vec3(${(DOCK.x + Math.sin(DOCK.turn) * DOCK.r * 0.985).toFixed(4)}, 0.53, ${(DOCK.z + Math.cos(DOCK.turn) * DOCK.r * 0.985).toFixed(4)}); float deep_ = dot(in_.xz, vec2(${Math.sin(DOCK.turn).toFixed(4)}, ${Math.cos(DOCK.turn).toFixed(4)})); if (deep_ < 0.03 && deep_ > -1.0 && length(vec3(in_.x, in_.y, in_.z) - deep_ * vec3(${Math.sin(DOCK.turn).toFixed(4)}, 0.0, ${Math.cos(DOCK.turn).toFixed(4)})) < 0.2035) discard; }   // beim Rundgang steht das Tor offen, siehe stroll.js
       { // Blech: Nähte mit Nieten rund um jeden Raum, darunter leichte Laufspuren
         vec3 m = ${centers[0]}; if (length(vPart.xz - ${centers[1]}.xy) < 1.0) m = ${centers[1]}; if (length(vPart.xz - ${centers[2]}.xy) < 1.05) m = ${centers[2]};
         vec2 off = vPart.xz - m.xy; float wall = smoothstep(0.55, 0.80, length(off) / m.z) * step(abs(nw.y), 0.45) * step(0.42, vColor.r) * step(vColor.b, vColor.r * 0.86), a = atan(off.x, off.y) * m.z;

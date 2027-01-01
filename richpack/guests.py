@@ -78,14 +78,14 @@ def windowseat():
         a = 2 * pi * i / n; c, s_ = math.cos(a), math.sin(a); t = min(2.4 / max(abs(c), 1e-6), 1.4 / max(abs(s_), 1e-6)); g.append([b.verts.new((c * (R + 0.02 + (t - R) * k / 6), y, z + s_ * (R + 0.02 + (t - R) * k / 6))) for k in range(7)])
     for i in range(n):
         for k in range(6): b.faces.new((g[i][k], g[i][k + 1], g[(i + 1) % n][k + 1], g[(i + 1) % n][k]))
-    me = bpy.data.meshes.new('wand'); b.to_mesh(me); b.free(); add(me, wall); hang(Matrix.Translation((0, y, z)), lambda: porthole(R, 0, False)); turned([(R + 0.004, 0.0), (R + 0.004, -0.16)], stuff('blue_metal_plate', 1.0, (0.5, 0.48, 0.42, 5.0), mix=0.9), (0, y, z), 'Y', 128, False)
+    me = bpy.data.meshes.new('wand'); b.to_mesh(me); b.free(); add(me, wall); hang(Matrix.Translation((0, y, z)), lambda: porthole(R, 0, False)); turned([(R + 0.004, 0.0), (R + 0.004, -0.16)], stuff('blue_metal_plate', 1.0, (0.16, 0.15, 0.13, 5.0), mix=0.9), (0, y, z), 'Y', 128, False)
     for i in range(21): box(-2.1 + i * 0.2 + 0.002, -1.9 + i * 0.2 - 0.002, y - 0.018, y, 0.0, 0.86, boards, 0.004)
     box(-2.1, 2.1, y - 0.24, y + 0.01, 0.86, 0.895, wood, 0.008); box(-2.1, 2.1, y - 0.05, y, 0.80, 0.86, wood, 0.006); pipe([(-1.7, y - 0.05, 1.74), (1.7, y - 0.05, 1.74)], 0.022, COPPER())
     top = 0.895; mug(-0.17, y - 0.12, top, (0.16, 0.34, 0.36)); put('potted_plant_02', 0.44, y - 0.12, top, 0.6, 0.55); put('vintage_binocular', -0.44, y - 0.13, top, 0.5, 0.7)
     turn = Matrix.Translation((0.13, y - 0.13, top)) @ Matrix.Rotation(0.22, 4, 'Z'); leather = stuff('brown_leather', 0.3, (0.16, 0.05, 0.025, 2.0)); cream = CREAM()
     hang(turn, lambda: (box(-0.075, 0.075, -0.10, 0.10, 0.0, 0.004, leather, 0.002), box(-0.071, 0.073, -0.096, 0.096, 0.004, 0.022, cream, 0.001), box(-0.075, 0.075, -0.10, 0.10, 0.022, 0.026, leather, 0.002), box(-0.077, -0.070, -0.10, 0.10, 0.0, 0.026, leather, 0.003), tube([(0.02, -0.12, 0.031), (0.055, 0.05, 0.031)], 0.0045, BRASS(), 0)))
     hang(Matrix.Translation((-0.62, y, 1.52)), lambda: framed('zettel', 0, 0, 0.15, 0.19, wood, 0.012, 0.03)); cage_lamp(0.62, y - 0.01, 1.62, 7); lamp(-0.5, -0.1, 1.75, 26, 0.10, (1.0, 0.76, 0.50))
-    a = bpy.data.lights.new('meer', 'AREA'); a.shape = 'DISK'; a.size = 1.6; a.energy = 9; a.color = (0.35, 0.80, 0.90); o = bpy.data.objects.new('meer', a); o.location = (0, y + 0.50, z); o.rotation_euler = (-pi / 2, 0, 0); C.objects.link(o); o.visible_camera = False
+    a = bpy.data.lights.new('meer', 'AREA'); a.shape = 'DISK'; a.size = 1.6; a.energy = 3.2; a.color = (0.45, 0.80, 0.86); o = bpy.data.objects.new('meer', a); o.location = (0, y + 0.50, z); o.rotation_euler = (-pi / 2, 0, 0); C.objects.link(o); o.visible_camera = False
 
 def shoot():
     import numpy as np
