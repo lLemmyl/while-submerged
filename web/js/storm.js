@@ -138,7 +138,7 @@ const SEA_FRAGMENT = /* glsl */`
     // Die Lampen des Boots liegen warm auf dem Wasser und leuchten noch, wenn es schon darunter ist
     vec3 to = vec3(uBoat.x, uLamps.x, uBoat.y) - vPoint; float reach = dot(to, to); vec3 warm = vec3(1.0, 0.62, 0.26) * uLamps.y;
     froth += warm * 0.40 / (1.0 + reach * 0.20) * max(0.0, 0.35 + 0.65 * dot(n, normalize(to)));
-    c += warm * pow(max(dot(mirror, normalize(to)), 0.0), 20.0) * 0.9 / (1.0 + reach * 0.03) + warm * uLamps.z * vec3(0.26, 0.80, 1.0) * exp(-dot(q, q) * 0.10) * 0.36 * (0.7 + 0.6 * t2);
+    c += warm * smoothstep(0.35, 0.85, g.z) * pow(max(dot(mirror, normalize(to)), 0.0), 20.0) * 0.9 / (1.0 + reach * 0.03) + warm * uLamps.z * vec3(0.26, 0.80, 1.0) * exp(-dot(q, q) * 0.10) * 0.36 * (0.7 + 0.6 * t2);
     c = mix(c, froth, foam * 0.92 * mix(1.0, 0.45, smoothstep(24.0, 110.0, away)));
     vec3 far = heaven(normalize(vec3(-view.x, 0.010, -view.z)), 0.0); c = mix(c, far, smoothstep(30.0, 230.0, away) * 0.94);   // Regen und Gischt schlucken die Ferne
     gl_FragColor = vec4(c, 1.0);
@@ -316,7 +316,9 @@ export class Storm {
   steady(age, reach, read) { const out = [0, 0, 0]; for (let i = -3; i <= 3; i++) read(age + i * reach / 3).forEach((q, k) => { out[k] += q / 7; }); return out; }
 
   update(time, age, aspect) {
-    const { shared, boat, camera: c } = this, [light, side, seen] = bolt(age, this.calm), ride = this.rides[Number(age >= SHOTS.inside)], [x, y, z, yaw, pitch, roll, wet, deep] = ride.at(age), w = rogue(age), along = [Math.cos(yaw), -Math.sin(yaw)], out = [-along[1], along[0]];
+    const { shared, boat, camera: c } = this, [light, side, seen] = bolt(age, this.calm), ride = this.rides[Number(age >= SHOTS.inside)], [x0, y0, z0, yaw, pitch, roll, wet, deep] = ride.at(age), w = rogue(age), along = [Math.cos(yaw), -Math.sin(yaw)], out = [-along[1], along[0]];
+    // Die Welle reißt sie mit auf ihren Rücken. Ohne das hinge sie vor der Kante in der Luft, wo das Wasser schon heruntergefallen ist
+    const ahead = x0 * ROGUE[0] + z0 * ROGUE[1] - w.at + 2.4, back = (ahead + Math.sqrt(ahead * ahead + 0.25)) / 2 * smooth(age, HIT - 0.5, HIT + 0.2) * (1 - smooth(age, HIT + 1, HIT + 2)), x = x0 - ROGUE[0] * back, z = z0 - ROGUE[1] * back, y = back ? y0 + swell(x, z, age) - swell(x0, z0, age) : y0;
     boat.position.set(x, y, z); boat.rotation.set(roll, yaw, pitch);
     shared.uSwell.value = shared.uAge.value = age; shared.uAspect.value = aspect;
     shared.uRogue.value.set(w.at, w.high, w.front, w.rear); shared.uLip.value.set(age - BREAK, 0, 0, 0);
