@@ -29,6 +29,7 @@ import { bakeTextures } from './textures.js';
 import { Visitors } from './visitors.js';
 import { DEEP, LOW, PEARL, pearlMaterial, shellBowl, shellLid, shellMaterial, shellTone } from './shell.js';
 import { Wonders } from './wonders.js';
+import { steer } from './steer.js';
 
 export const FREQ_COLORS = ['#ffffff', '#ff5fa2', '#4f9dff', '#4fe38a', '#ffc53d'];
 const MAX = 16, CELLS = MAX * MAX, TOP = 0.08;
@@ -529,13 +530,15 @@ export class Scene {
     const yard = this.assembly?.film(z, w / h, this.camera.position, vector) ?? 0;   // der Bau der Station: ebenso
     const film = this.crossing ? this.crossing.film(z, w / h, this.camera.position, vector) : this.prologue?.active ? this.prologue.film(z, w / h, this.camera.position, vector) : 0;   // 1: Der Film bestimmt den Blick, 0: wieder wie immer
     if (free) { this.lens.clear(this.camera.position, dt, vector); this.aside = null; }
-    else if (this.surface < 2.4 && !film) {   // um Felsen herum, aber weich, damit es beim Drehen nie ruckt
+    else if (this.surface < 2.4 && !film) {
+      this.loose = this.mode === 'play' && !yard && g < 0.01 ? damp(this.loose ?? 0, Number(this.lens.out), 5, dt) : 0;   // neben dem Feld: wie im Fotomodus an allem entlang   // um Felsen herum, aber weich, damit es beim Drehen nie ruckt
       const p = this.camera.position, raw = p.toArray();
       this.environment.keepClear(p);
       const goal = p.toArray().map((q, k) => (q - raw[k]) * (1 - yard));
       this.aside = this.aside ? this.aside.map((q, k) => damp(q, goal[k], 7, dt)) : goal;
-      p.fromArray(raw.map((q, k) => q + this.aside[k]));
-    }
+      p.fromArray(raw.map((q, k) => q + this.aside[k] * (1 - this.loose)));
+      if (this.loose > 0.02) this.lens.clear(p, dt, vector); else { this.loose = 0; this.lens.last = null; this.lens.blocked = false; }
+    } else this.loose = 0;
     this.camera.lookAt(vector);
     const own = Math.max(this.turned, e, this.framed), mx = f.x + f.w / 2 - fit.side * (1 - own), my = fit.middle + (f.y + f.h / 2 + (1 - e) * h * 0.022 - fit.middle) * own;
     this.middle ??= [mx, my];
@@ -543,7 +546,7 @@ export class Scene {
     // Im Hauptmenü rückt das Bild nach rechts, damit die Drohne nicht hinter Titel und Knöpfen schwebt. In schmalen Fenstern mehr
     this.camera.setViewOffset(w, h, w / 2 - this.middle[0] - e * w * clamp(0.13 + (1366 - w) * 0.00022, 0.13, 0.24), h / 2 - this.middle[1], w, h);
     if (this.mode === 'play' && !(e > 0.01 || v > 0.01 || g > 0.01 || film)) this.lens.follow(); else this.lens.hold = null;
-    const close = free ? 1 - T.MathUtils.smoothstep(this.lens.sharp / this.far, 0.35, 0.85) : 0;   // je näher man etwas ist, desto mehr zählt nur noch das
+    const close = free ? 1 - T.MathUtils.smoothstep(this.lens.sharp / this.far, 0.35, 0.85) : this.loose ? this.loose * (1 - T.MathUtils.smoothstep(this.lens.sharp / this.distance, 0.35, 0.85)) : 0;   // je näher man etwas ist, desto mehr zählt nur noch das
     this.shut = damp(this.shut ?? 0, close, 4, dt); this.camera.near = this.crossing ? this.crossing.near ?? 0.03 : 0.5 - Math.max(0.44 * this.shut, 0.3 * yard); this.camera.updateProjectionMatrix();
     this.scene.fog.density = (0.4 / (Math.max(d, this.framed * (this.far ?? 0) * 0.6) + 5)) * (1 - e) + e * 0.030 / z;
     if (QUALITY[this.level]?.rich) this.scene.fog.density *= 1.22;   // echtes Meer ist nie so klar wie Luft
@@ -988,30 +991,9 @@ export class Scene {
     const busy = this.state.running && this.state.paused === null, unit = this.height / (2 * Math.tan(this.camera.fov * Math.PI / 360));
     for (const [id, d] of this.drones) {
       if (!this.state.running) d.queue.length = 0;
-      while (d.queue.length && d.queue[0][5] <= this.clock) {
-        const m = d.queue.shift();
-        [d.x, d.y] = [m[2], m[3]];
-      }
-      const move = d.queue[0];
-      let speed = 0;
-      if (move && move[4] <= this.clock) {
-        const [fx, fy, tx, ty, a, b] = move;
-        let t = clamp((this.clock - a) / (b - a), 0, 1);
-        if (b - a > 0.2) t = t * t * (3 - 2 * t);
-        d.x = fx + (tx - fx) * t;
-        d.y = fy + (ty - fy) * t;
-        d.heading = Math.atan2(tx - fx, fy - ty);
-        speed = 1;
-      } else if (!move) {
-        d.x = damp(d.x, d.goal[0], 14, dt);
-        d.y = damp(d.y, d.goal[1], 14, dt);
-        if (d.gone) { this.scene.remove(d.group); d.paint.dispose(); d.mark.material.dispose(); this.drones.delete(id); continue; }
-      }
-      if (d.heading !== undefined) {
-        const turn = Math.atan2(Math.sin(d.heading - d.yaw), Math.cos(d.heading - d.yaw));
-        d.yaw += turn * (1 - Math.exp(-11 * dt));
-        d.body.rotation.z = damp(d.body.rotation.z, clamp(turn, -0.5, 0.5) * -0.7, 8, dt);
-      }
+      const speed = Number(steer(d, this.clock, dt, this.state.pace));
+      if (d.gone && !d.queue.length) { this.scene.remove(d.group); d.paint.dispose(); d.mark.material.dispose(); this.drones.delete(id); continue; }
+      d.body.rotation.z = damp(d.body.rotation.z, clamp(d.turn, -0.5, 0.5) * -0.7, 8, dt);
       d.tilt = damp(d.tilt, speed, 7, dt);
       d.dip = Math.max(0, d.dip - dt * 3.2);
       const [wx, wz] = this.place(d.x, d.y), grow = clamp((now - d.born) * 2.5, 0, 1);

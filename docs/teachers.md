@@ -13,7 +13,7 @@ checks what the program does. It starts from zero: nobody needs to have programm
 |---|---|
 | **Previous knowledge** | none, only reading and typing |
 | **Language** | English or German, can be switched at any time |
-| **Extent** | 184 small missions in 24 sections, plus 28 puzzles about reading code and 14 small projects |
+| **Extent** | 190 small missions in 24 sections, plus 28 puzzles about reading code and 14 small projects |
 | **Way of working** | everyone at their own pace, alone or in pairs at one computer |
 | **Cost** | free, no account, no ads |
 | **Devices** | computers with Windows 10 or 11 (64-bit), no internet needed while playing |
@@ -31,15 +31,15 @@ The sections follow each other in this order. The game shows the same names.
 | Getting around | 5 | moving, planning in words first, finding waste |
 | Thinking ahead | 11 | `if` and `else`, true and false, variables, putting values into texts, calculating |
 | Mining ore | 11 | comparisons, `and`, `or`, `while` with a condition, nested blocks |
-| Your own commands | 11 | functions with `def`, `not`, `break`, planning longer programs, finding errors |
-| Growing crystals | 6 | `!=`, `pass`, calculating before building |
-| The whole area | 15 | `range()`, coordinates, parameters, nested loops, remainder with `%`, `elif` |
+| Your own commands | 15 | functions with `def`, `not`, `break`, planning longer programs, finding errors |
+| Growing crystals | 7 | `!=`, `pass`, calculating before building |
+| The whole area | 16 | `range()`, coordinates, parameters, nested loops, remainder with `%`, `elif` |
 | Your big program | 4 | putting small commands together into one program |
-| Radio puzzles | 16 | lists, `return`, `None`, trying things out with examples, tidying up code |
+| Radio puzzles | 17 | lists, `return`, `None`, trying things out with examples, tidying up code |
 | Searching wrecks | 5 | finding a position from distances |
-| Planning ahead | 13 | dictionaries, going through lists, first recursion |
+| Planning ahead | 16 | dictionaries, going through lists, first recursion |
 | The fleet | 3 | several drones at once, dividing work fairly |
-| Harder puzzles | 8 | `sorted()`, access by index, going through texts, Caesar cipher |
+| Harder puzzles | 10 | `sorted()`, access by index, going through texts, Caesar cipher |
 | Taking texts apart | 8 | slices, `split()`, `join()`, `int()`, `try` and `except` |
 | Even harder puzzles | 7 | prime numbers, checking brackets, breaking problems down |
 | Mastering lists | 12 | `enumerate()`, `zip()`, lists in one line, sets, sorting by a rule |

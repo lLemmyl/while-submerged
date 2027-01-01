@@ -1094,13 +1094,24 @@ def part_crystals(runs, _):
 
 def delivered(run, item, amount):
     """Der Befehl zum Besorgen hat gearbeitet und danach aufgehört. Am Anfang lag nichts davon im Lager."""
-    names = {"crystal": ("Kristalle", "crystals"), "data": ("Daten", "data"), "relic": ("Relikte", "relics"), "pearl": ("Perlen", "pearls"),
+    names = {"ore": ("Erz", "ore"), "crystal": ("Kristalle", "crystals"), "data": ("Daten", "data"), "relic": ("Relikte", "relics"), "pearl": ("Perlen", "pearls"),
              "coin": ("Münzen", "coins"), "engine": ("Motor", "engine")}[item]
     want(run.gained(item), f"Dein Programm besorgt noch nichts. Gefragt: {names[0]}.", f"Your program does not get anything yet. Wanted: {names[1]}.")
     ends(run)
     have = run.world.items[item]
     want(have >= amount, f"Dein Programm hört zu früh auf. Gefragt: {amount} {names[0]}, geschafft: {have}.",
          f"Your program stops too early. Wanted: {amount} {names[1]}, done: {have}.")
+
+
+@check("get_ore", scenes=(poor,), limit=3600)
+def get_ore(runs, _):
+    delivered(runs[0], "ore", 50)
+
+
+@check("part_costs", scenes=(poor,), limit=7200)
+def part_costs(runs, _):
+    for item, amount in B.UPGRADES["fleet"][3][0].items():
+        delivered(runs[0], item, amount)
 
 
 @check("part_get", scenes=(poor,), limit=7200)

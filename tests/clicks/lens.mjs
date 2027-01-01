@@ -21,7 +21,8 @@ const LEVELS = { 3: [0, 0, 0], 16: [6, 2, 1] };
 const field = async (n) => {
   const [size, outer, station] = LEVELS[n], code = `from game import developer as D\nfor k, v in (('station', ${station}), ('size', ${size}), ('outer_field', ${outer})): D.level(world, k, v)\nout = world.size`;
   await api('poke', { code });
-  T(`Feld ${n} steht`, await until(() => ev(`S.state.size === ${n} && Math.abs(S.span - ${n}) < .02`), 40000), await ev(`[S.state.size, S.span]`)); await ev(`S.lookHome()`); await sleep(1500); await calm();
+  T(`Feld ${n} steht`, await until(() => ev(`S.state.size === ${n} && Math.abs(S.span - ${n}) < .02`), 40000), await ev(`[S.state.size, S.span]`)); await sleep(1500); await ev(`document.querySelector('#skip')?.checkVisibility() && document.querySelector('#skip').click()`);   // der Film vom Bau der Station
+  await until(() => ev(`!document.querySelector('#skip')?.checkVisibility()`), 9000); await sleep(1500); await ev(`S.lookHome()`); await sleep(1500); await calm();
   let last = null; await until(async () => { const now = await ev(`S.distance`), still = last != null && Math.abs(now - last) < 0.002; last = now; if (!still) await sleep(400); return still; }, 30000);   // die Kamera steht, auch wenn der Rechner langsam zeichnet
 };
 
@@ -29,7 +30,7 @@ for (const n of process.env.ONLY === 'photo' ? [] : process.env.ONLY === '16' ? 
   await field(n);
   const start = await eye(), box = await ev(`S.free`), corner = async (x, z) => ev(`(() => { const v = S.camera.position.clone().set(${x}, .13, ${z}).project(S.camera); return [(v.x + 1) / 2 * S.width, (1 - v.y) / 2 * S.height]; })()`);
   const edge = n / 2 - 0.5, over = []; for (const [x, z] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) for (const [a, b] of [[0, 0], [0.4, 0], [0.4, -0.4]]) { const p = await corner(x * (edge + a), z * (edge + b)), on = await ev(`document.elementFromPoint(${p})?.closest('[id]').id`); if (on !== 'world') over.push([x, z, on]); }
-  T(`Feld ${n}: Nichts verdeckt die Ecken`, !over.length, over);
+  T(`Feld ${n}: Nichts verdeckt die Ecken`, !over.length, [over, await ev(`[S.lens.aim.toArray(), S.camera.position.toArray(), S.distance, S.orbit.zoom, S.orbit.goalZoom, S.loose, S.span, S.glance, S.peek]`)]); if (over.length) await shot(`ecken_${n}`);
   for (const [x, z] of [[-edge, -edge], [edge, edge], [edge, -edge], [0, 0]]) {
     const [px, py] = await corner(x, z), before = await under(px, py);
     await wheel(px, py, -120, 16); await sleep(300); await calm();
@@ -39,13 +40,23 @@ for (const n of process.env.ONLY === 'photo' ? [] : process.env.ONLY === '16' ? 
     if (x === edge && z === -edge) await shot(`nah_${n}`);
     const old = aim; await mouse('mouseMoved', px, py); await mouse('mousePressed', px, py, { button: 'right', buttons: 2, clickCount: 1 });
     const grip = await under(px, py); for (let i = 1; i <= 6; i++) { await mouse('mouseMoved', px - x * 4 / n * i, py - z * 4 / n * i, { button: 'right', buttons: 2 }); await sleep(40); } await sleep(300);
-    const there = await under(px - x * 24 / n, py - z * 24 / n), limits = await ev(`Math.max(Math.abs(S.lens.aim.x), Math.abs(S.lens.aim.z))`);
+    const there = await under(px - x * 24 / n, py - z * 24 / n), limits = await ev(`(() => { const k = S.environment.group.scale.x, { x, z } = S.lens.aim; return Math.max(Math.abs(x) - Math.max(9.5 * k, ${n / 2}), z - ${n / 2} - 2 * k, -13 * k - z); })()`);
     await mouse('mouseReleased', px, py, { button: 'right', clickCount: 1 });
-    T(`Feld ${n}: Verschieben zieht den Grund mit und endet am Rand`, limits <= n / 2 + 0.01 && (away(grip, there) < 0.12 || limits > n / 2 - 0.6), { grip, there, limits, old });
+    T(`Feld ${n}: Verschieben zieht den Grund mit, auch über das Feld hinaus`, limits < 0.01 && (away(grip, there) < 0.15 || limits > -0.6), { grip, there, limits, old });
     await mouse('mousePressed', px, py, { button: 'left', buttons: 1, clickCount: 1 }); await mouse('mouseReleased', px, py, { button: 'left', clickCount: 1 }); await mouse('mousePressed', px, py, { button: 'left', buttons: 1, clickCount: 2 }); await mouse('mouseReleased', px, py, { button: 'left', clickCount: 2 });
     await sleep(500); await calm(); await sleep(900);
     const back = await eye(); T(`Feld ${n}: Doppelklick bringt genau den gewohnten Blick zurück`, Math.hypot(...back.map((q, i) => q - start[i])) < 0.05 * Math.sqrt(n), [start, back]);
   }
+  // Neben dem Feld: heran an das Boot, nie hinein, und ein Knopf führt zurück
+  const boat = () => ev(`(() => { const b = S.environment.meridian.boat, v = b.localToWorld(S.camera.position.clone().set(-.1, .28, .8)).project(S.camera); return [(v.x + 1) / 2 * S.width, (1 - v.y) / 2 * S.height]; })()`);
+  T(`Feld ${n}: Auf dem Feld gibt es keinen Knopf zurück`, await ev(`document.querySelector('#to-field').hidden`));
+  for (let i = 0; i < 24; i++) { const [x, y] = await boat(); await wheel(x, y, -120); } await sleep(500); await calm(); await sleep(600);
+  const reach = await ev(`(async () => { const T = await import('/vendor/three.js'), { height } = await import('/js/environment.js'), b = S.environment.meridian.boat, p = S.camera.position, k = S.environment.group.scale.x, ray = new T.Raycaster(); let tight = 9;
+    for (const way of [[1, 0, 0], [0, 1, 0], [0, 0, 1], [-1, 0, 0], [0, 0, -1], [0, -1, 0]]) { ray.set(p, new T.Vector3(...way)); ray.far = 1; tight = Math.min(tight, ray.intersectObjects(S.lens.things, false)[0]?.distance ?? 9); }
+    return { far: p.distanceTo(b.localToWorld(p.clone().set(-.1, .28, .8))), tight, ground: p.y - height(p.x / k, p.z / k) * k }; })()`);
+  T(`Feld ${n}: Man kommt ganz nah an die Meridian heran, aber nicht hinein`, reach.far < 4 + n / 10 && reach.tight > 0.12 && reach.ground > 0.2, reach); await shot(`boot_${n}`);
+  T(`Feld ${n}: Dort steht „Zurück zum Feld“`, await ev(`document.querySelector('#to-field').checkVisibility()`)); await click('#to-field'); await sleep(500); await calm(); await sleep(900);
+  const home = await eye(); T(`Feld ${n}: Der Knopf führt zurück`, Math.hypot(...home.map((q, i) => q - start[i])) < 0.05 * Math.sqrt(n) && await ev(`document.querySelector('#to-field').hidden`), [start, home]);
   await wheel(box.x + 60, box.y + 60, 120, 14); await calm(); T(`Feld ${n}: Weit weg bleibt das Feld in der Mitte`, away(await ev(`[S.lens.aim.x, S.lens.aim.z]`), [0, 0]) < 0.02);
   await ev(`S.lookHome()`); await calm();
 }
@@ -56,7 +67,7 @@ T('Mit den Tasten + und Umschalt+Pfeil geht es auch', await ev(`S.orbit.goalZoom
 
 // --- Fotomodus: überall hin, durch nichts hindurch, nie aus der Welt
 for (const n of process.env.ONLY === '16' ? [] : [3, 16]) {
-  await field(n); await click('#open-menu').catch(() => {}); await ev(`document.querySelector('#photo').click()`); await sleep(800); await calm();
+  await field(n); await click('#open-menu').catch(() => {}); await ev(`document.querySelector("#photo").click()`); await sleep(800); await calm(); await sleep(1500);
   T(`Foto, Feld ${n}: Die Steuerung steht kurz da`, await ev(`getComputedStyle(document.querySelector('#photo-keys')).visibility === 'visible' && document.querySelector('#photo-keys').getBoundingClientRect().right <= innerWidth`)); await shot(`foto_${n}`);
   const first = await eye();
   const hole = async () => ev(`(() => { const b = S.environment.meridian.boat, v = b.localToWorld(S.camera.position.clone().set(-.1, .28, .8)).project(S.camera); return [(v.x + 1) / 2 * S.width, (1 - v.y) / 2 * S.height]; })()`);

@@ -6,13 +6,13 @@ const lang = process.argv[2] ?? 'de', size = process.argv[3] ?? '1400x850';
 const { say, bad, ev, click, shot, close } = await open({ name: `leaf_${lang}_${size}`, lang, mission: 'every_row', speed: '1', size, minutes: 5 });
 const T = (name, okay, info = '') => (okay ? say('ok', name) : bad(name, '>>', JSON.stringify(info)));
 const still = (on) => ev(`(() => { const s = document.querySelector('#still'); s.checked = ${on}; s.onchange(); })()`), flying = () => ev(`document.querySelectorAll('.leaf').length`), landed = () => until(async () => (await flying()) === 0, 8000);
-/** Klickt und hält das Blatt mitten im Flug an: Wie viele Streifen, wie hoch, was steht darauf */
+/** Klickt und hält das Blatt mitten im Flug an: Wie weit ist es umgelegt, wie hoch, was steht darauf */
 const midway = (press, box, at = 300) => ev(`(() => { ${press}; const stage = document.querySelector('.leaf'); if (!stage) return null;
   const moves = document.getAnimations().filter((a) => a.effect.target.closest?.('.leaf')); for (const a of moves) { a.pause(); a.currentTime = ${at}; }
-  const page = document.querySelector('${box} .folio'), r = page.getBoundingClientRect(), s = [...stage.querySelectorAll('.strip')].map((n) => n.getBoundingClientRect());
-  return { strips: s.length, high: stage.offsetHeight - page.offsetHeight, wide: stage.offsetWidth - page.offsetWidth, reach: (s.at(-1).right - r.left) / r.width, took: Number(stage.dataset.took), ids: stage.querySelectorAll('[id], [tabindex="0"]').length, inert: stage.inert && stage.ariaHidden === 'true' }; })()`);
+  const page = document.querySelector('${box} .folio'), r = page.getBoundingClientRect(), turned = stage.querySelectorAll('.turned');
+  return { sheets: turned.length, high: stage.offsetHeight - page.offsetHeight, wide: stage.offsetWidth - page.offsetWidth, pulled: (r.right - turned[0].getBoundingClientRect().left) / r.width, took: Number(stage.dataset.took), ids: stage.querySelectorAll('[id], [tabindex="0"]').length, inert: stage.inert && stage.ariaHidden === 'true' }; })()`);
 const go = () => ev(`document.getAnimations().filter((a) => a.playState === 'paused').forEach((a) => a.play())`);
-const good = (m) => m && m.strips >= 6 && m.high === 0 && m.wide === 0 && m.ids === 0 && m.inert;
+const good = (m) => m && m.sheets === 1 && m.pulled > 0.1 && m.took < 400 && m.high === 0 && m.wide === 0 && m.ids === 0 && m.inert;
 /** Alles Bedienbare im Fenster liegt frei, auch während das Blatt fliegt */
 const free = (selector) => ev(`[...document.querySelectorAll('${selector}')].filter((n) => !n.closest('.leaf') && n.checkVisibility() && !n.disabled).filter((n) => { const r = n.getBoundingClientRect(); return !n.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }).map((n) => n.textContent)`);
 /** Erst messen, wenn das Fenster ganz aufgegangen ist, das dauert ohne Grafikkarte länger */
@@ -25,7 +25,7 @@ await still(false);   // auf GitHub sind die Animationen von Windows aus
 // --- Erklärung
 const first = await box('#concept'), next = `document.querySelector('#concept .primary').click()`, words = () => ev(`document.querySelector('#concept .concept-body').textContent`), one = await words();
 let m = await midway(next, '#concept');
-T('Erklärung: Die ganze Seite dreht sich', good(m) && m.reach < 0.9, m);
+T('Erklärung: Die ganze Seite dreht sich', good(m), m);
 T('Der neue Text steht schon da', (await words()) !== one);
 T('Knöpfe sind sofort frei', !(await free('#concept button')).length, await free('#concept button'));
 await shot('erklaerung');

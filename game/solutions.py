@@ -276,14 +276,14 @@ MAKE = ("make", """def make(item):
      "Gets the part. If that has to be built first, get() calls make() again.")])
 
 
-def get(*kinds):
+def get(*kinds, usual=("NODULE", "ORE", "CRYSTAL", "DATA")):
     branches = [("NODULE", "nodules()", ()), ("ORE", "mine()", (("NODULE", 100),)),
                 ("CRYSTAL", "grow()", (("NODULE", 250), ("ORE", 500))),
                 ("DATA", "signals()", (("CRYSTAL", 600), ("ORE", 800))),
                 ("RELIC", "find_wreck()", ()), ("PEARL", "pearls()", (("CRYSTAL", 12000), ("NODULE", 600))), ("COIN", "coins()", ())]
     code, word = "def get(item, amount):\n    while count(item) < amount:\n", "if"
     for name, action, before in branches:
-        if name in kinds or name in ("NODULE", "ORE", "CRYSTAL", "DATA"):
+        if name in kinds or name in usual:
             code += f"        {word} item == Item.{name}:\n" + "".join(f"            get(Item.{n}, {a})\n" for n, a in before) + f"            {action}\n"
             word = "elif"
     if "MAKE" in kinds:
@@ -376,7 +376,11 @@ PARTS = {
     "sonar": (*BASE, *RADIO, manager("SONAR", 2000, "signals()", ("SPEED", 4), ("CRYSTALS", 2))),
     "hunt": (SEARCH, WRECK, main("while True:\n    find_wreck()\n", (
         "while True:", "Ist ein Wrack geborgen, taucht woanders ein neues auf.", "Once a wreck is recovered, a new one appears somewhere else."))),
+    "get_ore": (GO, CLEAR, NODULES, DRILL, MINE, get(usual=("NODULE", "ORE")), more("ORE", 50)),
     "part_get": (*BASE, *RADIO, get(), more("CRYSTAL", 300)),
+    "part_costs": (*BASE, *RADIO, get(), main("for item, amount in get_cost(Upgrade.FLEET).items():\n    get(item, amount)\n", (
+        "for item, amount in get_cost(Upgrade.FLEET).items():", "Die Kosten sind eine Tabelle: Rohstoff und Menge. Ein Paar nach dem anderen.", "The cost is a table: resource and amount. One pair after the other."), (
+        "get(item, amount)", "Den Rest erledigt dein großer Befehl.", "Your big command does the rest."))),
     "fleet": (*BASE, *RADIO, get(), plan(("SPEED", 4), ("CRYSTALS", 2), ("FLEET", 1))),
     "radio_2": (*BASE, *RADIO, get(), plan(("SPEED", 5), ("BEACONS", 2))),
     "caesar": (GO, CLEAR, DECODE, solve(2), ANSWER, SIGNALS, main("while True:\n    signals()\n")),

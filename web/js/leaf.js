@@ -1,11 +1,10 @@
-// Eine Seite umblättern wie Papier: Das Blatt besteht aus schmalen Streifen, die aneinander hängen und sich nacheinander heben. So biegt es sich, wirft einen Schatten und zeigt seine Rückseite.
+// Eine Seite umblättern wie Papier: Man zieht an der unteren Ecke, das Blatt legt sich entlang einer schrägen Falte um, zeigt seine Rückseite und wirft einen Schatten.
+// Es ist immer ein einziges Stück, nur beschnitten und gedreht. So kann nirgends eine Naht zu sehen sein, bei keiner Bildschirmgröße.
 // Der neue Inhalt steht sofort darunter und lässt sich bedienen, während das Blatt noch fliegt.
-const FRAMES = 24, TIME = 720, MOST = 4;   // Stützstellen der Bewegung, Dauer, so viele Blätter fliegen höchstens zugleich
-const FINE = 10, COARSE = 6, SLOW = 110;   // Streifen je Blatt. Braucht ein Rechner zum Aufbauen länger als SLOW ms, nimmt er beim nächsten Mal weniger
-let strips = FINE;
+const FRAMES = 44, TIME = 760, MOST = 4;   // Stützstellen der Bewegung, Dauer, so viele Blätter fliegen höchstens zugleich
 const make = (className, style = {}, ...children) => { const node = document.createElement('div'); node.className = className; Object.assign(node.style, style); node.append(...children); return node; };
 
-/** Abbild einer Seite, so wie sie gerade aussieht. Aus langen Texten bleibt nur, was zu sehen ist, denn jeder Streifen trägt eine eigene Kopie. */
+/** Abbild einer Seite, so wie sie gerade aussieht. Aus langen Texten bleibt nur, was zu sehen ist, denn davon braucht es mehrere Abzüge. */
 function print(page) {
   const copy = page.cloneNode(true), froms = [page, ...page.querySelectorAll('*')], tos = [copy, ...copy.querySelectorAll('*')], rolls = [], cuts = [];
   froms.forEach((from, i) => {
@@ -51,14 +50,19 @@ function print(page) {
   };
 }
 
-const ease = (t) => (t < 0.5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2);
-/** Winkel jedes Streifens zur Zeit t: Der Rand, an dem man zieht, geht voran. Ist das Blatt drüben, bremst ihn das Wasser, und er legt sich zuletzt. */
-const angles = (t, count) => Array.from({ length: count }, (_, k) => {
-  const u = (k + 1) / count, lead = Math.sin(t * 2 * Math.PI) * (t < 0.5 ? 62 : 44);
-  return Math.max(0, Math.min(179.5, 180 * ease(t) + lead * u ** 1.4));
-});
-const ways = {}, wayOf = (count) => ways[count] ??= Array.from({ length: FRAMES + 1 }, (_, i) => angles(i / FRAMES, count));
-const dim = (deg) => 1 - Math.abs(Math.cos(deg * Math.PI / 180));
+const ease = (t) => (t < 0.5 ? 2 * t * t : 1 - (2 - 2 * t) ** 2 / 2);
+/** Lage der Falte für ein Blatt von wide × high, gemessen vom Buchrücken: Die untere Ecke wandert in flachem Bogen hinüber, die Falte liegt genau in der Mitte zwischen ihr und ihrem alten Platz. */
+function folds(wide, high) {
+  const lift = Math.min(0.26 * high, 0.42 * wide), big = 4 * (wide + high), list = [];
+  for (let i = 0; i <= FRAMES; i++) {
+    const turn = Math.PI * Math.max(0.006, ease(i / FRAMES)), dx = wide * (1 - Math.cos(turn)), dy = lift * Math.sin(turn) ** 2, far = Math.hypot(dx, dy), nx = dx / far, ny = dy / far, mx = wide - dx / 2, my = high - dy / 2, angle = Math.atan2(ny, nx);
+    const side = [[-1, 0], [1, 0], [1, -1], [-1, -1]].map(([along, off]) => [mx - ny * along * big + nx * off * big, my + nx * along * big + ny * off * big]);   // alles vor der Falte
+    const push = 2 * ((wide - mx) * nx - my * ny), ox = wide - push * nx, oy = -push * ny, cos = Math.cos(2 * angle), sin = Math.sin(2 * angle);   // wo die linke obere Ecke der Rückseite liegt
+    const local = ([x, y]) => [(x - ox) * cos + (y - oy) * sin, -(x - ox) * sin + (y - oy) * cos], poly = (points) => `polygon(${points.map(([x, y]) => `${x.toFixed(2)}px ${y.toFixed(2)}px`).join(', ')})`;
+    list.push({ rest: poly(side), flap: poly(side.map(local)), at: [mx, my], within: local([mx, my]), angle, lie: `translate(${ox.toFixed(2)}px, ${oy.toFixed(2)}px) rotate(${(2 * angle).toFixed(5)}rad)`, round: Math.min(1, 0.12 + far / wide * 0.75) * (1 - 0.55 * ease(i / FRAMES) ** 4), up: Math.sin(Math.PI * i / FRAMES) });
+  }
+  return list;
+}
 
 const stages = new WeakMap();
 /** Blättert um: change() setzt den neuen Inhalt. Vorwärts dreht sich die alte Seite weg, rückwärts legt sich die neue darüber. page: ein Teil der Seite oder die Seite selbst (.folio) */
@@ -68,45 +72,31 @@ export function turnPage(page, change, forward = true) {
   const flying = stages.get(page) ?? [];
   if (!page.offsetParent && getComputedStyle(page).position !== 'fixed' || !page.offsetWidth || document.hidden || document.documentElement.classList.contains('still')) { for (const one of [...flying]) one.end(); return change(); }
   if (flying.length && flying[0].forward !== forward || flying.length >= MOST) for (const one of [...flying]) one.end();   // andersherum oder zu schnell: Die alten liegen schon
-  const spread = Boolean(page.querySelector('.spread')), full = page.offsetWidth, high = page.offsetHeight, spine = spread ? full / 2 : 0, count = strips, WAY = wayOf(count), wide = (full - spine) / count;
+  const spread = Boolean(page.querySelector('.spread')), full = page.offsetWidth, high = page.offsetHeight, spine = spread ? full / 2 : 0, wide = full - spine, way = folds(wide, high);
   const started = performance.now(), old = print(page);
   change();
   const fresh = !forward || spread ? print(page) : null, front = forward ? old : fresh, back = spread ? (forward ? fresh : old) : null;
-  const stage = make('leaf', { left: `${page.offsetLeft}px`, top: `${page.offsetTop}px`, width: `${full}px`, height: `${high}px` }), root = make('strips', { left: `${spine}px` });
+  const stage = make('leaf', { left: `${page.offsetLeft}px`, top: `${page.offsetTop}px`, width: `${full}px`, height: `${high}px` }), half = { left: `${spine}px`, width: `${wide}px` };
   stage.ariaHidden = 'true';
   stage.inert = true;
-  // Was liegen bleibt, bis das Blatt darüber ist: bei der Doppelseite die andere Hälfte, beim Zurückblättern die alte Seite
-  if (spread || !forward) stage.append(make('rest', { left: forward ? 0 : `${spine}px`, width: `${full - spine}px` }, old.take(forward ? 0 : spine)));
-  const cast = make('cast', { left: `${spine}px`, width: `${full - spine}px` });
-  stage.append(cast, root);
   const moves = [], options = { duration: TIME, direction: forward ? 'normal' : 'reverse', fill: 'both' };
-  const play = (node, frames) => moves.push(node.animate(frames, options));
-  let place = root;
-  for (let k = 0; k < count; k++) {
-    const strip = make('strip', { left: k ? `${wide}px` : 0, width: `${wide}px` });
-    const sides = [make('side front', {}, front.take(spine + k * wide)), back ? make('side back', {}, back.take(spine - (k + 1) * wide)) : make('side back', { backgroundPosition: `${(k + 1) * wide}px 0` })];
-    for (const side of sides) for (const edge of ['near', 'far']) {   // die Schattierung läuft weich von Streifen zu Streifen
-      const shade = make(`gloom ${edge}`), at = edge === 'near' ? Math.max(0, k - 0.5) : Math.min(count - 1, k + 0.5);
-      side.append(shade);
-      play(shade, WAY.map((way) => ({ opacity: dim((way[Math.floor(at)] + way[Math.ceil(at)]) / 2) })));
-    }
-    // Ein einzelnes Blatt landet auf dem Rand des Buchs und verschwindet dort im Stapel
-    if (!spread) for (const side of sides) play(side, WAY.map((way, i) => ({ opacity: Math.max(0, Math.min(1, (FRAMES * 0.93 - i) / (FRAMES * 0.24))) })));
-    strip.append(...sides);
-    play(strip, WAY.map((way) => ({ transform: `rotateY(${-(way[k] - (k ? way[k - 1] : 0))}deg)` })));
-    place.append(strip);
-    place = strip;
-  }
-  play(cast, WAY.map((way, i) => {   // so weit reicht das Blatt gerade, dahinter liegt sein Schatten
-    const reach = way.reduce((sum, deg) => sum + Math.cos(deg * Math.PI / 180), 0) / count, side = spread || reach > 0 ? reach : 0;
-    return { transform: `scaleX(${Math.abs(side) < 0.02 ? 0.02 * (Math.sign(side) || 1) : side * 1.07})`, opacity: Math.min(1, Math.sin(Math.PI * i / FRAMES) * 1.5) };
-  }));
+  const play = (node, frame) => { moves.push(node.animate(way.map(frame), options)); return node; }, band = (name) => make(name, { top: `${-2 * high}px`, height: `${4 * high}px`, transformOrigin: `0 ${2 * high}px` });
+  const along = ([x, y], turn, size) => ({ transform: `translate(${x.toFixed(2)}px, ${y.toFixed(2)}px) rotate(${turn.toFixed(5)}rad) scaleX(${size.toFixed(3)})` });
+  // Was liegen bleibt, bis das Blatt darüber ist: bei der Doppelseite die andere Hälfte, beim Zurückblättern die alte Seite
+  if (spread || !forward) stage.append(make('rest', { left: forward ? 0 : `${spine}px`, width: `${wide}px` }, old.take(forward ? 0 : spine)));
+  // Darüber: der Schatten hinter der Falte, der Teil der Seite, der noch liegt, der Schatten des umgelegten Teils und er selbst mit seiner Wölbung
+  const behind = play(band('behind'), (f) => ({ ...along(f.at, f.angle, f.round), opacity: Math.min(1, f.up * 2.2) }));
+  const bend = play(band('bend'), (f) => along(f.within, Math.PI - f.angle, f.round)), sheet = back ? make('verso', {}, back.take(0)) : make('verso blank'), flap = make('turned', { left: `${spine}px`, width: `${wide}px` }, sheet);
+  sheet.append(bend);
+  play(sheet, (f) => ({ clipPath: f.flap }));
+  play(flap, (f) => ({ transform: f.lie }));
+  if (!spread) stage.style.overflow = 'hidden';   // ein einzelnes Blatt verschwindet links in der Bindung
+  const shadow = play(make('umbra', { width: `${wide}px` }), (f) => ({ transform: f.lie, opacity: Math.min(1, f.up * 1.8) }));
+  stage.append(make('rest', half, behind), play(make('rest', half, front.take(spine)), (f) => ({ clipPath: f.rest })), play(make('cast', half, shadow), (f) => ({ clipPath: f.rest })), flap);
   if (flying.length) flying[0].stage.before(stage); else page.after(stage);   // die frühere Seite liegt oben
   for (const one of new Set([old, fresh])) one?.settle(stage);
   const me = { stage, forward, end() { clearTimeout(me.timer); for (const move of moves) move.cancel(); stage.remove(); const all = stages.get(page); all.splice(all.indexOf(me), 1); } };
-  const took = performance.now() - started;
-  strips = Math.max(COARSE, Math.min(FINE, strips + (took > SLOW ? -2 : took < SLOW / 3 ? 1 : 0)));
-  stage.dataset.took = Math.round(took);
+  stage.dataset.took = Math.round(performance.now() - started);
   stages.set(page, flying);
   flying.push(me);
   moves.at(-1).onfinish = me.end;

@@ -3,10 +3,10 @@
 import * as T from '../vendor/three.js';
 import { rich, uniforms } from './shaders.js';
 
-export const PLANKTON_SECONDS = 52;
+export const PLANKTON_SECONDS = 96;
 const clamp = T.MathUtils.clamp, smooth = (x, a, b) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 /** [Sekunde, Ort x und z, Stärke]: Von hier läuft jede Welle los. Der Klang in audio.js schlägt zur selben Zeit an */
-const WAVES = [[16, -13, -9, 0.75], [22.5, 14, -6, 0.95], [29, -4, -17, 1.1], [35.5, 10, 9, 0.9]], RUN = 3.4;   // so viele Meter läuft sie in der Sekunde
+export const WAVES = [[16, -13, -9, 0.75], [23, 14, -6, 0.95], [30.5, -4, -17, 1.1], [39, 10, 9, 0.9], [47, -15, 3, 0.9], [55, 5, -15, 1.1], [63.5, -9, -12, 1.0], [71.5, 13, -3, 0.85]], RUN = 3.4;   // so viele Meter läuft sie in der Sekunde
 const ROOM = [30, 8.5, 26], SMALL = 2300, DUST = 11000, CHAINS = 13, LINKS = 26, NEAR = 44, TRAIL = 3800, LIFE = 2.6;
 
 const HEAD = /* glsl */`
@@ -118,10 +118,10 @@ export class Plankton {
     this.group.visible = here;
     if (!here) { if (this.t !== null) { this.t = null; uniforms.uBloom.value = 0; for (const w of tide) w.w = 0; this.trails.clear(); this.wake.geometry.attributes.aBorn.array.fill(-99); } return; }
     this.t = t;
-    const fill = this.fill.value = smooth(t, 4, 23) * smooth(t, 51, 37);
+    const fill = this.fill.value = smooth(t, 4, 23) * smooth(t, PLANKTON_SECONDS - 1, PLANKTON_SECONDS - 18);
     uniforms.uBloom.value = fill; uniforms.uTidePart.value = 1.7 * scale;
     this.lights.geometry.setDrawRange(0, NEAR + CHAINS * LINKS + Math.round(rich.on ? SMALL + DUST : SMALL * env.lush));   // schwache Rechner zeigen weniger, die Ketten bleiben
-    WAVES.forEach(([start, x, z, power], i) => { const age = t - start; tide[i].set(x * scale, z * scale, Math.max(0, age) * RUN * scale, age > 0 ? power * smooth(age, 0, 1.6) * smooth(age, 11, 6.5) : 0); });
+    tide.forEach((w, i) => { const [start, x, z, power] = WAVES.findLast(([at], n) => n % tide.length === i && (at <= t || n < tide.length)), age = t - start; w.set(x * scale, z * scale, Math.max(0, age) * RUN * scale, age > 0 ? power * smooth(age, 0, 1.6) * smooth(age, 11, 6.5) : 0); });
     drones.forEach(([x, y, z], i) => this.trace(`d${i}`, x, y, z, 34, 0.42, 0.055, 0.85));
     if (fill > 0.02) {
       const fish = env.fishMesh.instanceMatrix.array, all = env.fishCount, wide = 0.05;

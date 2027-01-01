@@ -60,6 +60,11 @@ await sleep(400); await shot('anker');
 const room = await ev(`[S.width, S.height, window.W.top()]`);
 T('Der Zettel liegt ganz im Bild und verdeckt die Schilder nicht', note && note.box.left >= 0 && note.box.right <= room[0] && note.box.bottom <= room[1] && note.box.top >= room[2], [note?.box, room]);
 T('Er steht dem Klicken nicht im Weg', await ev(`getComputedStyle(document.querySelector('#sight')).pointerEvents === 'none'`));
+// Liegt eine Meldung darüber, gilt das Zeigen der Meldung und nicht dem Ding dahinter (#326)
+await ev(`(() => { const t = document.querySelector('#toast'); t.dataset.was = t.style.cssText; t.hidden = false; t.textContent = 'x'; t.style.cssText += ';position:fixed;left:${Math.round(spot[0]) - 60}px;top:${Math.round(spot[1]) - 40}px;width:120px;height:80px;translate:none;transform:none'; })()`);
+await mouse('mouseMoved', spot[0] + 2, spot[1]); await sleep(300); await mouse('mouseMoved', ...spot);
+T('Unter einer Meldung erscheint kein Zettel', await until(async () => !(await card()), 3000), await card()); await sleep(900); T('… auch nicht nach einer Weile', !(await card()), await card());
+await ev(`(() => { const t = document.querySelector('#toast'); t.style.cssText = t.dataset.was; t.textContent = ''; t.hidden = true; })()`);
 const tileAt = () => ev(`(() => { for (let y = 200; y < S.height; y += 5) for (let x = 20; x < S.width; x += 5) { const c = S.cellAt(x, y); if (c && c.x === 2 && c.y === 2) return [x + 8, y + 5]; } })()`);
 await mouse('mouseMoved', ...(await tileAt()));
 T('Über einem Feld verschwindet er', await until(async () => !(await card()), 3000), await card());

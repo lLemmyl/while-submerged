@@ -91,7 +91,7 @@ T('Hinter dem Fenster sieht man die Welt', behind > 14, behind);
 await click('#ending .primary');
 await sleep(300);
 const facts = await ev(`[...document.querySelectorAll('.facts b')].filter((n) => !n.closest('.leaf')).map(n => n.textContent)`);
-T('fünf Zahlen, zuerst die gespielte Zeit', facts.length === 5 && facts.every(Boolean) && Number(facts[2]) === (one ? 145 : 178), facts);
+T('fünf Zahlen, zuerst die gespielte Zeit', facts.length === 5 && facts.every(Boolean) && Number(facts[2]) === (one ? 157 : 190), facts);
 T('gelernte Themen', (await ev(`document.querySelectorAll('.topics li').length`)) >= 11, await text('.topics'));
 await fits('Seite 2 passt');
 await shot('ending_2');

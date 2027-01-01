@@ -15,7 +15,7 @@ const at = (k, x, y, z) => { const a = angle(k), c = Math.cos(a), s = Math.sin(a
 /** Wohin man im Zimmer schaut: erst, zuletzt (x, y ab der Tür, z) */
 const VIEW = { commons: [[-0.55, 1.5, 0.85], [0.45, 1.8, 0.95]], pantry: [[0.55, 1.6, 0.85], [-0.45, 1.9, 1.05]], library: [[-0.60, 1.5, 1.25], [0.35, 1.7, 0.80]], lab: [[-0.45, 1.6, 0.95], [0.25, 1.5, 1.05]], cabin: [[0.60, 1.6, 0.85], [-0.45, 1.7, 0.68]] };
 /** Wie hell die Zimmer neben dem Mittelraum wirken: Die Augen gewöhnen sich an das kleinere Licht */
-const BRIGHT = { commons: 6.5, pantry: 3.6, library: 5.0, lab: 4.6, cabin: 3.2 }, EYES = [], LOOKS = [];
+const BRIGHT = { commons: 17, pantry: 6.5, library: 9.5, lab: 6.2, cabin: 3.6 }, EYES = [], LOOKS = [];
 {
   const e = (t, p) => EYES.push([t, p]), l = (t, p) => LOOKS.push([t, p]);
   e(0, [-0.30, 1.42, 0.05]); e(AT.eyes, [-0.26, 1.44, 0.02]); e(AT.dry, [-0.14, 1.44, 0]); e(AT.door + 0.5, [0.24, 1.36, 0]); e(AT.open - 0.4, [0.25, 1.34, 0]); e(AT.open + 0.9, [0.38, 1.24, 0]); e(AT.through, [0.74, 1.10, 0.01]); e(AT.through + 0.8, [1.20, 1.22, 0]); e(AT.hub - 0.3, [2.10, 1.16, 0]); e(AT.hub + 0.4, [2.55, 1.16, 0]); e(AT.hub + 1.1, [3.00, 1.42, 0.02]);
@@ -76,7 +76,7 @@ export class Visit extends Boarding {
       wet.value = name === 'dock' ? (t > AT.pump ? 1 - 0.3 * smooth(t, AT.dry, AT.dry + 10) : 0) * 1 : name === 'dockparts' ? 0.8 * Number(t > AT.pump) : 0;
     }
     if (this.garden) this.garden.visible = t > AT.hub - 1;
-    for (const [name, m] of Object.entries(this.people ?? {})) m.live.uPower.value = BRIGHT[name] ?? 1;
+    for (const [name, m] of Object.entries(this.people ?? {})) m.live.uPower.value = (BRIGHT[name] ?? 1) * (name === 'lab' ? 0.42 : 0.8);
     if (this.people?.lab) { const { live } = this.people.lab; live.uBreath.value = 0.0045; live.uNod.value.set(0.006 * wobble(t * 0.5, 41) + 0.010 * smooth(t, AT.rooms + 3 * STAY + 2.2, AT.rooms + 3 * STAY + 3.2), 0.003 * wobble(t * 0.6, 43), 0); }
     if (this.people?.cabin) this.people.cabin.live.uBreath.value = 0.0030;
     this.damp.value = t < AT.pump ? 0 : 1 - 0.7 * smooth(t, AT.dry, AT.end); this.look_(t, time, aspect, running); this.hands_(t, time, wheel);
@@ -91,7 +91,7 @@ export class Visit extends Boarding {
     c.fov = aspect >= 16 / 9 ? 72 : 2 * Math.atan(Math.tan(36 * Math.PI / 180) * Math.min(1.35, 16 / 9 / aspect)) * 180 / Math.PI; c.aspect = aspect; c.updateProjectionMatrix(); c.updateMatrixWorld();
     // Die Lampe an der Schulter braucht man hier nicht. Im Dock hängt eine über dir, ihr Licht färbt das Wasser und fällt auf deine Hände
     const dock = 1 - smooth(t, AT.through, AT.through + 1.2), room = ORDER.findIndex((_, i) => t > AT.rooms + i * STAY + 1.6 && t < AT.rooms + i * STAY + 3.7); s.uBeam.value = 0; s.uMurk.value.set(0.030, 0.118, 0.112);
-    const from = dock > 0.5 ? V(0.02, 2.06, 0) : room >= 0 ? V(...at(room + 1, 0.1, 0.6, 1.75)) : t > AT.ladder + 1 ? V(HUB - 0.2, 4.0, 0.1) : V(HUB - 0.1, 2.2, 0.05), aim = c.position.clone().add(V(0, -0.7, 0)); torch.map = null; torch.color.set(t > AT.ladder + 1 ? '#f4ffe0' : '#ffdcae'); torch.angle = 1.15; torch.penumbra = 0.9; torch.position.copy(from); torch.target.position.copy(aim); torch.target.updateMatrixWorld(); torch.intensity = dock > 0.5 ? 1.7 : lerp(1.8, 0.7, smooth(t, AT.ladder + 1.5, AT.ladder + 3.4));
+    const from = dock > 0.5 ? V(0.02, 2.06, 0) : room >= 0 ? V(...at(room + 1, 0.1, 0.6, 1.75)) : t > AT.ladder + 1 ? V(HUB - 0.2, 4.0, 0.1) : V(HUB - 0.1, 2.2, 0.05), aim = c.position.clone().add(V(0, -0.7, 0)); if (torch.map) { torch.map.dispose(); torch.map = null; } torch.color.set(t > AT.ladder + 1 ? '#f4ffe0' : '#ffdcae'); torch.angle = 1.15; torch.penumbra = 0.9; torch.position.copy(from); torch.target.position.copy(aim); torch.target.updateMatrixWorld(); torch.intensity = dock > 0.5 ? 1.7 : lerp(1.8, 0.7, smooth(t, AT.ladder + 1.5, AT.ladder + 3.4));
     this.bounce.color.set('#d8b58c'); this.bounce.position.copy(c.position).add(V(0, 0.5, 0)).addScaledVector(V(0, 0, 1).applyQuaternion(c.quaternion), 0.5); this.bounce.intensity = 0.35; this.fill.intensity = 0.12; this.spark.intensity = 0; s.uTorch.value.copy(torch.position); s.uWay.value.set(0, -1, 0);
   }
 

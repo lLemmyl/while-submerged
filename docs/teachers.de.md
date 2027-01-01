@@ -14,7 +14,7 @@ programmiert haben.
 |---|---|
 | **Vorwissen** | keins, nur Lesen und Tippen |
 | **Sprache** | Deutsch oder Englisch, jederzeit umschaltbar |
-| **Umfang** | 184 kleine Missionen in 24 Abschnitten, dazu 28 Rätsel zum Lesen von Code und 14 kleine Projekte |
+| **Umfang** | 190 kleine Missionen in 24 Abschnitten, dazu 28 Rätsel zum Lesen von Code und 14 kleine Projekte |
 | **Arbeitsweise** | alle in ihrem eigenen Tempo, allein oder zu zweit an einem Computer |
 | **Kosten** | kostenlos, ohne Konto, ohne Werbung |
 | **Geräte** | Computer mit Windows 10 oder 11 (64 Bit), beim Spielen ist kein Internet nötig |
@@ -32,15 +32,15 @@ Die Abschnitte bauen in dieser Reihenfolge aufeinander auf. Im Spiel heißen sie
 | Losfahren | 5 | Bewegen, erst in Worten planen, Verschwendung finden |
 | Mitdenken | 11 | `if` und `else`, wahr und falsch, Variablen, Werte in Texte einsetzen, Rechnen |
 | Erz fördern | 11 | Vergleiche, `and`, `or`, `while` mit Bedingung, verschachtelte Blöcke |
-| Eigene Befehle | 11 | Funktionen mit `def`, `not`, `break`, längere Programme planen, Fehler suchen |
-| Kristalle züchten | 6 | `!=`, `pass`, vor dem Bauen rechnen |
-| Das ganze Gebiet | 15 | `range()`, Koordinaten, Parameter, verschachtelte Schleifen, Rest mit `%`, `elif` |
+| Eigene Befehle | 15 | Funktionen mit `def`, `not`, `break`, längere Programme planen, Fehler suchen |
+| Kristalle züchten | 7 | `!=`, `pass`, vor dem Bauen rechnen |
+| Das ganze Gebiet | 16 | `range()`, Koordinaten, Parameter, verschachtelte Schleifen, Rest mit `%`, `elif` |
 | Dein großes Programm | 4 | kleine Befehle zu einem Programm zusammensetzen |
-| Funkrätsel | 16 | Listen, `return`, `None`, mit Beispielen ausprobieren, Code aufräumen |
+| Funkrätsel | 17 | Listen, `return`, `None`, mit Beispielen ausprobieren, Code aufräumen |
 | Wracks suchen | 5 | aus Entfernungen eine Position finden |
-| Vorausplanen | 13 | Wörterbücher (Dictionaries), Listen durchgehen, erste Rekursion |
+| Vorausplanen | 16 | Wörterbücher (Dictionaries), Listen durchgehen, erste Rekursion |
 | Die Flotte | 3 | mehrere Drohnen gleichzeitig, Arbeit gerecht aufteilen |
-| Schwere Rätsel | 8 | `sorted()`, Zugriff über die Platznummer, Texte durchgehen, Caesar-Verschlüsselung |
+| Schwere Rätsel | 10 | `sorted()`, Zugriff über die Platznummer, Texte durchgehen, Caesar-Verschlüsselung |
 | Texte zerlegen | 8 | Ausschnitte, `split()`, `join()`, `int()`, `try` und `except` |
 | Noch schwerere Rätsel | 7 | Primzahlen, Klammern prüfen, Aufgaben zerlegen |
 | Listen im Griff | 12 | `enumerate()`, `zip()`, Listen in einer Zeile, Mengen, nach einer Regel sortieren |

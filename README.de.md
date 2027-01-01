@@ -8,7 +8,7 @@ in Kapitel 2 zurück in die Tiefe, um eine Tiefseestation zu bauen.
 
 <picture><source type="image/avif" srcset="docs/play-de.avif"><img src="docs/play-de.webp" width="960" alt="Kurzer Film: eine erste Schleife tippen, eine Drohne fährt das ganze Gebiet ab, später arbeitet eine ganze Flotte"></picture>
 
-- **Für Leute, die noch nie programmiert haben.** 184 kleine Missionen, jede mit höchstens einer neuen Sache, und alles wird vorher erklärt.
+- **Für Leute, die noch nie programmiert haben.** 190 kleine Missionen, jede mit höchstens einer neuen Sache, und alles wird vorher erklärt.
 - **Mit einer Geschichte:** Du suchst ein U-Boot, das vor sechzig Jahren in einem Sturm verschwand. Genau daneben fällt deinem eigenen Boot der Strom aus. Ein
   kurzer Film zeigt, wie alles begann. Wer nur programmieren will, schaltet die Geschichte ab.
 - **Echtes Python**, keine ausgedachte Sprache. Was du lernst, kannst du überall benutzen. Programme ohne Drohne speicherst du als Datei, und sie laufen auch ohne das Spiel.

@@ -8,7 +8,7 @@ const [, , lang = 'de', part = '1', size = '1366x768'] = process.argv;
 const { data, say, bad, command, ev, api, click, type, shot, close } = await open({
   name: `hints_${lang}_${part}`,
   lang,
-  mission: { 1: 'either', 2: 'thermometer', 3: 'both', 4: 'drill_field', 5: 'tune_to' }[part],
+  mission: { 1: 'either', 2: 'thermometer', 3: 'both', 4: 'buoy_row', 5: 'tune_to' }[part],
   speed: '4',
   size,
   minutes: 5,

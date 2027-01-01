@@ -68,8 +68,8 @@ svg.solid { fill: currentColor; stroke: none; }
 .call { animation: call 1.5s ease-in-out infinite; }
 @keyframes call { 50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--sun) 28%, transparent), 0 0 30px color-mix(in srgb, var(--sun) 75%, transparent); } }
 /* Kein Programm läuft: Die Zeit im Meer steht */
-#clock { position: fixed; z-index: 4; bottom: var(--gap); left: calc((100vw - var(--panel)) / 2); translate: -50% 0; width: max-content; max-width: calc(100vw - var(--panel) - 2 * var(--gap)); min-height: 40px; display: flex; align-items: center; gap: 9px; padding: 7px 14px; border-radius: 10px; background: rgba(3, 20, 29, .78); color: var(--muted); font-size: calc(14px * var(--type)); text-align: left; animation: tour .6s ease-out; } #clock[hidden] { display: none; }
-#clock svg { flex: none; width: 17px; height: 17px; fill: none; stroke: var(--sun); stroke-width: 1.6; } #clock:hover { color: var(--text); }
+#clock, #to-field { position: fixed; z-index: 4; bottom: var(--gap); left: calc((100vw - var(--panel)) / 2); translate: -50% 0; width: max-content; max-width: calc(100vw - var(--panel) - 2 * var(--gap)); min-height: 40px; display: flex; align-items: center; gap: 9px; padding: 7px 14px; border-radius: 10px; background: rgba(3, 20, 29, .78); color: var(--muted); font-size: calc(14px * var(--type)); text-align: left; animation: tour .6s ease-out; } #clock[hidden], #to-field[hidden] { display: none; }
+#clock svg, #to-field svg { flex: none; width: 17px; height: 17px; fill: none; stroke: var(--sun); stroke-width: 1.6; } #clock:hover, #to-field:hover { color: var(--text); }
 /* Ereignis im Meer. Der Strich unten zeigt, wie lange es noch da ist */
 #sea { position: fixed; left: var(--gap); z-index: 4; min-height: 40px; max-width: calc(100vw - var(--panel) - 2 * var(--gap)); display: flex; align-items: center; gap: 9px; padding: 7px 14px 9px; overflow: hidden; border: 1px solid var(--edge-strong); border-radius: 10px; background: rgba(3, 20, 29, .86); font-size: calc(14px * var(--type)); font-weight: 600; text-align: left; } #sea[hidden] { display: none; }
 #sea i { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--sun); box-shadow: 0 0 10px var(--sun); } #sea::after { content: ''; position: absolute; left: 0; bottom: 0; width: 100%; height: 3px; background: var(--sun); transform-origin: left; transform: scaleX(var(--left, 1)); transition: transform .3s linear; }
@@ -413,7 +413,7 @@ body.wide #world { width: 100vw; }
 #panel { transition: transform .75s cubic-bezier(.3, .8, .25, 1); }
 #resources, #sea, #floaters, #tip, #sight { transition: opacity .5s; }
 :is(.menu, .photo, .ending) #panel { transform: translateX(calc(100% + 60px)); }
-:is(.menu, .photo, .ending) :is(#resources, #sea, #floaters, #tip) { opacity: 0; } :is(.menu, .photo, .ending) #sea { visibility: hidden; } .ending #toast { visibility: hidden; }
+:is(.menu, .photo, .ending) :is(#resources, #sea, #stores, #floaters, #tip) { opacity: 0; } :is(.menu, .photo, .ending) :is(#sea, #stores) { visibility: hidden; } .ending #toast { visibility: hidden; }
 #start { position: fixed; z-index: 12; inset: 0; display: flex; flex-direction: column; justify-content: center; padding: 0 0 4vh clamp(36px, 8vw, 150px); pointer-events: none; opacity: 0; visibility: hidden; transform: translateX(-30px); transition: opacity .6s, transform .6s, visibility 0s .6s; background: linear-gradient(90deg, rgba(1, 12, 19, .82), rgba(1, 12, 19, .35) 38%, transparent 62%); }
 .menu #start { opacity: 1; visibility: visible; transform: none; transition: opacity 1.4s .3s, transform 1.4s .3s cubic-bezier(.2, .8, .2, 1); }
 #start h1 { margin: 0; font: 600 clamp(52px, 7.6vw, 124px)/.92 var(--display); letter-spacing: -.02em; text-shadow: 0 0 70px color-mix(in srgb, var(--glow) 50%, transparent), 0 6px 34px #00141c; }

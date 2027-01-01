@@ -88,7 +88,7 @@ export class Boarding {
         Object.assign(shader.uniforms, this.shared, { uWet: wet, ...(peaks.length && { uPower: power }) }, Object.fromEntries(light.map((t, i) => [`tLit${i}`, { value: t }]))); this.soak(shader);
         shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${peaks.length ? `uniform float uPower[${peaks.length}];` : ''} ${peaks.map((_, i) => `uniform sampler2D tLit${i};`).join(' ')}`)
           .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.a = textureLod(map, vMapUv, 0.0).a;')   // in den kleinen Bildstufen verschwimmt der leere Rand herein, schmale Kanten bekämen Zacken
-          .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${peaks.map((peak, i) => `{ float p_ = uPower[${i}]; if (p_ > 0.0) totalEmissiveRadiance += pow(texture2D(tLit${i}, vMapUv).rgb, vec3(2.4)) * ${peak.toFixed(4)} * p_ * ${name === 'lock' ? '(0.55 + 3.4 * texture2D(tCaustic, vPlace.xz * 0.55 + vPlace.y * vec2(0.13, 0.09) + uTime * 0.012).r)' : 'vec3(1.0, pow(p_, 0.30), pow(p_, 0.75))'}; }`).join('\n')}`);
+          .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${peaks.map((peak, i) => `{ float p_ = uPower[${i}]; if (p_ > 0.0) totalEmissiveRadiance += pow(texture2D(tLit${i}, vMapUv).rgb, vec3(2.4)) * ${peak.toFixed(4)} * p_ * ${name === 'lock' ? '(0.55 + 3.4 * texture2D(tCaustic, vPlace.xz * 0.55 + vPlace.y * vec2(0.13, 0.09) + uTime * 0.012).r)' : '(p_ > 1.0 ? vec3(0.94, 1.12, 1.35) : vec3(1.0, pow(p_, 0.30), pow(p_, 0.75)))'}; }`).join('\n')}`);
       };
       m.customProgramCacheKey = () => `boarding ${name === 'lock'} ${peaks}`;
       const group = new T.Group(); this.skins[name] = { material: m, power: power.value, wet, group, textures: [map, normal, stuff, ...light] };
@@ -303,5 +303,5 @@ export class Boarding {
   }
 
   compile() { return this.renderer.compileAsync(this.scene, this.camera); }
-  done() { for (const name of Object.keys(this.skins)) this.drop(name); this.scene.traverse((o) => { o.geometry?.dispose(); o.material?.dispose?.(); }); this.torch.map.dispose(); this.twin.target.dispose(); this.clear.dispose(); this.torch.shadow.dispose(); }
+  done() { for (const name of Object.keys(this.skins)) this.drop(name); this.scene.traverse((o) => { o.geometry?.dispose(); o.material?.dispose?.(); }); this.torch.map?.dispose(); this.twin.target.dispose(); this.clear.dispose(); this.torch.shadow.dispose(); }
 }

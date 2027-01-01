@@ -676,8 +676,7 @@ class MissionTests(CodeCase):
             "for i in range(3):\n    collect()", "while True\n    collect()", "def los():\n    while True:\n        collect()"],
         "Fahr los": ["while True:\n    collect()", "move(North)\nwhile True:\n    collect()"],
         "Fördere Erz": ["build(Thing.DRILL)\ncollect()"],
-        "Fahr das ganze Gebiet ab": ["while True:\n    move(North)",
-                                     "def tour():\n    while True: move(North)"],
+        "Fahr das ganze Gebiet ab": ["def tour():\n    while True: move(North)"],
     }
 
     @staticmethod
@@ -3127,7 +3126,7 @@ class ServerTests(unittest.TestCase):
         """Und keiner zu früh: einen Schritt davor fehlt er noch."""
         from game import feats, projects, puzzles, riddles
         smart = [m.key for m in missions.MISSIONS if m.challenge]
-        self.assertEqual(len(smart), 29)
+        self.assertEqual(len(smart), 33)
 
         def missions_left(world, n):   # n Köpfchen-Missionen geschafft, alle anderen übersprungen
             world.mission = len(missions.MISSIONS)
@@ -4578,7 +4577,7 @@ class OtherWaysTests(CodeCase):
         known = set()
         for mission in missions.MISSIONS:
             with self.subTest(mission.key):
-                self.assertLessEqual(set(mission.forms) - known - missions.LOOSE, set(mission.insist))
+                self.assertLessEqual(set(mission.forms) - known, set(mission.insist))
                 self.assertLessEqual(set(mission.insist), set(mission.forms))
             known |= set(mission.forms)
         by_key = {m.key: m for m in missions.MISSIONS}

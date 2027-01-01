@@ -5,7 +5,7 @@ import path from 'node:path';
 import { open, sleep, until } from './browser.mjs';
 
 const lang = process.argv[2] ?? 'de', size = process.argv[3] ?? '1400x850', german = lang === 'de', only = process.argv[4];
-const { say, bad, ev, click, shot, api, close, data } = await open({ name: `developer_${lang}_${size}${only ? `_${only}` : ''}`, lang, mission: 'size', speed: '4', size, minutes: 9 });
+const { say, bad, ev, click, shot, api, close, data } = await open({ name: `developer_${lang}_${size}${only ? `_${only}` : ''}`, lang, mission: 'size', speed: '4', size, minutes: 14 });
 const T = (name, okay, info = '') => (okay ? say('ok', name) : bad(name, '>>', JSON.stringify(info)));
 const text = (selector) => ev(`document.querySelector(${JSON.stringify(selector)})?.innerText ?? ''`);
 const save = () => JSON.parse(fs.readFileSync(path.join(data, 'save.json'), 'utf8'));
@@ -23,9 +23,9 @@ const press = async (label) => {
     const b = [...document.querySelectorAll('#dev button')].find((b) => b.textContent === ${JSON.stringify(label)}); b.closest('details')?.setAttribute('open', ''); b.dataset.now = 1; })()`);
   return tap('#dev [data-now]');
 };
-/** Das Ende läuft: überspringen, bis man wieder im Spiel ist */
-const over = async () => {
-  for (let n = 0; n < (process.env.NO_GPU ? 500 : 200) && await ev(`document.body.classList.contains('ending')`); n++) { await ev(`document.querySelector('#ending .close')?.click()`); await sleep(500); }
+/** Wartet, bis das Ende vorbei ist. quick: den Film überspringen, sonst läuft er einmal ganz durch */
+const over = async (quick = false) => {
+  for (const end = Date.now() + (process.env.NO_GPU ? 400000 : 240000); Date.now() < end && await ev(`document.body.classList.contains('ending')`);) { await ev(`document.querySelector('#ending .close')?.click()`); if (quick) await ev(`document.querySelector('#skip').checkVisibility() && document.querySelector('#skip').click()`); await sleep(500); }
   return !(await ev(`document.body.classList.contains('ending')`));
 };
 const quiet = async () => { await sleep(500); await calm(); await sleep(200); };
@@ -111,7 +111,7 @@ if (only !== 'jump') {
       T(`${label}: Ende läuft`, await until(() => ev(`document.body.classList.contains('ending')`), 5000));
       await sleep(2500);
       await shot(`ende_${i}`);
-      T(`${label}: Ende hört auf`, await over());
+      T(`${label}: Ende hört auf`, await over(true));
     } else if (label === (german ? 'Anfang' : 'Opening')) {
       T(`${label}: Film läuft`, await until(() => ev(`!document.querySelector('#prologue').hidden`), 5000));
       await ev(`document.querySelector('#skip').click()`);

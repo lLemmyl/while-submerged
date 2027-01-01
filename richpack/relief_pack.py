@@ -3,7 +3,7 @@ py -3.11 relief_pack.py ORDNER ZIEL [NAME,NAME] [klein]    klein: halbes Bild un
 import json, os, sys, numpy as np
 from PIL import Image
 D, OUT = sys.argv[1:3]; WHICH = sys.argv[3].split(',') if len(sys.argv) > 3 else ['lab', 'cabin', 'window']; SMALL = 'klein' in sys.argv[4:]
-def half(a): return a.reshape(a.shape[0] // 2, 2, a.shape[1] // 2, 2, a.shape[2]).mean((1, 3))
+def half(a): a = a[:a.shape[0] // 2 * 2, :a.shape[1] // 2 * 2]; return a.reshape(a.shape[0] // 2, 2, a.shape[1] // 2, 2, a.shape[2]).mean((1, 3))
 def spread(a, w):
     """Füllt Leeres mit dem, was daneben steht: immer halb so groß, dann zurück"""
     if min(a.shape[:2]) < 2 or a.shape[0] % 2 or a.shape[1] % 2: m = (a * w).sum((0, 1)) / max(w.sum(), 1e-6); return np.where(w > 0, a, m)
@@ -12,7 +12,7 @@ path = f'{OUT}/move.json'; index = json.load(open(path)) if os.path.exists(path)
 for name in WHICH:
     STEP = (8 if name == 'window' else 16) if SMALL else 4; REACH = 1 if SMALL else 2
     if not os.path.exists(f'{D}/{name}.npz'): print('fehlt', name); continue
-    z = np.load(f'{D}/{name}.npz'); c = z['color'].astype(np.float32); d = z['depth'].astype(np.float32)[..., None]; a = np.clip(c[..., 3:], 0, 1); H, W = a.shape[:2]; rgb = np.maximum(c[..., :3], 0) / np.maximum(a, 1e-3); rgb = spread(rgb, (a > 0.6).astype(np.float32)); top = float(np.percentile(rgb[a[..., 0] > 0.6].max(-1), 99.8))
+    z = np.load(f'{D}/{name}.npz'); c = z['color'].astype(np.float32); d = z['depth'].astype(np.float32)[..., None]; a = np.clip(c[..., 3:], 0, 1); H, W = a.shape[:2]; rgb = np.maximum(c[..., :3], 0) / np.maximum(a, 1e-3); rgb = spread(rgb, (a > 0.6).astype(np.float32)); lit = rgb[a[..., 0] > 0.6].max(-1); top = float(min(np.percentile(lit, 99.8), 7 * np.percentile(lit, 90)))   # ein Glanzlicht darf den Rest nicht in grobe Stufen drücken
     im = np.concatenate([np.clip(rgb / top, 0, 1) ** (1 / 2.4), a], -1); im = half(im) if SMALL else im; Image.fromarray((im * 255 + 0.5).astype(np.uint8)).save(f'{OUT}/relief-{name}.webp', quality=80 if SMALL else 92, method=5, exact=True)
     full = spread(d, ((d > 0) & (a > 0.5)).astype(np.float32)); gh, gw = H // STEP + 1, W // STEP + 1; ys, xs = np.minimum(np.arange(gh) * STEP, H - 1), np.minimum(np.arange(gw) * STEP, W - 1); g = full[ys][:, xs, 0]
     use = np.zeros((gh - 1, gw - 1), bool); cover = a[..., 0] > 0.004

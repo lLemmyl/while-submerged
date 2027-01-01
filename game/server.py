@@ -638,6 +638,8 @@ class Game:
         world, slot, found = self.lab_world if self.training else self.world, self.farm, None if self.training else self.farm_files
         if self.lab_code and not self.lab_code.broken and not mission.missing(self.lab_code):
             slot, found = self.lab, (practice.file_name(mission), self.lab_files)
+        if found and not any(line.strip() and not line.strip().startswith("#") for line in found[1].get(found[0], "").splitlines()):
+            found = None   # noch nichts geschrieben: Da ist auch nichts „fast geschafft“
         if found is None:
             self.examiner.forget()
             world.proven.discard(mission.key)
@@ -1442,6 +1444,7 @@ class Game:
                 # Richtig getippt, aber noch nicht gestartet und zugesehen
                 "ready": bool(focus and focus.trial and focus.key in tried.proven and focus.key not in tried.shown),
                 "training": {"index": numbers[self.training.key], "done": self.trained, "field": self.on_field} if self.training else None,
+                "aboard": {k: int(v) for k, v in world.items.items() if v >= 1} if self.on_field else None,   # die Anzeigen zählen dann den Vorrat des Übungsfelds
                 "jump": {"to": world.jump["to"], "far": headstart.too_far(world)} if world.jump else None,
                 "refresh": numbers[offer.key] if offer else None, "skipped": sorted(numbers[k] for k in world.skipped if k in numbers),
                 "earned": list(world.record.earned), "stars": dict(world.record.stars), "riddles": sorted(world.riddles), "projects": sorted(world.projects), "free": freeplay.view(world), "sea": sea.view(shown, clock),

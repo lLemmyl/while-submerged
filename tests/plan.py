@@ -30,7 +30,7 @@ AFFECTS = {
     "systems": rf"{APP}|tests/test_game\.py|tests/clicks/window\.py",
 }
 SIZES = {"de": "1400x850", "en": "960x600"}
-FIRST = (0, 29, 58, 87, 116, 145)   # ab 0 gezählt, der letzte Teil spielt bis zum Ende
+FIRST = (0, 32, 64, 96, 128, 160)   # ab 0 gezählt, der letzte Teil spielt bis zum Ende
 
 
 def parts():
@@ -38,7 +38,7 @@ def parts():
     yield "rules", "rules", "Game rules", {}
     for lang in SIZES:
         for first in FIRST:
-            yield "missions", "missions", f"Missions {first}+ ({lang})", {"first": first, "count": 999 if first == FIRST[-1] else 29, "size": SIZES[lang], "lang": lang}
+            yield "missions", "missions", f"Missions {first}+ ({lang})", {"first": first, "count": 999 if first == FIRST[-1] else 32, "size": SIZES[lang], "lang": lang}
     for lang in SIZES:
         for part in ("features", "hints", "safety", "extras", "views", "projects", "story"):
             yield "features", part, f"{part.capitalize()} ({lang})", {"part": part, "lang": lang}

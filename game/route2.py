@@ -440,7 +440,7 @@ MISSIONS = [
         [("def column():", "Dein Befehl für eine Spalte.", "Your command for a column."), ("while True:", "Das eigentliche Programm. Es ist kurz, weil der Befehl die Arbeit macht.",
           "The actual program. It is short because the command does the work."),
          ("if not move(East):", "Nächste Spalte. Am rechten Rand geht es zurück nach links.", "Next column. At the right edge it goes back to the left.")],
-        DEFINING, names=("move", "collect"), forms=("endless",)),
+        DEFINING, names=("move",), forms=("endless",)),
     Mission(
         "limit",
         ("Kauf nur bis zu einer Stufe", "Buy only up to a level"),

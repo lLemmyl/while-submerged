@@ -339,8 +339,8 @@ if (PART === 3) {
     document.querySelectorAll('#handbook nav button')[${n - 1}].click();   // im selben Zug, sonst ist die Seite auf langsamen Rechnern schon umgeblättert
     const flying = document.getAnimations().filter((a) => a.effect.target.closest?.('.leaf'));
     for (const a of flying) { a.pause(); a.currentTime = 330; }
-    const strips = [...document.querySelectorAll('.leaf .strip')], page = document.querySelector('#handbook .folio').getBoundingClientRect(), edge = strips.at(-1).getBoundingClientRect();
-    const whole = strips.length >= 6 && document.querySelector('.leaf').offsetHeight === Math.round(page.height), lifted = edge.right < page.right - page.width * 0.15;
+    const turned = document.querySelectorAll('.leaf .turned'), page = document.querySelector('#handbook .folio').getBoundingClientRect();
+    const whole = turned.length === 1 && document.querySelector('.leaf').offsetHeight === Math.round(page.height), lifted = turned[0].getBoundingClientRect().left < page.right - page.width * 0.15;
     for (const a of flying) a.play();
     return whole && lifted;
   })()`));

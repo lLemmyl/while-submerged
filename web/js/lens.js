@@ -5,7 +5,7 @@ import { around, height } from './environment.js';
 import { props } from './sights.js';
 
 const clamp = T.MathUtils.clamp, damp = T.MathUtils.damp, V = (...p) => new T.Vector3(...p);
-const CLOSE = 4.6, FAR = 1.8, ROOM = 0.24, FLOOR = 0.13;   // so nah kommt man an ein Feld heran, so weit weg, so viel Abstand bleibt zu allem, Höhe der Felder
+const CLOSE = 3.6, NEAR = 1.5, FAR = 1.8, ROOM = 0.24, FLOOR = 0.13;   // so nah kommt man an ein Feld heran, so nah an alles andere, so weit weg, so viel Abstand bleibt zu allem, Höhe der Felder
 const ray = new T.Raycaster(), a = V(), b = V(), c = V(), side = V(), up = V();
 const KEYS = { KeyW: [0, 0, 1], ArrowUp: [0, 0, 1], KeyS: [0, 0, -1], ArrowDown: [0, 0, -1], KeyA: [-1, 0, 0], ArrowLeft: [-1, 0, 0], KeyD: [1, 0, 0], ArrowRight: [1, 0, 0], KeyE: [0, 1, 0], PageUp: [0, 1, 0], KeyQ: [0, -1, 0], PageDown: [0, -1, 0] };
 const FEELERS = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1], [1, 0, 1], [-1, 0, 1], [1, 0, -1], [-1, 0, -1]].map((d) => V(...d).normalize());
@@ -43,7 +43,7 @@ export class Lens {
       }
       orbit.own = true;
       orbit.goalYaw = drag.yaw - (e.clientX - drag.x) * 0.006;
-      orbit.goalPitch = clamp(drag.pitch + (e.clientY - drag.y) * 0.005, this.photo ? -0.55 : 0.28, 1.45);
+      orbit.goalPitch = clamp(drag.pitch + (e.clientY - drag.y) * 0.005, this.low, 1.45);
     });
     const stop = (e) => { fingers.delete(e.pointerId); if (drag?.slide || pinch) this.hold = null; drag = pinch = null; };
     canvas.addEventListener('pointerup', stop);
@@ -71,6 +71,13 @@ export class Lens {
 
   get photo() { return this.scene.mode === 'photo'; }
 
+  /** So flach darf man schauen. Im Spiel von weitem nur von oben, aus der Nähe fast waagerecht */
+  get low() { return this.photo ? -0.55 : 0.28 - 0.2 * clamp((0.8 - this.scene.orbit.goalZoom) / 0.4, 0, 1); }
+
+  /** Ob der Blick im Spiel das Feld verlassen hat. Dann gilt wie im Fotomodus: nicht durch Dinge hindurch, siehe clear() */
+  get out() { const half = this.half + 0.4, { aim } = this; return !this.photo && (Math.abs(aim.x) > half || Math.abs(aim.z) > half || aim.y > 0.5); }
+  get half() { return (this.scene.state?.size ?? 3) / 2; }
+
   /** Zurück auf Anfang: im Spiel in die Mitte des Felds */
   home() { this.hold = null; this.goal.set(0, 0, 0); }
 
@@ -81,9 +88,9 @@ export class Lens {
   under(x, y) { const w = this.way(x, y, a), t = (FLOOR - this.scene.camera.position.y) / w.y; return t > 0 && t < 150 ? this.scene.camera.position.clone().addScaledVector(w, t) : null; }
 
   /** Im Spiel hält man damit einen Punkt des Felds fest: Er bleibt unter der Maus oder zwischen den Fingern, siehe follow() */
-  grip(x, y, drag = false) { const at = this.photo ? null : this.under(x, y); this.hold = at && { x, y, at, drag, t: performance.now() }; }
+  grip(x, y, drag = false) { const at = this.photo ? null : this.under(x, y); this.hold = at && { x, y, at, drag, t: performance.now(), zoom: this.scene.orbit.zoom, high: this.aim.y }; }
 
-  nudge(x, z) { const step = this.scene.distance * this.scene.orbit.goalZoom * 0.13; this.hold = null; a.set(x * step, 0, z * step).applyAxisAngle(b.set(0, 1, 0), this.scene.orbit.yaw); this.goal.copy(this.aim).add(a); }
+  nudge(x, z) { const step = this.scene.distance * this.scene.orbit.goalZoom * 0.13; this.hold = null; a.set(x * step, 0, z * step).applyAxisAngle(b.set(0, 1, 0), this.scene.orbit.yaw); this.goal.add(a); }
 
   /** by < 1: näher heran, und zwar an das, was bei x, y zu sehen ist */
   zoom(by, x, y, grip = true) {
@@ -96,16 +103,24 @@ export class Lens {
       return;
     }
     if (grip && (!this.hold || Math.hypot(this.hold.x - x, this.hold.y - y) > 3)) this.grip(x, y);
+    const inside = !grip || this.hold && Math.abs(this.hold.at.x) <= this.half && Math.abs(this.hold.at.z) <= this.half, least = Math.min(0.45, (inside ? CLOSE : NEAR) / Math.max(1, scene.distance)), from = orbit.goalZoom;
+    orbit.goalZoom = clamp(from * by, Math.min(from, least), FAR);
+    if (!inside) {   // neben dem Feld geht es auf das zu, worauf man zeigt: ein Boot, ein Tier, der Grund
+      this.hold = null;
+      this.things = props(scene).flatMap(([, meshes]) => meshes);
+      const hit = this.touch(x, y);
+      if (this.felt.hit) this.goal.sub(hit).multiplyScalar(orbit.goalZoom / from).add(hit);
+      return;
+    }
     if (this.hold) this.hold.t = performance.now();
-    orbit.goalZoom = clamp(orbit.goalZoom * by, Math.min(0.45, CLOSE / Math.max(1, scene.distance)), FAR);
   }
 
   /** Was im Fotomodus an dieser Stelle liegt: ein Ding, ein Feld oder der Boden */
   touch(x, y) {
     const now = performance.now(), { camera } = this.scene;
     if (this.felt && now - this.felt.t < 500 && Math.hypot(x - this.felt.x, y - this.felt.y) < 4) { this.felt.t = now; return this.felt.at; }
-    const way = this.way(x, y, V()), at = camera.position.clone().addScaledVector(way, this.reach(camera.position, way, Math.max(26, this.scene.far * 1.8)));
-    this.felt = { t: now, x, y, at };
+    const way = this.way(x, y, V()), most = Math.max(26, (this.photo ? this.scene.far : this.scene.distance) * 1.8), far = this.reach(camera.position, way, most), at = camera.position.clone().addScaledVector(way, far);
+    this.felt = { t: now, x, y, at, hit: far < most };
     return at;
   }
 
@@ -143,13 +158,18 @@ export class Lens {
     for (const axis of ['x', 'y', 'z']) look[axis] = damp(look[axis], this.goal[axis], 9, dt);
   }
 
-  /** Wie weit man den Blick auf das Feld verschieben darf: ohne Zoom gar nicht, ganz nah bis zum Rand */
-  get room() { return (this.scene.span / 2) * clamp((1 - this.scene.orbit.zoom) * 2.4, 0, 1); }
-  limit(p) { const r = this.room; return p.set(clamp(p.x, -r, r), 0, clamp(p.z, -r, r)); }
+  /** Wie weit man den Blick verschieben darf: überall hin, wo es etwas zu sehen gibt. Geht man weiter weg, kommt das Feld von selbst wieder in die Mitte */
+  limit(p) {
+    const r = clamp((1.35 - this.scene.orbit.zoom) / 0.6, 0, 1), k = this.scene.environment.group.scale.x, { half } = this, wide = Math.max(9.5 * k, half) * r;
+    return p.set(clamp(p.x, -wide, wide), clamp(p.y, 0, 5.5 * k * r), clamp(p.z, -13 * k * r, (half + 2 * k) * r));
+  }
 
   /** Im Spiel, vor jedem Bild: Der Blick folgt dahin, wohin er verschoben wurde. target: worauf die Kamera schaut */
   drift(dt, target) {
-    if (!this.hold) { this.limit(this.goal); for (const axis of ['x', 'z']) this.aim[axis] = damp(this.aim[axis], this.goal[axis], 9, dt); }
+    const { orbit } = this.scene, { hold } = this;
+    if (orbit.own) orbit.goalPitch = Math.max(orbit.goalPitch, this.low);
+    if (hold) this.aim.y = hold.high * Math.min(1, orbit.zoom / hold.zoom);   // dicht über dem Feld sinkt der Blick wieder auf den Grund
+    else { this.limit(this.goal); for (const axis of ['x', 'y', 'z']) this.aim[axis] = damp(this.aim[axis], this.goal[axis], 9, dt); }
     target.add(this.aim); this.scene.camera.position.add(this.aim);
   }
 
@@ -158,12 +178,13 @@ export class Lens {
     const { hold, scene: { camera, orbit } } = this; if (!hold) return;
     camera.updateMatrixWorld();
     const now = this.under(hold.x, hold.y);
-    if (now) { a.copy(this.aim); this.limit(this.aim.add(hold.at).sub(now)); camera.position.add(a.subVectors(this.aim, a)); camera.updateMatrixWorld(); this.goal.copy(this.aim); }
+    if (now && !this.blocked) { a.copy(this.aim); this.limit(this.aim.add(hold.at).sub(now)); camera.position.add(a.subVectors(this.aim, a)); camera.updateMatrixWorld(); this.goal.copy(this.aim); }
     if (!hold.drag && performance.now() - hold.t > 250 && Math.abs(orbit.zoom - orbit.goalZoom) < 0.002) this.hold = null;
   }
 
   /** Fotomodus: Die Kamera geht nicht durch den Boden, das Feld, Felsen oder Dinge, sondern an ihnen entlang */
   clear(p, dt, look) {
+    const wish = c.copy(p).toArray();
     const { scene } = this, { environment, state } = scene, { meridian } = environment, k = environment.group.scale.x, half = (state?.size ?? 3) / 2;
     this.things = props(scene).flatMap(([, meshes]) => meshes);
     if (this.last) {   // nie in einem Satz durch eine Wand
@@ -184,6 +205,7 @@ export class Lens {
     }
     if (p.y < floor) p.y = floor;
     (this.last ??= V()).copy(p);
+    this.blocked = Math.hypot(...wish.map((q, i) => q - p.getComponent(i))) > 0.02;
     // Scharf ist, was in der Mitte des Bilds liegt
     if (!((this.turn = (this.turn ?? 0) + 1) % 3) || !this.sharp) { a.subVectors(look, p).normalize(); this.seen = this.reach(p, a, 30); }
     this.sharp = damp(this.sharp ?? this.seen, this.seen, 5, dt);

@@ -6,7 +6,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if 'commons' not in globals():
     exec(compile(open(f'{HERE}/boarding.py', encoding='utf8').read().split("\nif __name__ == '__main__'")[0], 'boarding.py', 'exec'), globals())
     exec(compile('def engine():' + open(f'{HERE}/rooms.py', encoding='utf8').read().split('def engine():')[1].split('def render(name):')[0], 'rooms2.py', 'exec'), globals())
-EYE = dict(lab=((0.0, 0.10, 1.24), (0.22, 1.30, 1.02), 64), cabin=((0.0, 0.10, 1.10), (-0.15, 1.60, 0.62), 64), window=((0.02, 0.0, 1.30), (0.0, 0.80, 1.22), 104))   # Auge, Ziel, Bildwinkel: von hier werden sie fotografiert
+EYE = dict(lab=((0.0, 0.10, 1.24), (0.16, 1.30, 0.80), 92), cabin=((0.0, 0.10, 1.10), (-0.15, 1.60, 0.62), 64), window=((0.02, 0.0, 1.30), (0.0, 0.80, 1.22), 104))   # Auge, Ziel, Bildwinkel: von hier werden sie fotografiert
 
 CREW = None   # vor dem Zimmer laden: forms.py räumt beim Laden die Szene leer
 def crew_():

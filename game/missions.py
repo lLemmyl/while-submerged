@@ -25,14 +25,10 @@ ASKED = {
 }
 
 
-# Reine Denkhilfen: Was sie verlangen, sieht schon der Probelauf. Wer statt dreier Fahrten eine Schleife nimmt, hat auch recht
-LOOSE = {"path", "twice"}
-
-
 def _insist():
     known = set()
     for mission in MISSIONS:
-        mission.insist = tuple(form for form in mission.forms if form not in known and form not in LOOSE or form in ASKED.get(mission.key, ())
+        mission.insist = tuple(form for form in mission.forms if form not in known or form in ASKED.get(mission.key, ())
                                or form == "return" and mission.bench)   # ohne return kommt beim Prüfstand nie eine Antwort an
         known.update(mission.forms)
 
