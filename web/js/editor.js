@@ -1,6 +1,7 @@
 // Code-Editor auf Basis von CodeMirror, erweitert um die Spielfunktionen.
 import * as CM from '../vendor/cm.js';
 import { tr } from './lang.js';
+import { placeFor } from './indent.js';
 
 const { tags: t } = CM;
 const colors = CM.HighlightStyle.define([
@@ -146,7 +147,7 @@ export class Editor {
 
     this.extensions = [
       lockedLast, stopField, CM.lineNumbers({ domEventHandlers: { click: (view, block) => { this.onNumber(view.state.doc.lineAt(block.from).number); return true; } } }), CM.highlightActiveLineGutter(), CM.highlightActiveLine(), CM.history(), CM.drawSelection(),
-      CM.dropCursor(), CM.indentOnInput(), CM.bracketMatching(), CM.closeBrackets(), CM.highlightSelectionMatches(),
+      CM.dropCursor(), backInLine, CM.bracketMatching(), CM.closeBrackets(), CM.highlightSelectionMatches(),
       CM.autocompletion({ override: [complete, CM.localCompletionSource, plain], icons: false, optionClass: (c) => (c.locked ? 'locked' : '') }),
       CM.python(), CM.indentUnit.of('    '), CM.EditorState.tabSize.of(4), CM.syntaxHighlighting(colors),
       painter, hover, markField, answerField,
@@ -274,6 +275,15 @@ export class Editor {
 
   selectAll() { this.view.focus(); this.view.dispatch({ selection: { anchor: 0, head: this.view.state.doc.length } }); }
 }
+
+/** Rückt die Zeile, sobald das Wort fertig getippt ist. Der Cursor wandert mit */
+const backInLine = CM.EditorState.transactionFilter.of((t) => {
+  if (!t.docChanged || !t.isUserEvent('input.type') && !t.isUserEvent('input.complete')) return t;
+  const { doc } = t, { head } = t.newSelection.main, line = doc.lineAt(head);
+  if (head > line.from + 200 || !/^\s*(else\s*:|finally\s*:|elif |except[ :])$/.test(doc.sliceString(line.from, head))) return t;
+  const above = doc.sliceString(0, line.from).split('\n').slice(0, -1), to = placeFor(above, line.text);
+  return to === null ? t : [t, { changes: { from: line.from, to: line.from + /^\s*/.exec(line.text)[0].length, insert: ' '.repeat(to) }, sequential: true }];
+});
 
 function acceptOrIndent(view) {
   return CM.completionKeymap.find((k) => k.key === 'Enter').run(view);

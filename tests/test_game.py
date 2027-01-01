@@ -958,7 +958,7 @@ class CoachTests(CodeCase):
                 ("for i in range(3:\n    collect()", 1, "for i in range(3):"), ("print hallo", 1, "print(hallo)"),
                 ("x = 1\nif x == 1:\n    wait()\nelse if x == 2:\n    wait()", 4, "elif x == 2:"),
                 ("def a():\n    pass\nlaunch(a())", 3, "launch(a)"), ("wait = 3", 1, "my_wait = 3"),
-                ("for i in range(3):\n", 1, "    collect()"), ("collect()\nwhile True:\n    pass", 2, "while True:\n    collect()"),
+                ("for i in range(3):\n", 1, "for i in range(3):\n    collect()"), ("collect()\nwhile True:\n    pass", 2, "while True:\n    collect()"),
                 ("x = 1\nx == 5\nprint(x)", 2, "x = 5"), ("for i in 5:\n    wait()", 1, "for i in range(5):"),
                 ("for x in get_size():\n    move(East)", 1, "for x in range(get_size()):"),
                 ("while True:\n    collect()\nwait(4)", 3, None), ("print(hallo)", 1, None), ("return 3", 1, None),
@@ -970,10 +970,32 @@ class CoachTests(CodeCase):
                 ("while True:\n    collect()\n        wait(4)", 3, "    wait(4)"), ("while get_x() > 1:(\n    wait()", 1, "while get_x() > 1:"),
                 ("if can_collect and count(Item.ORE) < 5:\n    collect()", 1, "if can_collect() and count(Item.ORE) < 5:"),
                 ("count = 0\nprint(count(Item.ORE))", 1, "my_count = 0"), ("print(xyz)\ncount = 0\ncount += 1", 1, None),
-                ("if 1:\n    wait()\n  wait()", 3, None), ("collect()\nelse:\n    wait()", 2, None), ("a b c", 1, None)):
+                ("if 1:\n    wait()\n  wait()", 3, "    wait()"), ("collect()\nelse:\n    wait()", 2, None), ("a b c", 1, None)):
             with self.subTest(source=source):
                 found = coach.diagnose(self.look("loop", source))
                 self.assertEqual((found["kind"], found["line"], found["right"]), ("problem", line, right), found["title"])
+
+    def test_advice_about_else_leads_to_running_code(self):
+        """Wer jedem Vorschlag folgt, hat nach wenigen Schritten ein Programm, das Python versteht (#315)"""
+        for source in ("if not move(East):\n    while move(West):\nelse:\n    collect()", "if not move(East):\n    while move(West):\n        collect()\n        else:\n    collect()",
+                       "if can_collect():\n    collect()\n    else:\n        move(North)", "while True:\n    if can_collect():\n        collect()\n  else:\n        wait()",
+                       "while True:\n    if can_collect():\n        collect()\nelse if get_x() == 2:\n    wait()", "if can_collect():\n    while True:\nwait()",
+                       "try:\n    collect()\n    except GameError:\n    wait()", "if can_collect():\nelse:\n    wait()", "if can_collect():\n    collect()\n    elif get_x() == 1:\n    wait()"):
+            with self.subTest(source=source):
+                now, seen = source, set()
+                for _ in range(5):
+                    error = coach.syntax_error("main.py", now)
+                    if error is None:
+                        break
+                    found = coach.explain_syntax("main.py", now, error)
+                    self.assertIsNotNone(found["right"], (found["title"], now))
+                    lines, at = now.split("\n"), found["line"] - 1
+                    space = lines[at][:len(lines[at]) - len(lines[at].lstrip())]
+                    lines[at] = found["right"] if found["wrong"] == lines[at] and (space or found["right"] != found["right"].lstrip() or "\n" in found["right"]) else space + found["right"]
+                    now = "\n".join(lines)
+                    self.assertNotIn(now, seen, "Die Hilfe schickt im Kreis")
+                    seen.add(now)
+                self.assertIsNone(coach.syntax_error("main.py", now), now)
 
     # Programm -> die richtige Zeile. None: Es gibt keinen Vorschlag, aber eine passende Erklärung
     SLIPS = {

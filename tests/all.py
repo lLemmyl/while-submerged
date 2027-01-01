@@ -27,6 +27,7 @@ def tasks():
     yield "played", ["node", os.path.join(HERE, "played.mjs")]
     yield "shrink", ["node", os.path.join(HERE, "shrink.mjs")]
     yield "score", ["node", os.path.join(HERE, "score.mjs")]
+    yield "indent", ["node", os.path.join(HERE, "indent.mjs")]
     yield "say", ["node", os.path.join(HERE, "say.mjs")]
     for lang, size in (("de", "1400x850"), ("en", "960x600")):
         for first in range(0, len(missions.MISSIONS), 29):
