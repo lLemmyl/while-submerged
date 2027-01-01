@@ -3,7 +3,7 @@
 import { open, sleep, until } from './browser.mjs';
 
 const lang = process.argv[2] ?? 'de', size = process.argv[3] ?? '1400x850';
-const { say, bad, command, ev, api, click, shot, close } = await open({ name: `sights_${lang}_${size}`, lang, mission: 'first_run', speed: '4', size, minutes: 9 });
+const { say, bad, command, ev, api, click, shot, close } = await open({ name: `sights_${lang}_${size}`, lang, mission: 'first_run', speed: '4', size, minutes: 14 });
 const T = (name, okay, info = '') => (okay ? say('ok', name) : bad(name, '>>', JSON.stringify(info)));
 const card = () => ev(`(() => { const c = document.querySelector('#sight'); return c.hidden ? null : { key: c.dataset.key, name: c.querySelector('h2').textContent, text: c.querySelector('p').textContent, box: c.getBoundingClientRect().toJSON() }; })()`);
 const mouse = (type, x, y, more = {}) => command('Input.dispatchMouseEvent', { type, x, y, ...more });
@@ -11,6 +11,8 @@ const press = async (key) => { for (const type of ['rawKeyDown', 'keyUp']) await
 const goTo = async (key) => { await ev(`S.touched = performance.now()`); return api('poke', { code: `from game import missions\nworld.mission = [m.key for m in missions.MISSIONS].index('${key}')` }); };
 /** Der gewohnte Blick, ohne Schwenk zu etwas Neuem */
 const still = async () => { await ev(`S.glance = 0, S.lookHome()`); let was = ''; await until(async () => { const now = await ev(`S.camera.position.toArray().map((v) => v.toFixed(2)).join()`), same = now === was; was = now; return same; }, 15000, 500); };
+/** Der Umzug in die Meridian ist ein Film. Er beginnt von selbst, sobald man so weit ist */
+const film = async () => { await until(() => ev(`document.body.classList.contains('ending')`), 25000, 200); await until(() => ev(`(() => { const on = document.body.classList.contains('ending'), b = document.querySelector('#skip'); if (on && b.checkVisibility()) b.click(); return !on && S.mode === 'play'; })()`), 60000, 300); };
 const calm = () => ev(`(() => { for (const d of document.querySelectorAll('dialog[open]')) d.close(); document.querySelector('#menu').hidden = true; })()`);
 
 await ev(`import('/js/scene.js').then(({ Scene }) => { const { draw } = Scene.prototype; Scene.prototype.draw = function (...a) { window.S = this; return draw.apply(this, a); }; }); import('/js/sights.js').then(({ Sights }) => { const { frame } = Sights.prototype; Sights.prototype.frame = function (...a) { window.W = this; return frame.apply(this, a); }; })`);
@@ -35,6 +37,7 @@ const seen = new Map();
 for (const [i, key] of (process.env.ONLY ? [] : all.chapters.entries())) {
   await goTo(key);
   await until(() => ev(`window.S.environment.meridian.chapter === ${i} && !window.S.environment.meridian.landing && !window.S.environment.meridian.news.length && window.S.surroundings.marks.every((m, i) => m.up === Number(i === window.S.surroundings.mark))`), 40000);
+  if (key === 'counting') await film();
   await calm(); await still();
   const view = await ev(`(() => { const W = window.W, tour = W.tour(), hits = tour.map(([key, x, y]) => [key, Math.round(x), Math.round(y), W.at(x, y, 'touch')]), found = new Set(), cells = []; W.top();
     for (let y = W.top() + 6; y < S.height - 40; y += 12) for (let x = 20; x < S.width - 20; x += 12) { const k = W.at(x, y); if (k) { found.add(k); if (S.cellAt(x, y)) cells.push(k); } }

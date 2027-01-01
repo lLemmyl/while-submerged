@@ -71,4 +71,17 @@ T('Noch einmal ansehen', await until(film, 20000, 100));
 await sleep(1500);
 await click('#skip');
 T('Und wieder zurück', await until(async () => !(await film()), 60000, 100) && !(await small()));
+
+// --- Überspringen, solange noch geladen wird: Der Film darf sich danach nicht doch noch melden und die Kamera festhalten
+await ev(`import('/js/scene.js').then(({ Scene }) => { const { draw } = Scene.prototype; Scene.prototype.draw = function (...a) { window.S = this; return draw.apply(this, a); }; })`);
+await until(() => ev(`Boolean(window.S)`), 10000);
+await shut();
+await click('#mission-all');
+await until(() => ev(`Boolean(${again})`), 5000);
+await ev(`{ const n = ${again}; n.closest('details').open = true; n.click(); }`);
+await until(film, 20000, 20);
+await ev(`document.querySelector('#skip').click()`);
+await until(async () => !(await film()), 60000, 100);
+await sleep(9000);
+T('Nach sofortigem Überspringen gehört die Kamera wieder dem Spiel', await ev(`S.mode === 'play' && !S.crossing && !S.boarding && S.camera.position.length() > 5`), await ev(`[S.mode, Boolean(S.crossing), Boolean(S.boarding), ...S.camera.position.toArray()]`));
 await close();

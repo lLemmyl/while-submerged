@@ -1,7 +1,7 @@
 """Rechnet die Bauteile der Bedienoberfläche (Bullauge, Bildschirm, Tasten, Zählwerke, Rohre ...) als 3D-Modelle.
 
 Nur zum Entwickeln, braucht Blender ab 5.1: blender -b --factory-startup -P packaging/console.py -- ORDNER [NAMEN] [GENAUIGKEIT] [klein]
-Mit „klein“ entstehen dieselben Teile für das kleine Boot der ersten Tage: cremeweißer Lack, Petrol wie sein Streifen, mattes Aluminium, Tasten aus weichem Kunststoff.
+Mit „klein“ entstehen dieselben Teile für das kleine Boot der ersten Tage, siehe console_small.py.
 Danach macht packaging/console_cut.py daraus die Bilder in web/surfaces. Bausteine: parts.py. 100 Bildpunkte sind eine Einheit.
 Das Licht kommt nur aus Richtungen, nie aus der Nähe. So sieht jedes Stück eines Rahmens gleich hell aus und lässt sich kacheln.
 """
@@ -12,6 +12,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy
+import console_small
 import parts as T
 from parts import P, Nodes, box, corners, disc_picture, handwheel, lathe, metal, paint, plain, plate, rivet, rubber, screw, tube
 
@@ -19,6 +20,7 @@ A = sys.argv[sys.argv.index("--") + 1:]
 OUT, ONLY, SAMPLES = os.path.abspath(A[0]), set(A[1].split(",")) if len(A) > 1 and A[1] != "alle" else None, int(A[2]) if len(A) > 2 else 96
 SMALL = "klein" in A[3:]
 os.makedirs(OUT, exist_ok=True)
+T.OUT = OUT
 M = {}
 
 
@@ -32,13 +34,6 @@ def materials():
         red=paint("rot", (.36, .018, .012), gloss=.2, wear=1.0, brush=False, coat=.6), green=paint("gruen", (.02, .13, .055), gloss=.22, wear=1.0, brush=False, coat=.6),
         brass=metal("messing", (.72, .47, .17), .27, tarnish=(.10, .06, .02)), steel=metal("stahl", (.50, .49, .46), .34, tarnish=(.06, .05, .04)), copper=metal("kupfer", (.62, .28, .13), .33, tarnish=(.07, .09, .06)),
         go=metal("messing taste", (.72, .47, .17), .27, tarnish=(.10, .06, .02)), dark=plain("schwarz", (.006, .006, .006), .7), gum=rubber("gummi"), bak=plain("bakelit", (.030, .021, .016), .3, coat=.7), stop=plain("bakelit rot", (.27, .016, .010), .3, coat=.7), screen=plain("schirm", (.004, .006, .006), .35))
-
-
-def small():
-    M.update(
-        wall=paint("wand", (.70, .69, .60), gloss=.40, wear=.16, grime=.16, brush=False), cast=paint("rahmen", (.016, .098, .122), gloss=.42, wear=.35, grime=.2, brush=False),
-        red=plain("griff", (.80, .20, .015), .42, coat=.25), green=plain("griff an", (.02, .30, .20), .42, coat=.25), go=plain("taste start", (.86, .34, .018), .40, coat=.3),
-        brass=metal("aluminium", (.66, .67, .66), .34, scratch=(.05, 1, 1), scale=22), copper=plain("schlauch", (.020, .135, .165), .38, coat=.3), bak=plain("taste", (.040, .050, .054), .52), stop=plain("taste stopp", (.50, .026, .014), .42, coat=.25))
 
 
 def sky():
@@ -406,7 +401,7 @@ def knob():
 
 
 def run():
-    for name, build in JOBS.items():
+    for name, build in ({**JOBS, **console_small.jobs(M, shoot)} if SMALL else JOBS).items():
         if ONLY and name not in ONLY:
             continue
         T.reset()
@@ -415,7 +410,7 @@ def run():
         random.seed(name)
         materials()
         if SMALL:
-            small()
+            console_small.materials(M)
         sky()
         build()
 

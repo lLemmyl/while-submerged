@@ -112,6 +112,11 @@ if (only !== 'jump') {
       await sleep(2500);
       await shot(`ende_${i}`);
       T(`${label}: Ende hört auf`, await over(true));
+    } else if (label === (german ? 'Umzug' : 'Moving in')) {
+      T(`${label}: Film läuft`, await until(() => ev(`document.body.classList.contains('ending')`), 15000));
+      await sleep(2500); await shot('umzug');
+      await until(() => ev(`(() => { const b = document.querySelector('#skip'); if (b.checkVisibility()) b.click(); return !document.body.classList.contains('ending'); })()`), 60000, 400);
+      T(`${label}: Film hört auf`, await ev(`!document.body.classList.contains('ending')`));
     } else if (label === (german ? 'Anfang' : 'Opening')) {
       T(`${label}: Film läuft`, await until(() => ev(`!document.querySelector('#prologue').hidden`), 5000));
       await ev(`document.querySelector('#skip').click()`);

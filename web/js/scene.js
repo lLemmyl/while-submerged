@@ -893,36 +893,38 @@ export class Scene {
 
   /** Der Umzug an Tag 9: erst hinüber schwimmen (crossing.js), dann hinein (boarding.js). Ohne die Bilder dafür gibt es ihn nicht */
   async prepareMove() {
-    const [{ Crossing }, { Boarding }] = await Promise.all([import('./crossing.js'), import('./boarding.js')]);
-    this.boarding ??= await Boarding.load(this.renderer).catch(() => null); if (!this.boarding) return false;
+    const trip = this.trip = {}, late = (room) => { if (this.trip === trip) return false; if (room && room !== this.boarding) room.done(); return true; };   // Wer überspringt, solange noch geladen wird, darf den Film danach nicht doch noch bekommen
+    const [{ Crossing }, { Boarding }] = await Promise.all([import('./crossing.js'), import('./boarding.js')]); if (late()) return false;
+    const room = this.boarding ?? await Boarding.load(this.renderer).catch(() => null); if (late(room) || !room) return false; this.boarding = room;
     if (this.environment.meridian.chapter !== CHAPTERS.indexOf('counting')) this.rewind('counting');
     this.crossing = new Crossing(this); this.crossing.film(1, 16 / 9, new T.Vector3(), new T.Vector3());
-    await this.compile(this.level); await this.compile(this.level, this.boarding.scene, this.boarding.camera); return true;
+    await this.compile(this.level); if (late()) return false; await this.compile(this.level, room.scene, room.camera); return !late();
   }
   /** Die Luke ist offen: ab jetzt spielt es drinnen */
   enter() { this.crossing?.end(); this.crossing = null; this.above = this.boarding; this.age = 0; }
-  endMove() { this.crossing?.end(); this.crossing = null; if (this.above === this.boarding) this.above = null; this.boarding?.done(); this.boarding = null; this.resume(); }
+  endMove() { this.trip = null; this.crossing?.end(); this.crossing = null; if (this.above === this.boarding) this.above = null; this.boarding?.done(); this.boarding = null; this.resume(); }
 
   /** Der Rundgang durch die fertige Station gleich nach dem Bau: hinschwimmen und Garten (stroll.js), dazwischen die Räume (visit.js) */
   async prepareStroll() {
     const [{ Stroll }, { Visit }] = await Promise.all([import('./stroll.js'), import('./visit.js')]); if (this.crossing) return true;
-    this.boarding ??= await Visit.load(this.renderer).catch(() => null); if (!this.boarding) return false;
-    const walk = new Stroll(this); await walk.load(this.renderer, this.boarding.base, this.boarding.index, this.boarding); this.crossing = walk; walk.film(1, 16 / 9, new T.Vector3(), new T.Vector3());
-    await this.compile(this.level); this.boarding.open(walk.vista(this.renderer)); await this.compile(this.level, this.boarding.scene, this.boarding.camera); return true;
+    const trip = this.trip = {}, late = (room) => { if (this.trip === trip) return false; if (room && room !== this.boarding) room.done(); return true; };
+    const room = this.boarding ?? await Visit.load(this.renderer).catch(() => null); if (late(room) || !room) return false; this.boarding = room;
+    const walk = new Stroll(this); await walk.load(this.renderer, room.base, room.index, room); if (late()) { walk.end(); return false; } this.crossing = walk; walk.film(1, 16 / 9, new T.Vector3(), new T.Vector3());
+    await this.compile(this.level); if (late()) return false; room.open(walk.vista(this.renderer)); await this.compile(this.level, room.scene, room.camera); return !late();
   }
   /** Drinnen oder draußen? Der Rundgang wechselt zweimal */
   indoors(on) { if (on === (this.above === this.boarding && Boolean(this.boarding))) return; this.above = on ? this.boarding : null; }
-  endStroll() { this.crossing?.end(); this.crossing = null; if (this.above === this.boarding) this.above = null; this.boarding?.done(); this.boarding = null; }
+  endStroll() { this.trip = null; this.crossing?.end(); this.crossing = null; if (this.above === this.boarding) this.above = null; this.boarding?.done(); this.boarding = null; }
 
   /** Der Bau der Station am Ende von Kapitel 2, siehe assembly.js. Er endet genau auf der Kamera, mit der man sie auch sonst ansieht */
   async prepareAssembly() {
     const { Assembly } = await import('./assembly.js');
     if (this.assembly) return;
-    const film = new Assembly(this);
+    const film = this.building = new Assembly(this);
     await this.compile(this.level);
-    this.assembly = film;
+    if (this.building === film) this.assembly = film; else film.end();   // inzwischen übersprungen
   }
-  endAssembly() { this.assembly?.end(); this.assembly = null; }
+  endAssembly() { this.building = null; this.assembly?.end(); this.assembly = null; }
 
   /** Das Auftauchen spielt am Ende der ersten Reise. Sieht man es später noch einmal, liegt der Meeresgrund wieder da wie damals: kein Hof, keine
       Station, nichts vor der Kamera. rewind() stellt ihn so hin, resume() holt danach zurück, was vorher zu sehen war. */
