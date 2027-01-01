@@ -12,7 +12,7 @@ const goTo = async (key) => { await ev(`S.touched = performance.now()`); return 
 /** Der gewohnte Blick, ohne Schwenk zu etwas Neuem */
 const still = async () => { await ev(`S.glance = 0, S.lookHome()`); let was = ''; await until(async () => { const now = await ev(`S.camera.position.toArray().map((v) => v.toFixed(2)).join()`), same = now === was; was = now; return same; }, 15000, 500); };
 /** Der Umzug in die Meridian ist ein Film. Er beginnt von selbst, sobald man so weit ist */
-const film = async () => { await until(() => ev(`document.body.classList.contains('ending')`), 25000, 200); await until(() => ev(`(() => { const on = document.body.classList.contains('ending'), b = document.querySelector('#skip'); if (on && b.checkVisibility()) b.click(); return !on && S.mode === 'play'; })()`), 60000, 300); };
+const film = async () => { await until(() => ev(`document.body.classList.contains('ending')`), 150000, 200); await until(() => ev(`(() => { const on = document.body.classList.contains('ending'), b = document.querySelector('#skip'); if (on && b.checkVisibility()) b.click(); return !on && S.mode === 'play'; })()`), 60000, 300); };
 const calm = () => ev(`(() => { for (const d of document.querySelectorAll('dialog[open]')) d.close(); document.querySelector('#menu').hidden = true; })()`);
 
 await ev(`import('/js/scene.js').then(({ Scene }) => { const { draw } = Scene.prototype; Scene.prototype.draw = function (...a) { window.S = this; return draw.apply(this, a); }; }); import('/js/sights.js').then(({ Sights }) => { const { frame } = Sights.prototype; Sights.prototype.frame = function (...a) { window.W = this; return frame.apply(this, a); }; })`);

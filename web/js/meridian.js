@@ -402,7 +402,7 @@ export const THINGS = [
   { from: 'mussel_bed', make: mussels, sight: 'mussels', at: [2.10, -7.28], turn: -0.12, size: 0.95, keep: [1.0, 1.4, 0.9] },
   { from: 'own_file', make: shelf, sight: 'shelf', at: [-0.02, -7.30], turn: 0.05, keep: [1.8, 0.95, 0.5] },
   { from: 'trade', make: cargo, sight: 'cargo', at: [0.45, -10.95], turn: -0.12, size: 0.9, keep: [4.8, 0.85, 0.8] },
-  { from: 'trade', to: 'blueprint', make: freight, sight: 'freight', at: [0.06, -5.65], turn: 0.05, size: 0.81, keep: [1.4, 1.4, 0.6] },
+  { from: 'trade', to: 'blueprint', make: freight, sight: 'freight', at: [0.16, -5.65], turn: 0.05, size: 0.81, keep: [1.4, 1.4, 0.6] },
   { from: 'ask_name', make: deck.flags, fine: 'flags' }, { from: 'ask_name', to: 'first_part', make: lampions, sight: 'lampions', at: [0, 0], flat: true, keep: [2.2, 0.45, 0.45, 3.42, -7.02] }, { from: 'part_make', make: lampions, sight: 'lampions', at: [0, 0], flat: true, keep: [2.2, 0.45, 0.45, 3.42, -7.02] },
   { from: 'ask_name', to: 'blueprint', make: nook, sight: 'nook', at: [-2.58, -5.60], turn: 0.0, size: 1.0 },
   { from: 'part_pearls', to: 'first_part', make: () => rubble(0), sight: 'ground', station: true, keep: [1.5, 3.7, 2.3] }, { from: 'first_part', to: 'blueprint', make: () => rubble(1), sight: 'ground', station: true, keep: [5.2, 4.4, 3.2] }, { from: 'blueprint', to: 'part_make', make: () => rubble(2), sight: 'ground', station: true, keep: [7.6, 4.1, 2.9] },

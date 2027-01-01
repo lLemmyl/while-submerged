@@ -14,7 +14,9 @@ const key = async (name, code, modifiers = 0) => { for (const t of ['keyDown', '
 // Klick auf eine Zeilennummer
 const number = async n => {
   const spot = await ev(`(() => { const g = [...document.querySelectorAll('.cm-lineNumbers .cm-gutterElement')].find((e) => e.checkVisibility() && e.style.visibility !== 'hidden' && e.textContent === '${n}');
+    const box = document.querySelector('.cm-scroller'), seen = box.getBoundingClientRect(), at = g.getBoundingClientRect(); if (at.top < seen.top || at.bottom > seen.bottom) box.scrollTop += at.top - seen.top - 30;   // im kleinen Fenster erst hinrollen
     const r = g.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+  await sleep(150);
   for (const t of ['mousePressed', 'mouseReleased']) await command('Input.dispatchMouseEvent', { type: t, x: spot[0], y: spot[1], button: 'left', buttons: 1, clickCount: 1 });
   await sleep(250);
 };

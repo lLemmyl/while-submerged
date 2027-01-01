@@ -297,13 +297,16 @@ if (part === '1') {
     ev(`(() => { const box = document.querySelector('.cm-scroller').getBoundingClientRect(), line = document.querySelector('.cm-activeLine')?.getBoundingClientRect();
       return Boolean(line) && line.bottom <= box.bottom + 1 && line.top >= box.top - 1; })()`);
   const height = () => ev(`Math.round(document.querySelector('.cm-activeLine')?.getBoundingClientRect().top ?? -99)`);   // wo die Zeile steht
-  const before = await height();
+  let before = await height();
+  for (let calm = 0; calm < 4; ) { await sleep(250); const now = await height(); calm = now === before ? calm + 1 : 0; before = now; }   // erst wenn nach dem Einfügen alles steht
   T('Cursor am Ende sichtbar', await seen());
   T('Beim Tippen noch kein Hinweis', await ev(`document.querySelector('#mission-almost').hidden`));
   await click('#run');
   T('Hinweis: ausgeschrieben statt Schleife', await shows('#mission-almost', L(/An sich richtig.*Schleife/s, /Right as far.*loop/s)), await text('#mission-almost'));
   await sleep(600);
-  T('Die Zeile steht noch am selben Platz', Math.abs((await height()) - before) <= 1, [before, await height()]);
+  // Klappt das leere Ausgabefeld beim Start auf, rückt die Zeile hoch, aber nur bis knapp über den neuen Rand
+  const spare = () => ev(`Math.round(document.querySelector('.cm-scroller').getBoundingClientRect().bottom - document.querySelector('.cm-activeLine').getBoundingClientRect().bottom)`);
+  T('Die Zeile bleibt stehen oder rückt nur so weit wie nötig', Math.abs((await height()) - before) <= 1 || ((await spare()) >= 0 && (await spare()) <= 12), [before, await height(), await spare()]);
   T('Cursor bleibt sichtbar', await until(seen, 5000));
   await shot('cursor');
   const { finding } = await api('help', { name: 'main.py' });
