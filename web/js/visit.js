@@ -15,7 +15,7 @@ const at = (k, x, y, z) => { const a = angle(k), c = Math.cos(a), s = Math.sin(a
 /** Wohin man im Zimmer schaut: erst, zuletzt (x, y ab der Tür, z) */
 const VIEW = { commons: [[-0.55, 1.5, 0.85], [0.45, 1.8, 0.95]], pantry: [[0.55, 1.6, 0.85], [-0.45, 1.9, 1.05]], library: [[-0.60, 1.5, 1.25], [0.35, 1.7, 0.80]], lab: [[-0.45, 1.6, 0.95], [0.25, 1.5, 1.05]], cabin: [[0.60, 1.6, 0.85], [-0.45, 1.7, 0.68]] };
 /** Wie hell die Zimmer neben dem Mittelraum wirken: Die Augen gewöhnen sich an das kleinere Licht */
-const BRIGHT = { commons: 2.3, pantry: 1.7, library: 2.3, lab: 2.4, cabin: 1.7 }, EYES = [], LOOKS = [];
+const BRIGHT = { commons: 6.5, pantry: 3.6, library: 5.0, lab: 4.6, cabin: 3.2 }, EYES = [], LOOKS = [];
 {
   const e = (t, p) => EYES.push([t, p]), l = (t, p) => LOOKS.push([t, p]);
   e(0, [-0.30, 1.42, 0.05]); e(AT.eyes, [-0.26, 1.44, 0.02]); e(AT.dry, [-0.14, 1.44, 0]); e(AT.door + 0.5, [0.24, 1.36, 0]); e(AT.open - 0.4, [0.25, 1.34, 0]); e(AT.open + 0.9, [0.38, 1.24, 0]); e(AT.through, [0.74, 1.10, 0.01]); e(AT.through + 0.8, [1.20, 1.22, 0]); e(AT.hub - 0.3, [2.10, 1.16, 0]); e(AT.hub + 0.4, [2.55, 1.16, 0]); e(AT.hub + 1.1, [3.00, 1.42, 0.02]);
@@ -48,7 +48,7 @@ export class Visit extends Boarding {
   drop(name) { this.people?.[name]?.drop(); if (this.people) delete this.people[name]; super.drop(name); }
   /** Was sich im Zimmer spiegelt: es selbst */
   mirror(name, spot, group) {
-    if (!rich.on) return; const s = this.skins[name], pm = new T.PMREMGenerator(this.renderer), target = new T.WebGLCubeRenderTarget(256, { type: T.HalfFloatType }), eye = new T.CubeCamera(0.05, 20, target), shown = this.scene.children.map((o) => [o, o.visible]), level = this.shared.uLevel.value;
+    const s = this.skins[name]; if (!rich.on || !s?.material) return; const pm = new T.PMREMGenerator(this.renderer), target = new T.WebGLCubeRenderTarget(256, { type: T.HalfFloatType }), eye = new T.CubeCamera(0.05, 20, target), shown = this.scene.children.map((o) => [o, o.visible]), level = this.shared.uLevel.value;
     const lone = !group.parent; if (lone) this.scene.add(group); for (const [o] of shown) o.visible = false; group.visible = true; s.power.fill(1); this.shared.uLevel.value = -9; eye.position.copy(spot); eye.update(this.renderer, this.scene);
     s.material.envMap = pm.fromCubemap(target.texture).texture; s.material.envMapIntensity = 0.7; s.material.needsUpdate = true; for (const [o, v] of shown) o.visible = v; if (lone) this.scene.remove(group); this.shared.uLevel.value = level; target.dispose(); pm.dispose();
   }
@@ -59,7 +59,7 @@ export class Visit extends Boarding {
   done() { super.done(); this.picture?.dispose(); }
   probe() { this.seen = true; for (const name of ['dock', 'hub']) this.seat(name, this.skins[name].group); if (this.skins.dock.material.envMap) Object.assign(this.skins.dockparts.material, { envMap: this.skins.dock.material.envMap, envMapIntensity: 0.7, needsUpdate: true }); }
 
-  supply(t) { ORDER.forEach((name, i) => { const from = AT.rooms + i * STAY; if (t > from - 8 && t < from + STAY) this.fetch(name); else if (t > from + STAY + 0.4) this.drop(name); }); }
+  supply(t) { ORDER.forEach((name, i) => { const from = AT.rooms + i * STAY; if (t > from - 8 && t < from + STAY) this.fetch(name); else if (t > from + STAY + 1.1) this.drop(name); }); }
 
   update(time, age, aspect) {
     const t = age - (this.from ?? 0), { shared: s, skins } = this; this.supply(t); const inDock = t < AT.hub;
@@ -69,10 +69,10 @@ export class Visit extends Boarding {
     this.fall.value = 0.95 * smooth(t, AT.pump + 0.6, AT.pump + 2) * (1 - 0.8 * smooth(t, AT.dry, AT.dry + 4)); this.rain.visible = inDock && t > AT.pump; this.drift.visible = inDock && t < AT.dry; this.haze.visible = false; this.sparks.visible = false; this.rope.visible = false; for (const b of this.bulbs) b.visible = false;
     // Hebel, runde Tür, die Türen der Zimmer
     this['dock-pull']?.matrix.copy(placed(...LEVER, aboutX(1.35 - 1.85 * smooth(t, AT.dry - 0.2, AT.dry + 0.6)))); const wheel = 3.6 * smooth(t, AT.door + 0.5, AT.door + 1.2), ajar = 1.95 * along([[AT.open - 0.6, 0], [AT.open - 0.25, 0.10], [AT.open + 0.5, 0.78], [AT.open + 1.1, 1]], t); this['dock-flap']?.matrix.copy(placed(...FLAP, aboutZ(-ajar), shift(0, -0.60, 0)));
-    this.leaves = ORDER.map((_, i) => { const from = AT.rooms + i * STAY; return 1.80 * along([[from + 0.10, 0], [from + 0.35, 0.10], [from + 1.0, 0.82], [from + 1.45, 1]], t); });
+    this.leaves = ORDER.map((_, i) => { const from = AT.rooms + i * STAY; return 1.80 * along([[from + 0.10, 0], [from + 0.35, 0.10], [from + 1.0, 0.82], [from + 1.45, 1], [from + STAY - 0.15, 1], [from + STAY + 0.55, 0.16], [from + STAY + 0.95, 0]], t); });   // hinter einem fällt die Tür wieder zu
     this.leaves.forEach((a, i) => { const k = i + 1, W = [aboutZ(angle(k)), shift(0, DEEP, 0)], mesh = this[`hub${k}`]; mesh?.matrix.copy(placed(...W, shift(0.60, -0.075, 0), aboutZ(a), shift(-0.60, 0.075, 0), ...W.map((m) => m.clone().invert()).reverse())); });
     for (const [name, { group, power, wet }] of Object.entries(skins)) {
-      const i = ORDER.indexOf(name); power.fill(name === 'dock' ? 0.72 : name === 'hub' ? lerp(0.85, 0.30, smooth(t, AT.ladder + 1.5, AT.ladder + 3.4)) : i < 0 ? 1 : BRIGHT[name]); group.visible = name === 'dock' || name === 'dockparts' ? t < AT.rooms + 0.6 : name === 'hub' ? t > AT.door : this.leaves[i] > 0.01 && t < AT.rooms + (i + 1) * STAY + 0.35;
+      const i = ORDER.indexOf(name); power.fill(name === 'dock' ? 0.72 : name === 'hub' ? lerp(0.85, 0.13, smooth(t, AT.ladder + 0.7, AT.ladder + 2.6)) : i < 0 ? 1 : BRIGHT[name]); group.visible = name === 'dock' || name === 'dockparts' ? t < AT.rooms + 0.6 : name === 'hub' ? t > AT.door : this.leaves[i] > 0.01 && t < AT.rooms + (i + 1) * STAY + 1.0;
       wet.value = name === 'dock' ? (t > AT.pump ? 1 - 0.3 * smooth(t, AT.dry, AT.dry + 10) : 0) * 1 : name === 'dockparts' ? 0.8 * Number(t > AT.pump) : 0;
     }
     if (this.garden) this.garden.visible = t > AT.hub - 1;

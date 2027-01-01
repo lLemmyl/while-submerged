@@ -16,7 +16,7 @@ from collections import Counter
 from dataclasses import dataclass, field, replace
 
 from . import balance as B
-from . import closer, docs, docs_en, missions, names, slips
+from . import closer, docs, docs_en, missions, names, orders, slips
 from .lang import pick, tr
 from .runner import API
 
@@ -1166,6 +1166,10 @@ def explain_habits(s):
                               "rechne einmal von Hand nach. Im Handbuch wird jedes Rätsel Schritt für Schritt erklärt.",
                               f"The buoy has rejected it {times} times lately. Use print() to show the puzzle and your answer and work "
                               "it out by hand once. The handbook explains every puzzle step by step."), book=missions.SIGNALS)
+        if what == "early" and orders.later(world, name):
+            return finding(tr("Dieses Upgrade ist noch nicht dran", "This upgrade is not available yet"),
+                           orders.later(world, name) + tr(" Bis dahin antwortet unlock() mit False. Was jetzt zu kaufen ist, steht auf der Missionskarte.",
+                                                          " Until then unlock() answers False. The mission card tells you what to buy now."), "todo", book=missions.SHOPPING)
         # Ohne neue Bohrer sind es nur Reste von früher, die gerade weggeräumt werden
         if what == "burnt" and times >= 2 and times > drilled and seen["built", "drill"] >= 2:
             return finding(tr("Deine Bohrer brennen durch", "Your drills are burning out"),

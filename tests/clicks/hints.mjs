@@ -296,15 +296,14 @@ if (part === '1') {
   const seen = () =>
     ev(`(() => { const box = document.querySelector('.cm-scroller').getBoundingClientRect(), line = document.querySelector('.cm-activeLine')?.getBoundingClientRect();
       return Boolean(line) && line.bottom <= box.bottom + 1 && line.top >= box.top - 1; })()`);
-  const height = () => ev(`document.querySelector('.cm-scroller').clientHeight`);
+  const height = () => ev(`Math.round(document.querySelector('.cm-activeLine')?.getBoundingClientRect().top ?? -99)`);   // wo die Zeile steht
   const before = await height();
   T('Cursor am Ende sichtbar', await seen());
   T('Beim Tippen noch kein Hinweis', await ev(`document.querySelector('#mission-almost').hidden`));
   await click('#run');
   T('Hinweis: ausgeschrieben statt Schleife', await shows('#mission-almost', L(/An sich richtig.*Schleife/s, /Right as far.*loop/s)), await text('#mission-almost'));
-  await until(async () => (await height()) < before, 3000);
-  await sleep(300);
-  T('Codefenster ist kleiner geworden', (await height()) < before, [before, await height()]);
+  await sleep(600);
+  T('Die Zeile steht noch am selben Platz', Math.abs((await height()) - before) <= 1, [before, await height()]);
   T('Cursor bleibt sichtbar', await until(seen, 5000));
   await shot('cursor');
   const { finding } = await api('help', { name: 'main.py' });

@@ -22,7 +22,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import balance as B
-from . import closer, coach, course, crash, desk, desktop, developer, docs, docs_en, feats, freeplay, headstart, lang, missions, names, news, parcel, practice, projects, riddles, sea, sights, search, story, takeaway, toolbox, trials
+from . import closer, coach, course, crash, desk, desktop, developer, docs, docs_en, feats, freeplay, headstart, lang, missions, names, news, orders, parcel, practice, projects, riddles, sea, sights, search, story, takeaway, toolbox, trials
 from .engine import Session
 from .lang import pick, tr
 from .runner import API
@@ -511,6 +511,7 @@ class Game:
             world.record.star(self.focus, self.lab_files)
             world.mission += 1
             self._look_again()
+        world.ordered = not (self.experienced or self.developer)
         before, mission = self.focus, self.current
         missions.advance(world, self.code, self.experienced and not self.developer)   # dort soll jede Mission stehen bleiben, zu der man springt
         if mission is not self.current and mission.key not in world.skipped:
@@ -862,6 +863,8 @@ class Game:
                 headstart.started(self.world, self.current)
             if slot is self.farm:
                 self.world.record.most("files", len(slot.used))
+            if mission and (exercise or name not in toolbox.FILES):
+                mission.begin(world)
             world.passed.clear()
             bench = (mission.key, mission.bench) if mission and mission.bench is not None else None
             slot.session = Session(world, self.script_folder, name, step=step, lock=self.lock, bench=bench,
@@ -952,6 +955,7 @@ class Game:
         if key not in B.UPGRADES:
             raise UserError(tr("Unbekanntes Upgrade.", "Unknown upgrade."))
         with self.lock:
+            self.world.ordered = not (self.experienced or self.developer)
             done = self.world.unlock(key)
         if done:
             self.try_save()
@@ -1426,7 +1430,8 @@ class Game:
                 "time": round(clock, 4),
                 "pace": slot.session.pace if slot.running else 1, "fast": [self._pace(), world.fastest],
                 "speed": shown.speed, "size": shown.size, "items": dict(shown.items),
-                "rates": shown.rates(), "levels": dict(shown.levels), "won": world.won_at,
+                "rates": shown.rates(), "levels": dict(shown.levels), "won": world.won_at, "wanted": orders.waiting(world),
+                "opens": {key: number + 1 for key in B.UPGRADES if (number := orders.opens(world, key)) is not None},
                 "yard": {"levels": dict(world.levels), "total": {k: round(v) for k, v in world.total.items() if v}},   # was rund ums Feld steht, auch auf dem Übungsfeld
                 "station": world.station_at, "stands": shown.station_at, "grow": shown.nodule_time,
                 "known": self._known(shown),

@@ -969,6 +969,7 @@ function drawMission() {
   drawPractice();
   drawRiddles();
   drawProjects();
+  drawWanted();
   drawJump();
   const buy = goals.length > 0 && goals.every(([, have, need]) => have >= need), wants = Boolean(tasks()[index]?.upgrade);
   $('#mission-buy').classList.toggle('call', buy);
@@ -987,10 +988,25 @@ function drawMission() {
  *  Kapitel und Knöpfe kürzer. Reicht das nicht, rollen Text und Ziele gemeinsam, und Überschrift und Knöpfe bleiben stehen. Bleibt dafür
  *  keine Höhe, weicht zuletzt die Zeile mit dem Kapitel (.bare): Wo man ist, steht auch unter „Alle Missionen“ */
 const NEAR = ['near', 'brief', 'roll', 'bare'];
+/** Was nebenbei gekauft werden soll, siehe orders.py. Der Knopf leuchtet, sobald es reicht */
+function drawWanted() {
+  const button = $('#mission-wanted'), [key, level] = (!state.training && state.wanted?.[0]) || [], more = (state.wanted?.length ?? 0) - 1, n = nodes[key];
+  put(button, 'hidden', !n);
+  if (!n) return;
+  const text = level > 1 ? tr(`${n.title} Stufe ${level} kaufen`, `Buy ${n.title} level ${level}`) : tr(`${n.title} kaufen`, `Buy ${n.title}`);
+  if (button.textContent !== text || drawWanted.more !== more) {
+    button.textContent = text;
+    drawWanted.more = more;
+    button.ariaLabel = tr(`Jetzt dran: „${n.title}“ Stufe ${level} kaufen`, `Up now: buy “${n.title}” level ${level}`) + (more > 0 ? tr(`, und ${more} weitere`, `, and ${more} more`) : '');
+    button.title = tr(`Kauf nebenbei „${n.title}“ Stufe ${level}, sobald du genug hast: ${Object.entries(n.costs[level - 1]).map(([k, v]) => amountOf(k, v)).join(', ')}.`,
+      `Buy “${n.title}” level ${level} along the way, as soon as you have enough: ${Object.entries(n.costs[level - 1]).map(([k, v]) => amountOf(k, v)).join(', ')}.`);
+  }
+  button.classList.toggle('call', partOf(n).able);
+}
 function fitMission() {
   const box = $('#mission'), text = $('#mission p'), root = document.documentElement;
   const key = [box.clientWidth, innerWidth, innerHeight, root.style.getPropertyValue('--type'), root.dataset.font, fonts(), box.className.includes('folded'), drawMission.card,
-    ...$('#mission .goals').children.length ? [drawMission.names] : [], $('#mission-almost').textContent, ...['#mission-note', '#variables', '#slow'].map((id) => $(id).hidden), ...[...$('#mission .mission-actions').children].map((n) => n.hidden || n.textContent)].join('|');
+    ...$('#mission .goals').children.length ? [drawMission.names] : [], ...['#mission-note', '#variables', '#slow'].map((id) => $(id).hidden), ...[...$('#mission .mission-actions').children].map((n) => n.hidden || n.textContent)].join('|');
   if (fitMission.key === key || !text.clientWidth) return;
   fitMission.key = key;
   const top = text.scrollTop, range = document.createRange(), buy = $('#mission-buy'), long = tr('Upgrades öffnen', 'Open upgrades');
@@ -1801,6 +1817,7 @@ function buildTree() {
     node.addEventListener('focusin', (e) => { if (e.target.matches(':focus-visible')) pickPart(u.key); });
     node.addEventListener('click', () => pickPart(u.key));
     node.dataset.goal = tr('Deine Mission', 'Your mission');
+    node.dataset.wanted = tr('Jetzt dran', 'Up now');
     $('#tree').append(node);
     nodes[u.key] = { ...u, node, pips, price, button };
   }
@@ -1816,27 +1833,29 @@ const costTags = (cost, exact) => Object.entries(cost ?? {}).map(([k, v]) => {
   return tag;
 });
 const partOf = (n) => {
-  const level = state.levels[n.key], cost = n.costs[level], missing = n.needs.filter((k) => !state.levels[k]);
-  return { level, cost, missing, able: Boolean(cost && !missing.length && Object.entries(cost).every(([k, v]) => state.items[k] >= v)) };
+  const level = state.levels[n.key], cost = n.costs[level], missing = n.needs.filter((k) => !state.levels[k]), later = cost && state.opens?.[n.key] || 0;   // later: erst ab dieser Mission
+  return { level, cost, missing, later, wanted: Boolean(state.wanted?.some(([k]) => k === n.key)), able: Boolean(cost && !later && !missing.length && Object.entries(cost).every(([k, v]) => state.items[k] >= v)) };
 };
-const buyWord = ({ level, cost, missing }) => (!cost ? tr('Voll ausgebaut', 'Fully built') : missing.length ? tr('Gesperrt', 'Locked') : level ? tr('Ausbauen', 'Upgrade') : tr('Freischalten', 'Unlock'));
+const buyWord = ({ level, cost, missing, later }) => (!cost ? tr('Voll ausgebaut', 'Fully built') : missing.length || later ? tr('Gesperrt', 'Locked') : level ? tr('Ausbauen', 'Upgrade') : tr('Freischalten', 'Unlock'));
 
 function drawTree(force) {
   let ready = false;
   for (const n of Object.values(nodes)) {
-    const now = partOf(n), { level, cost, missing, able } = now;
+    const now = partOf(n), { level, cost, missing, able, later, wanted } = now;
     ready ||= able;
-    const key = JSON.stringify([level, able, missing, !missing.length && cost && Object.keys(cost).map((k) => Math.min(state.items[k], cost[k]))]);
+    const key = JSON.stringify([level, able, missing, later, wanted, !missing.length && cost && Object.keys(cost).map((k) => Math.min(state.items[k], cost[k]))]);
     if (n.drawn === key && !force) continue;
     n.drawn = key;
     n.node.classList.toggle('owned', level > 0);
     n.node.classList.toggle('ready', able);
-    n.node.classList.toggle('locked', missing.length > 0);
+    n.node.classList.toggle('locked', missing.length > 0 || later > 0 && !level);
+    n.node.classList.toggle('later', later > 0);
+    n.node.classList.toggle('wanted', wanted);
     n.node.classList.toggle('full', !cost);
     [...n.pips.children].forEach((p, i) => p.classList.toggle('on', i < level));
     n.button.disabled = !able;
     n.button.textContent = buyWord(now);
-    n.price.replaceChildren(...(missing.length ? [el('i', { textContent: `${tr('Braucht', 'Needs')} ${missing.map((k) => nodes[k].title).join(tr(' und ', ' and '))}` })] : costTags(cost, true)));
+    n.price.replaceChildren(...(missing.length ? [el('i', { textContent: `${tr('Braucht', 'Needs')} ${missing.map((k) => nodes[k].title).join(tr(' und ', ' and '))}` })] : later ? [el('i', { textContent: tr(`Ab Mission ${later} dran`, `From mission ${later} on`) })] : costTags(cost, true)));
   }
   $('#badge').hidden = !ready;
   if ($('#upgrades').hidden) return;
@@ -1854,20 +1873,21 @@ function pickPart(key) {
 function drawPart() {
   const n = nodes[drawPart.key], box = $('#part');
   if (!n) return;
-  const now = partOf(n), { level, missing } = now, drawn = JSON.stringify([n.key, n.drawn]);
+  const now = partOf(n), { level, missing, later, wanted } = now, drawn = JSON.stringify([n.key, n.drawn]);
   if (drawPart.drawn === drawn) return;
   const turned = drawPart.shown !== n.key;
   Object.assign(drawPart, { drawn, shown: n.key });
   const opens = Object.values(nodes).filter((o) => o.needs.includes(n.key) && !o.node.hidden).map((o) => o.title);
   const open = (cost, i) => i <= level || Object.keys(cost).every((k) => state.known.includes(k)), far = n.costs.findIndex((cost, i) => !open(cost, i)), many = n.costs.length;   // ab far kostet es etwas, das man noch gar nicht kennt
-  const steps = el('ol', {}, ...n.costs.slice(0, far < 0 ? many : far).map((cost, i) => el('li', { className: i < level ? 'have' : i === level && !missing.length ? 'next' : 'later' },
-    el('b', { textContent: many > 1 ? tr(`Stufe ${i + 1}`, `Level ${i + 1}`) : tr('Preis', 'Price') }), i < level ? el('em', { textContent: tr('eingebaut', 'fitted') }) : el('span', { className: 'cost' }, ...costTags(cost, i === level && !missing.length)))),
+  const steps = el('ol', {}, ...n.costs.slice(0, far < 0 ? many : far).map((cost, i) => el('li', { className: i < level ? 'have' : i === level && !missing.length && !later ? 'next' : 'later' },
+    el('b', { textContent: many > 1 ? tr(`Stufe ${i + 1}`, `Level ${i + 1}`) : tr('Preis', 'Price') }), i < level ? el('em', { textContent: tr('eingebaut', 'fitted') }) : el('span', { className: 'cost' }, ...costTags(cost, i === level && !missing.length && !later)))),
   ...(far < 0 ? [] : [el('li', { className: 'later' }, el('b', { textContent: far + 1 < many ? tr(`Stufe ${far + 1} bis ${many}`, `Levels ${far + 1} to ${many}`) : tr(`Stufe ${many}`, `Level ${many}`) }), el('span', { textContent: tr('noch unerforscht', 'not explored yet') }))]));
   const button = el('button', { type: 'button', className: 'buy', disabled: !now.able, textContent: buyWord(now), onclick: () => buy(n.key) });
   const kept = document.activeElement?.closest?.('#part .buy');
-  box.className = [level > 0 && 'owned', now.able && 'ready', missing.length && 'locked', box.classList.contains('bought') && !turned && 'bought'].filter(Boolean).join(' ');
+  box.className = [level > 0 && 'owned', now.able && 'ready', (missing.length || later) && 'locked', box.classList.contains('bought') && !turned && 'bought'].filter(Boolean).join(' ');
   box.replaceChildren(el('div', { className: 'part-view' }, thing(n.key)), el('div', { className: 'part-body' }, el('h3', { textContent: n.title }), codeName(n.code), el('p', { textContent: n.text }),
-    ...(missing.length ? [el('p', { className: 'needs', textContent: `${tr('Braucht vorher', 'Needs first')}: ${missing.map((k) => nodes[k].title).join(', ')}` })] : []), steps,
+    ...(missing.length ? [el('p', { className: 'needs', textContent: `${tr('Braucht vorher', 'Needs first')}: ${missing.map((k) => nodes[k].title).join(', ')}` })] : later ? [el('p', { className: 'needs', textContent: tr(`Stufe ${level + 1} ist mit Mission ${later} dran. Du bist bei ${state.mission + 1}.`, `Level ${level + 1} comes with mission ${later}. You are at ${state.mission + 1}.`) })]
+      : wanted ? [el('p', { className: 'needs now', textContent: tr(`Jetzt dran: Stufe ${level + 1}. Kauf sie, sobald du genug hast.`, `Up now: level ${level + 1}. Buy it as soon as you have enough.`) })] : []), steps,
     ...(opens.length ? [el('p', { className: 'opens', textContent: `${tr('Danach möglich', 'Makes possible')}: ${opens.join(', ')}` })] : [])), button);
   if (kept) (button.disabled ? n.node.querySelector('.bay') : button).focus();
   if (turned) box.scrollTop = 0; else box.querySelector('li.next')?.scrollIntoView({ block: 'nearest' });
@@ -3171,6 +3191,7 @@ async function start() {
   $('#pace').onclick = nextPace;
   $('#open-upgrades').onclick = () => sheet('#upgrades');
   $('#mission-buy').onclick = () => sheet('#upgrades', true);
+  $('#mission-wanted').onclick = () => { sheet('#upgrades', true); pickPart(state.wanted?.[0]?.[0]); };
   $('#open-coach').onclick = () => toggleHelp();
   $('#mission-news').onclick = () => openNews();
   $('#mission-end').onclick = endPractice;

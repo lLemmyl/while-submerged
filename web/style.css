@@ -80,7 +80,8 @@ svg.solid { fill: currentColor; stroke: none; }
 #toast small, #toast span { display: block; } #toast small { color: var(--sun); font-size: calc(14px * var(--type)); font-weight: 600; }
 #toast em { display: block; margin-bottom: 6px; color: var(--good); font-style: normal; font-weight: 600; } #toast strong { display: block; font: 600 calc(27px * var(--type))/1.25 var(--display); margin: 2px 0 6px; } #toast span { color: var(--soft); }
 /* Wie weit das Programm ist: Zeichen, Überschrift und Satz. Die Zeichen sind Masken, damit sie die Farbe der Schrift haben */
-#mission-almost { --tone: var(--warm); display: grid; grid-template-columns: 24px minmax(0, 1fr); column-gap: 10px; align-items: center; margin-top: 10px; padding: 7px 12px 8px 10px; border-left: 4px solid var(--tone); background: color-mix(in srgb, var(--tone) 13%, transparent); color: var(--text); font-size: calc(14.5px * var(--type)); line-height: 1.35; animation: noted .9s ease-out; }
+/* Steht unter dem Code und nicht auf der Karte darüber: So rutscht beim Tippen keine Zeile weg (#316) */
+#mission-almost { --tone: var(--warm); display: grid; grid-template-columns: 24px minmax(0, 1fr); column-gap: 10px; align-items: center; flex: none; margin: 4px 14px 7px; padding: 6px 12px 7px 10px; border-left: 4px solid var(--tone); background: color-mix(in srgb, var(--tone) 13%, transparent); color: var(--text); font-size: calc(14.5px * var(--type)); line-height: 1.35; animation: noted .9s ease-out; }
 #mission-almost[hidden] { display: none; } #mission-almost:is(.ready, .watch) { --tone: var(--good); } #mission-almost.unsure { --tone: var(--muted); }
 #mission-almost b { grid-column: 2; color: var(--tone); font-size: calc(15.5px * var(--type)); font-weight: 700; } #mission-almost span { grid-column: 2; }
 #mission-almost::before { content: ""; grid-row: 1 / span 2; width: 24px; height: 24px; background: var(--tone); -webkit-mask: var(--sign) center/contain no-repeat; mask: var(--sign) center/contain no-repeat;
@@ -88,7 +89,7 @@ svg.solid { fill: currentColor; stroke: none; }
 #mission-almost.ready::before { --sign: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round' stroke-linejoin='round' d='M4 13l5.500 5.500L20 6.500'/%3E%3C/svg%3E"); }
 #mission-almost.watch::before { --sign: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='%23000' stroke-width='2.200' d='M1.800 12S5.500 5 12 5s10.200 7 10.200 7-3.700 7-10.200 7S1.800 12 1.800 12z'/%3E%3Ccircle cx='12' cy='12' r='3.500'/%3E%3C/svg%3E"); }
 @keyframes noted { 0% { background: color-mix(in srgb, var(--tone) 60%, transparent); transform: translateX(-5px); } 30% { transform: none; } }
-#mission:is(.near, .brief, .folded) #mission-almost { display: flex; gap: 8px; margin-top: 7px; padding-block: 5px; } #mission:is(.near, .brief, .folded) #mission-almost[hidden] { display: none; } #mission:is(.near, .brief, .folded) #mission-almost::before { flex: none; width: 20px; height: 20px; } #mission:is(.near, .brief, .folded) #mission-almost b { flex: none; }
+@media (max-height: 900px) { #mission-almost:not([hidden]) { display: flex; gap: 8px; padding-block: 4px; } #mission-almost::before { flex: none; width: 20px; height: 20px; } #mission-almost b { flex: none; } }
 /* „Neu“ an einem Knopf, damit nicht nur die Farbe es sagt. Der Pfeil zeigt, wo es weitergeht */
 :is(#mission-news.new, #mission-riddle.fresh, #mission-project.fresh)::after { content: attr(data-new); padding: 0 7px; border-radius: 8px; background: var(--sun); color: var(--go-ink); font-size: calc(12px * var(--type)); font-weight: 700; line-height: 1.5; text-shadow: none; }
 #mission-news.new::after { background: #2a1600; color: #ffd98f; }
@@ -105,7 +106,7 @@ svg.solid { fill: currentColor; stroke: none; }
 #mission.folded :is(.mission-count, p, .goals, #mission-note, .mission-actions button:not(.call)) { display: none; }
 #mission.folded h2 { flex: 1 1 0; min-width: 0; margin: 0; font-size: calc(16px * var(--type)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
 #mission.folded #mission-brief { display: block; } #mission.folded .mission-actions button { margin: 0; }
-#mission.folded #mission-almost { flex: 0 0 100%; box-sizing: border-box; order: 1; margin: 0 0 3px; } #mission.folded #mission-fold { top: 5px; } #mission.folded #mission-fold svg { transform: rotate(180deg); }
+#mission.folded #mission-fold { top: 5px; } #mission.folded #mission-fold svg { transform: rotate(180deg); }
 #refresh { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 0 24px 12px; padding: 9px 9px 9px 16px; border: 1px solid color-mix(in srgb, var(--sun) 50%, transparent); border-radius: 10px; background: color-mix(in srgb, var(--sun) 10%, transparent); }
 #refresh span { flex: 1 1 200px; } #refresh button { min-height: 34px; padding: 5px 13px; border-radius: 8px; color: var(--muted); font-weight: 600; } #refresh [data-yes] { background: var(--raised); color: var(--text); } #refresh button:hover { color: var(--text); background: var(--hover); }
 .views button:disabled { opacity: .4; }
@@ -140,7 +141,7 @@ svg.solid { fill: currentColor; stroke: none; }
 .cm-editor { height: 100%; font-size: calc(14px * var(--code)); }
 .cm-editor.cm-focused { outline: none; }
 .cm-editor .cm-scroller { font-family: var(--mono); line-height: 1.62; font-variant-ligatures: none; }
-.cm-editor .cm-content { caret-color: var(--glow); padding: 10px 0; }
+.cm-editor .cm-content { caret-color: var(--glow); padding: 10px 0 calc(70px * var(--type)); }   /* Platz am Ende: Wird das Feld wieder höher, rollt nichts zurück */
 .cm-editor .cm-cursor { border-left: 2px solid var(--glow); }
 .cm-editor .cm-gutters { background: transparent; border: 0; color: var(--gutter); }
 .cm-editor .cm-lineNumbers .cm-gutterElement { padding: 0 14px 0 12px; }

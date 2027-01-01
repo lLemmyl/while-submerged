@@ -21,7 +21,7 @@ AFFECTS = {
     "missions": rf"(?!{TEXTS})game/|web/|{CLICKS}|tests/clicks/missions\.mjs",
     "features": rf"game/|web/|{CLICKS}|tests/clicks/features\.mjs",
     "hints": rf"game/|web/|{CLICKS}|tests/clicks/hints\.mjs",
-    "safety": rf"game/|web/|{CLICKS}|tests/clicks/(safety|comfort|windows|layout|learn|desk|progress|steady|details|tips)\.mjs",
+    "safety": rf"game/|web/|{CLICKS}|tests/clicks/(safety|comfort|windows|layout|learn|desk|progress|steady|details|tips|typing|wanted)\.mjs",
     "extras": rf"game/|web/|{CLICKS}|tests/clicks/(riddles|projects|scenery|crash|headstart|takeaway|voice|sound|reader|freeplay|events|developer|moments)\.mjs",
     "views": rf"game/|web/|{CLICKS}|tests/clicks/(drone|surroundings|sights|apart|topbar|board|moving|leaf|lens)\.mjs",
     "projects": rf"(?!{TEXTS})game/|web/|{CLICKS}|tests/clicks/allprojects\.mjs",

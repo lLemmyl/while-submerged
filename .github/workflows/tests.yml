@@ -158,6 +158,14 @@ jobs:
         if: "!cancelled() && matrix.part == 'safety'"
       - run: node tests/clicks/comfort.mjs ${{ matrix.lang }} 700x560
         if: "!cancelled() && matrix.part == 'safety'"
+      - run: node tests/clicks/typing.mjs ${{ matrix.lang }} 1400x850
+        if: "!cancelled() && matrix.part == 'safety'"
+      - run: node tests/clicks/typing.mjs ${{ matrix.lang }} 1000x620
+        if: "!cancelled() && matrix.part == 'safety'"
+      - run: node tests/clicks/wanted.mjs ${{ matrix.lang }} 1400x850
+        if: "!cancelled() && matrix.part == 'safety'"
+      - run: node tests/clicks/wanted.mjs ${{ matrix.lang }} 700x560
+        if: "!cancelled() && matrix.part == 'safety'"
       - run: node tests/clicks/progress.mjs ${{ matrix.lang }} 1400x850
         if: "!cancelled() && matrix.part == 'safety'"
       - run: node tests/clicks/progress.mjs ${{ matrix.lang }} 700x560

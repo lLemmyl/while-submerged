@@ -14,7 +14,7 @@ programmiert haben.
 |---|---|
 | **Vorwissen** | keins, nur Lesen und Tippen |
 | **Sprache** | Deutsch oder Englisch, jederzeit umschaltbar |
-| **Umfang** | 178 kleine Missionen in 24 Abschnitten, dazu 28 Rätsel zum Lesen von Code und 14 kleine Projekte |
+| **Umfang** | 184 kleine Missionen in 24 Abschnitten, dazu 28 Rätsel zum Lesen von Code und 14 kleine Projekte |
 | **Arbeitsweise** | alle in ihrem eigenen Tempo, allein oder zu zweit an einem Computer |
 | **Kosten** | kostenlos, ohne Konto, ohne Werbung |
 | **Geräte** | Computer mit Windows 10 oder 11 (64 Bit), beim Spielen ist kein Internet nötig |

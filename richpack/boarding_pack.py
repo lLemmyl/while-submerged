@@ -42,6 +42,9 @@ def dust(name, color, n, rm, ao, W):
     up = np.clip((n[..., 2] - 0.55) / 0.40, 0, 1); q = W * 1.0; much = 0.55 * cloud(q * 7, 1) + 0.30 * cloud(q * 23, 2) + 0.15 * cloud(q * 90, 3); k = up * np.clip(much * 1.5 - 0.22, 0, 1) * (0.30 + 0.45 * (1 - ao))
     if name == 'corridor': k *= 1 - 0.55 * np.exp(-((W[..., 1] / 0.20) ** 2)) * (W[..., 2] < 0.45)   # die Mitte des Gangs ist ausgetreten
     k = np.clip(k, 0, 0.62)[..., None]; tone = np.array([0.40, 0.375, 0.335], np.float32); rm = rm.copy(); rm[..., 0] += (0.93 - rm[..., 0]) * k[..., 0]; rm[..., 1] *= 1 - 0.8 * k[..., 0]; return color ** 2.2 * (1 - k) + tone ** 2.2 * k, rm
+def exact(a, path):
+    """Licht verlustfrei und mit einem Hauch Körnung: In dunklen Ecken sieht man sonst bunte Klötzchen und Stufen"""
+    Image.fromarray(np.clip(a * 255 + np.random.default_rng(1).random(a.shape[:2] + (1,)), 0, 255).astype(np.uint8)).save(path, lossless=True, quality=60, method=4, exact=True); return os.path.getsize(path) // 1024
 def save(a, path, q): Image.fromarray((np.clip(a, 0, 1) * 255 + 0.5).astype(np.uint8)).save(path, quality=q, method=5, exact=True); return os.path.getsize(path) // 1024
 
 os.makedirs(OUT, exist_ok=True); index = json.load(open(f'{OUT}/move.json')) if len(sys.argv) > 3 and os.path.exists(f'{OUT}/move.json') else dict(sets={})
@@ -62,7 +65,7 @@ for name in WHICH:
         l = np.nan_to_num(z[f'lit{i}'].astype(np.float32))
         if name == 'lock':   # In der Schleuse brannte beim Backen noch eine Glühbirne (1 : 0,3 rot zu blau). Dort darf nur das Tageslicht aus der Luke stehen (0,42 : 0,80 : 0,92)
             alb = np.maximum(z['albedo'].astype(np.float32) / 255, 0.10) ** 2.2; e = l / alb; warm = np.clip((e[..., 0] - 0.4565 * e[..., 2]) / 0.863, 0, None); day = np.clip((e[..., 2] - 0.3 * warm) / 0.92, 0, None); print('Glühbirne', round(float(warm[full].mean()), 3), 'Tageslicht', round(float(day[full].mean()), 3)); lamp = float(np.percentile(day[full & (day > 1e-4)], 50)) if (day > 1e-4).any() else 1.0; day = day / (1 + day / (14 * lamp)); l = alb * day[..., None] * np.array([0.42, 0.80, 0.92], np.float32); del e, warm, day, alb
-        l = shrink(spread(np.minimum(l, 40), full), np.ones_like(full), E[3]); top = float(np.percentile(l[l.max(-1) > 0].max(-1), 99.7)) if (l > 0).any() else 1.0; peaks.append(round(top, 4)); size.append(save(np.clip(l / top, 0, 1) ** (1 / 2.4), f'{OUT}/move-{name}-l{i}.webp', 93)); i += 1
+        l = shrink(spread(np.minimum(l, 40), full), np.ones_like(full), E[3]); lit_ = l[l.max(-1) > 0].max(-1); top = float(min(np.percentile(lit_, 99.7), 5 * np.percentile(lit_, 98))) if (l > 0).any() else 1.0; peaks.append(round(top, 4)); size.append(exact(np.clip(l / top, 0, 1) ** (1 / 2.4), f'{OUT}/move-{name}-l{i}.webp')); i += 1
     for part, sel in ([(k if name == 'parts' else f'dock-{k}', np.abs(p[f[:, 0], 0] - 3.0 * i) < 1.5) for i, k in enumerate(LOOSE) if name == 'parts' or k in ('pull', 'flap')] if name in ('parts', 'dockparts') else [(f'{name}{k}' if k else name, z['who'] == k) for k in np.unique(z['who'])] if 'who' in z.files else [(name, np.ones(len(f), bool))]):
         g = f[sel]; used, back = np.unique(g, return_inverse=True); q = p[used] - ((3.0 * LOOSE.index(part.removeprefix('dock-')), 0, 0) if name in ('parts', 'dockparts') else (0, 0, 0)); q = np.stack([q[:, 0], q[:, 2], -q[:, 1]], 1); low = q.min(0); wide = np.maximum(q.max(0) - low, 1e-6)
         blob = np.round((q - low) / wide * 65535).astype('<u2').tobytes(); w = np.round(np.clip(np.stack([u[used, 0], u[used, 1]], 1), 0, 1) * 65535).astype('<u2').tobytes(); t = back.reshape(-1).astype('<u4').tobytes(); pad = lambda b: b + b'\0' * (-len(b) % 4); open(f'{OUT}/move-{part}.bin', 'wb').write(pad(blob) + pad(w) + t)

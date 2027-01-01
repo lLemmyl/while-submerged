@@ -33,6 +33,13 @@ def P(names, title, what, form, how, words):
     return tuple(names.split()), title, what, (form, form) if isinstance(form, str) else form, how, words
 
 
+# Diese Aufgaben gehen nur von einem bestimmten Feld aus: „zwei Felder nach oben“ klappt nicht, wenn die Drohne schon oben steht.
+# Deshalb beginnt sie dort bei jedem Start, und die Aufgabe sagt es dazu. Negative Zahlen zählen vom anderen Rand aus
+PLACES = {**dict.fromkeys(("first_move", "path", "move", "edge", "column", "next_column", "one_round", "drill_column", "crystal_column"), (0, 0)), "way_back": (0, -1)}
+STARTS = {(0, 0): ("Die Drohne startet dabei immer unten links.", "For this, the drone always starts at the bottom left."),
+          (0, -1): ("Die Drohne startet dabei immer oben links.", "For this, the drone always starts at the top left.")}
+
+
 @dataclass
 class Mission:
     key: str                     # steht in Spielständen: nie ändern, Reihenfolge ist frei
@@ -60,6 +67,12 @@ class Mission:
     files: tuple = ()            # weitere Dateien der Lösung: ((Dateiname, Code), ...)
     upgrade: str = None          # Kauf-Mission: dieses Upgrade ...
     level: int = 1               # ... bis zu dieser Stufe
+
+    def begin(self, world):
+        """Stellt die Drohne vor dem Start dorthin, wo die Aufgabe beginnt."""
+        if self.key in PLACES and len(world.drones) == 1:
+            drone, (x, y) = world.drones[0], PLACES[self.key]
+            drone.x, drone.y = x % world.size, y % world.size
 
     @property
     def wants_code(self):
@@ -143,7 +156,8 @@ class Mission:
                 for _, title, what, form, how, words in self.pages]
 
     def to_dict(self):
-        return {"title": pick(self.title), "text": pick(self.text), "key": self.key, "concepts": self.concepts(),
+        place = PLACES.get(self.key)
+        return {"title": pick(self.title), "text": pick(self.text) + (f" {pick(STARTS[place])}" if place else ""), "key": self.key, "concepts": self.concepts(),
                 "starter": bool(self.starter), "bench": self.bench is not None, "book": self.book,
                 "upgrade": self.upgrade, "goal": bool(self.rate or self.record), "solution": "\n\n".join([*(f"# {name}\n{code}" for name, code in self.files),
                                                                    *([tr("# Übungsdatei", "# Exercise file")] if self.files else []), spoken(self.key, self.solution)]),

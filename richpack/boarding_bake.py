@@ -107,7 +107,9 @@ def bake(name):
     objects = solid(); say(name, 'gebaut')
     seen = spied(objects, want['eyes'])
     if name == 'hub':
-        turned_ = [t.copy() for t in TURNED]; swung(objects, 1.80); more = spied(objects, want['eyes']); swung(objects, -1.80); TURNED[:] = [np.where(s, a, b) for s, a, b in zip(seen, turned_, TURNED)]; seen = whole(objects, [a | b for a, b in zip(seen, more)])
+        # Wohin eine Fläche zeigt, entscheidet der Blick von innen: geschlossen, dann mit offenen Türen. Wer noch im Dock steht, sieht Wände und Türen von hinten
+        inside = [e for e in want['eyes'] if math.hypot(*e[0][:2]) < 1.0]; out = [t.copy() for t in TURNED]; shut = spied(objects, inside); shut_ = [t.copy() for t in TURNED]
+        swung(objects, 1.80); wide = spied(objects, inside); swung(objects, -1.80); TURNED[:] = [np.where(a, x, np.where(b, y, z)) for a, x, b, y, z in zip(shut, shut_, wide, TURNED, out)]; seen = whole(objects, [a | b | c for a, b, c in zip(seen, shut, wide)])
     want['eyes'] and outward(objects)
     for o, keep in zip(objects, seen): split(o, keep) if not keep.all() else None
     objects = [o for o in objects if len(o.data.polygons)]; bpy.ops.object.select_all(action='DESELECT')

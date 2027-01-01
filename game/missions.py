@@ -18,17 +18,21 @@ MISSIONS = [m for mission in (*route1.MISSIONS, *route2.MISSIONS, *route3.MISSIO
 # Ausnahmen: Die Aufgabe nennt ihn selbst, etwa „erfinde einen Befehl“ oder „ohne Ende“, oder ohne ihn ginge es nur mit Schummeln.
 ASKED = {
     "move": ("endless",), "tour": ("endless",), "remember": ("variable", "calc"), "check_build": ("if",), "compare": ("if",), "either": ("if",),
-    "fix_call": ("own",), "look": ("if",), "every_row": ("go",), "clear": ("own",), "part_nodules": ("own",), "part_ore": ("own",),
+    "fix_call": ("own",), "next_column": ("own",), "harvest": ("own",), "plant": ("own",), "drill_command": ("own",), "look": ("if",), "every_row": ("go",), "clear": ("own",), "part_nodules": ("own",), "part_ore": ("own",),
     "part_crystals": ("own",), "nothing": ("if",), "solve": ("parameter", "return"), "warmer": ("if",), "stop_early": ("parameter",),
     "supply": ("parameter",), "outside": ("own",), "part_get": ("parameter",), "alphabet": ("variable", "spot"), "contains": ("if",),
     "places": ("entry",), "sort_round": ("own",), "cargo": ("class",),
 }
 
 
+# Reine Denkhilfen: Was sie verlangen, sieht schon der Probelauf. Wer statt dreier Fahrten eine Schleife nimmt, hat auch recht
+LOOSE = {"path", "twice"}
+
+
 def _insist():
     known = set()
     for mission in MISSIONS:
-        mission.insist = tuple(form for form in mission.forms if form not in known or form in ASKED.get(mission.key, ())
+        mission.insist = tuple(form for form in mission.forms if form not in known and form not in LOOSE or form in ASKED.get(mission.key, ())
                                or form == "return" and mission.bench)   # ohne return kommt beim Prüfstand nie eine Antwort an
         known.update(mission.forms)
 

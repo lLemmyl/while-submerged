@@ -27,7 +27,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 from game import balance as B  # noqa: E402
-from game import advanced, checks, closer, coach, course, docs, docs_en, lang, missions, names, place, practice, puzzles, repair, sights, solutions, story, trials, walkthroughs  # noqa: E402
+from game import advanced, checks, closer, coach, course, docs, docs_en, lang, missions, names, orders, place, practice, puzzles, repair, sights, solutions, story, trials, walkthroughs  # noqa: E402
 from game.engine import Session  # noqa: E402
 from game.runner import API  # noqa: E402
 from game.world import Cell, GameError, World  # noqa: E402
@@ -4397,6 +4397,96 @@ class PlaythroughTest(CodeCase):
         self.assertLess(world.won_at / 60, 58)
         self.assertEqual([m.key for m in missions.MISSIONS if m.upgrade and not m.done(world, None)], [])
 
+class OrderTests(CodeCase):
+    """Jede Upgrade-Stufe ist an einer festen Stelle dran (#317)."""
+
+    def world(self, key, **levels):
+        world = World(1)
+        world.ordered, world.mission = True, [m.key for m in missions.MISSIONS].index(key)
+        world.levels.update(levels)
+        world.items.update(dict.fromkeys(world.items, 10 ** 6))
+        return world
+
+    def test_every_level_is_asked_for_once_and_in_order(self):
+        for key, (_, _, _, costs, needs) in B.UPGRADES.items():
+            if key in orders.LATE:
+                continue
+            places = [orders.OPENS[key, level + 1] for level in range(len(costs))]
+            self.assertEqual(places, sorted(places), key)
+            for need in needs:
+                self.assertLessEqual(orders.OPENS[need, 1], places[0], key)
+        self.assertEqual(len([step for steps in orders.HERE.values() for step in steps]), len({step for steps in orders.HERE.values() for step in steps}))
+        self.assertFalse([key for key in orders.HERE if key not in {m.key for m in missions.MISSIONS}])
+
+    def test_solutions_never_buy_what_is_still_locked(self):
+        codes = {u[0]: key for key, u in B.UPGRADES.items()}
+        for number, mission in enumerate(missions.MISSIONS):
+            bought = re.findall(r"get_level\(Upgrade\.(\w+)\) < (\d+)", mission.solution)
+            if "for upgrade, level in PLAN" in mission.solution:
+                bought += re.findall(r"^    \(Upgrade\.(\w+), (\d+)\)", mission.solution, re.M)
+            for name, level in bought:
+                self.assertLessEqual(orders.OPENS[codes[name], int(level)], number, (mission.key, name, level))
+
+    def test_levels_open_with_their_mission(self):
+        world = self.world("column", drive=1, drills=1, speed=1, size=2, nodules=1)
+        self.assertFalse(world.unlock("speed"))
+        self.assertIn(f"Mission {orders.OPENS['speed', 2] + 1}", orders.later(world, "speed"))
+        self.assertEqual(orders.waiting(world), [])
+        world = self.world("limit", drive=1, drills=1, speed=1, size=2)
+        self.assertEqual(orders.waiting(world), [["nodules", 1], ["speed", 2]])
+        self.assertTrue(world.unlock("speed") and world.unlock("speed"))
+        self.assertFalse(world.unlock("speed"))
+        self.assertEqual(world.levels["speed"], 3)
+
+    def test_everything_is_open_at_the_end_and_old_levels_stay(self):
+        world = self.world("limit", drive=1, speed=7)
+        self.assertEqual(world.levels["speed"], 7)
+        self.assertFalse(world.unlock("speed"))
+        world.mission = len(missions.MISSIONS)
+        self.assertEqual(orders.waiting(world), [])
+        self.assertTrue(world.unlock("speed"))
+        world = self.world("first_run")
+        world.ordered = False   # wer schon programmieren kann
+        self.assertTrue(world.unlock("drive"))
+
+
+class WayTests(CodeCase):
+    """Jeder richtige Weg zählt (#312), und feste Wege gehen von überall (#313)."""
+    COLUMN = "    collect()\n    while move(North):\n        collect()\n    while move(South):\n        collect()\n"
+
+    def examine(self, key, code):
+        mission = practice.by_key(key)
+        self.assertEqual(mission.missing(missions.analyse({"main.py": code})), [], code)
+        return trials.attempt(mission, {"main.py": code}, "main.py")
+
+    def test_every_path_through_the_whole_area_counts(self):
+        up, down = "def up():\n    while move(North):\n        collect()\n", "def down():\n    while move(South):\n        collect()\n"
+        for code in (
+                "while True:\n    while move(North):\n        collect()\n    move(East)\n    while move(South):\n        collect()\n    if not move(East):\n        while move(West):\n            collect()",
+                up + down + "while True:\n    up()\n    move(East)\n    down()\n    if not move(East):\n        while move(West):\n            pass",
+                "side = East\nwhile True:\n" + self.COLUMN + "    if not move(side):\n        if side == East:\n            side = West\n        else:\n            side = East\n        move(side)",
+                "while True:\n    collect()\n    while move(East):\n        collect()\n    while move(West):\n        collect()\n    if not move(North):\n        while move(South):\n            pass"):
+            self.assertIsNone(self.examine("tour", code), code)
+
+    def test_it_says_what_is_missing_in_the_area(self):
+        self.assertIn("bleibt sie am Rand hängen", self.examine("tour", "while True:\n" + self.COLUMN + "    move(East)"))
+        self.assertIn("in Spalte 2", self.examine("tour", "while True:\n" + self.COLUMN))
+
+    def test_a_loop_is_fine_for_a_short_path(self):
+        self.assertIsNone(self.examine("path", "for i in range(2):\n    move(North)\n    collect()\nmove(East)\ncollect()"))
+
+    def test_fixed_paths_start_at_their_place(self):
+        for key, place in orders.missions.PLACES.items():
+            mission, world = practice.by_key(key), World(1)
+            world.drones[0].x, world.drones[0].y = 1, world.size - 1
+            mission.begin(world)
+            self.assertEqual((world.drones[0].x, world.drones[0].y), tuple(n % world.size for n in place), key)
+            self.assertIn("startet dabei immer", mission.to_dict()["text"])
+        world.drones[0].x = 2
+        practice.by_key("at_edge").begin(world)
+        self.assertEqual(world.drones[0].x, 2)
+
+
 class OtherWaysTests(CodeCase):
     """Pflicht ist ein Baustein nur dort, wo er neu ist. Danach zählt jeder richtige Weg, und nur der."""
     # Alle richtig, aber ohne mindestens einen Baustein der Lösung
@@ -4488,7 +4578,7 @@ class OtherWaysTests(CodeCase):
         known = set()
         for mission in missions.MISSIONS:
             with self.subTest(mission.key):
-                self.assertLessEqual(set(mission.forms) - known, set(mission.insist))
+                self.assertLessEqual(set(mission.forms) - known - missions.LOOSE, set(mission.insist))
                 self.assertLessEqual(set(mission.insist), set(mission.forms))
             known |= set(mission.forms)
         by_key = {m.key: m for m in missions.MISSIONS}

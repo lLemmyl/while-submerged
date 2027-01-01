@@ -13,7 +13,7 @@ checks what the program does. It starts from zero: nobody needs to have programm
 |---|---|
 | **Previous knowledge** | none, only reading and typing |
 | **Language** | English or German, can be switched at any time |
-| **Extent** | 178 small missions in 24 sections, plus 28 puzzles about reading code and 14 small projects |
+| **Extent** | 184 small missions in 24 sections, plus 28 puzzles about reading code and 14 small projects |
 | **Way of working** | everyone at their own pace, alone or in pairs at one computer |
 | **Cost** | free, no account, no ads |
 | **Devices** | computers with Windows 10 or 11 (64-bit), no internet needed while playing |
