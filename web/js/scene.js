@@ -155,7 +155,7 @@ export class Scene {
     }
     this.canvas = canvas;
     this.ready = false;          // erst zeichnen, wenn die Shader fertig übersetzt sind, siehe warm()
-    this.owed = this.resume = this.quick = 0;
+    this.owed = this.awake = this.quick = 0;
     this.drew = false;
     const gl = r.getContext(), info = gl.getExtension('WEBGL_debug_renderer_info');
     this.gpu = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER) ?? '');
@@ -718,11 +718,11 @@ export class Scene {
     this.owed += dt;
     if (this.drew) {
       this.drew = false;
-      this.resume = now + dt;
+      this.awake = now + dt;
       if (this.governor.tired && dt < 0.03 && ++this.quick > 90) this.governor.tired = false;
       else if (dt >= 0.03) this.quick = 0;
     }
-    if (this.governor.tired && now < this.resume) return;
+    if (this.governor.tired && now < this.awake) return;
     const hidden = this.cover > 1, rate = hidden ? 10 : this.studio ? Math.min(this.limit || 60, 60) : this.cover ? Math.min(this.limit || 30, 30) : this.limit, limited = rate && !this.governor.tired;
     if (limited) {   // Wunsch des Spielers. Gemessen wird trotzdem jedes Bild des Bildschirms, sonst hielte die Automatik die Pausen für Ruckeln
       if (!hidden) this.adapt(dt);
