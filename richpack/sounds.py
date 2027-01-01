@@ -148,7 +148,7 @@ put('shut',[(fade(mix(.6,(0,.3,N(S('bookFlip3.ogg'))),(.16,1,N(S('bookClose.ogg'
 # ---------------------------------------------------------------- Ausgeben: gleich laut wie der bisherige Klang, den es ersetzt
 os.makedirs('fertig',exist_ok=True); book={}; EXTRA={'ocean':'pink','gale':'pink'}
 for name,(takes,f) in out.items():
-    ref=M[EXTRA.get(name,name)]['loud']; L=[]; ref*=dict(slap=1.3,crash=1.4,clang=1.2,crack=1.35,gush=.75,gale=1.25).get(name,1); top=dict(glass=1.7,pianohigh=1.6,drop=1.7,coin=1.5).get(name,9)
+    ref=M[EXTRA.get(name,name)]['loud']; L=[]; ref*=dict(slap=1.3,crash=1.23,clang=1.2,crack=1.19,gush=.75,gale=1.25).get(name,1); top=dict(glass=1.7,pianohigh=1.6,drop=1.7,coin=1.5).get(name,9)
     for i,(d,note) in enumerate(takes):
         d=np.nan_to_num(d); d=d-d.mean(0); g=ref/max(loud(d),1e-6)
         pk=np.abs(d).max(); file=f'{name}-{round(note) if note else i+1}'; length=len(d)/R; w=d/pk*.8
