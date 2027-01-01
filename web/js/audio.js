@@ -53,7 +53,7 @@ export class Sound {
     this.musicHall = space(this.music);
     this.effectHall = space(this.effects);
     this.kit = new Kit(c);
-    prepare([...HANDY, ...Object.entries(TAKES).flatMap(([name, n]) => Array.from({ length: n - 1 }, (_, i) => `${name}~${i + 2}`)), ...INSTRUMENTS], false, true);
+    prepare([...HANDY, ...Object.entries(TAKES).flatMap(([name, n]) => Array.from({ length: n - 1 }, (_, i) => `${name}~${i + 2}`)), ...INSTRUMENTS, 'motor', 'whale'], false, true);
     const noise = this.noise = c.createBuffer(1, c.sampleRate * 6, c.sampleRate), n = noise.getChannelData(0);
     let brown = 0;
     for (let i = 0; i < n.length; i++) { brown = (brown + 0.02 * (Math.random() * 2 - 1)) / 1.02; n[i] = brown * 3.5; }
@@ -117,6 +117,8 @@ export class Sound {
   moving(count) {
     if (!this.ctx) return;
     const k = Math.min(1, count ** 0.5 / 2.4), t = this.ctx.currentTime, d = this.drive;
+    d.real ??= this.kit.bed('motor', { to: this.effects, cut: 700 });   // die Aufnahme eines Antriebs, sobald sie da ist. Bis dahin summt es einfach
+    if (d.real) { d.real.set(0.20 * k, 520 + 500 * k, 0.15, 1.05 + 0.35 * k); d.gain.gain.setTargetAtTime(0, t, 0.3); d.wash.gain.gain.setTargetAtTime(0.10 * k, t, 0.15); return; }
     d.gain.gain.setTargetAtTime(0.055 * k, t, 0.12);
     d.hum.frequency.setTargetAtTime(52 + 26 * k, t, 0.2);
     d.wash.gain.gain.setTargetAtTime(0.22 * k, t, 0.15);
@@ -170,6 +172,7 @@ export class Sound {
   }
 
   whale() {
+    if (this.kit.play('whale', { to: this.music, hall: this.musicHall, wet: 1.5, level: 0.10, rate: 0.78 + Math.random() * 0.2, cut: 900, pan: Math.random() * 1.2 - 0.6 })) return;
     const f = 110 + Math.random() * 60, pan = Math.random() * 1.6 - 0.8;
     for (const [at, from, to, length] of [[0, f, f * 1.7, 2.2], [1.9, f * 1.7, f * 0.9, 2.6], [5, f * 1.2, f * 2.1, 1.8]]) {
       for (const [k, level] of [[1, 0.05], [2, 0.018], [3.01, 0.007]]) {

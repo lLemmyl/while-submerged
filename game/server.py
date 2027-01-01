@@ -52,7 +52,7 @@ RESERVED = {"con", "prn", "aux", "nul", *(f"{n}{i}" for n in ("com", "lpt") for 
 
 # Fest eingetragen, weil Windows hier sonst die Einstellungen anderer Programme übernimmt
 for _kind, _end in (("text/html", ".html"), ("text/css", ".css"), ("text/javascript", ".js"),
-                    ("image/svg+xml", ".svg"), ("font/woff2", ".woff2")):
+                    ("image/svg+xml", ".svg"), ("font/woff2", ".woff2"), ("audio/mpeg", ".mp3")):
     mimetypes.add_type(_kind, _end)
 
 

@@ -1,5 +1,5 @@
-// Die Klänge selbst: Donner, Regen, ächzendes Metall, Blasen, Saiten, Glas. Nichts davon ist eine Aufnahme, alles wird hier einmal
-// ausgerechnet und danach nur noch abgespielt, siehe kit.js. Das läuft als Worker, damit nichts dabei stockt. Jeder Klang ist jedes Mal derselbe.
+// Die Klänge selbst: Donner, Regen, ächzendes Metall, Blasen, Saiten, Glas. Alles hier wird einmal
+// ausgerechnet und danach nur noch abgespielt, siehe kit.js. Viele gibt es außerdem als Aufnahme (web/sounds/), dann springt der gerechnete nur ein. Das läuft als Worker, damit nichts dabei stockt. Jeder Klang ist jedes Mal derselbe.
 const TAU = Math.PI * 2, { sin, cos, exp, tanh, random: _, min, max, floor, sqrt, abs } = Math;
 const clamp = (v, a = 0, b = 1) => min(b, max(a, v)), mix = (a, b, t) => a + (b - a) * t, smooth = (v, a, b) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
 const dice = (seed) => () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
@@ -274,6 +274,7 @@ const loop = true, at = (note) => ({ note });
 export const RECIPES = {
   ...Object.fromEntries(Object.entries(PROPS).flatMap(([name, recipe]) => [[name, [32000, recipe, name === 'alloy' ? at(72) : {}]]])),
   pink: [32000, (r, q) => level(0.9, ...[0, 1].map(() => seam(high(pink(q, r * 6), r, 38, 2), r))), { loop }],
+  get ocean() { return this.pink; }, get gale() { return this.pink; },   // dafür gibt es Aufnahmen, siehe kit.js
   rain: [32000, rain, { loop }],
   tin: [22050, (r, q) => level(0.85, ...tin(r, q)), { loop }],
   bubbles: [22050, (r, q) => level(0.85, ...bubbles(r, q)), { loop }],
