@@ -26,7 +26,10 @@ for name in WHICH:
             for axis in (0, 1): near = np.mean([np.take(near, np.clip(np.arange(near.shape[axis]) + k, 0, near.shape[axis] - 1), axis) for k in range(-REACH - 1, REACH + 2)], 0)
         g = 1 / near
     f = np.tan(np.radians(float(z['fov'])) / 2); X, Y = np.meshgrid(np.arange(gw) * STEP / W * 2 - 1, 1 - np.arange(gh) * STEP / H * 2); p = np.stack([X * f * g, Y * f * H / W * g, -g], -1).reshape(-1, 3); uv = np.stack([(X + 1) / 2, (1 - Y) / 2], -1).reshape(-1, 2)
-    i = np.arange(gh * gw).reshape(gh, gw); q = np.stack([i[:-1, :-1], i[1:, :-1], i[1:, 1:], i[:-1, 1:]], -1)[use]; t = q[:, [0, 1, 2, 0, 2, 3]].reshape(-1); keep, t = np.unique(t, return_inverse=True); p, uv = p[keep], uv[keep]
+    i = np.arange(gh * gw).reshape(gh, gw); q = np.stack([i[:-1, :-1], i[1:, :-1], i[1:, 1:], i[:-1, 1:]], -1)[use]
+    if name != 'window':   # Wo die Tiefe springt (Hose vor Bein), gilt für das ganze Kästchen die nähere Seite, und dahinter bleibt eine Lücke. Sonst zieht sich das Netz aus anderem Blickwinkel zu Fransen
+        deep = g.reshape(-1)[q]; near = deep.min(1); jump = deep.max(1) > 1.05 * near; own = q[jump]; n = len(own); p = np.concatenate([p, (p[own] * (near[jump][:, None] / deep[jump])[..., None]).reshape(-1, 3)]); uv = np.concatenate([uv, uv[own].reshape(-1, 2)]); q[jump] = gh * gw + np.arange(n * 4).reshape(n, 4); print('Sprünge', n)
+    t = q[:, [0, 1, 2, 0, 2, 3]].reshape(-1); keep, t = np.unique(t, return_inverse=True); p, uv = p[keep], uv[keep]
     with open(f'{OUT}/relief-{name}.bin', 'wb') as o: o.write(p.astype('<f4').tobytes() + uv.astype('<f4').tobytes() + t.reshape(-1).astype('<u4').tobytes())
     index.setdefault('reliefs', {})[name] = dict(n=len(p), i=len(t), peak=round(top, 4), turn=[round(float(x), 6) for x in z['turn'].T.reshape(-1)]); print(name, W, H, len(p), 'Ecken', 'Tiefe', round(float(g.min()), 2), round(float(g.max()), 2), 'Spitze', round(top, 3), os.path.getsize(f'{OUT}/relief-{name}.webp') // 1024, 'KB')
 json.dump(index, open(path, 'w'))
