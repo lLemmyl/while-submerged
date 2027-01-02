@@ -10,10 +10,12 @@ const calm = (on) => ev(`document.documentElement.classList.toggle('still', ${on
 const beats = (selector) => ev(`document.querySelector(${JSON.stringify(selector)}).getAnimations().filter((a) => a.playState === 'running').length`);
 
 // --- Die Erklärung kommt von selbst, und vorher zeigt der Knopf, dass sie unterwegs ist
+// Die Seite schreibt selbst mit: Auf langsamen Rechnern ist die Ankündigung sonst schon wieder vorbei, bevor der Test nachsieht
+await ev(`(() => { const b = document.querySelector('#mission-news'), look = () => { if (b.classList.contains('soon')) { window.soon = true; window.soonTitle ||= b.title; } }; new MutationObserver(look).observe(b, { attributes: true }); look(); return 1; })()`);
 await click('#play');
 const start = Date.now();
-T('Der Knopf kündigt die Erklärung an', await until(() => has('#mission-news', 'soon'), 4000));
-T('und sagt, dass man nicht warten muss', /Klick|Click/.test(await ev(`document.querySelector('#mission-news').title`)));
+T('Der Knopf kündigt die Erklärung an', await until(() => ev('Boolean(window.soon)'), 8000));
+T('und sagt, dass man nicht warten muss', /Klick|Click/.test(await ev(`window.soonTitle ?? ''`)), await ev(`window.soonTitle ?? ''`));
 await shot('erklaerung_kommt');
 T('Die Erklärung geht von selbst auf', await until(() => ev(`document.querySelector('#concept').open`), 8000));
 say('nach', ((Date.now() - start) / 1000).toFixed(1), 's');

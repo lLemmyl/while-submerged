@@ -10,17 +10,18 @@ const mouse = (type, x, y, more = {}) => command('Input.dispatchMouseEvent', { t
 const press = async (key) => { for (const type of ['rawKeyDown', 'keyUp']) await command('Input.dispatchKeyEvent', { type, key, code: key, windowsVirtualKeyCode: { ArrowRight: 39, ArrowLeft: 37, Escape: 27, Home: 36, End: 35, Tab: 9 }[key] }); };
 const goTo = async (key) => { await ev(`S.touched = performance.now()`); return api('poke', { code: `from game import missions\nworld.mission = [m.key for m in missions.MISSIONS].index('${key}')` }); };
 /** Der gewohnte Blick, ohne Schwenk zu etwas Neuem */
-const still = async () => { await ev(`S.glance = 0, S.lookHome()`); let was = ''; await until(async () => { const now = await ev(`S.camera.position.toArray().map((v) => v.toFixed(2)).join()`), same = now === was; was = now; return same; }, 15000, 500); };
+const still = async () => { await ev(`S.glance = 0, S.lookHome()`); let was = '', at = 0; await until(async () => { const [now, drawn] = await ev(`[S.camera.position.toArray().map((v) => v.toFixed(2)).join(), window.drawn]`); if (now !== was) { was = now; at = drawn; } return drawn >= at + 4; }, 40000, 400); };   // ruhig heißt: vier gezeichnete Bilder lang, sonst zählt auf langsamen Rechnern schon eine Pause
 /** Der Umzug in die Meridian ist ein Film. Er beginnt von selbst, sobald man so weit ist */
 const film = async () => { await until(() => ev(`document.body.classList.contains('ending')`), 150000, 200); await until(() => ev(`(() => { const on = document.body.classList.contains('ending'), b = document.querySelector('#skip'); if (on && b.checkVisibility()) b.click(); return !on && S.mode === 'play'; })()`), 60000, 300); };
 const calm = () => ev(`(() => { for (const d of document.querySelectorAll('dialog[open]')) d.close(); document.querySelector('#menu').hidden = true; })()`);
 
-await ev(`import('/js/scene.js').then(({ Scene }) => { const { draw } = Scene.prototype; Scene.prototype.draw = function (...a) { window.S = this; return draw.apply(this, a); }; }); import('/js/sights.js').then(({ Sights }) => { const { frame } = Sights.prototype; Sights.prototype.frame = function (...a) { window.W = this; return frame.apply(this, a); }; })`);
+await ev(`import('/js/scene.js').then(({ Scene }) => { const { draw } = Scene.prototype; Scene.prototype.draw = function (...a) { window.S = this; window.drawn = (window.drawn ?? 0) + 1; return draw.apply(this, a); }; }); import('/js/sights.js').then(({ Sights }) => { const { frame } = Sights.prototype; Sights.prototype.frame = function (...a) { window.W = this; return frame.apply(this, a); }; })`);
 T('Szene gefunden', await until(() => ev(`Boolean(window.S?.state && window.W)`), 30000));
 await click('#play').catch(() => {});
 await until(() => ev(`document.querySelector('#tour').hidden === false`), 15000);
 await ev(`(() => { [...document.querySelectorAll('#tour button')].find((b) => /^(Überspringen|Skip)$/.test(b.textContent))?.click(); if (document.querySelector('#tips').checked) document.querySelector('#tips').click(); })()`);   // sonst reden die Hinweise dazwischen
 await ev(`setInterval(() => { for (const d of document.querySelectorAll('dialog[open]')) d.close(); }, 200), true`);   // die Erklärungen der Abschnitte gehen von selbst auf
+await ev(`document.head.append(Object.assign(document.createElement('style'), { id: 'hush', textContent: '#toast { display: none !important; }' })), true`);   // was unter einer Meldung liegt, gilt zu Recht als verdeckt
 await sleep(1200);
 T('Das Spiel läuft', await ev(`!document.body.classList.contains('menu')`));
 
@@ -52,7 +53,8 @@ T('Alles lässt sich im normalen Blick irgendwann anzeigen', !never.length, neve
 // --- Mit der Maus: erst wenn sie ruht, nie über einem Feld, nie beim Drehen
 await goTo('first_drill');
 await until(() => ev(`window.S.environment.meridian.chapter === 3 && window.S.surroundings.marks[0].up === 1`), 40000); await still();
-const [, x, y] = await ev(`window.W.tour().find(([k]) => k === 'anchor') ?? window.W.tour()[0]`), anchor = () => ev(`(() => { for (let y = window.W.top() + 6; y < S.height; y += 6) for (let x = 20; x < S.width; x += 6) if (window.W.at(x, y) === 'anchor') return [x + 4, y + 4]; })()`), spot = await anchor();
+const [, x, y] = await ev(`window.W.tour().find(([k]) => k === 'anchor') ?? window.W.tour()[0]`), anchor = () => ev(`(() => { for (let y = window.W.top() + 6; y < S.height; y += 6) for (let x = 20; x < S.width; x += 6) if (window.W.at(x, y) === 'anchor') return [x + 4, y + 4]; })()`); let spot = null;
+await until(async () => (spot = await anchor()), 12000, 500);   // geht gerade eine Erklärung auf, liegt sie einen Augenblick davor
 T('Der Anker ist im Bild', Boolean(spot), [x, y]);
 // Auf langsamen Rechnern taucht die Meridian hier noch auf. Solange zeigt das Spiel zu Recht keine Zettel
 if (!(await until(() => ev(`window.W.ready()`), 60000))) say(await ev(`JSON.stringify([S.mode, S.cover, document.body.className, document.querySelector('#tour').hidden, [...document.querySelectorAll('dialog[open]')].map((d) => d.id), Boolean(S.environment.meridian.landing)])`));
@@ -64,7 +66,7 @@ const room = await ev(`[S.width, S.height, window.W.top()]`);
 T('Der Zettel liegt ganz im Bild und verdeckt die Schilder nicht', note && note.box.left >= 0 && note.box.right <= room[0] && note.box.bottom <= room[1] && note.box.top >= room[2], [note?.box, room]);
 T('Er steht dem Klicken nicht im Weg', await ev(`getComputedStyle(document.querySelector('#sight')).pointerEvents === 'none'`));
 // Liegt eine Meldung darüber, gilt das Zeigen der Meldung und nicht dem Ding dahinter (#326)
-await ev(`(() => { const t = document.querySelector('#toast'); t.dataset.was = t.style.cssText; t.hidden = false; t.textContent = 'x'; t.style.cssText += ';position:fixed;left:${Math.round(spot[0]) - 60}px;top:${Math.round(spot[1]) - 40}px;width:120px;height:80px;translate:none;transform:none'; })()`);
+await ev(`(() => { document.querySelector('#hush').remove(); const t = document.querySelector('#toast'); t.dataset.was = t.style.cssText; t.hidden = false; t.textContent = 'x'; t.style.cssText += ';position:fixed;left:${Math.round(spot[0]) - 60}px;top:${Math.round(spot[1]) - 40}px;width:120px;height:80px;translate:none;transform:none'; })()`);
 await mouse('mouseMoved', spot[0] + 2, spot[1]); await sleep(300); await mouse('mouseMoved', ...spot);
 T('Unter einer Meldung erscheint kein Zettel', await until(async () => !(await card()), 3000), await card()); await sleep(900); T('… auch nicht nach einer Weile', !(await card()), await card());
 await ev(`(() => { const t = document.querySelector('#toast'); t.style.cssText = t.dataset.was; t.textContent = ''; t.hidden = true; })()`);

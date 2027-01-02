@@ -74,8 +74,12 @@ export const seaFragment = (waves, wake) => /* glsl */`
     vec3 mirror = reflect(-view, n); mirror.y = abs(mirror.y) + sigma * 0.55 * (1.0 - face); mirror = normalize(mirror);
     vec3 sky = heaven(mirror, log2(max(1.0, sigma * 760.0)));
     // Das Boot, die Drohne und das Schiff spiegeln sich wirklich: Ein zweites Bild, von unter dem Wasser gesehen
-    float reach = clamp(w0.y * 1.1 + 0.25, 0.15, 7.0); if (uShip.w > 0.0) { float s = length(vPoint.xz - uShip.xy) - 5.0; if (s < w0.y) reach = clamp(s, 0.5, 9.0); }
-    vec4 twin = uTwin * vec4(vPoint + mirror * reach, 1.0); vec2 t = twin.xy / twin.w; vec4 seen = textureLod(tTwin, t, log2(max(1.0, sigma * 140.0 * reach / max(1.0, away * 0.25)))); seen *= step(0.0, twin.w) * step(max(abs(t.x - 0.5), abs(t.y - 0.5)), 0.5);
+    float reach = clamp(w0.y * 1.1 + 0.25, 0.15, 7.0); float torn = 1.0;
+    if (uShip.w > 0.0) {   // Abstand zum langen Rumpf. Auf bewegtem Wasser zerreißt sein Spiegelbild in Streifen, an den Rändern am meisten
+      vec2 q = vPoint.xz - uShip.xy; float a = uShip.z; q = vec2(q.x * cos(a) - q.y * sin(a), q.x * sin(a) + q.y * cos(a)); float s = length(max(abs(q) - vec2(7.2, 1.3), 0.0));
+      if (s < w0.y) { reach = clamp(0.9 + s * 1.5, 0.9, 9.0); float bits = texture2D(tSand, at * vec2(0.31, 0.17) + slope * 0.5 + uSwell * 0.004).a * 0.55 + texture2D(tSand, at * 1.3 + slope * 0.8).a * 0.45; torn = (0.25 + 0.60 * smoothstep(0.36, 0.60, bits + 0.25 * slope.x)) * smoothstep(7.6, 4.8, abs(q.x) + (bits - 0.5) * 3.0) * smoothstep(7.0, 1.0, s); }
+    }
+    vec4 twin = uTwin * vec4(vPoint + mirror * reach, 1.0); vec2 t = twin.xy / twin.w; vec4 seen = textureLod(tTwin, t, log2(max(1.0, sigma * 140.0 * reach / max(1.0, away * 0.25)))); seen *= step(0.0, twin.w) * step(max(abs(t.x - 0.5), abs(t.y - 0.5)), 0.5) * torn;
     sky = sky * (1.0 - seen.a) + seen.rgb;
     // Wasser selbst: dunkel und grünblau; Kämme gegen das Licht leuchten von innen
     vec3 air = heaven(vec3(0.03, 1.0, 0.02), 9.0); float back = pow(max(dot(-view, uSun), 0.0), 3.0), crest = smoothstep(-0.10, 0.62, vPoint.y + swell.x * 0.3) * smoothstep(0.0, 0.45, length(slope));
