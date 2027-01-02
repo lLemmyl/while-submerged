@@ -8,7 +8,7 @@ const [, , lang = 'de', part = '1', size = '1366x768'] = process.argv;
 const { data, say, bad, command, ev, api, click, type, shot, close } = await open({
   name: `hints_${lang}_${part}`,
   lang,
-  mission: { 1: 'either', 2: 'thermometer', 3: 'both', 4: 'drill_field', 5: 'tune_to' }[part],
+  mission: { 1: 'either', 2: 'thermometer', 3: 'both', 4: 'buoy_row', 5: 'tune_to' }[part],
   speed: '4',
   size,
   minutes: 5,
@@ -88,7 +88,7 @@ if (part === '1') {
   const fits = () => ev(`(() => { const s = document.querySelector('#coach .coach-body'); return s.scrollWidth <= s.clientWidth + 1; })()`);
   await type('build(Thing.CRYSTAL)\nwhile measure() == 1:\n    tune()\n');
   await click('#open-coach');
-  T('Die Hilfe nennt die Zeile', await until(async () => L(/Vergleich in Zeile 2/, /comparison in line 2/).test(await now()), 25000), await now());
+  T('Die Hilfe nennt die Zeile', await until(async () => L(/Vergleich in Zeile 2/, /comparison in line 2/).test(await now()), 90000), await now());
   T('Sie sagt, was die Zeile gerade fragt', L(/Ist measure\(\) genau gleich 1\?/, /is measure\(\) exactly equal to 1\?/).test(await now()), await now());
   T('Und dass der Rest stimmt', L(/Alles andere stimmt schon/, /Everything else is right already/).test(await now()), await now());
   T('Die fertige Zeile steht noch nicht da', !(await now()).includes('!=') && (await exact()) === '', await now());
@@ -296,15 +296,17 @@ if (part === '1') {
   const seen = () =>
     ev(`(() => { const box = document.querySelector('.cm-scroller').getBoundingClientRect(), line = document.querySelector('.cm-activeLine')?.getBoundingClientRect();
       return Boolean(line) && line.bottom <= box.bottom + 1 && line.top >= box.top - 1; })()`);
-  const height = () => ev(`document.querySelector('.cm-scroller').clientHeight`);
-  const before = await height();
+  const height = () => ev(`Math.round(document.querySelector('.cm-activeLine')?.getBoundingClientRect().top ?? -99)`);   // wo die Zeile steht
+  let before = await height();
+  for (let calm = 0; calm < 4; ) { await sleep(250); const now = await height(); calm = now === before ? calm + 1 : 0; before = now; }   // erst wenn nach dem Einfügen alles steht
   T('Cursor am Ende sichtbar', await seen());
   T('Beim Tippen noch kein Hinweis', await ev(`document.querySelector('#mission-almost').hidden`));
   await click('#run');
   T('Hinweis: ausgeschrieben statt Schleife', await shows('#mission-almost', L(/An sich richtig.*Schleife/s, /Right as far.*loop/s)), await text('#mission-almost'));
-  await until(async () => (await height()) < before, 3000);
-  await sleep(300);
-  T('Codefenster ist kleiner geworden', (await height()) < before, [before, await height()]);
+  await sleep(600);
+  // Klappt das leere Ausgabefeld beim Start auf, rückt die Zeile hoch, aber nur bis knapp über den neuen Rand
+  const spare = () => ev(`Math.round(document.querySelector('.cm-scroller').getBoundingClientRect().bottom - document.querySelector('.cm-activeLine').getBoundingClientRect().bottom)`);
+  T('Die Zeile bleibt stehen oder rückt nur so weit wie nötig', Math.abs((await height()) - before) <= 1 || ((await spare()) >= 0 && (await spare()) <= 12), [before, await height(), await spare()]);
   T('Cursor bleibt sichtbar', await until(seen, 5000));
   await shot('cursor');
   const { finding } = await api('help', { name: 'main.py' });

@@ -5,9 +5,9 @@ import { BURST, CRASH, OPEN, OUT, OVER } from './horizon.js';
 import { line, smooth, Tape } from './tape.js';
 
 /** Nur für den Film, danach wird der Speicher wieder frei */
-const ONLY = ['rain', 'gush', 'slap', 'crash', 'sweep', 'moan', 'buckle', 'brass', 'horn', 'gull', 'gull2', 'whale'];
+const ONLY = ['ocean', 'gale', 'rain', 'gush', 'slap', 'crash', 'sweep', 'moan', 'buckle', 'brass', 'horn', 'gull', 'gull2', 'whale'];
 /** In der Reihenfolge, in der man sie zuerst braucht */
-export const FILM = ['pink', 'celli', 'clang', 'creak', 'knock', 'piano', 'gush', 'sweep', 'motor', 'moan', 'violas', 'bubbles', 'violins', 'buckle', 'drop', 'bell', 'crash', 'rain', 'brass', 'harplow', 'harp', 'pianohigh', 'whale', 'glass', 'choir', 'slap', 'gull', 'gull2', 'horn'];
+export const FILM = ['pink', 'ocean', 'gale', 'celli', 'clang', 'creak', 'knock', 'piano', 'gush', 'sweep', 'motor', 'moan', 'violas', 'bubbles', 'violins', 'buckle', 'drop', 'bell', 'crash', 'rain', 'brass', 'harplow', 'harp', 'pianohigh', 'whale', 'glass', 'choir', 'slap', 'gull', 'gull2', 'horn'];
 const { loose, back, deep, light } = CUT, over = (age) => SECONDS + age, top = SECONDS, burst = over(BURST), slam = over(CRASH), near = over(OVER.near), ship = over(OVER.ship), last = over(OVER.end);
 
 // ------------------------------------------------------------------------------------------------ Was dauernd zu hören ist, als Linien über den Film
@@ -28,10 +28,10 @@ export default class Dawn extends Tape {
     this.bed('deep', 'pink', DEEP(s) * 0.55, 130 + 40 * Math.sin(s * 0.5), { to: far, rate: 0.6 });
     this.bed('blow', 'gush', BLOW(s) * 0.62, 2600, { to: far, rate: 0.86 }); this.bed('blow2', 'gush', BLOW(s) * 0.34, 1500, { to: far, rate: 0.55, pan: 0.35 }); this.bed('jet', 'pink', BLOW(s) ** 1.5 * 0.36, 420 + 700 * BLOW(s), { to: far, pan: -0.25 });
     this.bed('quake', 'pink', QUAKE(s) * (0.55 + 0.25 * Math.sin(s * 23)), 95, { to: far, rate: 0.5, soon: 0.03 }); this.bed('grit', 'rain', GRIT(s) * 0.5, 1500, { to: far, rate: 0.6 });
-    this.bed('rush', 'pink', RUSH(s) * 0.5, 260 + 900 * smooth(s, light, top), { to: far, type: 'bandpass', q: 0.7 }); this.bed('pearls', 'bubbles', PEARLS(s) * 0.55, 3000, { to: far });
+    this.bed('rush', 'ocean', RUSH(s) * 0.5, 260 + 900 * smooth(s, light, top), { to: far, type: 'bandpass', q: 0.7 }); this.bed('pearls', 'bubbles', PEARLS(s) * 0.55, 3000, { to: far });
     this.bed('screw', 'motor', SCREW(s) * 0.6, 700, { to: far }, 0.5 + 0.25 * smooth(s, FREE, FREE + 4)); this.bed('helper', 'motor', HELPER(s), 1500, { to: far, pan: 0.25 }, 2.1 + 0.7 * smooth(s, FREE - 0.5, FREE + 2));
-    this.bed('sea', 'pink', OPENSEA(s) * (0.14 + 0.40 * wave ** 2), 380 + 900 * wave, { pan: -0.15 }); this.bed('sea2', 'pink', OPENSEA(s) * (0.10 + 0.26 * (1 - wave) ** 2), 1500 + 700 * wave, { type: 'bandpass', q: 0.6, pan: 0.3, rate: 1.2 });
-    this.bed('spray', 'rain', SPRAY(s) * 0.62, 6800, { rate: 0.8 }); this.bed('breeze', 'pink', BREEZE(s) * (0.7 + 0.5 * Math.sin(s * 0.6 + 2)), 520, { type: 'bandpass', q: 0.8, rate: 1.1 });
+    this.bed('sea', 'ocean', OPENSEA(s) * (0.14 + 0.40 * wave ** 2), 380 + 900 * wave, { pan: -0.15 }); this.bed('sea2', 'ocean', OPENSEA(s) * (0.10 + 0.26 * (1 - wave) ** 2), 1500 + 700 * wave, { type: 'bandpass', q: 0.6, pan: 0.3, rate: 1.2 });
+    this.bed('spray', 'rain', SPRAY(s) * 0.62, 6800, { rate: 0.8 }); this.bed('breeze', 'gale', BREEZE(s) * (0.7 + 0.5 * Math.sin(s * 0.6 + 2)), 520, { type: 'bandpass', q: 0.8, rate: 1.1 });
   }
 
   noises() {

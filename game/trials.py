@@ -814,13 +814,70 @@ def at_edge(runs, _):
     want(runs[1].spot == (0, 0), "Steht die Drohne am rechten Rand, soll sie bis ganz nach links zurückfahren.", "At the right edge the drone should go all the way back left.")
 
 
-@check("tour", limit=500, scenes=(size(1), size(2)))
+@check("next_column", scenes=(size(1), size(3)), limit=200)
+def next_column(runs, _):
+    for run in runs:
+        ends(run)
+        rows, been = set(range(run.world.size)), {(0, 0)} | {(e["x"], e["y"]) for e in run.all("move", "collect")}
+        for x, german, english in ((0, "ersten", "first"), (1, "zweiten", "second")):
+            want(rows <= {y for column, y in been if column == x}, f"In der {german} Spalte von links kommt deine Drohne noch nicht auf jedes Feld.",
+                 f"In the {english} column from the left your drone does not get to every tile yet.")
+
+
+@check("one_round", limit=400)
+def one_round(runs, _):
+    run = runs[0]
+    ends(run)
+    wide, been = run.world.size, {(0, 0)} | {(e["x"], e["y"]) for e in run.all("move", "collect")}
+    left = [x + 1 for x in range(wide) if any((x, y) not in been for y in range(wide))]
+    want(not left, f"Im Probelauf gab es {wide} Spalten. In Spalte {min(left, default=0)} von links kommt deine Drohne noch nicht auf jedes Feld.",
+         f"In the trial run there were {wide} columns. In column {min(left, default=0)} from the left your drone does not get to every tile yet.")
+
+
+def covers(run):
+    """Kommt die Drohne überall hin, und das immer wieder? Auf welchem Weg, ist egal: Spalte für Spalte, in Schlangenlinien oder Zeile für Zeile.
+
+    Es zählt, wo sie war. Wer am Wendepunkt nicht einsammelt, ist trotzdem überall gewesen."""
+    wide, seen, full, events = run.world.size, {(0, 0)}, None, run.all("collect", "move")
+    wanted = {(x, y) for x in range(wide) for y in range(wide)}
+    for index, event in enumerate(events):
+        seen.add((event["x"], event["y"]))
+        if full is None and wanted <= seen:
+            full = index
+    where = tr(f"Im Probelauf war das Gebiet {wide} mal {wide} Felder groß.", f"In the trial run the area was {wide} by {wide} tiles.")
+    want(not run.ended, "Deine Drohne hört von selbst auf. Sie soll das Gebiet ohne Ende abfahren.", "Your drone stops by itself. It should keep covering the area forever.")
+    left = sorted({x for x, _ in wanted - seen})
+    if left:
+        first = left[0] + 1
+        raise Unmet(tr(f"{where} Dort kommt deine Drohne in Spalte {first} von links noch nicht auf jedes Feld.",
+                       f"{where} There your drone does not get to every tile of column {first} from the left yet."))
+    again = {event["x"] for event in events[full + 1:]}
+    want({0, wide - 1} <= again or len(again) == wide, "Einmal kommt deine Drohne schon überall hin. Danach bleibt sie am Rand hängen. Sie soll immer wieder von vorn anfangen.",
+         "Your drone already gets everywhere once. After that it is stuck at the edge. It should start over again and again.")
+
+
+@check("tour", limit=900, scenes=(size(1), size(2)))
 def tour(runs, _):
     for run in runs:
-        want({(x, y) for x in range(run.world.size) for y in range(1, run.world.size)} <= run.tiles() and not run.ended,
-             "Deine Drohne sammelt noch nicht ohne Ende in jeder Spalte des Gebiets.", "Your drone does not collect in every column of the area forever yet.")
-        want(len([e for e in run.all("move") if e["args"][0] == "West" and e["value"]]) >= run.world.size - 1,
-             "Am rechten Rand soll es links von vorn losgehen.", "At the right edge it should start again on the left.")
+        covers(run)
+
+
+@check("harvest", scenes=(items(nodule=100), poor))
+def harvest(runs, _):
+    drilled(runs[0])
+    want(runs[0].gained("ore"), "Leere den Bohrer mit deinem neuen Befehl.", "Empty the drill with your new command.")
+    hot(hot_harvests(runs[0]), 75)
+    want(runs[1].gained("nodule"), "Steht kein Bohrer da, soll dein Befehl trotzdem einsammeln.", "If there is no drill, your command should still collect.")
+
+
+@check("drill_column", scenes=(items(nodule=100),), limit=200)
+def drill_column(runs, _):
+    run = runs[0]
+    ends(run)
+    want(drilled(run)[0]["y"] == 0, "Der Bohrer soll ganz unten in der Spalte stehen.", "The drill should stand at the very bottom of the column.")
+    want({y for _, y in run.tiles()} >= set(range(run.world.size)), "Sammle unterwegs auf jedem Feld der Spalte ein.", "Collect on every tile of the column along the way.")
+    want(run.gained("ore"), "Unten angekommen, soll die Drohne den Bohrer leeren.", "Back at the bottom, the drone should empty the drill.")
+    hot(hot_harvests(run), 75)
 
 
 @check("limit", scenes=tuple(both(level(speed=n), items(nodule=10 ** 7, ore=10 ** 7, crystal=10 ** 7)) for n in (1, 2, 3)))
@@ -874,6 +931,13 @@ def tune_to(runs, _):
     for run in runs:
         grown(run)
         want(run.ended and run.values("measure")[-1:] == [1], "Am Ende soll die Frequenz immer 1 sein.", "At the end the frequency should always be 1.")
+
+
+@check("plant", scenes=(None, None, None))
+def plant(runs, _):
+    for run in runs:
+        grown(run)
+        want(run.values("measure")[-1:] == [1], "Der Kristall steht noch nicht auf Frequenz 1.", "The crystal is not on frequency 1 yet.")
 
 
 @check("crystal_column", limit=200)
@@ -973,6 +1037,15 @@ def clear(runs, _):
     want(any(runs[1].values("remove")), "Klappt das Einsammeln nicht, soll dein Befehl abbauen, was dort steht.", "If collecting fails, your command should remove what is there.")
 
 
+@check("drill_command", scenes=(items(nodule=300),), limit=120)
+def drill_command(runs, _):
+    run = runs[0]
+    want(len(drilled(run)) > 1, "Benutz deinen Befehl zweimal: Beim ersten Mal stellt er einen Bohrer auf, beim zweiten Mal leert er ihn und stellt den nächsten auf.",
+         "Use your command twice: the first time it sets up a drill, the second time it empties it and sets up the next one.")
+    want(run.gained("ore"), "Beim zweiten Mal soll dein Befehl den Bohrer leeren, bevor er einen neuen aufstellt.", "The second time, your command should empty the drill before it sets up a new one.")
+    hot(hot_harvests(run), 60)
+
+
 @check("choose", scenes=(items(nodule=99, ore=900), items(nodule=5, ore=5), items(nodule=100, ore=99), items(nodule=900, ore=5),
                          items(nodule=100, ore=100), items(nodule=900, ore=900)))
 def choose(runs, _):
@@ -1021,13 +1094,24 @@ def part_crystals(runs, _):
 
 def delivered(run, item, amount):
     """Der Befehl zum Besorgen hat gearbeitet und danach aufgehört. Am Anfang lag nichts davon im Lager."""
-    names = {"crystal": ("Kristalle", "crystals"), "data": ("Daten", "data"), "relic": ("Relikte", "relics"), "pearl": ("Perlen", "pearls"),
+    names = {"ore": ("Erz", "ore"), "crystal": ("Kristalle", "crystals"), "data": ("Daten", "data"), "relic": ("Relikte", "relics"), "pearl": ("Perlen", "pearls"),
              "coin": ("Münzen", "coins"), "engine": ("Motor", "engine")}[item]
     want(run.gained(item), f"Dein Programm besorgt noch nichts. Gefragt: {names[0]}.", f"Your program does not get anything yet. Wanted: {names[1]}.")
     ends(run)
     have = run.world.items[item]
     want(have >= amount, f"Dein Programm hört zu früh auf. Gefragt: {amount} {names[0]}, geschafft: {have}.",
          f"Your program stops too early. Wanted: {amount} {names[1]}, done: {have}.")
+
+
+@check("get_ore", scenes=(poor,), limit=3600)
+def get_ore(runs, _):
+    delivered(runs[0], "ore", 50)
+
+
+@check("part_costs", scenes=(poor,), limit=7200)
+def part_costs(runs, _):
+    for item, amount in B.UPGRADES["fleet"][3][0].items():
+        delivered(runs[0], item, amount)
 
 
 @check("part_get", scenes=(poor,), limit=7200)

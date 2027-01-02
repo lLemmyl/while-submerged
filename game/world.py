@@ -5,7 +5,7 @@ import random
 from collections import Counter, deque
 
 from . import balance as B
-from . import feats, freeplay, missions, puzzles, sea
+from . import feats, freeplay, missions, orders, puzzles, sea
 from .lang import pick, tr
 
 SAVE_VERSION = 1   # erhöhen, wenn ältere Spiele neue Spielstände nicht mehr lesen könnten
@@ -94,6 +94,7 @@ class World:
         self.events = deque(maxlen=150)   # Effekte für die Anzeige
         self.moves = deque(maxlen=400)    # (Drohne, von x, y, nach x, y, Start, Ende)
         self.gains = deque()              # (Zeit, Item, Menge) für "pro Minute"
+        self.ordered = False             # Upgrades nur, wenn sie dran sind (orders.py). Der Server schaltet das ein, Testfelder brauchen es nicht
         self.habits = deque(maxlen=800)   # (Zeit, was geklappt hat oder nicht), nur für die Hilfe
 
     # ---------------------------------------------------------------- Hilfen
@@ -230,6 +231,9 @@ class World:
 
     def unlock(self, key):
         cost = self.upgrade_cost(key)
+        if self.ordered and orders.opens(self, key) is not None:
+            self.note("early", key)
+            return False
         if cost is None or self.missing_requirements(key) or not self.can_pay(cost):
             return False
         self._pay(cost)

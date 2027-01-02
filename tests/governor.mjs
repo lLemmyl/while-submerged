@@ -3,7 +3,7 @@ import assert from 'node:assert';
 import { Governor, guess, TRIM } from '../web/js/governor.js';
 
 const LESS = [1, 0.95, 0.85, 0.75, 0.6];   // so viel kostet ein Bild noch, wenn Einzelheiten fehlen
-const BASE = { low: 2, medium: 5, high: 7, ultra: 12 };   // Millisekunden je Bild bei Auflösung 1 auf einem Vergleichsrechner
+const BASE = { low: 2, medium: 5, high: 7, ultra: 12, beyond: 45 };   // Millisekunden je Bild bei Auflösung 1 auf einem Vergleichsrechner
 /** power: Tempo der Grafikkarte, cap: Bilder pro Sekunde, die höchstens möglich sind, timer: Messung verfügbar? */
 function play({ name = 'auto', power = 1, cap = 60, timer = true, density = 2, seconds = 900, saved, soft = false, load = () => 1 }) {
   const g = new Governor(name, density, saved, soft);
@@ -15,7 +15,7 @@ function play({ name = 'auto', power = 1, cap = 60, timer = true, density = 2, s
     if (g.step(dt, timer ? gpu : null)) { changes += 1; if (time > seconds / 2) late += 1; }
     if (!g.index && bottom === null) bottom = time;
   }
-  return { id: g.id, level: g.level, index: g.index, changes, late, slow, held: g.held, bottom, tired: g.tired };
+  return { id: g.id, level: g.level, index: g.index, changes, late, slow, held: g.held, bottom, tired: g.tired, failed: g.failed };
 }
 
 for (const timer of [true, false]) {
@@ -50,6 +50,15 @@ for (const at of new Governor('auto', 2).steps.keys()) { const g = new Governor(
 for (const name of ['low', 'medium', 'high', 'ultra']) assert.equal(new Governor(name, 2).trim, 0);
 assert.ok(new Governor('auto', 2).steps.every(([level, , trim]) => trim === 0 || level === 'low' || (level === 'medium' && trim === 1)));
 for (const key of ['fine', 'lush', 'reach', 'crowd']) for (let i = 1; i < TRIM.length; i++) assert.ok(TRIM[i][key] <= TRIM[i - 1][key], key);
+// „Tiefsee“ gibt es nur, wo der Rechner es wirklich schafft. Sonst geht es schnell und endgültig zurück auf „Ultra“
+for (const timer of [true, false]) {
+  const best = play({ name: 'beyond', power: 14, timer }), fair = play({ name: 'beyond', power: 2.2, timer }), poor = play({ name: 'beyond', power: 1, timer }), hopeless = play({ name: 'beyond', power: 0.1, timer, seconds: 60 });
+  console.log('Tiefsee', [best, fair, poor, hopeless].map((r) => `${r.id} (${r.changes} Wechsel, ${r.slow.toFixed(0)} s langsam)`).join('  '));
+  assert.equal(best.id, 'beyond:2');
+  for (const r of [best, fair]) { assert.equal(r.level, 'beyond'); assert.ok(!r.failed && !r.late, 'pendelt hin und her'); }
+  for (const r of [poor, hopeless]) { assert.ok(r.failed && r.level === 'ultra' && r.changes === 1, 'bleibt auf einer Stufe, die ruckelt'); assert.ok(r.bottom < 9, 'zu spät aufgegeben'); }
+}
+assert.ok(new Governor('auto', 2).steps.every(([level]) => level !== 'beyond'));   // nie von allein
 // Hängt der Rechner schon beim Start, geht es sofort ganz nach unten, nicht erst nach vielen Sekunden.
 // Reicht selbst das nicht, bekommt die Grafikkarte Pausen (tired), damit Editor und Knöpfe bedienbar bleiben.
 for (const power of [0.004, 0.02, 0.05]) {

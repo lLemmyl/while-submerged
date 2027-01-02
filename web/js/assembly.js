@@ -5,7 +5,8 @@ import * as T from '../vendor/three.js';
 import { createDiver } from './diver.js';
 import { ball, can, dark, ring, V } from './forms.js';
 import { createDrone, part, random, soften, weld } from './models.js';
-import { seaMaterial, uniforms } from './shaders.js';
+import { named } from './polish.js';
+import { seaMaterial, SUITED, TARP, uniforms, WATER } from './shaders.js';
 import { DOCK, GARDEN, LAB, PIECES, screw, screws } from './station.js';
 
 /** Acht Einstellungen: Blick nach oben, der große Raum setzt auf, alles hängt, verschrauben, Baum und Kuppel, abpumpen, Lichter, die ganze Station */
@@ -40,7 +41,7 @@ function bag() {
   soften(g);
   const more = [ring(0.058, 0.010, dark, [0, 0.10, 0], [Math.PI / 2, 0, 0]), can(0.022, 0.014, 0.05, dark, [0, 0.0, 0], [0, 0, 0], 10), ...Array.from({ length: 6 }, (_, i) => { const a = i / 6 * TAU; return can(0.004, 0.004, 0.11, dark, [Math.cos(a) * 0.028, 0.052, Math.sin(a) * 0.028], [-Math.sin(a) * -0.45, 0, -Math.cos(a) * 0.45], 5); })];
   for (const x of [g, ...more]) x.deleteAttribute('uv');
-  return T.mergeGeometries([g, ...more.map((x) => x.toNonIndexed())]);
+  const all = T.mergeGeometries([g, ...more.map((x) => x.toNonIndexed())]); all.userData.better = () => named('yard-liftbag'); return all;   // Tiefsee: richpack/liftbag.py
 }
 
 // Wer wann was tut. Drohne: [von, bis, 'guide', Stück, Winkel, Abstand, Höhe] oder [von, bis, 'path', Punkte, wohin sie schaut]
@@ -48,20 +49,52 @@ const FLIGHTS = [
   [[0, 6, 'guide', 'gardenLegs', 0.75, 1.75, 0.55], [6, 12, 'guide', 'garden', 0.85, 1.85, 0.75], [12, 14.4, 'guide', 'lab', -0.4, 1.3, 0.8], [14.4, 18, 'guide', 'tower', -0.5, 1.25, 1.25], [18, 24, 'path', [[-2.15, 1.25, 2.00], [-2.02, 1.02, 1.62], [-1.96, 0.94, 1.46], [-2.00, 0.98, 1.52]], [-1.49, 0.60, 0.55]],
     [24, 26, 'guide', 'beds', 1.5, 1.55, 0.9], [26, 30, 'guide', 'dome', 1.25, 1.55, 0.15], [30, 36, 'path', [[2.1, 1.9, -0.6], [1.75, 1.75, 0.6], [1.62, 1.7, 0.85], [1.9, 1.9, 0.2]], [0, 1.4, 0]], [36, 42, 'path', [[-3.0, 1.9, 1.0], [-3.1, 1.8, 0.9], [-3.0, 1.9, 1.0]], [-1, 1.2, 1]], [42, 48, 'path', [[-0.6, 2.7, 0.9], [1.4, 3.1, 0.2], [4.6, 3.7, -1.6], [9.5, 4.6, -4.5]], [12, 5, -6]]],
   [[0, 6, 'guide', 'gardenLegs', -2.0, 1.85, 0.75], [6, 12, 'guide', 'garden', -1.35, 1.9, 0.9], [12, 15.6, 'guide', 'dock', 1.9, 1.35, 0.8], [15.6, 18, 'guide', 'east', 0.3, 1.1, 1.0], [18, 24, 'path', [[-0.45, 1.75, 0.35], [-0.66, 1.44, 0.22], [-0.72, 1.36, 0.18], [-0.68, 1.39, 0.20]], [-1.25, 0.62, 0.45]],
-    [24, 30, 'guide', 'dome', -1.15, 1.6, 0.25], [30, 36, 'path', [[-1.6, 2.2, 0.2], [-1.7, 2.1, 0.3], [-1.6, 2.2, 0.2]], [0, 1.2, 0]], [36, 42, 'path', [[1.0, 1.05, 2.6], [1.9, 0.95, 2.5], [2.75, 0.75, 2.45], [2.98, 0.60, 2.15]], [3.1, 0.40, 1.9]], [42, 48, 'path', [[2.98, 0.60, 2.15], [2.96, 0.42, 2.11], [2.96, 0.40, 2.11]], [3.5, 0.40, 2.7]]],
+    [24, 30, 'guide', 'dome', -1.15, 1.6, 0.25], [30, 36, 'path', [[-1.6, 2.2, 0.2], [-1.7, 2.1, 0.3], [-1.6, 2.2, 0.2]], [0, 1.2, 0]], [36, 42, 'path', [[1.0, 1.55, 2.9], [1.6, 1.60, 3.05], [2.2, 1.62, 2.95], [2.6, 1.50, 2.75]], [3.1, 0.40, 1.9]], [42, 48, 'path', [[2.98, 0.60, 2.15], [2.96, 0.42, 2.11], [2.96, 0.40, 2.11]], [3.5, 0.40, 2.7]]],
   [[0, 6, 'guide', 'garden', 2.4, 1.9, 0.6], [6, 12, 'guide', 'labLegs', -0.9, 1.3, 0.75], [12, 18, 'guide', 'tower', 2.2, 1.3, 1.4], [18, 24, 'guide', 'dish', 2.6, 1.1, 1.6], [24, 30, 'guide', 'dome', 2.75, 1.6, 0.2], [30, 36, 'path', [[-2.6, 2.6, -1.2], [-2.4, 2.7, -1.4]], [0, 1.2, 0]], [36, 42, 'path', [[4.4, 1.7, 0.4], [4.2, 1.6, 0.6]], [2, 0.8, 1]], [42, 48, 'path', [[2.6, 2.4, 0.3], [4.4, 2.9, -0.6], [7.0, 3.6, -2.0], [11, 4.6, -4]], [14, 5, -5]]]];
 /** Taucher: [von, bis, Punkte, Ziel des Blicks, stehend, Größe]. Der erste weist ein, später schwimmen beide durchs Tor nach Hause */
 const GATE = [DOCK.x + Math.sin(DOCK.turn) * DOCK.r * 1.02, 0.50, DOCK.z + Math.cos(DOCK.turn) * DOCK.r * 1.02];
-const CREW = [[[0, 6, [[-0.95, 0.34, 1.75], [-1.02, 0.36, 1.85]], [0, 1.6, 0], 1], [6, 12, [[0.42, 0.34, 1.95], [0.36, 0.34, 2.05]], [0, 1.0, 0], 1], [12, 18, [[0.75, 0.30, 2.35], [0.85, 0.30, 2.4]], [1.6, 1.2, 0.5], 1], [24, 30, [[1.32, 1.12, 1.05], [1.36, 1.14, 1.12]], [0, 1.5, 0], 0.7], [HOME[0], HOME[1] - 0.7, [[0.9, 1.05, 3.0], [1.9, 0.72, 2.75], [2.55, 0.52, 2.2], GATE], null, 0]],
+const CREW = [[[0, 6, [[-0.95, 0.34, 1.75], [-1.02, 0.36, 1.85]], [0, 1.6, 0], 1], [6, 12, [[0.42, 0.34, 1.95], [0.36, 0.34, 2.05]], [0, 1.0, 0], 1], [12, 18, [[0.75, 0.30, 2.35], [0.85, 0.30, 2.4]], [1.6, 1.2, 0.5], 1], [24, 30, [[1.40, 1.27, 1.13], [1.44, 1.30, 1.19]], [0, 1.5, 0], 0.7], [HOME[0], HOME[1] - 0.7, [[0.9, 1.05, 3.0], [1.9, 0.72, 2.75], [2.55, 0.52, 2.2], GATE], null, 0]],
   [[6, 12, [[-1.35, 0.34, 1.9], [-1.4, 0.34, 1.95]], [-2.25, 1.0, 0.7], 1], [12, 18, [[-1.0, 0.30, 2.15], [-1.0, 0.30, 2.2]], [-2.2, 1.3, 0.7], 1], [HOME[0] + 0.7, HOME[1], [[0.45, 0.70, 3.15], [1.6, 0.55, 2.95], [2.45, 0.45, 2.45], GATE], null, 0]]];
 const way = (points, u, out) => { const n = points.length - 1, k = Math.min(n - 1, Math.floor(u * n)), t = u * n - k, p = (i) => points[clamp(i, 0, n)]; for (let a = 0; a < 3; a++) { const [p0, p1, p2, p3] = [p(k - 1)[a], p(k)[a], p(k + 1)[a], p(k + 2)[a]]; out.setComponent(a, p1 + 0.5 * t * (p2 - p0 + t * (2 * p0 - 5 * p1 + 4 * p2 - p3 + t * (3 * (p1 - p2) + p3 - p0)))); } return out; };
 
-// Die Wasserscheibe in der Kuppel, während abgepumpt wird
-const SURFACE = { vertexShader: 'varying vec3 vPoint; void main() { vec4 p = modelMatrix * vec4(position, 1.0); vPoint = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }',
-  fragmentShader: /* glsl */`varying vec3 vPoint; uniform float uTime, uSize, uFade; uniform sampler2D tCaustic;
-  void main() { vec2 p = vPoint.xz / uSize; vec2 s = vec2(0.0); vec2 d = vec2(0.6, 0.8); float k = 9.0; for (int i = 0; i < 5; i++) { s += d * cos(dot(p, d) * k + uTime * sqrt(k) * 1.3); d = mat2(-0.74, 0.67, -0.67, -0.74) * d; k *= 1.6; }
-    vec3 ray = normalize(vPoint - cameraPosition), n = normalize(vec3(s.x * 0.035, 1.0, s.y * 0.035)); float edge = pow(1.0 - abs(dot(ray, n)), 3.0), spark = pow(max(0.0, dot(reflect(ray, n), normalize(vec3(-0.3, 0.8, -0.5)))), 60.0);
-    gl_FragColor = vec4(vec3(0.05, 0.24, 0.25) + vec3(0.35, 0.62, 0.62) * edge + vec3(0.12, 0.30, 0.28) * texture2D(tCaustic, p * 0.35 + uTime * 0.01).r * 2.0 + spark * 1.6, (0.34 + 0.45 * edge) * uFade); }` };
+// Der Wasserspiegel in der Kuppel, während abgepumpt wird: Er spiegelt das Meer draußen, die Rippen der Kuppel und den Lampenreif, und wer steil hineinsieht, sieht den Grund.
+// Zum Schluss bleiben Pfützen stehen, die auslaufen. Gerechnet wird in den Maßen der Station, uLevel ist die Höhe des Spiegels über dem Grund.
+const SURFACE = { vertexShader: 'varying vec3 vPoint, vHere; uniform float uSize, uLevel; void main() { vec4 p = modelMatrix * vec4(position, 1.0); vPoint = p.xyz; vHere = (p.xyz - modelMatrix[3].xyz) / uSize + vec3(0.0, uLevel, 0.0); gl_Position = projectionMatrix * viewMatrix * p; }',
+  fragmentShader: /* glsl */`varying vec3 vPoint, vHere; uniform float uTime, uFade, uLevel, uTurn, uPump; uniform vec3 uWater; uniform sampler2D tCaustic; ${WATER}
+  float line(float d, float w) { float e = fwidth(d) + 0.0015; return 1.0 - smoothstep(w - e, w + e, abs(d)); }
+  void main() {
+    vec2 p = vHere.xz, s = vec2(0.0), d = vec2(0.6, 0.8); float k = 8.0, high = 0.016;
+    for (int i = 0; i < 7; i++) { s += d * cos(dot(p, d) * k + uTime * sqrt(k) * 1.25 + float(i) * 1.7) * high * 2.2; d = mat2(-0.74, 0.67, -0.67, -0.74) * d; k *= 1.52; high *= 0.90; }
+    for (int i = 0; i < 3; i++) { float a = uTurn + 1.15 + float(i) * 1.95; vec2 q = p - vec2(sin(a), cos(a)) * 1.06; float r = length(q) + 0.02; s += q / r * sin(r * 62.0 - uTime * 15.0) * 0.085 * uPump * exp(-r * 4.2); }   // an den Absaugrohren zittert er
+    vec3 ray = normalize(vPoint - cameraPosition), n = normalize(vec3(s.x, 1.0, s.y)); if (ray.y > 0.0) n = -n;
+    float facing = max(0.02, -dot(ray, n)), fresnel = 0.02 + 0.98 * pow(1.0 - facing, 5.0); vec3 back = reflect(ray, n); back.y = abs(back.y);
+    vec3 mirror = waterColor(normalize(back * vec3(1.0, 0.8, 1.0) + vec3(0.0, 0.06, 0.0))) * uWater * 1.15;
+    // Was sich darin spiegelt, wird wirklich getroffen: der Strahl läuft bis zur Kuppel und zum Reif
+    vec3 o = (vHere - vec3(0.0, 0.85, 0.0)) / vec3(1.2, 1.1, 1.2), w = back / vec3(1.2, 1.1, 1.2); float A = dot(w, w), B = dot(o, w), t = (-B + sqrt(max(0.0, B * B - A * (dot(o, o) - 1.0)))) / A; vec3 hit = o + w * t;
+    float turn = (atan(hit.x, hit.z) - uTurn) / 0.5235988, rib = abs(fract(turn + 0.5) - 0.5) * 0.5235988 * length(hit.xz) * 1.2, soft = 0.002 + fwidth(hit.y) * 0.8, bars = 1.0 - smoothstep(0.015 - soft * 0.4, 0.015 + soft, rib);
+    bars = max(bars, max(line(hit.y - 0.454, 0.013), line(hit.y - 0.809, 0.013))); bars = max(bars, smoothstep(0.965, 0.985, hit.y)); mirror = mix(mirror, vec3(0.010, 0.020, 0.022) * uWater + 0.0015, bars * 0.92);
+    float up = (1.740 - vHere.y) / max(0.02, back.y); vec2 at = vHere.xz + back.xz * up; if (up > 0.0) mirror = mix(mirror, vec3(0.16, 0.19, 0.19) * uWater + 0.004, line(length(at) - 0.5, 0.026));
+    float deep = ray.y < 0.0 ? 0.0 : max(0.0, uLevel - 0.90) / 0.10, gone = 1.0 - exp(-deep * 0.75); vec3 body = (waterColor(vec3(ray.x, 0.02, ray.z)) * 1.25 + vec3(0.002, 0.016, 0.018) * texture2D(tCaustic, p * 0.45 + s * 0.4 + uTime * 0.008).r) * uWater;
+    // Schaumbläschen am Rand und dort, wo die Pumpen ziehen
+    float rim = length(vHere.xz), edge = 1.20 * sqrt(max(0.0, 1.0 - pow(max(0.0, uLevel - 0.85) / 1.1, 2.0))), foam = texture2D(tCaustic, p * 1.9 + s * 0.5 + uTime * vec2(0.013, -0.009)).r * texture2D(tCaustic, p * 3.7 - uTime * vec2(0.011, 0.017)).r;
+    foam = smoothstep(0.32, 0.95, foam * 1.8) * (smoothstep(edge - 0.13, edge - 0.03, rim) * 0.7 + 0.10) * uPump;
+    float cover = 1.0 - (1.0 - fresnel) * (1.0 - gone); vec3 c = mirror * fresnel + body * gone * (1.0 - fresnel); c = mix(c, waterColor(vec3(0.0, 0.7, 0.0)) * uWater * 1.7, foam * 0.55); cover = mix(cover, 1.0, foam * 0.55);
+    float puddle = texture2D(tCaustic, p * 0.21 + 0.37).r * 0.6 + texture2D(tCaustic, p * 0.67 + 0.11).r * 0.4; cover *= smoothstep(0.0, 0.10, uFade * 1.25 - puddle * 0.9 + 0.02); if (cover < 0.002) discard;
+    gl_FragColor = vec4(c / max(cover, 0.02) * (cover > 0.02 ? 1.0 : cover / 0.02), cover);
+  }` };
+
+/** Das Wasser unter dem Spiegel als Körper: Für jeden Blick wird gerechnet, wie weit er darin läuft. Am Glas steht ein feiner Rand, unten auf den Beeten tanzt das Lichtnetz */
+const VOLUME = { vertexShader: 'varying vec3 vPoint, vHere, vEye; uniform float uSize; void main() { vec4 p = modelMatrix * vec4(position, 1.0); vec3 base = modelMatrix[3].xyz - vec3(0.0, 0.85 * uSize, 0.0); vPoint = p.xyz; vHere = (p.xyz - base) / uSize; vEye = (cameraPosition - base) / uSize; gl_Position = projectionMatrix * viewMatrix * p; }',
+  fragmentShader: /* glsl */`varying vec3 vPoint, vHere, vEye; uniform float uTime, uLevel, uFade; uniform vec3 uWater; uniform sampler2D tCaustic; ${WATER}
+  void main() {
+    vec3 d = normalize(vHere - vEye), o = (vEye - vec3(0.0, 0.85, 0.0)) / vec3(1.19, 1.09, 1.19), w = d / vec3(1.19, 1.09, 1.19); float A = dot(w, w), B = dot(o, w), root = sqrt(max(0.0, B * B - A * (dot(o, o) - 1.0))), near = max(0.0, (-B - root) / A), far = (-B + root) / A;
+    float floor_ = d.y < 0.0 ? (0.99 - vEye.y) / d.y : 1e3, top = (uLevel - vEye.y) / (abs(d.y) < 1e-4 ? 1e-4 : d.y); far = min(far, floor_);
+    if (d.y < 0.0) near = max(near, top); else far = min(far, top); float run = max(0.0, far - near); if (run <= 0.0 && abs(vHere.y - uLevel) > 0.02) discard;
+    float gone = 1.0 - exp(-run * 0.62), deep = clamp((uLevel - 0.95) * 0.9, 0.0, 1.0); vec3 end = vEye + d * far, c = (waterColor(vec3(d.x, 0.02 - 0.12 * deep, d.z)) * 1.2 + vec3(0.001, 0.010, 0.012)) * uWater;
+    float net = texture2D(tCaustic, end.xz * 0.42 + uTime * vec2(0.012, 0.007)).r * texture2D(tCaustic, end.zx * 0.61 - uTime * vec2(0.009, 0.013)).r; vec3 glint = vec3(0.10, 0.30, 0.29) * uWater * net * net * 2.6 * exp(-run * 0.9) * step(floor_ - 1e-3, far) * smoothstep(0.0, 0.12, run);
+    float wave = uLevel + 0.0035 * sin(atan(vHere.x, vHere.z) * 34.0 + uTime * 3.1) + 0.0025 * sin(atan(vHere.x, vHere.z) * 61.0 - uTime * 4.3), edge = abs(vHere.y - wave), rim = smoothstep(0.0095, 0.002, edge) * 0.55;
+    gone = max(gone, rim * 0.8); c = mix(c, waterColor(vec3(0.0, 0.7, 0.0)) * uWater * 1.9, rim); gone *= smoothstep(0.0, 0.35, uFade); if (gone < 0.002) discard; gl_FragColor = vec4(c + glint / max(gone, 0.08), gone);
+  }` };
 
 export class Assembly {
   constructor(scene) {
@@ -74,21 +107,70 @@ export class Assembly {
     // Ballons, Seile und ihre Lämpchen
     const rnd = random(12); this.lines = NAMES.flatMap((name) => { const [x, z, y, r, n] = PIECES[name]; return Array.from({ length: n }, (_, i) => { const a = i / n * TAU + 0.5 + NAMES.indexOf(name), out = n > 1 ? Math.max(r, 0.25 / Math.sin(Math.PI / n)) : 0; return { name, from: [x + Math.sin(a) * r, y, z + Math.cos(a) * r], to: [x + Math.sin(a) * out, y + FLOAT * (0.82 + rnd() * 0.42), z + Math.cos(a) * out], late: 0.35 + rnd() * 0.75, seed: rnd() * 9 }; }); });
     const count = this.lines.length, many = (g, material, n = count) => { const mesh = new T.InstancedMesh(g, material, n); mesh.frustumCulled = false; here.add(mesh); return mesh; };
-    this.bags = many(bag(), sea(0, new T.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.42, clearcoat: 0.25, clearcoatRoughness: 0.4, side: T.DoubleSide }), { caustics: '0.6', thin: '0.10' }));
+    this.bags = many(bag(), sea(0, new T.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.42, clearcoat: 0.25, clearcoatRoughness: 0.4, side: T.DoubleSide }), { caustics: '0.6', thin: '0.10', fine: '0.16', silt: '0.10', skin: TARP }));
     this.ropes = many(part(new T.CylinderGeometry(0.0055, 0.0055, 1, 6), '#c9bd94', { at: [0, 0.5, 0] }), sea(0, new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 })));
     this.lamps = many(new T.SphereGeometry(0.016, 10, 8), new T.MeshBasicMaterial({ color: new T.Color(5, 3.3, 1.5) }));
     this.bolts = many(weld(T.mergeGeometries(screw().map((g) => { g.deleteAttribute('uv'); return g.index ? g.toNonIndexed() : g; }))), sea(0, new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.28, metalness: 0.75, envMapIntensity: 1.6 })), 40); this.holes = screws();
     // Was vom Schiff herunterhing, wird erst einmal hochgezogen
     this.rig = env.meridian.rigging(); for (const [mesh] of this.rig) this.group.add(mesh);
-    this.water = new T.Mesh(new T.CircleGeometry(1, 72).rotateX(-Math.PI / 2), new T.ShaderMaterial({ ...SURFACE, transparent: true, depthWrite: false, side: T.DoubleSide, uniforms: { uTime: uniforms.uTime, tCaustic: uniforms.tCaustic, uSize: { value: 1 }, uFade: { value: 1 } } })); this.water.renderOrder = 2; this.water.visible = false; here.add(this.water);
+    this.water = new T.Mesh(new T.CircleGeometry(1, 72).rotateX(-Math.PI / 2), new T.ShaderMaterial({ ...SURFACE, transparent: true, depthWrite: false, side: T.DoubleSide, uniforms: { uTime: uniforms.uTime, tCaustic: uniforms.tCaustic, uSize: { value: 1 }, uFade: { value: 1 }, uLevel: { value: 2 }, uTurn: { value: GARDEN.turn }, uPump: { value: 0 }, uWater: env.skyMesh.material.uniforms.uWater } })); this.water.renderOrder = 2; this.water.visible = false; here.add(this.water);
+    this.pool = new T.Mesh(new T.SphereGeometry(1, 72, 40), new T.ShaderMaterial({ ...VOLUME, transparent: true, depthWrite: false, uniforms: this.water.material.uniforms })); this.pool.scale.set(1.19, 1.09, 1.19); this.pool.position.set(0, 0.85, 0); this.pool.renderOrder = 1.9; this.pool.visible = false; here.add(this.pool);
     this.drones = [0, 1, 2].map((id) => { const d = createDrone(id); if (id === 1) d.paint.color.set('#e8b52c'); d.group.scale.setScalar(0.82); d.mark.visible = false; d.group.traverse((o) => { o.frustumCulled = false; }); here.add(d.group); return d; });
-    this.crew = CREW.map(() => { const d = createDiver({ whole: true, dress: (c) => seaMaterial(c, { caustics: '0.6' }) }); d.group.scale.setScalar(0.62); here.add(d.group); return d; });
+    this.crew = CREW.map(() => { const d = createDiver({ whole: true, dress: (c) => seaMaterial(c, { caustics: '0.6', skin: SUITED }) }); d.group.scale.setScalar(0.62); here.add(d.group); return d; });
     this.glow = [0, 1].map(() => { const mesh = new T.Mesh(new T.PlaneGeometry(1, 1), new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, uniforms: { uPower: { value: 0 } }, vertexShader: 'varying vec2 vAt; void main() { vAt = uv * 2.0 - 1.0; gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position, 1.0); }',
       fragmentShader: 'varying vec2 vAt; uniform float uPower; void main() { float d = length(vAt); if (d > 1.0) discard; float soft = 1.0 - d; gl_FragColor = vec4((vec3(1.0, 0.72, 0.42) * pow(soft, 4.0) * 0.20 + vec3(3.2, 3.4, 4.0) * smoothstep(0.050, 0.012, d) + vec3(1.0, 0.85, 0.7) * exp(-abs(vAt.y) * 70.0) * soft * soft * 0.5) * uPower, 1.0); }' })); mesh.renderOrder = 6; here.add(mesh); return mesh; });
     // Am Flansch entlang läuft der Brenner
     const dx = GARDEN.x - LAB.x, dz = GARDEN.z - LAB.z, long = Math.hypot(dx, dz), ux = dx / long, uz = dz / long, seam = (t) => (a) => [LAB.x + ux * t - uz * Math.sin(a) * 0.29, 0.52 + Math.cos(a) * 0.29, LAB.z + uz * t + ux * Math.sin(a) * 0.29];
     this.seams = [seam(LAB.r * 0.96 + 0.022), seam(long - GARDEN.r * 0.96 - 0.022)];
-    this.set(0, 0);
+    this.set(0, 0); this.route();
+  }
+
+  /** Wo Drohne i zur Zeit s laut Plan ist (nach v) und wohin sie schaut (nach w). Ist sie zu sehen? */
+  plan(i, s, time) {
+    const task = FLIGHTS[i].find(([a, b]) => s >= a && s < b) ?? FLIGHTS[i].at(-1), [a, b, kind, what, one_, two, three] = task, { on } = hang(kind === 'guide' ? what : 'garden', s);
+    if (kind !== 'guide') { way(what, clamp((s - a) / (b - a), 0, 1), v); w.set(...one_); return true; }
+    const p = hang(what, s), [hx, hz, hy] = PIECES[what], landed = Math.max(0, s - LANDS[what]), away = 1 + 0.12 * Math.min(1, landed), turn = one_ + p.turn * 0.5 + Math.sin(time * 0.5 + i * 2) * 0.05;
+    v.set(hx + p.x * 0.8 + Math.sin(turn) * two * away, Math.max(three, (what === 'dome' ? 0.95 : 0) + three + (p.on ? p.y : 9)), hz + p.z * 0.8 + Math.cos(turn) * two * away); w.set(hx, (what === 'dome' ? 1.5 : hy) + (p.on ? p.y : 9), hz); return p.on || on;
+  }
+  /** Rechnet vorher aus, wie weit Drohnen und Taucher ausweichen müssen, damit nie etwas in etwas anderem steckt: für jede Zehntelsekunde ein Versatz, innerhalb einer Einstellung geglättet */
+  route() {
+    const rnd = random(5), dots = [], here = V(0, 0, 0), a = V(0, 0, 0), b = V(0, 0, 0), c = V(0, 0, 0), { meshes } = this.scene.environment.base;
+    for (const [mesh, count] of [[meshes[0], 4200], [meshes.at(-1), 900]]) {   // Punkte auf allen Blechen und Scheiben, nach Fläche verteilt
+      const { position: p, aStep } = (mesh.userData.coarse ?? mesh.geometry).attributes, index = (mesh.userData.coarse ?? mesh.geometry).index, n = index ? index.count : p.count, at = (k) => (index ? index.getX(k) : k), sums = [];
+      let all = 0; for (let k = 0; k < n; k += 3) { a.fromBufferAttribute(p, at(k)); b.fromBufferAttribute(p, at(k + 1)).sub(a); c.fromBufferAttribute(p, at(k + 2)).sub(a); all += b.cross(c).length(); sums.push(all); }
+      for (let i = 0, k = 0; i < count; i++) { const goal = (i + rnd()) / count * all; while (k < sums.length - 1 && sums[k] < goal) k++; let u = rnd(), t = rnd(); if (u + t > 1) { u = 1 - u; t = 1 - t; } a.fromBufferAttribute(p, at(k * 3)); b.fromBufferAttribute(p, at(k * 3 + 1)).sub(a); c.fromBufferAttribute(p, at(k * 3 + 2)).sub(a); a.addScaledVector(b, u).addScaledVector(c, t); dots.push([NAMES[Math.round(aStep.getX(at(k * 3)))], a.x, a.y, a.z]); }
+    }
+    const STEP = 0.1, steps = Math.ceil(SECONDS / STEP) + 1, FAR = 0.46, cloud = new Float32Array((dots.length + this.lines.length * 12) * 4); let used = 0;
+    this.offsets = [...FLIGHTS, ...CREW].map(() => new Float32Array(steps * 3));
+    const fixed = (i, s) => (i === 1 && s > CUT.light) || (i > 2 && s >= HOME[0]);   // wer anlegt oder durchs Tor schwimmt, bleibt auf seinem Weg
+    const raw = this.offsets.map(() => new Float32Array(steps * 3)), seen = this.offsets.map(() => new Uint8Array(steps));
+    for (let k = 0; k < steps; k++) {
+      const s = k * STEP, pose = {}; for (const name of NAMES) pose[name] = hang(name, s); used = 0;
+      const put = (x, y, z, r) => { cloud[used++] = x; cloud[used++] = y; cloud[used++] = z; cloud[used++] = r; };
+      for (const [name, x, y, z] of dots) { const p = pose[name]; if (!p.on || p.y > 9) continue; if (p.y === 0 && p.x === 0) put(x, y, z, FAR); else { where(name, p, x, y, z, here); put(here.x, here.y, here.z, FAR); } }
+      for (const { name, from, to, late } of this.lines) { const p = pose[name]; if (!p.on || p.y > 9 || s - LANDS[name] - late > 1) continue; where(name, p, ...from, a); where(name, p, ...to, b); for (let t = 0; t <= 8; t++) put(a.x + (b.x - a.x) * t / 8, a.y + (b.y - a.y) * t / 8, a.z + (b.z - a.z) * t / 8, 0.34); put(b.x, b.y + 0.42, b.z, 0.56); }
+      const others = [];
+      raw.forEach((out, i) => {
+        if (i < 3) { if (!this.plan(i, s, 0)) return; } else { const task = CREW[i - 3].find(([from, until]) => s >= from && s < until); if (!task) return; way(task[2], clamp((s - task[0]) / (task[1] - task[0]), 0, 1), v); }
+        seen[i][k] = 1; const x0 = v.x, y0 = v.y, z0 = v.z; if (fixed(i, s)) { others.push([x0, y0, z0]); return; }
+        let x = x0, y = y0, z = z0; if (k && seen[i][k - 1] && Math.abs(out[k * 3 - 3]) + Math.abs(out[k * 3 - 1]) > 0) { x += out[k * 3 - 3] * 0.9; y += out[k * 3 - 2] * 0.9; z += out[k * 3 - 1] * 0.9; }
+        for (let round = 0; round < 14; round++) {
+          let px = 0, py = 0, pz = 0, worst = 0; const push = (dx, dy, dz, r) => { const d2 = dx * dx + dy * dy + dz * dz; if (d2 >= r * r) return; const d = Math.sqrt(d2) || 1e-3, deep = r - d; if (deep > worst) worst = deep; px += dx / d * deep; py += dy / d * deep * 0.6; pz += dz / d * deep; };
+          for (let j = 0; j < used; j += 4) { const dx = x - cloud[j], dz = z - cloud[j + 2]; if (dx > 0.6 || dx < -0.6 || dz > 0.6 || dz < -0.6) continue; push(dx, y - cloud[j + 1], dz, cloud[j + 3]); }
+          for (const [ox, oy, oz] of others) push(x - ox, y - oy, z - oz, 0.78);
+          if (worst < 0.004) break; const far = Math.hypot(px, py, pz) || 1; x += px / far * (worst + 0.004); y += py / far * (worst + 0.004); z += pz / far * (worst + 0.004); y = Math.max(y, this.ground(x, z) + 0.30);
+        }
+        out[k * 3] = x - x0; out[k * 3 + 1] = y - y0; out[k * 3 + 2] = z - z0; others.push([x, y, z]);
+      });
+    }
+    // Glätten, ohne über einen Schnitt hinweg zu verwischen
+    const cuts = Object.values(CUT), shot = (k) => cuts.findIndex((t, i) => k * STEP + 1e-6 >= t && k * STEP + 1e-6 < (cuts[i + 1] ?? 99));
+    this.offsets.forEach((out, i) => { for (let k = 0; k < steps; k++) { let all = 0; for (let j = Math.max(0, k - 7); j <= Math.min(steps - 1, k + 7); j++) { if (!seen[i][j] || shot(j) !== shot(k)) continue; const f = Math.exp(-(((j - k) / 4) ** 2)); all += f; for (let q_ = 0; q_ < 3; q_++) out[k * 3 + q_] += raw[i][j * 3 + q_] * f; } if (all) for (let q_ = 0; q_ < 3; q_++) out[k * 3 + q_] /= all; } });
+  }
+  /** Versatz aus route() auf p anwenden */
+  dodge(i, s, p) {
+    const out = this.offsets[i], x = clamp(s * 10, 0, out.length / 3 - 1.001), k = Math.floor(x), t = x - k, cut = Object.values(CUT).some((c_) => c_ > k / 10 + 1e-6 && c_ <= (k + 1) / 10 + 1e-6), u = cut ? (s >= (k + 1) / 10 ? 1 : 0) : t;
+    p.x += lerp(out[k * 3], out[k * 3 + 3], u); p.y += lerp(out[k * 3 + 1], out[k * 3 + 4], u); p.z += lerp(out[k * 3 + 2], out[k * 3 + 5], u); return p;
   }
 
   ground(x, z) { return this.scene.environment.height(this.at.x + x, this.at.z + z) - this.at.y; }
@@ -132,6 +214,7 @@ export class Assembly {
   set(s, time) {
     const { base } = this.scene.environment, { look } = base, pose = {};
     for (const name of NAMES) { const p = pose[name] = hang(name, s); base.place(name, p.x, p.y, p.z, p.lean, p.turn, p.on); }
+    look.uGreen.value = s >= CUT.light ? 1 : 0;   // gepflanzt wird erst, wenn die Kuppel dicht und das Wasser draußen ist
     look.uLit.value = smooth(s, ...LIGHTS); look.uCrew.value = smooth(s, LIGHTS[0] + 1.2, LIGHTS[0] + 3.4); look.uDry.value.set(...DRAIN.map(([a, b]) => smooth(s, a, b)));
     // Seile und Ballons: straff bis zum Aufsetzen, dann klinkt sich einer nach dem anderen aus und steigt auf
     this.lines.forEach(({ name, from, to, late, seed }, i) => {
@@ -150,17 +233,15 @@ export class Assembly {
     // Die Seile vom Schiff gehen nach oben, das Licht bleibt noch, bis die Räume stehen
     for (const [mesh, name] of this.rig) { if (name === 'beam') { mesh.material.uniforms.uPower.value = 2.0 * (1 - smooth(s, 15, CUT.weld)); mesh.visible = s < CUT.weld; } else if (name === 'mark') mesh.visible = s < CUT.weld; else { mesh.position.y = 1.6 * Math.max(0, s - 0.5) ** 1.5; mesh.visible = mesh.position.y < 16; } }
     // Der Spiegel in der Kuppel, so breit wie sie auf dieser Höhe ist
-    const dry = look.uDry.value.x, level = lerp(2.02, 0.84, dry), on = s > CUT.pump - 0.5 && dry > 0.001 && dry < 0.965; this.water.visible = on; if (on) { this.water.position.set(0, level, 0); const r = 1.17 * Math.sqrt(Math.max(0.02, 1 - (Math.max(0, level - 0.85) / 1.10) ** 2)); this.water.scale.set(r, 1, r); }
+    const dry = look.uDry.value.x, level = Math.max(lerp(2.02, 0.84, dry), 0.862), on = s > CUT.pump - 0.5 && dry > 0.001 && s < DRAIN[0][1] + 3.4; this.water.visible = this.pool.visible = on;   // zuletzt bleiben Pfützen auf den Dielen
+    if (on) { const u = this.water.material.uniforms, r = 1.195 * Math.sqrt(Math.max(0.02, 1 - ((level - 0.85) / 1.10) ** 2)); this.water.position.set(0, level, 0); this.water.scale.set(r, 1, r); u.uLevel.value = level; u.uFade.value = 1 - smooth(s, DRAIN[0][1] - 0.7, DRAIN[0][1] + 3.2); u.uPump.value = smooth(s, DRAIN[0][0], DRAIN[0][0] + 0.8) * (1 - smooth(s, DRAIN[0][1] - 0.6, DRAIN[0][1] + 0.5)); }
   }
 
   /** Drohnen und Taucher */
   people(s, dt, time) {
+    for (const d of this.crew) d.equip();
     this.drones.forEach((d, i) => {
-      const task = FLIGHTS[i].find(([a, b]) => s >= a && s < b) ?? FLIGHTS[i].at(-1), [a, b, kind, what, one_, two, three] = task, g = d.group, { on } = hang(kind === 'guide' ? what : 'garden', s); let aim;
-      if (kind === 'guide') {
-        const p = hang(what, s), [hx, hz, hy] = PIECES[what], landed = Math.max(0, s - LANDS[what]), away = 1 + 0.12 * Math.min(1, landed), turn = one_ + p.turn * 0.5 + Math.sin(time * 0.5 + i * 2) * 0.05;
-        v.set(hx + p.x * 0.8 + Math.sin(turn) * two * away, Math.max(three, (what === 'dome' ? 0.95 : 0) + three + (p.on ? p.y : 9)), hz + p.z * 0.8 + Math.cos(turn) * two * away); aim = w.set(hx, (what === 'dome' ? 1.5 : hy) + (p.on ? p.y : 9), hz); g.visible = p.on || on;
-      } else { way(what, clamp((s - a) / (b - a), 0, 1), v); aim = w.set(...one_); g.visible = true; }
+      const g = d.group, aim = w; g.visible = this.plan(i, s, time); this.dodge(i, s, v);
       v.y += Math.sin(time * 1.4 + i * 2.1) * 0.022; v.x += Math.sin(time * 0.9 + i) * 0.015;
       if (i === 1 && s > CUT.back - 0.2) { v.y -= Math.sin(time * 1.4 + i * 2.1) * 0.022 * smooth(s, CUT.back - 0.2, CUT.back + 0.5); v.x -= Math.sin(time * 0.9 + i) * 0.015 * smooth(s, CUT.back - 0.2, CUT.back + 0.5); g.visible = s < LANDS.guest; }   // sie legt an und bleibt
       const speed = dt > 0 ? g.position.distanceTo(v) / dt : 0, jumped = speed > 9, yaw = Math.atan2(aim.x - v.x, aim.z - v.z), pitch = Math.atan2(v.y - aim.y, Math.hypot(aim.x - v.x, aim.z - v.z));
@@ -170,7 +251,7 @@ export class Assembly {
     });
     this.crew.forEach((d, i) => {
       const task = CREW[i].find(([a, b]) => s >= a && s < b), g = d.group; g.visible = Boolean(task); if (!task) return;
-      const [a, b, points, aim, stand] = task, u = clamp((s - a) / (b - a), 0, 1); way(points, u, v); const ahead = way(points, Math.min(1, u + 0.02), V(0, 0, 0)), old = g.position.clone();
+      const [a, b, points, aim, stand] = task, u = clamp((s - a) / (b - a), 0, 1); way(points, u, v); this.dodge(i + 3, s, v); const ahead = way(points, Math.min(1, u + 0.02), V(0, 0, 0)), old = g.position.clone();
       if (aim) {   // im Wasser schwebend, mit den Armen gibt man Zeichen: tiefer, tiefer, halt
         v.y = Math.max(v.y, this.ground(v.x, v.z) + 0.30) + Math.sin(time * 1.1 + i) * 0.015; g.position.copy(v); g.rotation.set(0.10 * (1 - stand), Math.atan2(aim[0] - v.x, aim[2] - v.z), 0, 'YXZ'); d.kick(time + i, 0.22, stand);
         const next = Object.entries(LANDS).filter(([name]) => PIECES[name][4]).reduce((best, [, at]) => (at > s - 0.8 && at < best ? at : best), 99) - s, halt = smooth(next, 0.9, 0.3) * 0 + (next < 0.7 ? smooth(next, 0.7, 0.35) || 1 - smooth(next, 0.35, 0.7) : 0), beat = 0.5 + 0.5 * Math.sin(time * 2.6 + i);
@@ -220,10 +301,10 @@ export class Assembly {
     const { environment: env, ascent } = this.scene; env.staged = false;
     env.base.show(1); for (const mesh of env.base.meshes) mesh.frustumCulled = true;
     this.group.removeFromParent(); ascent.bubbles.points.visible = false; ascent.bubbles.data.fill(0);
-    for (const mesh of [this.bags, this.ropes, this.lamps, this.bolts, this.water, ...this.glow, ...this.rig.map(([r]) => r)]) mesh.geometry.dispose();
+    for (const mesh of [this.bags, this.ropes, this.lamps, this.bolts, this.water, this.pool, ...this.glow, ...this.rig.map(([r]) => r)]) mesh.geometry.dispose();
     for (const mesh of [this.bags, this.ropes, this.lamps, this.bolts]) { mesh.material.dispose(); mesh.dispose(); }
     for (const [mesh, name] of this.rig) if (name === 'beam') mesh.material.dispose();
-    for (const mesh of [this.water, ...this.glow]) mesh.material.dispose();
+    for (const mesh of [this.water, this.pool, ...this.glow]) mesh.material.dispose();
     for (const d of this.drones) { d.paint.dispose(); d.mark.material.dispose(); }
     for (const d of this.crew) d.group.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); });
   }

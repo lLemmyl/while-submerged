@@ -20,8 +20,9 @@ import { Riddles } from './riddles.js';
 import { Played, sinceText } from './played.js';
 import { duration as spell, Progress } from './progress.js';
 import { Scene } from './scene.js';
+import { expose, SHOTS } from './exposure.js';
 import { Search } from './search.js';
-import { Sights } from './sights.js';
+import { Sights, covered } from './sights.js';
 import { Tour } from './tour.js';
 
 const $ = (selector) => document.querySelector(selector);
@@ -223,8 +224,17 @@ for (const output of [farmOutput, labOutput]) {
 }
 $('#tail').firstChild.onclick = () => { const output = outputOf(current); toEnd(output, true); output.focus({ preventScroll: true }); };
 
+/** In den ersten Programmen mit print() leuchtet die neue Zeile auf, und ein Schild sagt, was da steht. Später bleibt es still (#321) */
+function pointOut(line, output) {
+  const times = Number(store.get('printed', 0));
+  if (times >= 6 || game.experienced) return;
+  if (!output.querySelector('.printed')) { store.set('printed', times + 1); line.dataset.note = tr('Das hat dein Programm ausgegeben', 'Your program printed this'); }
+  line.classList.add('printed');
+}
 function log(text, kind = 'out', output = outputOf(current)) {
-  output.append(el('div', { className: kind, textContent: text || ' ' }));
+  const line = el('div', { className: kind, textContent: text || ' ' });
+  output.append(line);
+  if (kind === 'out' && view === 'play') pointOut(line, output);
   while (output.childElementCount > (output.away ? 4000 : 1000)) output.firstChild.remove();   // was jemand gerade liest, verschwindet nicht so schnell
   drawConsole();   // sofort, sonst rutscht ein Knopf darin gleich nach dem Erscheinen weg
   if (output.away) output.fresh = (output.fresh ?? 0) + 1;
@@ -790,11 +800,25 @@ function drawResources(dt) {
 }
 
 /** Was im Meer gerade los ist, steht unter den Rohstoffen. Ein Klick erklärt es. */
+/** Auf dem Übungsfeld zählen die Anzeigen dessen Vorrat. Ein Schild darunter sagt, dass der eigene sicher ist */
+function drawStores() {
+  put($('#to-field'), 'hidden', view !== 'play' || !scene.lens.out);
+  const box = $('#stores'), own = state.aboard;
+  put(box, 'hidden', !own);
+  if (!own) return;
+  box.style.top = `${Math.round($('#resources').getBoundingClientRect().bottom) + 24}px`;
+  const list = state.known.filter((key) => own[key]), key = JSON.stringify([list, list.map((k) => own[k])]);
+  if (box.dataset.key === key) return;
+  box.dataset.key = key;
+  box.querySelector('span').textContent = list.length ? tr('Oben zählt nur das Übungsfeld. Dein Vorrat liegt sicher an Bord:', 'The counters show the practice field. Your own supplies are safe on board:') : tr('Oben zählt nur das Übungsfeld.', 'The counters show the practice field.');
+  box.querySelector('p').replaceChildren(el('em', { textContent: tr('An Bord:', 'On board:') }), ...list.map((k) => el('b', { title: amountOf(k, own[k]) }, icon(ICONS[k]), short(own[k]))));
+}
+
 function drawSea() {
-  const box = $('#sea'), event = state.sea;
+  const box = $('#sea'), event = state.sea, above = $('#stores');
   put(box, 'hidden', !event);
   if (!event) return;
-  box.style.top = `${Math.round($('#resources').getBoundingClientRect().bottom) + 28}px`;
+  box.style.top = `${Math.round(above.hidden ? $('#resources').getBoundingClientRect().bottom + 28 : above.getBoundingClientRect().bottom + 8)}px`;
   const { kind, x, y, item } = event, key = [kind, x, y, item].join();
   if (box.dataset.key !== key) {
     box.dataset.key = key;
@@ -862,7 +886,7 @@ function drawFloaters(dt) {
 }
 
 function drawTip() {
-  const info = scene.pointer && scene.describe(), tip = $('#tip');   // Das Feld darunter stammt vom letzten Bild, die Maus kann seitdem weg sein
+  const info = scene.pointer && !covered(scene.canvas, scene.pointer.x, scene.pointer.y) && scene.describe(), tip = $('#tip');   // Das Feld darunter stammt vom letzten Bild, die Maus kann seitdem weg sein
   put(tip, 'hidden', !info);
   if (!info) return;
   const key = `${info.title}|${info.x}|${info.y}|${info.info}`;
@@ -900,7 +924,7 @@ function drawBoat(fresh) {
   if (small === document.documentElement.classList.contains('skiff') || moving) return;
   if (fresh || view !== 'play' || document.hidden) return void dress(small);
   moving = true;
-  leave().then((stay) => (stay ? dress(inSkiff()) : move(inSkiff(), { calm: $('#still').checked, sound: { off: () => sound.dark(), on: (pitch) => sound.light(pitch) } }))).finally(() => { moving = false; refit(); });
+  leave().then((stay) => (stay ? dress(inSkiff()) : !inSkiff() && game.story ? voyage() : move(inSkiff(), { calm: $('#still').checked, sound: { off: () => sound.dark(), on: (pitch) => sound.light(pitch) } }))).finally(() => { moving = false; refit(); });
 }
 /** Erst die Belohnung zu Ende zeigen, dann das Licht aus. Wer inzwischen im Hauptmenü ist, zieht ohne Umstände um */
 async function leave() {
@@ -968,6 +992,7 @@ function drawMission() {
   drawPractice();
   drawRiddles();
   drawProjects();
+  drawWanted();
   drawJump();
   const buy = goals.length > 0 && goals.every(([, have, need]) => have >= need), wants = Boolean(tasks()[index]?.upgrade);
   $('#mission-buy').classList.toggle('call', buy);
@@ -977,6 +1002,7 @@ function drawMission() {
   if ($('#mission-buy').textContent !== buying) $('#mission-buy').textContent = buying;
   const task = tasks()[index], ready = task?.bench && !state.missing.length && !state.broken && state.practice === current;
   $('#run').classList.toggle('call', !program().running && !again?.done && (again ? ready || state.ready : mission === 0 || ready || state.ready || (goals.length > 0 && !buy)));
+  drawNews();
   drawHelpButton();
   offerNews();
   offerTip();
@@ -986,10 +1012,33 @@ function drawMission() {
  *  Kapitel und Knöpfe kürzer. Reicht das nicht, rollen Text und Ziele gemeinsam, und Überschrift und Knöpfe bleiben stehen. Bleibt dafür
  *  keine Höhe, weicht zuletzt die Zeile mit dem Kapitel (.bare): Wo man ist, steht auch unter „Alle Missionen“ */
 const NEAR = ['near', 'brief', 'roll', 'bare'];
+/** Ein neues Rätsel oder Projekt leuchtet, bis man es einmal geöffnet hat, und pulsiert, solange sonst nichts pulsiert: Der nächste Schritt geht vor (#322) */
+function drawNews() {
+  const busy = document.querySelector('.call:not([hidden]), #mission-news.new:not([hidden])'), { riddle, project } = offers.now ?? {};
+  for (const [id, kind, item] of [['#mission-riddle', 'riddle', riddle], ['#mission-project', 'project', project]]) {
+    const button = $(id), lit = Boolean(item) && !button.hidden && !seen.has(`opened:${kind}:${item.key}`);
+    button.classList.toggle('lit', lit); button.classList.toggle('beat', lit && !busy);
+  }
+}
+/** Was nebenbei gekauft werden soll, siehe orders.py. Der Knopf leuchtet, sobald es reicht */
+function drawWanted() {
+  const button = $('#mission-wanted'), [key, level] = (!state.training && state.wanted?.[0]) || [], more = (state.wanted?.length ?? 0) - 1, n = nodes[key];
+  put(button, 'hidden', !n);
+  if (!n) return;
+  const text = level > 1 ? tr(`${n.title} Stufe ${level} kaufen`, `Buy ${n.title} level ${level}`) : tr(`${n.title} kaufen`, `Buy ${n.title}`);
+  if (button.textContent !== text || drawWanted.more !== more) {
+    button.textContent = text;
+    drawWanted.more = more;
+    button.ariaLabel = tr(`Jetzt dran: „${n.title}“ Stufe ${level} kaufen`, `Up now: buy “${n.title}” level ${level}`) + (more > 0 ? tr(`, und ${more} weitere`, `, and ${more} more`) : '');
+    button.title = tr(`Kauf nebenbei „${n.title}“ Stufe ${level}, sobald du genug hast: ${Object.entries(n.costs[level - 1]).map(([k, v]) => amountOf(k, v)).join(', ')}.`,
+      `Buy “${n.title}” level ${level} along the way, as soon as you have enough: ${Object.entries(n.costs[level - 1]).map(([k, v]) => amountOf(k, v)).join(', ')}.`);
+  }
+  button.classList.toggle('call', partOf(n).able);
+}
 function fitMission() {
   const box = $('#mission'), text = $('#mission p'), root = document.documentElement;
   const key = [box.clientWidth, innerWidth, innerHeight, root.style.getPropertyValue('--type'), root.dataset.font, fonts(), box.className.includes('folded'), drawMission.card,
-    ...$('#mission .goals').children.length ? [drawMission.names] : [], $('#mission-almost').textContent, ...['#mission-note', '#variables', '#slow'].map((id) => $(id).hidden), ...[...$('#mission .mission-actions').children].map((n) => n.hidden || n.textContent)].join('|');
+    ...$('#mission .goals').children.length ? [drawMission.names] : [], ...['#mission-note', '#variables', '#slow'].map((id) => $(id).hidden), ...[...$('#mission .mission-actions').children].map((n) => n.hidden || n.textContent)].join('|');
   if (fitMission.key === key || !text.clientWidth) return;
   fitMission.key = key;
   const top = text.scrollTop, range = document.createRange(), buy = $('#mission-buy'), long = tr('Upgrades öffnen', 'Open upgrades');
@@ -1127,7 +1176,7 @@ const putAside = (kind, open) => { if (open.length) seen.add(`aside:${kind}:${op
 /** Beides nebeneinander wäre zu viel: Das ältere wartet, bis das neuere erledigt ist */
 function offers() {
   const riddle = offerOf('riddle', openRiddles(), (r) => state.riddles.includes(r.key)), project = offerOf('project', openProjects(), (p) => state.projects.includes(p.key));
-  return { riddle: riddle && !(project?.after > riddle.after) ? riddle : null, project: project && !(riddle?.after > project.after) ? project : null };
+  return offers.now = { riddle: riddle && !(project?.after > riddle.after) ? riddle : null, project: project && !(riddle?.after > project.after) ? project : null };
 }
 /** Steht im Menü und in den Fenstern: wann das nächste kommt. what: Rätsel oder Projekt */
 function coming(all, open) {
@@ -1147,7 +1196,7 @@ function drawRiddles() {
   const { riddle } = offers(), button = $('#mission-riddle');
   button.hidden = !riddle || Boolean(state.training);
   button.classList.toggle('fresh', riddle?.after === state.mission - 1);
-  button.onclick = () => riddles.open(riddle);
+  button.onclick = () => { seen.add(`opened:riddle:${riddle.key}`); riddles.open(riddle); };
   $('#open-riddles small').textContent = menuCount(game.riddles, openRiddles(), (r) => state.riddles.includes(r.key));
 }
 function openRiddleWindow() {
@@ -1172,6 +1221,7 @@ function drawProjects() {
 function openProjectList() {
   $('#menu').hidden = true;
   const open = openProjects(), busy = tasks()[state.training?.index]?.key;
+  if (offers().project) seen.add(`opened:project:${offers().project.key}`);
   showProjects($('#projects'), { open, busy, done: (p) => state.projects.includes(p.key), begun: (p) => Boolean(scripts[`practice_${p.key}.py`]?.trim()),
     prize: (p) => rewardText([tasks().indexOf(p)]), coming: coming(game.projects, open),
     aside: offers().project ? () => putAside('project', openProjects()) : null,
@@ -1206,6 +1256,7 @@ function showMissions() {
     ...(list[0] <= now ? [el('div', { className: 'story' }, drawing(game.missions[list[0]].picture), el('p', { textContent: game.missions[list[0]].story }),
       ...(done === list.length ? [el('b', { className: 'stamp', textContent: tr('Kapitel geschafft', 'Chapter done') })] : []))] : []),
     ...(list[0] === 0 ? [el('button', { type: 'button', className: 'again', textContent: `${tr('Noch einmal ansehen', 'Watch again')}: ${tr('Wie alles begann', 'How it all began')}`, onclick: () => { box.close(); opening(true); } })] : []),
+    ...(state.mission >= game.missions.findIndex((m) => m.key === 'counting') && list.some((i) => game.missions[i].key === 'counting') ? [el('button', { type: 'button', className: 'again', textContent: `${tr('Noch einmal ansehen', 'Watch again')}: ${tr('Der Umzug', 'Moving in')}`, onclick: () => { box.close(); guard(voyage)(true); } })] : []),
     ...['surface', 'station'].filter((key) => state[key === 'surface' ? 'won' : 'station'] !== null && list.some((i) => game.missions[i].key === key)).map((key) => el('button', { type: 'button', className: 'again',
       textContent: `${tr('Noch einmal ansehen', 'Watch again')}: ${game.endings[key][1]}`, onclick: () => { box.close(); finale(key, true); } })),
     el('ul', {}, ...list.map((i) => {
@@ -1328,13 +1379,20 @@ for (const kind of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'])
 }
 
 /** Öffnet das Fenster von selbst, aber nie mitten im Tippen oder Klicken und nicht über etwas anderem. */
+/** Geht gleich von selbst eine Erklärung auf? Solange wartet alles andere, und der Knopf zeigt, dass sie unterwegs ist (#320) */
+function newsDue() {
+  const m = game.missions[mission];
+  return Boolean(m && view === 'play' && state.reset !== offerNews.stale && !state.training && !explained(m) && !game.experienced && !tour.active && typed <= missionSince + 800 && program().paused === null && $('#upgrades').hidden && $('#handbook').hidden && $('#menu').hidden);
+}
 function offerNews() {
+  put($('#mission-news'), 'title', newsDue() ? tr('Geht gleich von selbst auf. Klick, wenn du nicht warten willst.', 'Opens by itself in a moment. Click if you don’t want to wait.') : '');
+  $('#mission-news').classList.toggle('soon', newsDue());
   const m = game.missions[mission], now = performance.now();
   if (state.reset === offerNews.stale) return;
   if (!m || state.training || explained(m) || game.experienced || view !== 'play' || tour.active) return;
   if (m.key === 'first_run' && !seen.has('tour')) return;   // gleich beginnt die Einführung
   if (typed > missionSince + 800) return;   // Wer schon weiterschreibt, wird nicht unterbrochen. Der Knopf „Erklärung“ leuchtet
-  if (moving || reading() || now - missionSince < 2600 || now - typed < 1500 || hand.down || now - hand.at < 700 || document.querySelector('dialog[open]')) return;
+  if (moving || messages.list.some((x) => x.first) || now < (messages.gate ?? 0) || now - missionSince < 2600 || now - typed < 1500 || hand.down || now - hand.at < 700 || document.querySelector('dialog[open]')) return;
   if (!$('#upgrades').hidden || !$('#handbook').hidden || !$('#menu').hidden) return;
   if (program().paused !== null) return;   // wer gerade Schritt für Schritt zusieht, wird nicht unterbrochen
   openNews(mission, true);
@@ -1547,7 +1605,7 @@ const rewardText = (indices) => Object.entries(lootOf(indices)).map(([item, amou
 const messages = { list: [], since: 0, hold: 0, timer: null };
 /** Alle Einblendungen warten in einer Reihe, und jede bleibt so lange, dass man sie lesen kann. */
 /** pay: Belohnung aus payLater(). big: Ein ganzer Abschnitt ist geschafft */
-function notify(kind, title, text, reward = '', { pay = null, big = false } = {}) { post({ kind, title, text, reward, pay, big, rank: 0 }); }
+function notify(kind, title, text, reward = '', { pay = null, big = false, first = false } = {}) { post({ kind, title, text, reward, pay, big, first, rank: 0 }); }
 /** Erfolge und Sterne: Sie kommen nach der Mission und nur, solange man wirklich spielt. */
 function cheer(kind, title, text, reward = '', sign = null, extra = false) { post({ kind, title, text, reward, sign, extra, rank: 1 }); }
 function post(message) {
@@ -1564,7 +1622,7 @@ function nextMessage() {
   if (!first) return;
   // Ein Erfolg kommt oft einen Augenblick vor der Mission, zu der er gehört. Die soll zuerst zu sehen sein
   const wait = reading() ? messages.since + messages.hold - now : first.rank ? first.at + 700 - now : 0;
-  if (wait > 0 || tour?.active || document.querySelector('dialog[open]') || (first.rank && view !== 'play')) { messages.timer = setTimeout(nextMessage, Math.max(60, Math.min(wait || 400, 400))); return; }
+  if (wait > 0 || !first.first && newsDue() || tour?.active || document.querySelector('dialog[open]') || (first.rank && view !== 'play')) { messages.timer = setTimeout(nextMessage, Math.max(60, Math.min(wait || 400, 400))); return; }
   let message = messages.list.shift();
   const more = messages.list.filter((m) => m.sign);
   if (message.sign && more.length > 1) {   // viele Erfolge auf einmal: eine gemeinsame Meldung
@@ -1587,6 +1645,7 @@ function nextMessage() {
   messages.hold = Math.max(big ? 4600 : pay ? 3300 : 2800, Math.min(4600, 1500 + 32 * `${kind}${title}${text}${reward}`.length));
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { toast.hidden = true; }, time);
+  if (message.first) { messages.hold = Math.min(messages.hold, big ? 4200 : 3000); messages.gate = now + messages.hold; }   // danach kommt sofort die Erklärung, Erfolge erst hinterher
   if (messages.list.length) messages.timer = setTimeout(nextMessage, messages.hold);
 }
 
@@ -1630,7 +1689,7 @@ function missionDone(from, to) {
   const pay = payLater(passed, 12000), ended = passed.map((i) => game.missions[i].section).find(([, at, all]) => at === all);
   const between = (list) => list.filter((x) => x.after >= from && x.after < to), fresh = between(game.riddles), known = fresh.length && game.riddles[0] !== fresh[0];
   notify(ended ? tr('Abschnitt geschafft', 'Section complete') : tr('Mission geschafft', 'Mission complete'), ended ? ended[0] : done.title,
-    next ? `${tr('Als Nächstes', 'Up next')}: ${next.title}${entry}${known ? tr(' · Neues Rätsel auf der Karte', ' · New puzzle on the card') : ''}` : tr('Das war die letzte.', 'That was the last one.'), newStars(state.stars[done.key]), { pay, big: Boolean(ended) });
+    next ? `${tr('Als Nächstes', 'Up next')}: ${next.title}${entry}${known ? tr(' · Neues Rätsel auf der Karte', ' · New puzzle on the card') : ''}` : tr('Das war die letzte.', 'That was the last one.'), newStars(state.stars[done.key]), { first: true, pay, big: Boolean(ended) });
   if (fresh.length && !known) notify(tr('Neu', 'New'), tr('Dein erstes Rätsel', 'Your first puzzle'), tr('Code lesen statt schreiben: freiwillig, mit kleiner Belohnung. Du findest es auf der Missionskarte und immer im Spielmenü.', 'Reading code instead of writing it: voluntary, with a small reward. You will find it on the mission card and always in the game menu.'));
   for (const project of between(game.projects)) notify(tr('Neues Projekt', 'New project'), project.title, tr('Eine freie Aufgabe ohne festen Weg. Sie steht auf der Missionskarte und immer im Spielmenü.', 'An open task without a fixed way. It is on the mission card and always in the game menu.'));
   if (next && to >= ASK_FROM) askSoon();
@@ -1799,6 +1858,7 @@ function buildTree() {
     node.addEventListener('focusin', (e) => { if (e.target.matches(':focus-visible')) pickPart(u.key); });
     node.addEventListener('click', () => pickPart(u.key));
     node.dataset.goal = tr('Deine Mission', 'Your mission');
+    node.dataset.wanted = tr('Jetzt dran', 'Up now');
     $('#tree').append(node);
     nodes[u.key] = { ...u, node, pips, price, button };
   }
@@ -1814,27 +1874,29 @@ const costTags = (cost, exact) => Object.entries(cost ?? {}).map(([k, v]) => {
   return tag;
 });
 const partOf = (n) => {
-  const level = state.levels[n.key], cost = n.costs[level], missing = n.needs.filter((k) => !state.levels[k]);
-  return { level, cost, missing, able: Boolean(cost && !missing.length && Object.entries(cost).every(([k, v]) => state.items[k] >= v)) };
+  const level = state.levels[n.key], cost = n.costs[level], missing = n.needs.filter((k) => !state.levels[k]), later = cost && state.opens?.[n.key] || 0;   // later: erst ab dieser Mission
+  return { level, cost, missing, later, wanted: Boolean(state.wanted?.some(([k]) => k === n.key)), able: Boolean(cost && !later && !missing.length && Object.entries(cost).every(([k, v]) => state.items[k] >= v)) };
 };
-const buyWord = ({ level, cost, missing }) => (!cost ? tr('Voll ausgebaut', 'Fully built') : missing.length ? tr('Gesperrt', 'Locked') : level ? tr('Ausbauen', 'Upgrade') : tr('Freischalten', 'Unlock'));
+const buyWord = ({ level, cost, missing, later }) => (!cost ? tr('Voll ausgebaut', 'Fully built') : missing.length || later ? tr('Gesperrt', 'Locked') : level ? tr('Ausbauen', 'Upgrade') : tr('Freischalten', 'Unlock'));
 
 function drawTree(force) {
   let ready = false;
   for (const n of Object.values(nodes)) {
-    const now = partOf(n), { level, cost, missing, able } = now;
+    const now = partOf(n), { level, cost, missing, able, later, wanted } = now;
     ready ||= able;
-    const key = JSON.stringify([level, able, missing, !missing.length && cost && Object.keys(cost).map((k) => Math.min(state.items[k], cost[k]))]);
+    const key = JSON.stringify([level, able, missing, later, wanted, !missing.length && cost && Object.keys(cost).map((k) => Math.min(state.items[k], cost[k]))]);
     if (n.drawn === key && !force) continue;
     n.drawn = key;
     n.node.classList.toggle('owned', level > 0);
     n.node.classList.toggle('ready', able);
-    n.node.classList.toggle('locked', missing.length > 0);
+    n.node.classList.toggle('locked', missing.length > 0 || later > 0 && !level);
+    n.node.classList.toggle('later', later > 0);
+    n.node.classList.toggle('wanted', wanted);
     n.node.classList.toggle('full', !cost);
     [...n.pips.children].forEach((p, i) => p.classList.toggle('on', i < level));
     n.button.disabled = !able;
     n.button.textContent = buyWord(now);
-    n.price.replaceChildren(...(missing.length ? [el('i', { textContent: `${tr('Braucht', 'Needs')} ${missing.map((k) => nodes[k].title).join(tr(' und ', ' and '))}` })] : costTags(cost, true)));
+    n.price.replaceChildren(...(missing.length ? [el('i', { textContent: `${tr('Braucht', 'Needs')} ${missing.map((k) => nodes[k].title).join(tr(' und ', ' and '))}` })] : later ? [el('i', { textContent: tr(`Ab Mission ${later} dran`, `From mission ${later} on`) })] : costTags(cost, true)));
   }
   $('#badge').hidden = !ready;
   if ($('#upgrades').hidden) return;
@@ -1852,20 +1914,21 @@ function pickPart(key) {
 function drawPart() {
   const n = nodes[drawPart.key], box = $('#part');
   if (!n) return;
-  const now = partOf(n), { level, missing } = now, drawn = JSON.stringify([n.key, n.drawn]);
+  const now = partOf(n), { level, missing, later, wanted } = now, drawn = JSON.stringify([n.key, n.drawn]);
   if (drawPart.drawn === drawn) return;
   const turned = drawPart.shown !== n.key;
   Object.assign(drawPart, { drawn, shown: n.key });
   const opens = Object.values(nodes).filter((o) => o.needs.includes(n.key) && !o.node.hidden).map((o) => o.title);
   const open = (cost, i) => i <= level || Object.keys(cost).every((k) => state.known.includes(k)), far = n.costs.findIndex((cost, i) => !open(cost, i)), many = n.costs.length;   // ab far kostet es etwas, das man noch gar nicht kennt
-  const steps = el('ol', {}, ...n.costs.slice(0, far < 0 ? many : far).map((cost, i) => el('li', { className: i < level ? 'have' : i === level && !missing.length ? 'next' : 'later' },
-    el('b', { textContent: many > 1 ? tr(`Stufe ${i + 1}`, `Level ${i + 1}`) : tr('Preis', 'Price') }), i < level ? el('em', { textContent: tr('eingebaut', 'fitted') }) : el('span', { className: 'cost' }, ...costTags(cost, i === level && !missing.length)))),
+  const steps = el('ol', {}, ...n.costs.slice(0, far < 0 ? many : far).map((cost, i) => el('li', { className: i < level ? 'have' : i === level && !missing.length && !later ? 'next' : 'later' },
+    el('b', { textContent: many > 1 ? tr(`Stufe ${i + 1}`, `Level ${i + 1}`) : tr('Preis', 'Price') }), i < level ? el('em', { textContent: tr('eingebaut', 'fitted') }) : el('span', { className: 'cost' }, ...costTags(cost, i === level && !missing.length && !later)))),
   ...(far < 0 ? [] : [el('li', { className: 'later' }, el('b', { textContent: far + 1 < many ? tr(`Stufe ${far + 1} bis ${many}`, `Levels ${far + 1} to ${many}`) : tr(`Stufe ${many}`, `Level ${many}`) }), el('span', { textContent: tr('noch unerforscht', 'not explored yet') }))]));
   const button = el('button', { type: 'button', className: 'buy', disabled: !now.able, textContent: buyWord(now), onclick: () => buy(n.key) });
   const kept = document.activeElement?.closest?.('#part .buy');
-  box.className = [level > 0 && 'owned', now.able && 'ready', missing.length && 'locked', box.classList.contains('bought') && !turned && 'bought'].filter(Boolean).join(' ');
+  box.className = [level > 0 && 'owned', now.able && 'ready', (missing.length || later) && 'locked', box.classList.contains('bought') && !turned && 'bought'].filter(Boolean).join(' ');
   box.replaceChildren(el('div', { className: 'part-view' }, thing(n.key)), el('div', { className: 'part-body' }, el('h3', { textContent: n.title }), codeName(n.code), el('p', { textContent: n.text }),
-    ...(missing.length ? [el('p', { className: 'needs', textContent: `${tr('Braucht vorher', 'Needs first')}: ${missing.map((k) => nodes[k].title).join(', ')}` })] : []), steps,
+    ...(missing.length ? [el('p', { className: 'needs', textContent: `${tr('Braucht vorher', 'Needs first')}: ${missing.map((k) => nodes[k].title).join(', ')}` })] : later ? [el('p', { className: 'needs', textContent: tr(`Stufe ${level + 1} ist mit Mission ${later} dran. Du bist bei ${state.mission + 1}.`, `Level ${level + 1} comes with mission ${later}. You are at ${state.mission + 1}.`) })]
+      : wanted ? [el('p', { className: 'needs now', textContent: tr(`Jetzt dran: Stufe ${level + 1}. Kauf sie, sobald du genug hast.`, `Up now: level ${level + 1}. Buy it as soon as you have enough.`) })] : []), steps,
     ...(opens.length ? [el('p', { className: 'opens', textContent: `${tr('Danach möglich', 'Makes possible')}: ${opens.join(', ')}` })] : [])), button);
   if (kept) (button.disabled ? n.node.querySelector('.bay') : button).focus();
   if (turned) box.scrollTop = 0; else box.querySelector('li.next')?.scrollIntoView({ block: 'nearest' });
@@ -2185,6 +2248,7 @@ const finale = guard(async (key, again = false) => {
   show('ending');
   try {
     if (key === 'surface') {
+      scene.rewind();
       const ready = scene.prepareAbove(), { reduced } = scene, [{ SECONDS }, { OVER }, reel] = await Promise.all([import('./ascent.js'), import('./horizon.js'), sound.film('dawn').catch(() => null)]);
       if (!reduced) {   // Bild und Ton folgen derselben Filmzeit. Stockt der Rechner, warten beide
         let s = 0.001; const stride = strides();
@@ -2213,6 +2277,7 @@ const finale = guard(async (key, again = false) => {
         await animate(1e9, () => { film.advance(stride()); reel?.follow(film.s); }, () => skipped || film.over);
       } else { reel?.picture?.(); await watch(2000); }
       scene.endAssembly();   // übersprungen oder zu Ende: Sie steht da wie immer, und die Kamera schaut schon richtig hin
+      if (!skipped) await stroll(() => skipped).catch(() => {});   // hinein, einmal ansehen
       if (skipped) { scene.visit = 1; await pause(120); }
     }
     const picture = await scene.photo();
@@ -2225,6 +2290,7 @@ const finale = guard(async (key, again = false) => {
     scene.surface = 0;
     scene.endAssembly();
     scene.environment.parade = null;
+    scene.resume();
     scene.showAbove(false);
     show(before);
   }
@@ -2293,6 +2359,75 @@ const opening = guard(async (again = false) => {
   }
 });
 
+/** Tag 9: der Umzug in die Meridian mit eigenen Augen. Erst hinüber (crossing.js), dann hinein (boarding.js), am Ende gehen am neuen Pult die Lichter an.
+    Fehlen die Bilder dafür, gehen wie früher nur kurz die Lichter aus und wieder an */
+const moveTexts = () => ({
+  leave: tr('Tag 9. Im kleinen Boot fällt schon wieder der Strom aus.', 'Day 9. The power in the small boat is failing again.'),
+  over: tr('Drüben liegt die Meridian. Dort ist Platz für alles, was noch kommt.', 'The Meridian lies just over there. She has room for everything still to come.'),
+  hatch: tr('Das Rad klemmt. Dann gibt es nach.', 'The wheel sticks. Then it gives.'),
+  pump: tr('Die Pumpe hustet zweimal. Dann läuft sie.', 'The pump coughs twice. Then it runs.'),
+  hall: tr('Kein Licht. Es riecht nach Öl und Salz.', 'No light. It smells of oil and salt.'),
+  bunks: tr('Die Kojen sind noch gemacht.', 'The bunks are still made.'),
+  study: tr('Auf dem Schreibtisch liegt alles so, wie es war.', 'Everything on the desk lies just as it was left.'),
+  power: tr('Der Hauptschalter.', 'The main switch.'),
+  home: tr('Hier ziehst du ein.', 'This is where you move in.') });
+/** Der Rundgang durch die Station gleich nach ihrem Bau: hinschwimmen, Schleuse, fünf Zimmer, Garten, ein Blick hinaus. Siehe stroll.js und visit.js */
+const strollTexts = () => ({
+  gate: tr('Das Tor steht offen. Drinnen brennt schon Licht.', 'The gate stands open. The lights are already on inside.'),
+  pump: tr('Die Pumpe läuft beim ersten Versuch.', 'The pump starts on the first try.'),
+  hub: tr('Fünf Türen. Es riecht nach Holz und frischer Farbe.', 'Five doors. It smells of wood and fresh paint.'),
+  library: tr('Die Bücher sind schon eingeräumt.', 'The books are already on the shelves.'),
+  lab: tr('Im Labor arbeitet jemand. Nicht stören.', 'Someone is at work in the lab. Best not to disturb.'),
+  cabin: tr('Hier schläft jemand nach einer langen Schicht.', 'Someone is asleep here after a long shift.'),
+  garden: tr('Ganz oben wächst etwas.', 'Right at the top, something is growing.'),
+  home: tr('Ab heute wohnt hier jemand.', 'From today on, people live here.') });
+const stroll = async (stop) => {
+  const box = $('#prologue'), line = box.querySelector('p'), veil = box.querySelector('.veil'), calm = scene.reduced; veil.classList.remove('soft'); box.classList.toggle('stills', calm); line.classList.remove('on'); box.querySelector('.years').classList.remove('on'); veil.style.opacity = 0; box.hidden = false;
+  try {
+    for (const from = performance.now(); performance.now() < from + 500 && !stop();) { veil.style.opacity = Math.min(1, (performance.now() - from) / 450); await pause(16); }
+    veil.style.opacity = 1; if (sound.reel) sound.filmed(false); const tape = sound.film('welcome').catch(() => null);
+    if (!await Promise.race([scene.prepareStroll().catch(() => false), (async () => { while (!stop()) await pause(60); return false; })()])) return;
+    const [{ AT, ORDER, SAID, STILLS }, { PATH }] = await Promise.all([import('./visit.js'), import('./stroll.js')]), reel = await tape, words = strollTexts(), inside = PATH.gate, back = inside + AT.end, all = back + PATH.end - PATH.garden, near = (s, at, half) => Math.max(0, 1 - Math.abs(s - at) / half), texts = Object.entries(SAID).map(([key, [from, to]]) => [from, to, words[key]]), stills = [2.2, ...STILLS.map((t) => inside + t), back + 5, back + 14], EACH = 3.2, stride = strides();
+    let s = calm ? stills[0] : 0.01, shown = 0; scene.mode = 'station';
+    await animate(1e9, () => {
+      const dt = stride(); if (calm) { shown += dt; s = stills[Math.min(stills.length - 1, Math.floor(shown / EACH))]; } else s = Math.min(all, s + dt);
+      const indoors = s >= inside && s < back; scene.indoors(indoors); if (indoors) scene.age = s - inside; else scene.crossing.s = s < inside ? s : s - back + PATH.garden; reel?.follow(s); const part = shown % EACH;
+      veil.style.opacity = (calm ? Math.max(0, 1 - part / 0.7, 1 - (EACH - part) / 0.7) : Math.max(1 - s / 0.9, near(s, inside, 0.30) * 1.3, near(s, back, 0.45) * 1.3, near(s, back + PATH.window - PATH.garden, 0.40) * 1.3, near(s, all, 1.0) * 1.1)).toFixed(3);
+      const text = calm ? texts.findLast(([at]) => at <= s + 1.5) : texts.find(([at, to]) => s >= at && s < to); line.classList.toggle('on', Boolean(text) && (!calm || (part > 0.5 && part < EACH - 0.6))); if (text && line.textContent !== text[2]) line.textContent = text[2];
+    }, () => stop() || (calm ? shown >= stills.length * EACH : s >= all));
+  } finally { veil.style.opacity = 1; line.classList.remove('on'); scene.endStroll(); scene.visit = 1; await pause(120); veil.classList.add('soft'); veil.style.opacity = 0; setTimeout(() => { veil.classList.remove('soft'); box.hidden = true; box.classList.remove('stills'); }, 460); }
+};
+const voyage = async (again = false) => {
+  const plain = () => move(inSkiff(), { calm: $('#still').checked, sound: { off: () => sound.dark(), on: (pitch) => sound.light(pitch) } });
+  if (view === 'ending' || !scene.ready) return again ? undefined : plain();
+  const before = view, box = $('#prologue'), line = box.querySelector('p'), veil = box.querySelector('.veil'), calm = scene.reduced; let skipped = false, there = false;
+  $('#skip').onclick = () => { skipped = true; };
+  for (const id of ['#upgrades', '#coach', '#handbook']) sheet(id, false);
+  tour.end(true);
+  line.textContent = moveTexts().leave; line.classList.remove('on'); box.querySelector('.years').classList.remove('on');
+  veil.classList.add('soft'); veil.style.opacity = 0; box.classList.toggle('stills', calm); box.hidden = false; show('ending'); $('#skip').focus();
+  await pause(30); veil.style.opacity = 1; await pause(450); veil.classList.remove('soft'); line.classList.add('on');
+  const tape = sound.film('berth').catch(() => null);
+  try {
+    there = await Promise.race([scene.prepareMove().catch(() => false), (async () => { while (!skipped) await pause(60); return null; })()]);
+    if (there && !skipped) {
+      const [{ AT, SAID, STILLS }, { LEG }] = await Promise.all([import('./boarding.js'), import('./crossing.js')]), words = moveTexts(), texts = Object.entries(SAID).map(([key, [from, to]]) => [from, to, words[key]]), reel = await tape, all = LEG.end + AT.end, near = (s, at, half) => Math.max(0, 1 - Math.abs(s - at) / half), stride = strides(), EACH = 3.2;
+      let s = calm ? STILLS[0] : 0.01, shown = 0;
+      await animate(1e9, () => {
+        const dt = stride(); if (calm) { shown += dt; s = STILLS[Math.min(STILLS.length - 1, Math.floor(shown / EACH))]; } else s = Math.min(all, s + dt);
+        if (s < LEG.end) { if (scene.crossing) scene.crossing.s = s; } else { if (scene.crossing) scene.enter(); scene.age = s - LEG.end; }
+        reel?.follow(s); const part = shown % EACH;
+        veil.style.opacity = (calm ? Math.max(0, 1 - part / 0.7, 1 - (EACH - part) / 0.7) : Math.max(1 - s / 1.2, near(s, LEG.rise, 0.30) * 1.2, near(s, LEG.end, 0.34) * 1.3, near(s, all, 1.5) * 1.1)).toFixed(3);
+        const text = calm ? texts.findLast(([at]) => at <= s + 1.5) : texts.find(([at, to]) => s >= at && s < to); line.classList.toggle('on', Boolean(text) && (!calm || (part > 0.5 && part < EACH - 0.6))); if (text && line.textContent !== text[2]) line.textContent = text[2];
+      }, () => skipped || (calm ? shown >= STILLS.length * EACH : s >= all));
+    }
+  } finally {
+    veil.style.opacity = 1; await pause(60); await tape; if (sound.reel) sound.filmed(skipped); scene.endMove(); line.classList.remove('on'); show(before);
+    if (!again) { const on = move(inSkiff(), { calm, sound: { off: () => sound.dark(), on: (pitch) => sound.light(pitch) }, dark: true }); await pause(40); box.hidden = true; await on; }
+    else { veil.classList.add('soft'); veil.style.opacity = 0; await pause(450); veil.classList.remove('soft'); box.hidden = true; }
+  }
+};
+
 /** Hinein ins Spiel. Ein ganz neues beginnt mit dem Film. Ist die Grafik noch nicht so weit, geht es damit los, sobald sie bereit ist */
 const dive = () => { dive.soon = untouched() && !scene.ready; if (dive.soon) show('menu'); else if (untouched()) opening(); else show('play'); };
 
@@ -2320,6 +2455,7 @@ function receive(next) {
   if (state && next.reset !== state.reset) { mission = undefined; if (fresh) forgetMessages(); for (const k in shown) shown[k] = null; }
   if (state && next.size !== state.size && !next.cells) return;   // unvollständig, das nächste Bild kommt gleich
   state = { ...state, ...next };
+  showScenery(state.scenery);
   scene.apply(next);
   dressDrone();
   if (!fresh) {
@@ -2463,6 +2599,26 @@ function savePhoto() {
   sound.click();
 }
 
+/** Langzeitbelichtung in „Tiefsee“, siehe exposure.js. Fehlt das Bildpaket noch, wird erst danach gefragt */
+async function exposePhoto() {
+  sound.click();
+  if (!(state?.scenery ?? game.scenery).ready) { await askScenery('photo'); return; }
+  const box = $('#exposure'), paper = box.querySelector('canvas'), note = box.querySelector('p'), bar = box.querySelector('progress'), [close, keep] = box.querySelectorAll('button'), stop = new AbortController();
+  const title = tr('Tiefsee-Foto', 'Deep Sea photo'); let done = false;
+  Object.assign(paper, { width: 16, height: 9, ariaLabel: title }); bar.hidden = false; bar.removeAttribute('value'); keep.hidden = true; close.textContent = tr('Abbrechen', 'Cancel');
+  close.onclick = () => box.close(); keep.onclick = () => { sound.click(); paper.toBlob((blob) => download(blob, tr('tiefsee', 'deep-sea')), 'image/png'); };
+  box.onclose = () => stop.abort(); box.classList.remove('done'); box.showModal();
+  const tell = (n) => {
+    if (n < 0) { note.textContent = tr('Das Meer wird auf der Stufe „Tiefsee“ aufgebaut. Beim ersten Mal dauert das ein paar Minuten, danach geht es schnell.', 'The sea is being rebuilt at “Deep Sea” quality. The first time takes a few minutes, after that it is quick.'); return; }
+    bar.value = n; note.textContent = tr(`Nicht wackeln, die Blende ist offen: Bild ${n} von ${SHOTS}`, `Hold still, the shutter is open: frame ${n} of ${SHOTS}`);
+  };
+  try { done = await expose(scene, paper, tell, stop.signal); } catch (e) { console.error(e); }
+  if (stop.signal.aborted) return;
+  bar.hidden = true; keep.hidden = !done; close.textContent = tr('Zurück', 'Back'); box.classList.toggle('done', done);
+  note.textContent = done ? tr('Entwickelt. So sieht es da draußen wirklich aus.', 'Developed. This is what it really looks like out there.') : tr('Das Foto ist nichts geworden. Versuch es noch einmal, am besten nach einem Neustart des Spiels.', 'The photo did not turn out. Try again, ideally after restarting the game.');
+  if (done) keep.focus();
+}
+
 function setPanel(width) {
   const w = Math.max(400, Math.min(width, innerWidth - 420));
   document.documentElement.style.setProperty('--panel', `${w}px`);
@@ -2559,7 +2715,7 @@ function buildDeveloper() {
       ...Object.fromEntries(['nodule', 'ore', 'crystal', 'data', 'relic', 'pearl', 'coin', 'alloy', 'glass', 'circuit', 'engine', 'module'].map((item) => [`gain ${item}`, () => sound.gain(item)])),
       arrive: () => { for (let i = 0; i < 6; i++) setTimeout(() => sound.arrive(i / 6, i === 5), i * 75); }, mission: () => sound.mission(), 'mission section': () => sound.mission('section'), 'mission smart': () => sound.mission('smart') },
     scenes: {
-      [tr('Anfang', 'Opening')]: () => opening(true), [tr('Auftauchen', 'Surfacing')]: () => finale('surface'), [tr('Station', 'Station')]: () => finale('station'),
+      [tr('Anfang', 'Opening')]: () => opening(true), [tr('Umzug', 'Moving in')]: () => voyage(true), [tr('Auftauchen', 'Surfacing')]: () => finale('surface'), [tr('Station', 'Station')]: () => finale('station'),
       [tr('Logbuch und Erklärung', 'Logbook and explanation')]: act(() => { seen.drop('log:'); openNews(state.mission ?? 0, true); }),
       [tr('Einführung', 'Introduction')]: act(() => startTour(true)),
       [tr('Geht auch so', 'Another way')]: act(() => showBetter(mission().better ? mission() : game.missions.find((m) => m.better))),
@@ -2662,13 +2818,81 @@ async function showRuns(resetting) {
 }
 
 /** Zeigt hinter „Automatisch“, welche Stufe gerade läuft, und merkt sie sich fürs nächste Mal. */
-function showQuality({ auto, level, id }) {
+function showQuality({ auto, level, id, failed }) {
+  if (failed) {   // „Tiefsee“ war zu viel: ehrlich sagen und „Ultra“ nehmen, auch beim nächsten Start
+    $('#quality').value = 'ultra';
+    $('#quality').onchange({ target: $('#quality') });
+    notify(tr('Grafik', 'Graphics'), tr('„Tiefsee“ ist zu viel für diesen Rechner', '“Deep Sea” is too much for this computer'), tr('Damit alles flüssig bleibt, läuft das Spiel jetzt mit „Ultra“.', 'To keep everything smooth, the game now runs on “Ultra”.'));
+    return;
+  }
   if (auto) store.set('quality-auto', id);
   const select = $('#quality'), name = select.querySelector(`[value=${level}]`).textContent.replace(/ …$/, '');
   select.querySelector('[value=auto]').textContent = tr('Automatisch', 'Automatic') + (auto ? ` (${name})` : '');
   // Kurz nach dem Start dauert es ein paar Sekunden, bis die gewählte Stufe da ist
   select.ariaBusy = String(scene.pending);
   for (const option of select.options) option.textContent = option.textContent.replace(/ …$/, '') + (scene.pending && option.selected ? ' …' : '');
+}
+
+/** „Tiefsee“ braucht ein eigenes Bildpaket (game/scenery.py). Es wird erst geladen, wenn jemand die Stufe wählt. */
+const scenery = { wanted: false, seen: '' };
+async function pickQuality(name) {
+  const { ready, mb } = state?.scenery ?? game.scenery;
+  if (name !== 'beyond' || ready) {
+    scenery.wanted = false; store.set('quality', name); scene.setQuality(name, store.get('quality-auto', undefined)); showQuality(scene.governor);
+    return;
+  }
+  $('#quality').value = store.get('quality', 'auto');
+  await askScenery(true);
+}
+/** what: true, wer die Stufe will, 'photo' für ein einzelnes Foto. Das geht auf jedem Rechner */
+async function askScenery(what) {
+  const { mb } = state?.scenery ?? game.scenery, photo = what === 'photo';
+  if ((state?.scenery ?? game.scenery).share !== null) return;   // lädt schon
+  const go = await dialog({ title: tr('Grafikstufe „Tiefsee“', '“Deep Sea” graphics'), ok: tr(`${mb} MB laden`, `Download ${mb} MB`), cancel: tr('Lieber nicht', 'Not now'),
+    text: tr(`So nah kommst du dem echten Meer sonst nur mit Taucherflasche: fotografierte Felsen, Korallen und Pflanzen, eingerichtete Zimmer hinter jedem Bullauge.\n\n${photo ? `Dafür braucht das Spiel einmal ein Bildpaket von ${mb} MB aus dem Internet. Ein einzelnes Foto schafft jeder Rechner, er nimmt sich dafür nur mehr Zeit.` : `Dafür braucht das Spiel einmal ein Bildpaket von ${mb} MB aus dem Internet und einen wirklich starken Rechner. Ist er zu langsam, schaltet das Spiel von selbst wieder zurück.`}`,
+      `The closest you can get to the real sea without a diving tank: photographed rocks, corals and plants, furnished rooms behind every porthole.\n\n${photo ? `For this the game needs a one-time ${mb} MB picture pack from the internet. Any computer can manage a single photo, it just takes its time.` : `For this the game needs a one-time ${mb} MB picture pack from the internet and a really powerful computer. If yours is too slow, the game switches back by itself.`}`) });
+  if (go) { scenery.wanted = what; await api('scenery', { wish: 'load' }); $('#supply').showModal(); supply({ mb, share: 0 }); }
+}
+const troubleWith = (problem, mb) => (problem === 'space' ? tr(`Zu wenig Platz auf der Festplatte. Gebraucht werden ${mb * 3} MB.`, `Not enough disk space. ${mb * 3} MB are needed.`) : problem === 'broken' ? tr('Das Bildpaket kam beschädigt an.', 'The picture pack arrived damaged.') : tr('Das Bildpaket ließ sich nicht laden. Bist du mit dem Internet verbunden?', 'The picture pack could not be downloaded. Are you connected to the internet?'));
+/** Der Ladebildschirm. Wer ihn schließt, spielt weiter, und die Anzeige im Menü zählt mit */
+function supply({ ready, mb, share, problem }) {
+  const box = $('#supply'), bar = box.querySelector('progress'), note = box.querySelector('.supply-note'), [stop, go] = box.querySelectorAll('button'); if (!box.open) return;
+  const shut = () => box.close(), oops = share === null && !ready && problem, got = Math.min(1, (share ?? 0) / 0.95);   // die letzten 5 % sind das Auspacken
+  go.textContent = oops ? tr('Noch einmal', 'Try again') : tr('Solange weiterspielen', 'Keep playing meanwhile'); go.onclick = oops ? guard(() => { supply.from = null; return api('scenery', { wish: 'load' }); }) : shut;
+  stop.hidden = Boolean(ready); stop.textContent = oops ? tr('Zurück', 'Back') : tr('Abbrechen', 'Cancel');
+  stop.onclick = guard(async () => { shut(); scenery.wanted = false; if (!oops) await api('scenery', { wish: 'stop' }); });
+  bar.hidden = Boolean(oops);
+  if (oops) { note.textContent = troubleWith(problem, mb); return; }
+  if (ready) {   // jetzt baut scene.js die Stufe auf
+    bar.removeAttribute('value'); note.textContent = tr('Alles ist da. Jetzt wird das Meer neu aufgebaut, das dauert beim ersten Mal ein paar Minuten.', 'Everything has arrived. Now the sea is being rebuilt, which takes a few minutes the first time.');
+    const wait = setInterval(() => { if (!box.open || !scene.pending) { clearInterval(wait); box.close(); } }, 300);
+    return;
+  }
+  if (got >= 1) { bar.removeAttribute('value'); note.textContent = tr('Angekommen. Jetzt wird ausgepackt.', 'It has arrived and is being unpacked.'); return; }
+  bar.value = got; const now = performance.now(); if (!(supply.from?.got <= got)) supply.from = { now, got };
+  const { from } = supply, left = got > from.got && now - from.now > 3000 ? (1 - got) * (now - from.now) / (got - from.got) / 60000 : 0;
+  note.textContent = tr(`${Math.round(got * mb)} von ${mb} MB`, `${Math.round(got * mb)} of ${mb} MB`) + (!left ? '' : left < 1 ? tr(', noch weniger als eine Minute', ', less than a minute left') : tr(`, noch etwa ${Math.ceil(left)} Minuten`, `, about ${Math.ceil(left)} minutes left`));
+}
+function showScenery({ ready, mb, share, problem, stored }) {
+  const key = [ready, share, problem, scenery.wanted, stored].join(); if (key === scenery.seen) return;
+  scenery.seen = key;
+  const box = $('#scenery'), [text, bar, button] = box.children, option = $('#quality option[value=beyond]');
+  option.hidden = option.disabled = $('#photo-long').hidden = !ready && !mb;
+  $('#photo-long').textContent = share !== null ? tr(`Bildpaket: ${Math.round(share * mb)} von ${mb} MB`, `Picture pack: ${Math.round(share * mb)} of ${mb} MB`) : tr('Tiefsee-Foto belichten', 'Expose a Deep Sea photo');
+  $('#photo-long').disabled = share !== null;
+  const trouble = scenery.wanted && share === null && !ready && problem;
+  box.hidden = share === null && !trouble && !stored; bar.hidden = share === null; bar.value = share ?? 0;
+  if (share !== null) { text.textContent = tr(`Bildpaket: ${Math.round(share * mb)} von ${mb} MB`, `Picture pack: ${Math.round(share * mb)} of ${mb} MB`); button.textContent = tr('Abbrechen', 'Cancel'); button.onclick = guard(async () => { scenery.wanted = false; await api('scenery', { wish: 'stop' }); }); }
+  else if (trouble) {
+    text.textContent = troubleWith(problem, mb);
+    button.textContent = tr('Noch einmal', 'Try again'); button.onclick = guard(() => api('scenery', { wish: 'load' }));
+  } else if (stored) { text.textContent = tr('Bildpaket für „Tiefsee“ ist geladen', 'Picture pack for “Deep Sea” is installed'); button.textContent = tr('Löschen', 'Delete'); button.onclick = guard(async () => {
+    if (!await dialog({ title: tr('Bildpaket löschen?', 'Delete the picture pack?'), text: tr('Das gibt Platz auf der Festplatte frei. Du kannst es jederzeit wieder laden.', 'This frees disk space. You can download it again at any time.'), ok: tr('Löschen', 'Delete') })) return;
+    if (store.get('quality', 'auto') === 'beyond') { $('#quality').value = 'ultra'; await pickQuality('ultra'); }
+    await api('scenery', { wish: 'remove' }); }); }
+  if (ready && scenery.wanted === 'photo') { scenery.wanted = false; $('#supply').close(); notify(tr('Fotomodus', 'Photo mode'), tr('Tiefsee', 'Deep Sea'), tr('Das Bildpaket ist da. Such dir eine schöne Stelle und belichte.', 'The picture pack has arrived. Find a beautiful spot and expose.')); }
+  if (ready && scenery.wanted) { $('#quality').value = 'beyond'; pickQuality('beyond'); if (!$('#supply').open) notify(tr('Grafik', 'Graphics'), tr('Tiefsee', 'Deep Sea'), tr('Das Bildpaket ist da. Das Meer wird gerade neu aufgebaut, das dauert beim ersten Mal ein paar Minuten.', 'The picture pack has arrived. The sea is being rebuilt, which takes a few minutes the first time.')); }
+  supply({ ready, mb, share, problem });
 }
 
 /** Trennlinie zwischen Code und Ausgabe: ziehen, Pfeiltasten oder Doppelklick für die normale Größe. */
@@ -2832,6 +3056,7 @@ async function start() {
   farmOutput.dataset.empty = labOutput.dataset.empty = tr('Hier erscheint, was du mit print() ausgibst.', 'Whatever you print() shows up here.');
   await new Promise((done) => { requestAnimationFrame(() => setTimeout(done)); });   // Ladeanzeige erst zeichnen
   scene = new Scene($('#world'), game.times);
+  if (store.get('quality', 'auto') === 'beyond' && !game.scenery.ready) store.set('quality', 'ultra');   // das Bildpaket ist nicht mehr da oder veraltet
   const quality = store.get('quality', 'auto');
   $('#quality').value = quality;
   scene.setQuality(quality, store.get('quality-auto', undefined));
@@ -2953,6 +3178,7 @@ async function start() {
     if (state && (slow += dt) > 0.15) {
       slow = 0;
       layout();
+      drawStores();
       drawSea();
       drawMission();
       fitMission();
@@ -2996,6 +3222,7 @@ async function start() {
     drawFloaters(dt);
     drawTip();
     sights.frame(now);
+    sound.hush(scene.wonders.name && scene.wonders.t < 0.93 ? scene.wonders.name : null);
   };
   requestAnimationFrame(frame);
 
@@ -3007,6 +3234,7 @@ async function start() {
   $('#pace').onclick = nextPace;
   $('#open-upgrades').onclick = () => sheet('#upgrades');
   $('#mission-buy').onclick = () => sheet('#upgrades', true);
+  $('#mission-wanted').onclick = () => { sheet('#upgrades', true); pickPart(state.wanted?.[0]?.[0]); };
   $('#open-coach').onclick = () => toggleHelp();
   $('#mission-news').onclick = () => openNews();
   $('#mission-end').onclick = endPractice;
@@ -3039,7 +3267,7 @@ async function start() {
   $('#play').onclick = dive;
   $('#start-photo').onclick = $('#photo').onclick = () => show('photo');
   $('#to-start').onclick = () => show('menu');
-  $('#photo-save').onclick = savePhoto;
+  $('#photo-save').onclick = savePhoto; $('#photo-long').onclick = guard(exposePhoto);
   $('#photo-help').onclick = () => photoKeys(!$('#photo-keys').classList.contains('open'));
   $('#photo-close').onclick = () => show(show.back);
   scene.onBuild = () => sound.build();
@@ -3059,6 +3287,7 @@ async function start() {
   scene.wonders.onstart = (name) => sound.wonder(name);
   for (const [key, r] of Object.entries(resources)) scene.tints[key] = r.color;
   $('#sea').onclick = () => showBook(game.handbook.length - 1);
+  $('#to-field').onclick = () => { scene.lookHome(); $('#world').focus({ preventScroll: true }); };
   $('#clock').onclick = () => showBook(0, tr('Zeit', 'Time'));
   document.addEventListener('click', (e) => { if (e.target.closest('button')) sound.click(); });
   for (const name of ['type', 'code']) {
@@ -3129,7 +3358,7 @@ async function start() {
   $('#open-takeaway').onclick = guard(openTakeaway);
   $('#open-progress').onclick = () => { $('#menu').hidden = true; showProgress(); };
   $('#slow button').onclick = () => { autoStep.on = !autoStep.on; autoStep.since = 0; };
-  $('#quality').onchange = (e) => { store.set('quality', e.target.value); scene.setQuality(e.target.value, store.get('quality-auto', undefined)); showQuality(scene.governor); };
+  $('#quality').onchange = guard((e) => pickQuality(e.target.value));
   const fullscreen = guard(async () => {
     if (game.window) await api('fullscreen');
     else if (document.fullscreenElement) await document.exitFullscreen();
@@ -3158,7 +3387,7 @@ async function start() {
     await api('set_language', { language: e.target.value });
     restart();
   });
-  addEventListener('pointerdown', (e) => { if (!e.target.closest('#menu, #open-menu, #start-settings, #dialog')) $('#menu').hidden = true; });
+  addEventListener('pointerdown', (e) => { if (!e.target.closest('#menu, #open-menu, #start-settings, #dialog, #supply')) $('#menu').hidden = true; });
   addEventListener('resize', () => { if (!$('#upgrades').hidden) { drawLinks(); if (own) lookAt(aim); else homeBoard(); } });
   addEventListener('focus', guard(syncScripts));
   // Vor dem Schließen des Fensters soll kein gerade getippter Buchstabe verloren gehen

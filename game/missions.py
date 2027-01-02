@@ -18,7 +18,7 @@ MISSIONS = [m for mission in (*route1.MISSIONS, *route2.MISSIONS, *route3.MISSIO
 # Ausnahmen: Die Aufgabe nennt ihn selbst, etwa „erfinde einen Befehl“ oder „ohne Ende“, oder ohne ihn ginge es nur mit Schummeln.
 ASKED = {
     "move": ("endless",), "tour": ("endless",), "remember": ("variable", "calc"), "check_build": ("if",), "compare": ("if",), "either": ("if",),
-    "fix_call": ("own",), "look": ("if",), "every_row": ("go",), "clear": ("own",), "part_nodules": ("own",), "part_ore": ("own",),
+    "fix_call": ("own",), "next_column": ("own",), "harvest": ("own",), "plant": ("own",), "drill_command": ("own",), "look": ("if",), "every_row": ("go",), "clear": ("own",), "part_nodules": ("own",), "part_ore": ("own",),
     "part_crystals": ("own",), "nothing": ("if",), "solve": ("parameter", "return"), "warmer": ("if",), "stop_early": ("parameter",),
     "supply": ("parameter",), "outside": ("own",), "part_get": ("parameter",), "alphabet": ("variable", "spot"), "contains": ("if",),
     "places": ("entry",), "sort_round": ("own",), "cargo": ("class",),

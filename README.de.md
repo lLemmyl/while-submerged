@@ -8,7 +8,7 @@ in Kapitel 2 zurück in die Tiefe, um eine Tiefseestation zu bauen.
 
 <picture><source type="image/avif" srcset="docs/play-de.avif"><img src="docs/play-de.webp" width="960" alt="Kurzer Film: eine erste Schleife tippen, eine Drohne fährt das ganze Gebiet ab, später arbeitet eine ganze Flotte"></picture>
 
-- **Für Leute, die noch nie programmiert haben.** 178 kleine Missionen, jede mit höchstens einer neuen Sache, und alles wird vorher erklärt.
+- **Für Leute, die noch nie programmiert haben.** 190 kleine Missionen, jede mit höchstens einer neuen Sache, und alles wird vorher erklärt.
 - **Mit einer Geschichte:** Du suchst ein U-Boot, das vor sechzig Jahren in einem Sturm verschwand. Genau daneben fällt deinem eigenen Boot der Strom aus. Ein
   kurzer Film zeigt, wie alles begann. Wer nur programmieren will, schaltet die Geschichte ab.
 - **Echtes Python**, keine ausgedachte Sprache. Was du lernst, kannst du überall benutzen. Programme ohne Drohne speicherst du als Datei, und sie laufen auch ohne das Spiel.
@@ -131,3 +131,6 @@ Inspiriert von „The Farmer Was Replaced“, aber ein eigenständiges Projekt m
 
 © 2026 lLemmyl. Alle Rechte vorbehalten. Es gibt keine Open-Source-Lizenz: Du darfst den Code ansehen und das Spiel spielen, aber nichts davon weiterverwenden oder weitergeben, siehe [LICENSE](LICENSE).
 Die mitgelieferten Bibliotheken und Schriften behalten ihre eigenen Lizenzen, siehe `web/vendor/LICENSES.txt`.
+Die Grafikstufe „Tiefsee“ nutzt Fotos und Scans von [Poly Haven](https://polyhaven.com/license) und die menschliche Grundform von [MakeHuman](https://static.makehumancommunity.org/about/license.html), alles gemeinfrei (CC0).
+
+Viele Klänge entstehen aus echten Aufnahmen, alle CC0 oder gemeinfrei: Instrumente aus [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE), Meer, Regen, Donner und Wind vom [U.S. National Park Service](https://www.nps.gov/subjects/sound/gallery.htm) und seiner [Klangsammlung aus Yellowstone](https://www.nps.gov/yell/learn/photosmultimedia/soundlibrary.htm), Walgesang von [NOAA Fisheries](https://www.fisheries.noaa.gov/national/science-data/sounds-ocean-mammals), Metall, Türen, Papier und Platscher von [rubberduck](https://opengameart.org/content/100-cc0-sfx) und [Kenney](https://opengameart.org/content/50-rpg-sound-effects).

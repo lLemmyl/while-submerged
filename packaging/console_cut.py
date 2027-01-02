@@ -2,7 +2,7 @@
 
 Nur zum Entwickeln, braucht numpy und Pillow: python packaging/console_cut.py ORDNER [ZIEL]
 Fehlt ein Teil im Ordner, bleibt es weg: So hat web/surfaces/small nur, was im kleinen Boot anders aussieht.
-Mit „dial“ als zweitem Wort zeichnet es vorher das Zifferblatt: python packaging/console_cut.py ORDNER dial
+Mit „dial“ als zweitem Wort zeichnet es vorher das Zifferblatt: python packaging/console_cut.py ORDNER dial (kleines Boot: dial-small)
 """
 import math
 import os
@@ -13,6 +13,18 @@ from PIL import Image, ImageDraw
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = sys.argv[1]
 OUT = sys.argv[2] if len(sys.argv) > 2 else os.path.join(HERE, "..", "web", "surfaces")
+
+
+def dial_small():
+    """Anzeige im kleinen Boot: ein Bogen aus Leuchtstrichen, der unterste Teil rot"""
+    s = 1024
+    im = Image.new("RGB", (s, s), (8, 7, 6))
+    d, c = ImageDraw.Draw(im), s / 2
+    at = lambda deg, r: (c + math.sin(math.radians(deg)) * c * r, c - math.cos(math.radians(deg)) * c * r)
+    for k in range(31):
+        deg = -120 + 240 * k / 30
+        d.line([at(deg, .93), at(deg, .76 if k % 6 else .68)], fill=(214, 58, 30) if k < 6 else (255, 160, 60), width=26)
+    im.save(f"{SRC}/dial.png")
 
 
 def dial():
@@ -90,8 +102,8 @@ def tile(name, size, quality=80):
     save(name, a, quality, True)
 
 
-if OUT == "dial":
-    dial()
+if OUT in ("dial", "dial-small"):
+    dial() if OUT == "dial" else dial_small()
     sys.exit()
 if SRC.rstrip("/\\").endswith("goods"):   # die Teile in der Werkstatt, siehe goods.py: ein Bild und dazu der Umriss, den man sieht, solange es noch fehlt
     OUT = os.path.join(HERE, "..", "web", "surfaces", "goods")
@@ -104,8 +116,10 @@ if SRC.rstrip("/\\").endswith("goods"):   # die Teile in der Werkstatt, siehe go
         Image.fromarray(shape.astype("uint8"), "RGBA").resize((a.shape[1] // 2, a.shape[0] // 2), 3).save(f"{OUT}/{name}-outline.webp", quality=60, alpha_quality=70, method=6)
     sys.exit()
 os.makedirs(OUT, exist_ok=True)
-for name in there("wall"):
+for name in there("wall", "note"):
     tile(name, 1024)
+for name in there("tape-a", "tape-b"):
+    save(name, soft(load(name), 6), 90)
 for name in there("porthole"):
     frame(name, 150, shade=False)
 for name in there("screen"):
@@ -114,7 +128,7 @@ for name in there("card"):
     frame(name, 40)
 for name in there("sheet"):
     frame(name, 75)
-for name in there("key", "key-down", "go", "go-down", "halt", "halt-down", "slot", "niche", "lip"):
+for name in there("key", "key-down", "go", "go-down", "halt", "halt-down", "step", "step-down", "help", "help-down", "slot", "niche", "lip"):
     save(name, soft(load(name), 5), 88)
 for name in there("mosaic"):
     save(name, load("mosaic"), 84, True)

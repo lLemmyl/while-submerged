@@ -3,7 +3,7 @@
 import * as T from '../vendor/three.js';
 import { part, random, weld } from './models.js';
 import { fbm } from './nature.js';
-import { seaMaterial } from './shaders.js';
+import { FLESH, rich, seaMaterial } from './shaders.js';
 
 const TAU = Math.PI * 2, V = (x, y, z) => new T.Vector3(x, y, z), clamp = T.MathUtils.clamp;
 const smooth = (x, a, b) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -13,6 +13,8 @@ const ROCKS = [
   { at: [7.45, -4.55], size: 1.00, turn: 1.9, stone: ['#5e4038', '#9a6a55', '#7a3a44'], skin: ['#8f4a3c', '#d9a083'] },
   { at: [7.90, -2.05], size: 1.06, turn: 4.0, stone: ['#66727c', '#a9b2b4', '#4f7f86'], skin: ['#8d9aa0', '#d8dcd2'] },
 ];
+/** Dicke eines Arms, t: 0 am Körper bis 1 an der Spitze */
+const GIRTH = [0.058, 1.30, 0.0032], girth = (t) => GIRTH[0] * (1 - t) ** GIRTH[1] + GIRTH[2];
 const LIVELY = ['#c2502b', '#f0a566'], ARMS = 8, RINGS = 38, SIDES = 10, ACROSS = 5, DOWN = 8, SEAT = 0.055;
 
 /** Höhe des Felsens über dem Boden an einer Stelle in seinen eigenen Maßen, oder tief darunter */
@@ -64,20 +66,37 @@ export class Octopus {
   constructor(env) {
     this.env = env; this.group = new T.Group(); this.rnd = random(77);
     this.tint = { uDark: { value: new T.Color(LIVELY[0]) }, uLight: { value: new T.Color(LIVELY[1]) }, uRough: { value: 0 } };
-    const stone = seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), env.stone);
+    const stone = seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), { ...env.stone, silt: '0.4', skin: 'dress(REEF, 1.10, 0.35, 1.2, diffuseColor, nw, roughnessFactor, high);' });
     this.seats = ROCKS.map(({ at: [x, z], size, turn, stone: tones, skin }) => { const y = env.height(x, z), mesh = new T.Mesh(boulder(tones, size, turn, 0), stone); mesh.position.set(x, y, z); mesh.receiveShadow = true; this.group.add(mesh); return { x, y, z, size, turn, skin, mesh, c: Math.cos(turn), s: Math.sin(turn) }; });
-    const skin = seaMaterial(new T.MeshStandardMaterial({ roughness: 0.50, metalness: 0.02, side: T.DoubleSide }), { relief: true, caustics: '0.6', uniforms: this.tint, vertexHead: 'attribute vec3 aRest; attribute float aPale; varying vec3 vRest; varying float vPale;', vertex: 'vRest = aRest; vPale = aPale;',
+    const skin = seaMaterial(new T.MeshStandardMaterial({ roughness: 0.50, metalness: 0.02, side: T.DoubleSide }), this.look = { relief: true, caustics: '0.6', skin: FLESH(5.0, 0.7), uniforms: this.tint, vertexHead: 'attribute vec3 aRest; attribute float aPale; varying vec3 vRest; varying float vPale;', vertex: 'vRest = aRest; vPale = aPale;',
       fragmentHead: /* glsl */`varying vec3 vRest; varying float vPale; uniform vec3 uDark, uLight; uniform float uRough;
         float dice(vec3 p) { p = fract(p * 0.3183 + vec3(0.71, 0.113, 0.419)); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+        #ifdef RICH
+        vec2 worley(vec3 p, out float id) {   // Abstand zum nächsten und zum übernächsten Punkt
+          vec3 c = floor(p), f = p - c; vec2 d = vec2(9.0); id = 0.0;
+          for (int x = -1; x < 2; x++) for (int y = -1; y < 2; y++) for (int z = -1; z < 2; z++) { vec3 g = vec3(x, y, z), k = c + g, h = fract(sin(vec3(dot(k, vec3(127.1, 311.7, 74.7)), dot(k, vec3(269.5, 183.3, 246.1)), dot(k, vec3(113.5, 271.9, 124.6)))) * 43758.5453), v = g + 0.5 + (h - 0.5) * 0.9 - f; float e = dot(v, v); if (e < d.x) { d = vec2(e, d.x); id = h.x; } else d.y = min(d.y, e); }
+          return sqrt(d);
+        }
+        #endif
         float cloud(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(dice(i), dice(i + vec3(1, 0, 0)), f.x), mix(dice(i + vec3(0, 1, 0)), dice(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(dice(i + vec3(0, 0, 1)), dice(i + vec3(1, 0, 1)), f.x), mix(dice(i + vec3(0, 1, 1)), dice(i + vec3(1, 1, 1)), f.x), f.y), f.z); }`, fragment: /* glsl */`{
         vec3 q = vRest; float wide = cloud(q * 17.0) * 0.62 + cloud(q * 39.0 + 5.0) * 0.38, small = cloud(q * 120.0), grain = cloud(q * 260.0 + 9.0), near = smoothstep(0.012, 0.004, length(fwidth(q)));
         float patchy = smoothstep(0.36, 0.62, wide), dots = smoothstep(0.60, 0.74, small) * near;   // Haut aus vielen kleinen Farbflecken
         vec3 c = mix(uDark, uLight, patchy * 0.85); c = mix(c, uDark * 0.38, dots * (0.75 - 0.35 * patchy)); c = mix(c, uLight * 1.25, smoothstep(0.70, 0.82, grain) * 0.35 * near); c = mix(c, vec3(0.80, 0.56, 0.42), vPale * 0.85);
+        #ifdef RICH   // echte Krakenhaut: helle Felder in einem dunklen Netz, darin Tausende Farbzellen, die sich zusammenziehen und ausbreiten
+        float id, own; q += (vec3(cloud(q * 60.0), cloud(q * 60.0 + 7.0), cloud(q * 60.0 + 13.0)) - 0.5) * 0.017 + (vec3(cloud(q * 190.0), cloud(q * 190.0 + 7.0), cloud(q * 190.0 + 13.0)) - 0.5) * 0.007; near = smoothstep(0.0040, 0.0008, length(fwidth(vRest))); vec2 web = worley(q * 74.0, id), spot = worley(vRest * 300.0, own);
+        float lane = mix(1.0, smoothstep(-0.06, 0.42, web.y - web.x), smoothstep(0.30, 0.62, cloud(q * 31.0 + 4.0))), tone = cloud(q * 9.0 + 2.0) * 0.55 + cloud(q * 23.0) * 0.45; c = mix(uDark, uLight, smoothstep(0.34, 0.66, tone) * 0.80 + 0.12 * (id - 0.5)); c *= mix(0.44, 1.05, lane); c *= 0.62 + 0.62 * smoothstep(0.25, 0.75, cloud(q * 14.0 + 21.0)); c = mix(c, uLight * 1.35, smoothstep(0.66, 0.80, cloud(q * 48.0 + 31.0)) * 0.45); c = mix(c, uLight * 1.18, smoothstep(0.34, 0.05, web.x) * 0.38);
+        vec3 ink = own < 0.55 ? uDark * 0.22 : own < 0.80 ? vec3(0.30, 0.095, 0.035) : vec3(0.62, 0.42, 0.13); c = mix(c, ink, smoothstep(0.42, 0.24, spot.x) * (0.35 + 0.40 * (1.0 - lane)) * near); c = mix(c, mix(vec3(0.62, 0.40, 0.31), vec3(0.88, 0.76, 0.66), clamp(vPale, 0.0, 1.0)), min(1.0, vPale) * 0.90);
+        small = lane * 0.6 + small * 0.4;
+        #endif
         diffuseColor.rgb = c;
         nw = normalize(nw + (vec3(small, grain, cloud(q * 120.0 + 31.0)) - 0.5) * (0.22 + 0.75 * uRough) * (1.0 - vPale) * near);   // auf dem Fels stellt sie die Haut zu kleinen Zotten auf
-        roughnessFactor = mix(0.42, 0.85, uRough); }` });
+        roughnessFactor = mix(0.42, 0.85, uRough);
+        #ifdef RICH
+        roughnessFactor = mix(0.30, 0.55, uRough) + 0.12 * lane;
+        #endif
+        }` });
     const [hide, eyes] = head(); this.head = new T.Group();
-    this.skull = new T.Mesh(hide, skin); this.eyes = new T.Mesh(eyes, seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.16 }), { caustics: '0.4' }));
+    this.skull = new T.Mesh(hide, skin); this.eyes = new T.Mesh(eyes, seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.16 }), { caustics: '0.4', skin: '' }));
     this.head.add(this.skull, this.eyes);
     this.limbs = new T.Mesh(this.weave(), skin); this.limbs.frustumCulled = false;
     this.group.add(this.head, this.limbs);
@@ -133,19 +152,57 @@ export class Octopus {
     return g;
   }
 
+  /** Stufe „Tiefsee“: Arme mit flacher Unterseite und zwei Reihen echter Saugnäpfe. Die Form steht fest, die Karte tArm sagt dem Shader in jedem Bild nur, wo jeder Arm entlangläuft.
+      aOff: Lage im Querschnitt in Armdicken [oben, seitlich, längs], aArm: [Arm, Stelle] */
+  sleeves() {
+    const LONG = 190, ROUND = 30, position = [], off = [], arm = [], normal = [], pale = [], id = [], thick = girth, wide = (r) => thick(r / RINGS) * (r < 4 ? Math.sqrt(1 - (1 - r / 4) ** 2) : 1);
+    const put = (i, r, o, n, white) => { const w = thick(r / RINGS); position.push(r * 0.021 + i * 1.3 + o[2] * w, o[0] * w, o[1] * w + i * 0.4); off.push(...o); arm.push(i, r); normal.push(...n); pale.push(white); return pale.length - 1; };
+    for (let i = 0; i < ARMS; i++) {
+      for (let k = 0; k <= LONG; k++) for (let j = 0; j <= ROUND; j++) {
+        const r = k / LONG * RINGS, o = j / ROUND * TAU, c = Math.cos(o), s = Math.sin(o), under = smooth(-c, 0.15, 0.7), n = put(i, r, [c > 0 ? c * 0.90 : c * 0.70 + 0.10 * under * (1 - Math.abs(s) * 1.4), s * (1 + 0.05 * under), 0], [c, s, 0], under * 0.55);
+        if (k && j) { const m = n - ROUND - 1; id.push(m - 1, m, n - 1, n - 1, m, n); }
+      }
+      for (const s of [-1, 1]) for (let r = 1.6 + (s > 0 ? 0.55 : 0); r < RINGS - 0.8;) {   // abwechselnd links und rechts, zur Spitze hin immer kleiner
+        const w = wide(r), size = 0.36 * (0.92 + 0.10 * Math.sin(r * 7 + i)), axis = [-0.86, 0.51 * s], cup = [[0.52, -0.30], [0.62, 0.10], [0.98, 0.30], [1.04, 0.44], [0.92, 0.54], [0.70, 0.46], [0.46, 0.28], [0.34, 0.24], [0.20, 0.02], [0.001, -0.06]], turns = r < 24 ? 16 : 9, first = pale.length;
+        cup.forEach(([q, h], a) => { for (let j = 0; j < turns; j++) {
+          const o = j / turns * TAU, x = Math.cos(o) * q, z = Math.sin(o) * q, rim = 1 + (a > 1 && a < 6 ? 0.05 * Math.sin(j * 2.4 + r) : 0), up = Math.max(-1, Math.min(1, [0.1, -0.5, -0.3, 0.3, 1, 0.8, 0.8, 0.9, 0.6, 1][a])), flat = Math.sqrt(1 - up * up) * (a > 4 ? -1 : 1);
+          const side = [0.51 * s * x * rim, 0.86 * x * rim], nx = Math.cos(o) * flat, nz = Math.sin(o) * flat;
+          put(i, r, [-0.56 + (axis[0] * h + side[0]) * size, 0.43 * s + (axis[1] * h + side[1]) * size, z * rim * size], [axis[0] * up + 0.51 * s * nx, axis[1] * up + 0.86 * nx, nz], a > 6 ? 0.55 : a > 3 ? 1.15 : 0.85);
+          if (a) { const m = first + (a - 1) * turns, n = first + a * turns, e = (j + 1) % turns; id.push(...(s > 0 ? [m + j, n + j, m + e, m + e, n + j, n + e] : [m + j, m + e, n + j, m + e, n + e, n + j])); }
+        } });
+        r += Math.max(0.28, w * 0.79 / 0.0215);
+      }
+    }
+    const g = new T.BufferGeometry(), f32 = (a, n) => new T.Float32BufferAttribute(a, n); g.setAttribute('position', f32(position, 3)); g.setAttribute('aRest', f32(position, 3)); g.setAttribute('normal', f32(normal, 3)); g.setAttribute('aOff', f32(off, 3)); g.setAttribute('aArm', f32(arm, 2)); g.setAttribute('aPale', f32(pale, 1)); g.setIndex(id);
+    this.track = new T.DataTexture(new Float32Array((RINGS + 1) * ARMS * 4), RINGS + 1, ARMS, T.RGBAFormat, T.FloatType); this.track.needsUpdate = true;
+    const extra = { ...this.look, uniforms: { ...this.tint, tArm: { value: this.track }, uGrown: { value: 1 } } };
+    extra.vertexHead += /* glsl */`attribute vec3 aOff; attribute vec2 aArm; uniform highp sampler2D tArm; uniform float uGrown;
+      vec3 stop(int r) { return texelFetch(tArm, ivec2(clamp(r, 0, ${RINGS}), int(aArm.x + 0.5)), 0).xyz; }`;
+    extra.vertex += /* glsl */`{
+      float r = min(aArm.y, ${RINGS}.0 - 0.001); int i = int(r); float t = r - float(i); vec3 a = stop(i - 1), b = stop(i), c = stop(i + 1), d = stop(i + 2);
+      vec3 at = b + 0.5 * t * (c - a + t * (2.0 * a - 5.0 * b + 4.0 * c - d + t * (3.0 * (b - c) + d - a))), way = normalize(c - a + 2.0 * t * (2.0 * a - 5.0 * b + 4.0 * c - d) + 3.0 * t * t * (3.0 * (b - c) + d - a) + 1e-6);
+      vec3 side = normalize(cross(way, vec3(0.0, 1.0, 0.0)) + 1e-6), nose = cross(side, way); float w = (${GIRTH[0]} * pow(max(0.0, 1.0 - r / ${RINGS}.0), ${GIRTH[1].toFixed(2)}) + ${GIRTH[2]}) * uGrown * (1.0 + 0.020 * sin(r * 0.9 + aArm.x));
+      if (r < 4.0) w *= sqrt(1.0 - (1.0 - r / 4.0) * (1.0 - r / 4.0)); if (r > ${RINGS - 2}.0) w *= 0.05 + 0.475 * (${RINGS}.0 - r);
+      transformed = at + (nose * aOff.x + side * aOff.y + way * aOff.z) * w; objectNormal = normalize(nose * normal.x + side * normal.y + way * normal.z); }`;
+    const m = new T.Mesh(g, seaMaterial(new T.MeshStandardMaterial({ roughness: 0.5, metalness: 0.02, side: T.DoubleSide }), extra)); m.frustumCulled = false; m.receiveShadow = m.castShadow = true;
+    const depth = m.customDepthMaterial = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking }); depth.customProgramCacheKey = () => 'octopus arms';
+    depth.onBeforeCompile = (s) => { Object.assign(s.uniforms, extra.uniforms); s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${extra.vertexHead}`).replace('#include <begin_vertex>', `#include <begin_vertex>\nvec3 objectNormal = vec3(0.0);\n${extra.vertex}`); };
+    this.grownNow = extra.uniforms.uGrown; this.group.add(m); return m;
+  }
+
   /** Legt die Arme: Fuß und Körper stehen fest, dazwischen ein Bogen, der auf Fels und Sand aufliegt, am Ende rollt er sich ein */
   shape(time) {
-    const { at, jet, limbs } = this, p = limbs.geometry.attributes.position.array, nrm = limbs.geometry.attributes.normal.array, thick = (t) => (0.047 * (1 - t) ** 0.8 + 0.0065) * this.grown, cap = (r) => (r < 4 ? Math.sqrt(1 - (1 - r / 4) ** 2) : 1) * (r > RINGS - 2 ? 0.05 + 0.475 * (RINGS - r) : 1), away = V(-Math.sin(this.path ?? 0), 0, -Math.cos(this.path ?? 0));
-    const way = V(0, 0, 0), side = V(0, 0, 0), up = V(0, 1, 0), nose = V(0, 0, 0), HOLD = Math.round(RINGS * 0.70);
+    const { at, jet, limbs } = this, p = limbs.geometry.attributes.position.array, nrm = limbs.geometry.attributes.normal.array, thick = (t) => girth(t) * this.grown, cap = (r) => (r < 4 ? Math.sqrt(1 - (1 - r / 4) ** 2) : 1) * (r > RINGS - 2 ? 0.05 + 0.475 * (RINGS - r) : 1), away = V(-Math.sin(this.path ?? 0), 0, -Math.cos(this.path ?? 0));
+    const way = V(0, 0, 0), side = V(0, 0, 0), up = V(0, 1, 0), nose = V(0, 0, 0), HOLD = Math.round(RINGS * 0.62), deep = this.deep ??= new Float32Array(RINGS + 1);
     this.arms.forEach((arm, i) => {
       const { points } = arm, a = -arm.a - this.yaw + Math.PI / 2, bx = at.x + Math.cos(a) * 0.022, bz = at.z + Math.sin(a) * 0.022, by = at.y + 0.010, foot = arm.foot;
       const dx = foot.x - bx, dz = foot.z - bz, feel = arm.bow + 0.035 * Math.sin(time * 0.5 + i * 1.9), mx = (bx + foot.x) / 2 - dz * feel * 1.6, mz = (bz + foot.z) / 2 + dx * feel * 1.6;
       let heading = 0, x = 0, z = 0;
       for (let r = 0; r <= RINGS; r++) {
         const t = r / RINGS, u = Math.min(1, r / HOLD), q = points[r];
-        if (r <= HOLD) { const v = 1 - u; x = v * v * bx + 2 * v * u * mx + u * u * foot.x; z = v * v * bz + 2 * v * u * mz + u * u * foot.z; heading = Math.atan2(2 * v * (mz - bz) + 2 * u * (foot.z - mz), 2 * v * (mx - bx) + 2 * u * (foot.x - mx)); }
-        else { const k = (r - HOLD) / (RINGS - HOLD); heading += arm.curl * (0.12 + 0.50 * k) * (0.75 + 0.25 * Math.sin(time * 0.6 + i * 2.3) - 0.5 * arm.lift); x += Math.cos(heading) * 0.024 * (1 - 0.55 * k); z += Math.sin(heading) * 0.024 * (1 - 0.55 * k); }
-        const low = this.surface(x, z) + thick(t) * 0.72, free = by * (1 - u) ** 2 + (1 - (1 - u) ** 2) * low + arm.lift * 0.13 * Math.sin(Math.min(1, u) * 2.2) * (r <= HOLD ? 1 : 0.9);
+        if (r <= HOLD) { const v = 1 - u; x = v * v * bx + 2 * v * u * mx + u * u * foot.x; z = v * v * bz + 2 * v * u * mz + u * u * foot.z; heading = Math.atan2(2 * v * (mz - bz) + 2 * u * (foot.z - mz), 2 * v * (mx - bx) + 2 * u * (foot.x - mx)); const snake = 0.55 * (u * v) ** 2 * (Math.sin(u * 8.5 + i * 2.3 + time * 0.23) + 0.5 * Math.sin(u * 15 + i * 4.1 - time * 0.31)); x -= Math.sin(heading) * snake; z += Math.cos(heading) * snake; }   // er liegt nie gerade
+        else { const k = (r - HOLD) / (RINGS - HOLD); heading += arm.curl * (0.05 + 0.62 * k ** 1.4) * (0.75 + 0.25 * Math.sin(time * 0.6 + i * 2.3) - 0.5 * arm.lift); x += Math.cos(heading) * 0.030 * (1 - 0.62 * k); z += Math.sin(heading) * 0.030 * (1 - 0.62 * k); }
+        const low = deep[r] = this.surface(x, z) + thick(t) * 0.72, free = by * (1 - u) ** 2 + (1 - (1 - u) ** 2) * low + arm.lift * 0.13 * Math.sin(Math.min(1, u) * 2.2) * (r <= HOLD ? 1 : 0.9);
         q.set(x, Math.max(low, free) + (r > HOLD ? 0.006 * Math.sin(time * 0.9 + i + r * 0.4) ** 2 : 0), z);
         if (jet > 0) {   // im Flug: alle Arme zusammengelegt hinter dem Körper her
           const s = t * 0.86, o = (i + 0.5) / ARMS * TAU, spread = (0.022 + 0.052 * smooth(t, 0, 0.14)) * (1 - 0.72 * t) + 0.10 * this.squeeze * Math.sin(t * 2.6), sway = 0.030 * Math.sin(t * 7 - time * 6 + i) * t, across = Math.cos(o) * spread + sway;   // ringsum um die Flugrichtung
@@ -153,15 +210,22 @@ export class Octopus {
           q.lerp(nose, jet); q.y = Math.max(q.y, this.surface(q.x, q.z) + thick(t) * 0.72);
         }
       }
+      if (jet < 0.5) for (let turn = 0; turn < 9; turn++) {   // Er knickt nirgends: Über Kanten spannt er sich, danach legt er sich weich ab
+        let last = points[0].y; for (let r = 1; r < RINGS; r++) { const here = points[r].y, y = 0.25 * last + 0.5 * here + 0.25 * points[r + 1].y; last = here; points[r].y = turn < 6 ? Math.max(deep[r], y) : y; }
+      }
       for (let r = 0, n = i * (RINGS + 1) * (SIDES + 1); r <= RINGS; r++) {
         way.subVectors(points[Math.min(RINGS, r + 1)], points[Math.max(0, r - 1)]).normalize(); side.crossVectors(way, up).normalize(); nose.crossVectors(side, way);
-        const w = thick(r / RINGS) * (1 + 0.035 * Math.sin(r * 1.9 + i)) * cap(r);
+        const w = thick(r / RINGS) * (1 + 0.020 * Math.sin(r * 0.9 + i)) * cap(r);
         for (let k = 0; k <= SIDES; k++, n++) { const o = k / SIDES * TAU, c = Math.cos(o) * w * 0.86, s = Math.sin(o) * w, q = points[r]; p[n * 3] = q.x + nose.x * c + side.x * s; p[n * 3 + 1] = q.y + nose.y * c + side.y * s; p[n * 3 + 2] = q.z + nose.z * c + side.z * s; nrm[n * 3] = nose.x * c + side.x * s; nrm[n * 3 + 1] = nose.y * c + side.y * s; nrm[n * 3 + 2] = nose.z * c + side.z * s; }
       }
     });
+    if (rich.on || this.fine) {
+      this.fine ??= this.sleeves(); this.fine.visible = this.skull.castShadow = rich.on; limbs.geometry.setDrawRange(rich.on ? ARMS * RINGS * SIDES * 6 : 0, Infinity);   // vom groben Netz bleibt nur die Haut zwischen den Armen
+      if (rich.on) { const d = this.track.image.data; this.arms.forEach(({ points }, i) => points.forEach((q, r) => q.toArray(d, (i * (RINGS + 1) + r) * 4))); this.track.needsUpdate = true; this.grownNow.value = this.grown; }
+    }
     for (let i = 0, n = this.skinAt; i < ARMS; i++) { const one = this.arms[i].points, two = this.arms[(i + 1) % ARMS].points, start = n;   // Haut zwischen den Armen: in der Mitte kürzer, wie ein gespannter Schirm
       for (let a = 0; a <= ACROSS; a++) { const u = a / ACROSS, short = 1 - 0.42 * Math.sin(u * Math.PI); for (let d = 0; d <= DOWN; d++, n++) {
-        const f = d / DOWN * RINGS * 0.36 * short, k = Math.floor(f), m = f - k; way.lerpVectors(one[k], one[k + 1], m); side.lerpVectors(two[k], two[k + 1], m); way.lerp(side, u); way.y -= 0.010 * Math.sin(u * Math.PI) * d / DOWN;
+        const f = d / DOWN * RINGS * 0.40 * short, k = Math.floor(f), m = f - k; way.lerpVectors(one[k], one[k + 1], m); side.lerpVectors(two[k], two[k + 1], m); way.lerp(side, u); way.y -= 0.010 * Math.sin(u * Math.PI) * d / DOWN;
         if (jet < 0.5) way.y = Math.max(way.y, this.surface(way.x, way.z) + 0.010); p[n * 3] = way.x; p[n * 3 + 1] = way.y; p[n * 3 + 2] = way.z; } }
       for (let a = 0; a <= ACROSS; a++) for (let d = 0; d <= DOWN; d++) { const g = (q, w) => (start + Math.min(ACROSS, Math.max(0, q)) * (DOWN + 1) + Math.min(DOWN, Math.max(0, w))) * 3, l = g(a - 1, d), r = g(a + 1, d), o = g(a, d - 1), b = g(a, d + 1); way.set(p[r] - p[l], p[r + 1] - p[l + 1], p[r + 2] - p[l + 2]); side.set(p[b] - p[o], p[b + 1] - p[o + 1], p[b + 2] - p[o + 2]); nose.crossVectors(side, way).normalize().toArray(nrm, g(a, d)); }
     }

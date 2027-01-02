@@ -131,7 +131,7 @@ if (part === '2') {
   // Mitschreiben, was gemeldet wird: Auf einem langsamen Rechner ist die Meldung sonst schon wieder weg, bevor jemand hinsieht
   await ev(`(() => { const box = document.querySelector('#toast'); window.told = []; new MutationObserver(() => told.push(box.textContent)).observe(box, { childList: true, subtree: true, characterData: true }); })()`);
   await goTo(next);
-  T('Ein neues Projekt meldet sich', await until(() => ev(`told.some((line) => line.includes(${JSON.stringify(init.projects[1].title)}))`), 30000), await ev('told'));
+  T('Ein neues Projekt meldet sich', await until(async () => { await calm(); return ev(`told.some((line) => line.includes(${JSON.stringify(init.projects[1].title)}))`); }, 30000), await ev('told'));
   await shot('projekt');
   await calm();
   T('Es steht auf der Karte', await until(() => shown('#mission-project'), 5000));

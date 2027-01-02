@@ -2,7 +2,7 @@
 import * as T from '../vendor/three.js';
 import { part, random } from './models.js';
 import { fbm, rock } from './nature.js';
-import { CRYSTAL, seaMaterial, uniforms } from './shaders.js';
+import { CRYSTAL, QUARTZ, seaMaterial, uniforms } from './shaders.js';
 
 const V = (x, y, z) => new T.Vector3(x, y, z), clamp = T.MathUtils.clamp, smooth = T.MathUtils.smoothstep, lerp = T.MathUtils.lerp;
 const CYAN = '#38cfff', BLUE = '#4a8dff', VIOLET = '#a060ff', WIDE = 0.98, DEEP = 0.66;
@@ -96,6 +96,10 @@ export function crevice() {
 
 /** Der Fels der Spalte: Stein wie überall, aber der Rand des Risses fängt das Leuchten der Kristalle auf */
 export const cleft = (stone) => seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), { ...stone, vertexHead: 'attribute vec3 aGlow; varying vec3 vGlow;', vertex: 'vGlow = aGlow;', fragmentHead: 'varying vec3 vGlow;',
-  fragment: `${stone.fragment}\n{ float shut = smoothstep(0.05, 0.30, dot(vColor.rgb, vec3(0.333)) * 3.0); diffuseColor.rgb *= shut; totalEmissiveRadiance += vGlow * vGlow * (0.55 + 0.10 * sin(uTime * 0.9 + vWorld.x * 3.0)); }` });
+  fragment: `${stone.fragment}\n{ float shut = smoothstep(0.05, 0.30, dot(vColor.rgb, vec3(0.333)) * 3.0); diffuseColor.rgb *= shut; float lit = 0.55 + 0.10 * sin(uTime * 0.9 + vWorld.x * 3.0);
+    #ifdef RICH
+      lit *= 0.10;
+    #endif
+    totalEmissiveRadiance += vGlow * vGlow * lit; }` });
 /** Kristall, durch den Licht fällt: derselbe Stoff wie auf dem Feld, innen glimmt er vom Fuß her */
-export const gemstone = () => seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.10, metalness: 0.05, envMapIntensity: 2.4 }), { caustics: '0.3', fragment: `${CRYSTAL}\n totalEmissiveRadiance += vColor.rgb * (0.10 + 0.04 * sin(uTime * 0.9 + vWorld.x * 3.0));` });
+export const gemstone = () => seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.10, metalness: 0.05, envMapIntensity: 2.4 }), { caustics: '0.3', skin: `if (vWear.z > 0.5) { totalEmissiveRadiance *= 0.0; float lie = smoothstep(0.55, 0.92, nw.y) * smoothstep(0.36, 0.62, stain * 0.6 + blot * 0.4); metalnessFactor = 0.0; roughnessFactor = 0.92; dress(ROCK, 1.7, 0.10, 1.1, diffuseColor, nw, roughnessFactor, high); diffuseColor.rgb *= vec3(0.80, 0.76, 0.70) * (0.65 + 0.7 * blot); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.30, 0.28, 0.23) * (0.7 + 0.5 * blot), 0.75 * lie); } else { ${QUARTZ} }`, fragment: `${CRYSTAL}\n totalEmissiveRadiance += vColor.rgb * (0.10 + 0.04 * sin(uTime * 0.9 + vWorld.x * 3.0));` });

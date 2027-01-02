@@ -1,26 +1,35 @@
 // Wahrzeichen am Rand des Spielfelds, eins nach dem anderen (siehe surroundings.js). Boden bei y = 0, die Kamera schaut von +z.
 import * as T from '../vendor/three.js';
 import { cylinder, part, strut, weld } from './models.js';
-import { anemone, branching, fbm, sponge, table, tube } from './nature.js';
+import { rich } from './shaders.js';
+import { anemone as stings, branching as twigs, fbm, sponge as pipes, table as plates, tube } from './nature.js';
 
 const V = (x, y, z) => new T.Vector3(x, y, z);
 
+/** Jede Pflanze weiß, was sie ist: Auf „Tiefsee“ steht dort die echte aus dem Riff, siehe relics.js */
+const known = (make, kind) => (...how) => { const g = make(...how); g.userData.kind = kind(...how); return g; };
+const anemone = known(stings, () => 'anemone'), sponge = known(pipes, () => 'sponge'), table = known(plates, () => 'table'), branching = known(twigs, (seed, { flat } = {}) => (flat ? 'fan' : seed % 2 ? 'branch1' : 'branch2'));
 /** Graue Form aus nature.js einfärben und hinstellen */
 function grown(g, color, x, y, z, size, lean = 0, tilt = 0) {
   const c = new T.Color(color), p = g.attributes.color;
   for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) * c.r, p.getY(i) * c.g, p.getZ(i) * c.b);
+  g.userData.plant = { kind: g.userData.kind, color, matrix: new T.Matrix4().makeTranslation(x, y, z).multiply(new T.Matrix4().makeRotationX(tilt)).multiply(new T.Matrix4().makeRotationZ(lean)).multiply(new T.Matrix4().makeScale(size, size, size)) };
   return g.scale(size, size, size).rotateZ(lean).rotateX(tilt).translate(x, y, z);
 }
 
 /** Felsbogen, von Korallen und Schwämmen bewachsen */
 function arch() {
   const curve = new T.CatmullRomCurve3([V(-2.9, -0.8, 0.2), V(-2.6, 1.1, 0.1), V(-1.5, 2.7, -0.1), V(0.3, 3.2, 0), V(1.9, 2.5, 0.2), V(2.6, 0.9, 0), V(3.0, -0.8, -0.2)]);
-  let g = new T.TubeGeometry(curve, 84, 1, 26);
+  const long = rich.on ? 380 : 84, round = rich.on ? 132 : 26; let g = new T.TubeGeometry(curve, long, 1, round);
   const p = g.attributes.position, n = g.attributes.normal;
   for (let i = 0; i < p.count; i++) {
-    const t = Math.floor(i / 27) / 84, q = curve.getPointAt(t), foot = Math.abs(t - 0.5) * 2;
+    const t = Math.floor(i / (round + 1)) / long, q = curve.getPointAt(t), foot = Math.abs(t - 0.5) * 2;
     const x = q.x + n.getX(i) * 0.7, y = q.y + n.getY(i) * 0.7, z = q.z + n.getZ(i) * 0.7;
-    const r = 0.58 + 0.62 * foot ** 3 + fbm(x * 0.8, y * 0.8, z * 0.8) * 0.7 + fbm(x * 3, y * 3, z * 3, 3) * 0.16 + Math.sin(y * 9 + x) * 0.018;
+    let r = 0.58 + 0.62 * foot ** 3 + fbm(x * 0.8, y * 0.8, z * 0.8) * 0.7 + fbm(x * 3, y * 3, z * 3, 3) * 0.16 + Math.sin(y * 9 + x) * 0.018;
+    if (rich.on) {   // Tiefsee: Schichten, ausgewaschene Löcher, Risse und raue Kanten statt eines glatten Bogens
+      const bed = y * 3.1 + fbm(x * 1.3 + 7, y * 1.3, z * 1.3) * 4.4, step = bed - Math.floor(bed), crack = Math.abs(fbm(x * 1.5 + 9, y * 1.5, z * 1.5 + 4, 3) - 0.45);
+      r += (step < 0.78 ? step / 0.78 : (1 - step) / 0.22) * 0.055 - Math.max(0, 1 - crack / 0.022) * 0.10 - Math.max(0, fbm(x * 4.2 + 3, y * 4.2, z * 4.2, 3) - 0.54) * 0.9 + (fbm(x * 1.7 + 5, y * 1.7, z * 1.7, 3) - 0.45) * 0.42 + (fbm(x * 7, y * 7, z * 7, 2) - 0.45) * 0.075;   // Feineres macht der Stoff: Kleiner als die Maschen gäbe es Schlieren
+    }
     p.setXYZ(i, q.x + n.getX(i) * r, q.y + n.getY(i) * r, q.z + n.getZ(i) * r * 1.15);
   }
   g.deleteAttribute('normal');
@@ -136,7 +145,7 @@ function anchor() {
   body.push(tube([V(0, 3.62, -1.6), V(0, 3.62, 0), V(0, 3.62, 1.6)], 0.13, 0.13, wood, wood, 12, 14, 1));   // der Stock aus Holz, quer dazu
   for (const z of [-1.1, -0.35, 0.35, 1.1]) body.push(part(new T.TorusGeometry(0.135, 0.028, 8, 22), dark, { at: [0, 3.62, z] }));
   rust.push(...up(body, new T.Matrix4().compose(V(-0.2, 0.55, 0), new T.Quaternion().setFromEuler(new T.Euler(-0.34, 0.25, 0.42)), V(1, 1, 1))));
-  const path = new T.CatmullRomCurve3([V(-2.25, 4.45, -1.35), V(-2.5, 2.3, -0.9), V(-2.7, 0.35, -0.1), V(-1.9, 0.12, 0.9), V(-0.3, 0.14, 1.35), V(1.2, 0.10, 1.05), V(2.3, 0.12, 1.5), V(3.3, 0.06, 1.2)]);
+  const path = new T.CatmullRomCurve3([V(-1.99, 4.18, -0.71), V(-2.10, 3.2, -0.68), V(-2.42, 2.1, -0.70), V(-2.62, 0.42, -0.25), V(-1.9, 0.12, 0.9), V(-0.3, 0.14, 1.35), V(1.2, 0.10, 1.05), V(2.3, 0.12, 1.5), V(3.3, 0.06, 1.2)]);
   for (let i = 0; i < 40; i++) {   // Glieder stehen abwechselnd hochkant und flach
     const t = (i + 0.5) / 40, q = path.getPointAt(t), d = path.getTangentAt(t), g = part(new T.TorusGeometry(0.125, 0.036, 8, 18), i % 3 ? iron : dark, { scale: [1.45, 0.9, 1] });
     g.rotateX(i % 2 ? 1.45 : 0.1).applyQuaternion(new T.Quaternion().setFromUnitVectors(V(1, 0, 0), d)).translate(q.x, q.y, q.z);
@@ -181,7 +190,7 @@ function plane() {
   const tilt = new T.Matrix4().compose(V(0, 0.62, 0), new T.Quaternion().setFromEuler(new T.Euler(0.10, 0, -0.13)), V(1, 1, 1));
   for (const g of rust) g.applyMatrix4(tilt);
   stone.push(grown(branching(7), '#d85a4a', -0.75, 1.0, 0.15, 0.85, 0.2), grown(sponge(5), '#dca83a', -1.6, 0.95, 0.05, 0.75, 0.1), grown(table(4), '#5f8fb0', 0.2, 1.78, 1.7, 0.6), grown(anemone(), '#e0709a', 0.95, 1.62, -1.1, 0.8), grown(branching(5, { depth: 5, flat: 0.1, ways: 3, spread: 0.62, thick: 0.035, length: 0.27 }), '#9a4fc0', -2.2, 0.0, 0.9, 1.2), grown(sponge(9), '#c8508a', 2.7, 0.0, 0.85, 0.8));
-  light.push(part(new T.SphereGeometry(0.055, 12, 8), '#7dffb0', { at: [0.42, 1.24, 3.55] }));   // Das Positionslicht glimmt noch
+  light.push(part(new T.SphereGeometry(0.055, 12, 8), '#7dffb0', { at: [0.66, 1.22, 2.62] }));   // Das Positionslicht glimmt noch
   return { steel: rust, stone, light };
 }
 
@@ -212,7 +221,7 @@ function clam() {
   stone.push(soft);
   stone.push(part(new T.SphereGeometry(0.29, 34, 24), new T.Color('#fff1e6').multiplyScalar(0.85), { at: [0, 1.06, 0.42] }));
   for (let i = 0; i < 26; i++) { const a = -1.25 + i * 0.1, q = 1.0 + 0.10 * Math.sin(i * 2.7); light.push(part(new T.SphereGeometry(0.022 + 0.012 * (i % 3), 8, 6), i % 2 ? '#38f0e0' : '#7fb0ff', { at: [Math.sin(a) * q * 1.32, 0.90 + 0.09 * Math.cos(a * 8.7 + 0.2), Math.cos(a) * q * 1.06 + 0.24] })); }
-  stone.push(grown(branching(3), '#3fa7a0', -1.9, 0.0, -0.4, 1.3), grown(branching(8, { depth: 5, ways: 2, spread: 0.6, thick: 0.035, length: 0.26 }), '#8a5bd8', 1.95, 0.0, -0.3, 1.35), grown(sponge(4), '#4a78c8', -2.3, 0.0, 0.7, 1.0), grown(table(2), '#5f6fa8', 2.35, 0.0, 0.7, 0.8), grown(anemone(), '#b060e0', -1.75, 0.0, 1.45, 1.1), grown(sponge(11), '#b04a9c', 1.5, 0, 1.6, 0.6));
+  stone.push(grown(branching(3), '#3fa7a0', -2.55, 0.0, -0.65, 1.2), grown(branching(8, { depth: 5, ways: 2, spread: 0.6, thick: 0.035, length: 0.26 }), '#8a5bd8', 3.05, 0.0, -0.75, 1.15), grown(sponge(4), '#4a78c8', -2.6, 0.0, 0.75, 1.0), grown(table(2), '#5f6fa8', 2.65, 0.0, 0.95, 0.8), grown(anemone(), '#b060e0', -1.75, 0.0, 1.45, 1.1), grown(sponge(11), '#b04a9c', 1.5, 0, 1.6, 0.6));
   return { coral: stone, light };
 }
 
@@ -223,7 +232,7 @@ export const LANDMARKS = [
   { make: relay, sight: 'relay', from: 8, to: 10, at: [3.4, -10.8], turn: 0, size: 0.62, height: 5.6, keep: [3.2, 2.6, 1.4, -0.3, 0.3] },
   { make: rig, sight: 'rig', from: 10, to: 13, at: [3.5, -10.2], turn: 0.35, size: 0.56, height: 6.6, keep: [4.6, 2.2, 1.6, 0.3, 0] },
   { make: plane, sight: 'plane', from: 13, to: 15, at: [3.7, -11.7], turn: -0.75, size: 0.74, height: 4.4, keep: [2.4, 2.3, 2.3, -0.15, 0.2] },
-  { make: bones, sight: 'bones', from: 15, to: 18, at: [3.7, -11.7], turn: 0.2, size: 0.76, height: 3.6, keep: [2.9, 4.3, 1.3, -1.0, 0.4] },
+  { make: bones, sight: 'bones', from: 15, to: 18, at: [3.9, -11.7], turn: 0.06, size: 0.76, height: 3.6, keep: [2.9, 4.3, 1.3, -1.0, 0.4] },
   { make: clam, sight: 'clam', from: 18, to: 20, at: [3.6, -10.8], turn: -0.12, size: 0.80, height: 3.4, keep: [2.3, 2.6, 1.6, 0, 0.3] },
   { make: buoys, sight: 'buoys', from: 20, at: [0.7, -14.6], turn: 1.0, size: 0.75, height: 9.2, keep: [7.5, 2.1, 2.4, 0.35, 0.1] },
 ];

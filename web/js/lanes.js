@@ -29,7 +29,7 @@ export class Lane {
         const run = [i];
         for (let k = 1; k < n && inside[near(i + k)] && !run.includes(near(i + k)); k++) run.push(near(i + k));
         for (let k = 1; k < n && inside[near(i - k)] && !run.includes(near(i - k)); k++) run.push(near(i - k));
-        const known = run.map((k) => o.way[k]).find(Boolean), way = known ?? (this.over || Math.max(...run.map((k) => out(o, k, 1))) <= Math.max(...run.map((k) => out(o, k, -1))) * 1.15 ? 1 : -1);
+        const known = run.map((k) => o.way[k]).find(Boolean), way = known ?? (this.over && o.r[1] < 12 || Math.max(...run.map((k) => out(o, k, 1))) <= Math.max(...run.map((k) => out(o, k, -1))) * 1.15 ? 1 : -1);
         for (const k of run) o.way[k] ||= way;
       }
     };
@@ -40,8 +40,21 @@ export class Lane {
       for (let i = loop ? 0 : 1; i < (loop ? n : n - 1); i++) for (let k = 0; k < 3; k++) { const j = i * 3 + k; p[j] += 0.5 * ((old[near(i - 1) * 3 + k] + old[near(i + 1) * 3 + k]) / 2 - old[j]) + 0.012 * (base[j] - old[j]); }
       clear();
     }
-    this.goal = this.even(p);
+    this.gentle(p); this.goal = this.even(p);
     if (once || !this.now) { this.now = this.goal.slice(); this.t = 1; } else { this.from = this.now.slice(); this.t = 0; }
+  }
+
+  /** Kein Tier taucht wie ein Stein: Vor und hinter einem Hindernis steigt die Bahn so früh an, dass sie nirgends steiler wird als SLOPE */
+  gentle(p) {
+    const { count: n, loop } = this, SLOPE = 0.42, legs = loop ? n : n - 1, wide = Float64Array.from({ length: legs }, (_, i) => { const a = i * 3, b = ((i + 1) % n) * 3; return Math.hypot(p[b] - p[a], p[b + 2] - p[a + 2]) * SLOPE; });
+    for (let round = 0; round < 3; round++) {
+      for (let i = 0; i < legs; i++) { const b = ((i + 1) % n) * 3 + 1; p[b] = Math.max(p[b], p[i * 3 + 1] - wide[i]); }
+      for (let i = legs - 1; i >= 0; i--) p[i * 3 + 1] = Math.max(p[i * 3 + 1], p[((i + 1) % n) * 3 + 1] - wide[i]);
+    }
+    for (let round = 0; round < 24; round++) {   // die Knicke rund, aber nie tiefer als nötig
+      const old = Float64Array.from({ length: n }, (_, i) => p[i * 3 + 1]);
+      for (let i = loop ? 0 : 1; i < legs; i++) p[i * 3 + 1] = Math.max(old[i], (old[(i - 1 + n) % n] + old[(i + 1) % n]) / 2);
+    }
   }
 
   /** Verteilt die Punkte gleichmäßig: So schwimmt überall gleich schnell, auch auf dem Umweg */

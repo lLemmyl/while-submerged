@@ -4,7 +4,8 @@ import * as T from '../vendor/three.js';
 import { swing } from './meridian.js';
 import { random } from './models.js';
 import { Particles } from './particles.js';
-import { uniforms, WATER } from './shaders.js';
+import { FIELDS, HEAVEN, SURFACE } from './daybreak.js';
+import { rich, uniforms, WATER } from './shaders.js';
 
 /** Fünf Einstellungen: die Tanks, sie reißt sich los, der Blick zurück aufs Feld, durchs Dunkel, ins Licht. end: Der Bug berührt die Oberfläche */
 export const CUT = { tanks: 0, loose: 6.4, back: 14.4, deep: 21, light: 28.8, end: 35.6 }, FREE = 9.8, HUSH = [8.3, 9.55], SECONDS = CUT.end;
@@ -19,9 +20,14 @@ const HEIGHT = climb(SECONDS) + 3.2, LIFT = 29;   // LIFT: Wal, Schwarm und Qual
 
 // Blasen: dünner heller Rand, ein Lichtpunkt oben links, innen fast durchsichtig
 const BUBBLE = /* glsl */`
-  varying vec4 vColor;
+  varying vec4 vColor; varying float vSeed; uniform float uRich, uTime, uDim;
   void main() {
     vec2 p = gl_PointCoord * 2.0 - 1.0; float d = length(p);
+    if (uRich > 0.5) {   // Luft im Wasser: Große Blasen sind flach und wabern. Am Rand spiegeln sie alles, oben fängt sich der Himmel, unten ein zweiter, schwächerer Bogen
+      float a = atan(p.y, p.x), big = smoothstep(0.35, 1.0, vSeed); p.y *= 1.08 + 0.55 * big; p.y += 0.12 * big * (1.0 - p.x * p.x); d = length(p) * (1.02 + 0.05 * big * sin(a * 3.0 + uTime * 5.0 + vSeed * 40.0) + 0.03 * big * sin(a * 5.0 - uTime * 7.0 + vSeed * 70.0)); if (d > 1.0) discard;
+      float up = -p.y / max(d, 0.05), arc = exp(-pow((d - 0.87) / 0.065, 2.0)) * (0.16 + 1.25 * smoothstep(-0.1, 1.0, up)), low = 0.42 * exp(-pow((d - 0.70) / 0.13, 2.0)) * smoothstep(0.25, 1.0, -up), glint = 1.9 * exp(-dot(p - vec2(-0.26, -0.44), p - vec2(-0.26, -0.44)) * 60.0);
+      gl_FragColor = vec4(vColor.rgb * vec3(0.92, 1.0, 1.0) * (arc + low + glint + 0.035) * min(1.0, 0.04 + uDim), vColor.a * smoothstep(1.0, 0.93, d)); return;
+    }
     if (d > 1.0) discard;
     float rim = exp(-pow((d - 0.80) / 0.13, 2.0)), spark = exp(-dot(p - vec2(-0.32, -0.38), p - vec2(-0.32, -0.38)) * 16.0);
     gl_FragColor = vec4(vColor.rgb * (0.10 + 0.75 * rim * (0.65 - 0.35 * p.y) + 1.6 * spark), vColor.a);
@@ -48,6 +54,28 @@ const CEILING = /* glsl */`
     gl_FragColor = vec4(mix(waterColor(ray) * uWater, c, through), 1.0);
   }`;
 
+/** Dasselbe auf der höchsten Stufe: das Meer aus ocean.js von unten, darüber durch die Wellen gebrochen das Foto des Morgenhimmels */
+const FINE_CEILING = /* glsl */`
+  varying vec3 vPoint; uniform float uTime, uSize, uDensity, uStorm, uBolt; uniform vec3 uWater, uBoat; uniform sampler2D tCaustic, tSand; ${FIELDS}
+  ${WATER} ${HEAVEN} ${SURFACE}
+  void main() {
+    vec3 ray = vPoint - cameraPosition; float away = length(ray); ray /= away; vec2 at = vPoint.xz / uSize, slope = vec2(0.0); float rough = 0.0004;
+    float gust = 0.7 + 0.6 * texture2D(tSand, at * 0.013).a;
+    add(tSlope[0], at * uTile[0], mat2(1.0), 1.25, slope, rough); add(tSlope[0], at * uTile[0] * 0.29, TURN2, 0.8, slope, rough); add(tSlope[1], at * uTile[1], mat2(1.0), 0.75 * gust, slope, rough); add(tSlope[1], at * uTile[1] * 3.3, TURN1, 0.35 * gust, slope, rough);
+    vec2 b = at - uBoat.xy / uSize; float near = length(b); slope += normalize(b + 1e-4) * sin(near * 3.4 - uTime * 7.0) * 0.20 * exp(-near * 0.35) * uBoat.z;   // sie drückt eine Welle vor sich her
+    vec3 n = normalize(vec3(slope.x, -1.0, slope.y)), out_ = refract(ray, n, 1.33), back = reflect(ray, n), c;
+    // Was die Unterseite spiegelt: das Blau darunter, dazwischen das Netz der gebündelten Strahlen auf Schwebstoffen
+    vec3 deep = (waterColor(vec3(back.x, back.y * 0.6 - 0.05, back.z)) * 1.6 + vec3(0.010, 0.075, 0.080) * texture2D(tCaustic, at * 0.08 + slope * 0.3).r) * uWater;
+    if (dot(out_, out_) > 0.5) {
+      float s = max(0.0, dot(out_, uSun)), face = clamp(dot(out_, -n), 0.0, 1.0), mirror = 0.02 + 0.98 * pow(1.0 - face, 5.0), wide = 0.0007 + rough * 0.5;
+      c = heaven(out_, 1.0 + 4.0 * sqrt(rough) * 4.0) + vec3(1.0, 0.74, 0.46) * (6.0 * exp(-(1.0 - s) / wide) + 0.35 * pow(s, 24.0));
+      c = mix(c, vec3(0.055, 0.085, 0.115) + vec3(0.55, 0.72, 1.05) * uBolt * (0.35 + 0.65 * texture2D(tCaustic, at * 0.05).g), uStorm);
+      c = mix(c, deep, mirror);
+    } else c = deep;
+    float t = away * uDensity; vec3 through = exp(-t * vec3(2.10, 0.62, 0.55) - t * t * vec3(1.9, 1.35, 1.25)) * smoothstep(195.0, 90.0, length(vPoint.xz - cameraPosition.xz)), veil = waterColor(ray) * 1.15 + vec3(0.0020, 0.0170, 0.0210);
+    gl_FragColor = vec4(c * through + veil * uWater * (1.0 - through), 1.0);
+  }`;
+
 // Was im Wasser schwebt. Die Flocken stehen still, das Boot zieht an ihnen vorbei: Erst daran sieht man, wie schnell es steigt
 const FLAKES = { vertexShader: /* glsl */`
   uniform float uScale, uSize, uDim; varying float vDim;
@@ -59,7 +87,7 @@ const FLAKES = { vertexShader: /* glsl */`
 export class Ascent {
   constructor(scene) {
     this.scene = scene;
-    this.bubbles = new Particles(scene.scene, 3200, BUBBLE);
+    this.bubbles = new Particles(scene.scene, 7000, BUBBLE);
     this.look = { uTime: uniforms.uTime, tCaustic: uniforms.tCaustic, uSize: { value: 1 }, uDensity: { value: 0.02 }, uWater: { value: V() }, uBoat: { value: V() }, uStorm: { value: 0 }, uBolt: { value: 0 } };
     this.ceiling = new T.Mesh(new T.PlaneGeometry(420, 420, 1, 1).rotateX(Math.PI / 2), new T.ShaderMaterial({ uniforms: this.look, fragmentShader: CEILING,
       vertexShader: 'varying vec3 vPoint; void main() { vec4 p = modelMatrix * vec4(position, 1.0); vPoint = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }' }));
@@ -70,6 +98,15 @@ export class Ascent {
     this.ceiling.visible = this.bubbles.points.visible = this.flakes.visible = false;
     scene.scene.add(this.ceiling, this.flakes);
     this.active = false;
+  }
+
+  /** Auf der höchsten Stufe bekommt die Oberfläche ihr eigenes Aussehen. day: siehe daybreak.js, das Meer ist dasselbe wie gleich über Wasser */
+  dawn(day) {
+    this.day = day; this.plain ??= this.ceiling.material; if (this.rough) { this.rough.dispose(); this.rough = null; }
+    if (!day) { this.ceiling.material = this.plain; return; }
+    const { tSky, tNear, tMove, tSlope, uTile } = day.shared;
+    this.rough = new T.ShaderMaterial({ uniforms: { ...this.look, tSky, tNear, tMove, tSlope, uTile, tSand: uniforms.tSand, uSun: { value: V().set(-0.42, 0.20, -0.62).normalize() }, uGrade: { value: V().set(0.95, 0.86, 0.80) } }, vertexShader: this.plain.vertexShader, fragmentShader: FINE_CEILING });
+    this.ceiling.material = this.rough;
   }
 
   /** Wo das Boot zur Zeit s ist, im Maß der Umgebung: at der Platz, along zum Bug, out zur Kamera hin */
@@ -90,7 +127,7 @@ export class Ascent {
     } else if (s < CUT.back) {   // tief im Sand vor ihr: Sie steht wie ein Haus darüber
       const u = clamp((s - CUT.loose) / (CUT.back - CUT.loose), 0, 1), tug = this.tug(s), shake = 0.030 * tug + 0.10 * Math.exp(-Math.max(0, s - FREE) * 2.2) * Number(s > FREE), a = 5.3 - 0.7 * u, o = (5.6 - 0.4 * u) * far;
       w.set(m.x, 0, m.z).addScaledVector(along, a).addScaledVector(out, o); const ground = this.scene.environment.height(w.x, w.z);
-      eye.copy(w).setY(Math.max(ground + 0.42, m.ground - 0.25) + y * 0.20 + drift[1] * 0.5); eye.x += either() * shake; eye.y += either() * shake; eye.multiplyScalar(z);
+      eye.copy(w).setY(Math.max(ground + 0.66, m.ground - 0.05) + y * 0.20 + drift[1] * 0.5); eye.x += either() * shake; eye.y += either() * shake; eye.multiplyScalar(z);
       look.copy(of(0.55, 0.45 + 0.05 * u, 0)).multiplyScalar(z);
     } else if (s < CUT.deep) {   // von oben: Unter ihr werden Feld, Hof und das kleine Boot immer kleiner
       const u = (s - CUT.back) / (CUT.deep - CUT.back); eye.copy(of(-2.9 + 1.0 * u + drift[0], 5.4 - 1.0 * u, -4.4 + 0.8 * u + drift[1])).multiplyScalar(z);
@@ -112,7 +149,7 @@ export class Ascent {
   /** Die Drohne schwimmt vom Feld herüber, richtet sich vor dem Bug steil auf und steigt dann aus eigener Kraft mit. Oben fängt sie sich wieder ab */
   escort(s, d) {
     const z = this.z, { m, at } = this.pose(s), go = smooth(s, 1.6, 6.2), t = uniforms.uTime.value, yaw = Math.atan2(this.along.x, this.along.z), g = d.group, rise = smooth(s, FREE - 0.3, FREE + 2.5), up = smooth(s, 7.0, 9.2) * (1 - smooth(s, CUT.end - 2.4, CUT.end - 0.4));
-    w.copy(at).addScaledVector(this.along, 3.15 + Math.sin(t * 0.7) * 0.10 - 0.25 * rise).addScaledVector(this.out, 1.75 + Math.sin(t * 0.5 + 2) * 0.10); w.y += 0.35 + Math.sin(t * 1.3) * 0.08 + 0.80 * rise + 0.25 * Math.sin((s - FREE) * 0.5) * rise; w.multiplyScalar(z);
+    w.copy(at).addScaledVector(this.along, 3.15 + Math.sin(t * 0.7) * 0.10 - 0.25 * rise).addScaledVector(this.out, 2.02 + Math.sin(t * 0.5 + 2) * 0.08); w.y += 0.35 + Math.sin(t * 1.3) * 0.08 + 0.80 * rise + 0.25 * Math.sin((s - FREE) * 0.5) * rise; w.multiplyScalar(z);
     const arc = Math.sin(Math.PI * go) * 1.15;   // im Bogen über alles, was im Hof steht
     g.position.lerp(w, go); g.position.y += arc;
     g.scale.setScalar(lerp(g.scale.x, 0.92 * z, go));
@@ -124,7 +161,8 @@ export class Ascent {
     if (s > FREE - 0.6) for (let i = 0; i < 2; i++) { const c = Math.cos(d.body.rotation.x), k = -Math.sin(d.body.rotation.x); this.bubble(w.copy(g.position).addScaledVector(this.along, -0.55 * c * z).setY(g.position.y - 0.55 * k * z), 0.14 * z, 0.040 * z, z); }
   }
 
-  bubble(at, spread, size, z) {
+  bubble(at, spread, size, z, more = rich.on) {
+    if (more) { size *= 0.72; for (let i = 0; i < 2; i++) this.bubble(at, spread * 1.3, size * 0.55, z, false); }   // dazwischen viele kleine
     this.bubbles.spawn(at.x + either() * spread, at.y + either() * spread * 0.5, at.z + either() * spread, either() * 0.5 * z, 0.2 * z, either() * 0.5 * z, 1.6 + Math.random() * 2.2, size * (0.35 + Math.random() ** 3 * 1.9), tint.setRGB(0.55, 0.95, 1.0), 0.75, (2.6 + Math.random() * 1.6) * z);
   }
 
@@ -153,8 +191,9 @@ export class Ascent {
     const tilt = m.now.tilt * (1 - free), jolt = Math.exp(-Math.max(0, s - FREE) * 1.7) * Math.sin(Math.max(0, s - FREE) * 5.2);
     boat.position.copy(at); boat.position.y -= 0.12 * tilt + 0.05 * (1 - free) - 0.035 * smooth(s, 4.5, HUSH[0]) * (1 - free);
     boat.rotation.set(-0.16 * tilt + Math.sin(time * 23) * 0.009 * tug + 0.07 * jolt + Math.sin(time * 1.1) * 0.03 * free, m.turn, 0.09 * tilt + Math.sin(time * 19 + 1) * 0.006 * tug + 0.42 * smooth(s, FREE + 0.2, FREE + 4.6) + 0.05 * jolt + 0.022 * smooth(s, 4.5, HUSH[0]) * (1 - free));
-    swing(m.lid, 1 - smooth(s, 0.5, 1.7));   // zuerst die Luke zu
     boat.updateMatrixWorld();
+    // Alle Tiere machen ihr und der Drohne Platz, auch schon über ihr
+    this.scene.environment.movers = [{ at: w.copy(at).addScaledVector(this.along, 0.5).addScaledVector(this.out, 0.5).setY(at.y + 2).toArray(), r: [4.6, 6, 2.9], turn: m.turn, k: smooth(s, 0.3, 4.5) }];
     m.propeller.visible = true; m.propeller.rotation.x += dt * 16 * smooth(s, 2.0, 6);
     m.look.uFlood.value = m.now.flood * (1 - smooth(y, 0.5, 5));
     m.tones.forEach((tone, i) => { if (s > 0.3 + i * 0.35) tone.goal = 1; });
@@ -180,8 +219,10 @@ export class Ascent {
 
     // Auf halbem Weg ist es am dunkelsten: Das Feld ist zu weit weg und die Sonne noch auch. Dann wird es heller und heller
     const bright = (1 - 0.66 * dark);
-    sun.color.multiplyScalar(bright * (1 + 1.0 * up)); sky.color.multiplyScalar(bright * (1 + 2.3 * up));
-    scene.fog.color.multiplyScalar((1 - 0.72 * dark) * (1 + 1.5 * up));
+    const lift = rich.on ? 0.40 : 1; sun.color.multiplyScalar(bright * (1 + 1.0 * up)); sky.color.multiplyScalar(bright * (1 + 2.3 * up * lift));
+    scene.fog.color.multiplyScalar((1 - 0.72 * dark) * (1 + 1.5 * up * lift));
+    m.rays.uniforms.uPower.value = rich.on ? 1 - 0.88 * up : 1;   // gegen das helle Wasser sieht man die Scheinwerfer kaum noch
+    this.day?.ocean.update(uniforms.uTime.value);
     const { look } = this, { r, g, b } = scene.fog.color;
     look.uSize.value = z; look.uDensity.value = scene.fog.density; look.uWater.value.set(r, g, b); surroundings.environment.skyMesh.material.uniforms.uWater.value.set(r, g, b);
     look.uBoat.value.set(boat.position.x * z, boat.position.z * z, smooth(y, HEIGHT - 18, HEIGHT - 4));
@@ -191,8 +232,8 @@ export class Ascent {
 
   end() {
     this.active = this.ceiling.visible = this.bubbles.points.visible = this.flakes.visible = false;
-    this.part();
-    this.bubbles.data.fill(0);
+    this.part(); this.scene.environment.movers = [];
+    this.bubbles.data.fill(0); this.scene.environment.meridian.rays.uniforms.uPower.value = 1;
     this.scene.environment.meridian.show();
   }
 }

@@ -289,9 +289,10 @@ def _forms(nodes, used, files=()):
                 found.add("recursion")
     if stored & loaded:
         found.add("variable")
-    if collects > 1:
+    repeated = [n for loop in nodes if isinstance(loop, LOOPS) for n in ast.walk(loop)]   # in einer Schleife zählt eine Zeile so oft, wie sie läuft
+    if collects > 1 or any(_calls(n, "collect") for n in repeated):
         found.add("twice")
-    if moves > 2:
+    if moves > 2 or any(_calls(n, "move") for n in repeated):
         found.add("path")
     return found
 

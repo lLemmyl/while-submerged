@@ -32,6 +32,9 @@ await click('.projects-list article button');
 T('Eigene Datei', await until(async () => (await text('#tabs, .tabs')).includes(lang === 'de' ? 'Projekt' : 'Project'), 8000), await text('.tabs'));
 T('Karte zeigt das Projekt', await until(async () => /Der erste Bericht|The first report/.test(await text('#mission h2')), 8000), await text('#mission'));
 T('Keine Erklärung nötig', !(await seen('#mission-news')) && !(await seen('#mission-project')));
+T('Ohne Programm ist noch nichts fast geschafft', !(await seen('#mission-almost')), await text('#mission-almost'));
+T('Ein Zettel sagt, dass der eigene Vorrat sicher ist', await until(async () => (await seen('#stores')) && /sicher an Bord|safe on board|On board|An Bord|Übungsfeld|practice field/.test(await text('#stores')), 5000), await text('#stores'));
+T('Er verdeckt nichts Wichtiges', await ev(`(() => { const a = document.querySelector('#stores').getBoundingClientRect(), b = document.querySelector('#resources').getBoundingClientRect(), p = document.querySelector('#panel').getBoundingClientRect(); return a.top >= b.bottom && a.right <= p.left + 1; })()`));
 await shot('projekt');
 
 // --- Unterbrechen und weiterbauen: Der Code bleibt
@@ -39,6 +42,7 @@ await type('print("Ahoy")\n');
 await sleep(1500);
 await click('#mission-end');
 T('Zurück bei der Farm', await until(async () => !/Der erste Bericht|The first report/.test(await text('#mission h2')), 8000), await text('#mission h2'));
+T('Auf der Farm ist der Zettel weg', !(await seen('#stores')));
 await click('#open-menu');
 T('Zähler im Menü', /0 \/ 1/.test(await text('#open-projects')), await text('#open-projects'));
 await shot('menue');

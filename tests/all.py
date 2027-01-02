@@ -27,6 +27,8 @@ def tasks():
     yield "played", ["node", os.path.join(HERE, "played.mjs")]
     yield "shrink", ["node", os.path.join(HERE, "shrink.mjs")]
     yield "score", ["node", os.path.join(HERE, "score.mjs")]
+    yield "indent", ["node", os.path.join(HERE, "indent.mjs")]
+    yield "steer", ["node", os.path.join(HERE, "steer.mjs")]
     yield "say", ["node", os.path.join(HERE, "say.mjs")]
     for lang, size in (("de", "1400x850"), ("en", "960x600")):
         for first in range(0, len(missions.MISSIONS), 29):
@@ -41,6 +43,7 @@ def tasks():
         yield f"progress_{lang}", ["node", os.path.join(clicks, "progress.mjs"), lang, size]
         yield f"riddles_{lang}", ["node", os.path.join(clicks, "riddles.mjs"), lang, size]
         yield f"projects_{lang}", ["node", os.path.join(clicks, "projects.mjs"), lang, size]
+        yield f"scenery_{lang}", ["node", os.path.join(clicks, "scenery.mjs"), lang, size]
         yield f"crash_{lang}", ["node", os.path.join(clicks, "crash.mjs"), lang, size]
         yield f"topbar_{lang}", ["node", os.path.join(clicks, "topbar.mjs"), lang]
         yield f"moving_{lang}", ["node", os.path.join(clicks, "moving.mjs"), lang, size]
@@ -64,6 +67,9 @@ def tasks():
         yield f"headstart_{lang}", ["node", os.path.join(clicks, "headstart.mjs"), lang, size]
         yield f"desk_{lang}", ["node", os.path.join(clicks, "desk.mjs"), lang, size]
         yield f"comfort_{lang}", ["node", os.path.join(clicks, "comfort.mjs"), lang, size]
+        yield f"typing_{lang}", ["node", os.path.join(clicks, "typing.mjs"), lang, size]
+        yield f"wanted_{lang}", ["node", os.path.join(clicks, "wanted.mjs"), lang, size]
+        yield f"signals_{lang}", ["node", os.path.join(clicks, "signals.mjs"), lang, size]
         yield f"windows_{lang}", ["node", os.path.join(clicks, "windows.mjs"), lang, size]
         yield f"safety_{lang}", ["node", os.path.join(clicks, "safety.mjs"), lang, size]
         for calm in ([], ["calm"]):

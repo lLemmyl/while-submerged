@@ -65,6 +65,13 @@ export function lampHead() {
   return one(p);
 }
 export const lampGlass = () => one([part(new T.SphereGeometry(0.093, 26, 8, 0, PI * 2, 0, PI / 2), '#fff2cf', { at: [0, 0, 0.066], turn: flat, scale: [1, 0.20, 1] })]);
+/** Was man durch das Glas sieht: der blanke Spiegel, in seiner Mitte die Fassung */
+export function lampMirror() {
+  const bowl = part(lathe([[0.0935, 0.062], [0.0900, 0.050], [0.0820, 0.022], [0.0690, -0.008], [0.0520, -0.034], [0.0330, -0.051], [0.0150, -0.059], [0, -0.060]], 40), '#dfe3e0', { turn: flat });
+  return one([bowl, part(new T.CylinderGeometry(0.0150, 0.0190, 0.030, 16), brass, { at: [0, 0, -0.046], turn: flat }), ring(0.0935, 0.0045, dark, [0, 0, 0.064])]);
+}
+/** Die Glühlampe darin */
+export const lampBulb = () => one([part(new T.SphereGeometry(0.0200, 20, 14), '#fff2cf', { at: [0, 0, -0.010], scale: [1, 1, 1.25] })]);
 const REACH = 9;
 /** Lichtkegel entlang +z, nach hinten immer schwächer. In den Farben steckt die Stärke, das Material ist shine() in meridian.js */
 export function lampBeam() {
@@ -76,7 +83,7 @@ export function lampBeam() {
 
 const at = V(0, 0, 0), to = V(0, 0, 0), way = V(0, 0, 0);
 /** Lässt beide Köpfe langsam über die Baustelle schwenken und sagt den Shadern, wohin ihr Licht fällt. site, plan: Orte auf dem Meeresgrund [x, z] */
-export function sweep(heads, on, time, group, site, plan, reduced, cheap) {
+export function sweep(heads, on, time, group, site, plan, reduced, cheap, high = 0) {
   const lights = uniforms.uSpot.value, ways = uniforms.uSpotWay.value, scale = group.scale.x;
   heads.forEach((head, i) => {
     head.visible = on;
@@ -85,7 +92,8 @@ export function sweep(heads, on, time, group, site, plan, reduced, cheap) {
     const t = reduced ? 0.6 : time, slow = Math.sin(t * 0.19 + i * 2.1), up = Math.sin(t * 0.133 + i * 1.3);
     // Der vordere sucht zwischen den Ballons über dem Bauplatz, der hintere wandert vom Bauplan über den Grund
     if (i === 0) to.set(site[0] + 0.35 + 2.3 * slow, 2.0 + 1.2 * up, site[1] + 1.3 + 0.7 * Math.sin(t * 0.11)); else to.set(plan[0] + 0.4 + 1.9 * slow, 0.55 + 0.45 * up, plan[1] + 0.5 + 0.8 * Math.sin(t * 0.16 + 1));
-    group.localToWorld(to); head.lookAt(to); head.getWorldPosition(at);
+    group.localToWorld(to); if (high > 0) to.lerp(head.parent.localToWorld(way.set(24, 3.4 + 1.6 * up - i, 5 * slow)), high);   // beim Auftauchen leuchten sie voraus, nicht quer über den eigenen Rumpf
+    head.lookAt(to); head.getWorldPosition(at);
     if (cheap) return;
     way.subVectors(to, at).normalize(); lights[i].set(at.x, at.y, at.z, 1 / (scale * scale)); ways[i].copy(way);
   });

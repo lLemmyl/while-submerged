@@ -1,8 +1,9 @@
 // Alle 3D-Modelle entstehen hier im Code, es gibt keine Modelldateien.
 import * as T from '../vendor/three.js';
 import { gear, TURN, turning } from './gear.js';
+import { heroBlades, heroGear, heroHull, heroToy } from './hero.js';
 import { LAMPS, PAINTS, STICKERS } from './look.js';
-import { CONE_FRAGMENT, CONE_VERTEX, LED_FRAGMENT, LED_VERTEX, MARK_FRAGMENT, RAY_VERTEX, seaMaterial, uniforms } from './shaders.js';
+import { bulbs, CONE_FRAGMENT, CONE_VERTEX, LED_FRAGMENT, LED_VERTEX, MARK_FRAGMENT, GEAR, RAY_VERTEX, rich, seaMaterial, uniforms } from './shaders.js';
 
 export function random(seed) {
   let a = seed * 2654435761 >>> 0;
@@ -232,11 +233,14 @@ const HULLS = ['yellow', 'orange', 'blue', 'violet', 'green', 'pink', 'white', '
 let shared, chosen = 'yellow';
 export function hullColor(id) {
   const rest = HULLS.filter((key) => key !== chosen);
-  return PAINTS[id === 0 ? chosen : rest[(id - 1) % rest.length]][0];
+  const key = id === 0 ? chosen : rest[(id - 1) % rest.length], color = new T.Color(PAINTS[key][0]);
+  if (!rich.on || key === 'yellow') return color;
+  const grey = color.r * 0.3 + color.g * 0.59 + color.b * 0.11, tone = Math.min(1, 0.46 / Math.max(color.b, 0.6 * color.g, 0.4 * color.r));   // Auf „Tiefsee“ Schiffslack statt Leuchtfarbe: matter und dunkler, vor allem Blau und Weiß, denn das Licht hier unten ist selbst blau
+  return color.lerp(new T.Color(grey, grey, grey), 0.18).multiplyScalar(tone);
 }
 
 /** Aufkleber: flache Vielecke, die sich an beide Seiten des Rumpfs schmiegen. */
-function stickerParts(key) {
+function stickerParts(key, tone = 1) {
   const [color, , , shapes] = STICKERS[key] ?? STICKERS.none, size = 0.062, middle = [-0.065, 0.72], corners = [];
   const place = ([x, y], s) => { const a = middle[1] + y * size / 0.17; return [s * Math.cos(a) * 0.1745, Math.sin(a) * 0.1745, middle[0] + s * -x * size]; };
   for (const shape of shapes) {
@@ -252,7 +256,7 @@ function stickerParts(key) {
   const g = new T.BufferGeometry();
   g.setAttribute('position', new T.BufferAttribute(new Float32Array(corners), 3));
   g.setAttribute('normal', new T.BufferAttribute(new Float32Array(corners.map((v, i) => (i % 3 === 2 ? 0 : v / 0.1745))), 3));   // glatt wie der Rumpf
-  return [part(g, color)];
+  return [part(g, new T.Color(color).multiplyScalar(tone))];
 }
 
 /** Aussehen aller Drohnen. look: siehe look.js, levels: gekaufte Stufen. Gibt true zurück, wenn sich die Form geändert hat. */
@@ -260,10 +264,12 @@ export function dress(look, levels) {
   const p = droneParts(), lamp = LAMPS[look.lamp][3], key = JSON.stringify([look.sticker, levels]);
   chosen = look.paint;
   p.lampMaterial.color.setRGB(...lamp.glow).multiplyScalar(0.45);
+  const most = Math.max(...lamp.glow); p.beamMaterial.uniforms.uTone.value.set(...lamp.glow.map((v) => 1.45 * v / most));
   p.coneMaterial.uniforms.uTint.value.setRGB(...lamp.beam);
   if (p.dressed === key) return false;
   const parts = [...gear(levels), ...stickerParts(look.sticker).map((g) => turning(g))], old = p.details;
   p.details = parts.length ? T.mergeGeometries([p.bare, weld(T.mergeGeometries(parts))]) : p.bare;
+  p.details.userData.better = () => { const more = [...gear(levels, 3), ...stickerParts(look.sticker, 0.40).map((g) => turning(g))]; return heroGear([...(more.length ? [weld(T.mergeGeometries(more))] : []), ].filter((g) => g.attributes.position?.count)); };   // ganz am Anfang hat sie noch gar nichts
   if (old !== p.bare) old.dispose();
   p.dressed = key;
   return true;
@@ -271,7 +277,12 @@ export function dress(look, levels) {
 export const droneDetails = () => droneParts().details;
 
 /** Eine Drohne als ein einziges Netz, für die Reihe neben der Meridian */
+/** Gewölbte Streuscheibe eines Scheinwerfers, schaut nach +z */
+export const lens = (r, color, at, turn = [0, 0, 0]) => part(new T.SphereGeometry(r, 30, 9, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI / 2).scale(1, 1, 0.22), color, { at, turn });
+/** Auf „Tiefsee“ steht dort die echte Drohne (hero.js). Beim Bauen bleibt dann nur ihr Platz: Nullpunkt und drei Achsen */
+export const toys = { mark: false, dome: () => [droneParts().dome, droneParts().domeMaterial], make: (color) => heroToy(color, []) };
 export function toyDrone(color) {
+  if (toys.mark) { const g = new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute([0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1], 3)); g.setAttribute('normal', g.attributes.position.clone()); g.userData.toy = color; return g; }
   const p = droneParts(), hull = p.hull.toNonIndexed(), tint = new T.Color(color), c = hull.attributes.color;
   for (let i = 0; i < c.count; i++) c.setXYZ(i, tint.r, tint.g, tint.b);
   const bare = p.bare.toNonIndexed(); bare.deleteAttribute('aTurn');
@@ -291,6 +302,11 @@ function cluster() {
   });
   return T.mergeGeometries(all);
 }
+/** Auf „Tiefsee“: die Leiste mit zwei Reihen Reflektoren (Plätze wie inner() in richpack/drone.py) und der Reflektor der Scheinwerfer */
+const lit = (cup, chip, nth, inner, outer) => { const parts = [cup, chip].map((g) => { const q = g.toNonIndexed(); q.deleteAttribute('uv'); return q; }), n = parts[0].attributes.position.count, g = T.mergeGeometries(parts), p = g.attributes.position, led = new Float32Array(p.count * 2); for (let q = 0; q < p.count; q++) led.set([nth, q < n ? 0.03 + 0.97 * (Math.hypot(p.getX(q), p.getZ(q)) - inner) / (outer - inner) : 0], q * 2); return g.setAttribute('aLed', new T.BufferAttribute(led, 2)).rotateX(Math.PI / 2); };
+const bowl = (rows) => new T.LatheGeometry(rows.map(([r, y]) => new T.Vector2(r, y)), 48);
+const bar = () => T.mergeGeometries(Array.from({ length: 10 }, (_, i) => lit(bowl([[0.0028, -0.0072], [0.0042, -0.0070], [0.0062, -0.0056], [0.0080, -0.0034], [0.0098, 0]]), new T.SphereGeometry(0.0034, 18, 8, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, -0.0070, 0), i * 0.66, 0.0028, 0.0098).translate((i % 5 - 2) * 0.0236, 0.026 + (Math.floor(i / 5) - 0.5) * 0.0236, 0.2624)));
+const beam = () => lit(bowl([[0.0065, -0.0330], [0.0110, -0.0318], [0.0180, -0.0270], [0.0250, -0.0190], [0.0310, -0.0090], [0.0345, 0.0010], [0.0358, 0.0035]]), new T.CapsuleGeometry(0.0062, 0.010, 8, 20).translate(0, -0.0230, 0), 0, 0.0065, 0.0358);
 /** Gehäuse dazu: Topf mit Kühlrippen, gelochte Blende, Rand mit Schrauben */
 function housing(dark, steel) {
   const flat = [Math.PI / 2, 0, 0], brass = '#b98a3a', plate = new T.Shape().absarc(0, 0, 0.0640, 0, Math.PI * 2), p = [];
@@ -360,29 +376,38 @@ function droneParts() {
     hull: weld(T.mergeGeometries(hull)), bare: weld(turning(T.mergeGeometries(details))), blades: weld(turning(T.mergeGeometries(blades))),
     dome: new T.SphereGeometry(0.133, 32, 20, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI / 2),
     mark: new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), inside: cluster(), lamp: new T.SphereGeometry(0.032, 14, 10), cone,
-    detailMaterial: seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, metalness: 0.65, roughness: 0.36 }), { caustics: '0.4', vertexHead: `${TURN.vertexHead} varying vec3 vPart;`, vertex: `vPart = position; ${TURN.vertex}`, fragmentHead: 'varying vec3 vPart;', fragment: /* glsl */`{
+    detailMaterial: seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, metalness: 0.65, roughness: 0.36 }), { caustics: '0.4', silt: '0.10', skin: GEAR(2.4, 0.7), vertexHead: `${TURN.vertexHead} varying vec3 vPart;`, vertex: `vPart = position; ${TURN.vertex}`, fragmentHead: 'varying vec3 vPart;', fragment: /* glsl */`{
       float hot = max(vColor.r, max(vColor.g, vColor.b)); vec4 grit = texture2D(tRock, vPart.zx * 2.6 + vPart.y * vec2(1.3, 0.9));
-      if (hot > 1.0) { totalEmissiveRadiance += vColor.rgb * 0.42; diffuseColor.rgb /= hot; metalnessFactor = 0.0; roughnessFactor = 0.25; }   // leuchtende Teile
+      if (hot > 1.02) {   // leuchtende Teile. Ein Aufkleber in voller Farbe (genau 1,0) ist keins
+        #ifdef RICH   // Glas und Kristall: innen Schlieren und Risse, jede Fläche fängt anderes Licht, am Fuß und an den Kanten trüb
+          float face_ = clamp(dot(nw, normalize(cameraPosition - vWorld)), 0.0, 1.0), vein_ = texture2D(tRock, vPart.xy * 9.0 + vPart.z * 7.0).a, milk_ = texture2D(tRock, vPart.zy * 23.0 + vPart.x * 17.0).a, crack_ = smoothstep(0.030, 0.0, abs(texture2D(tRock, vPart.zy * 14.0 + vPart.x * 5.0).a - 0.5)); vec3 pure_ = vColor.rgb / hot;
+          totalEmissiveRadiance += vColor.rgb * (0.05 + 0.30 * pow(face_, 1.6) * smoothstep(0.30, 0.70, vein_) + 0.10 * milk_) + (pure_ * 0.5 + 0.10) * crack_ * 0.55 + waterColor(reflect(-normalize(cameraPosition - vWorld), nw)) * (0.10 + 0.9 * pow(1.0 - face_, 3.0)) * uDim;
+          diffuseColor.rgb = pure_ * (0.25 + 0.5 * milk_) * (1.0 - 0.5 * vWear.x); metalnessFactor = 0.0; roughnessFactor = 0.16 + 0.25 * milk_;
+        #else
+          totalEmissiveRadiance += vColor.rgb * 0.42; diffuseColor.rgb /= hot; metalnessFactor = 0.0; roughnessFactor = 0.25;
+        #endif
+      }
       else { diffuseColor.rgb *= 0.82 + 0.36 * grit.b; roughnessFactor = clamp(roughnessFactor + 0.30 * (grit.a - 0.45), 0.2, 0.8); } }` }),
     domeMaterial: new T.MeshPhysicalMaterial({ color: '#0d4a63', metalness: 0.1, roughness: 0.04, clearcoat: 1,
       transparent: true, opacity: 0.62, envMapIntensity: 3 }),
-    insideMaterial: new T.ShaderMaterial({ uniforms: { uTime: uniforms.uTime, uWake: uniforms.uWake }, vertexShader: LED_VERTEX, fragmentShader: LED_FRAGMENT, side: T.DoubleSide }),
-    portMaterial: new T.MeshBasicMaterial({ color: new T.Color(3.5, 0.25, 0.15) }),
-    starMaterial: new T.MeshBasicMaterial({ color: new T.Color(0.2, 3.2, 0.7) }),
-    beaconMaterial: new T.MeshBasicMaterial({ color: new T.Color(5, 1.2, 0.5) }),
-    lampMaterial: new T.MeshBasicMaterial({ color: new T.Color(2.2, 2, 1.35) }),
+    insideMaterial: new T.ShaderMaterial({ uniforms: { uTime: uniforms.uTime, uWake: uniforms.uWake, uTone: { value: new T.Vector3(0.46, 1.0, 0.93) } }, vertexShader: LED_VERTEX, fragmentShader: LED_FRAGMENT, side: T.DoubleSide }), bar: null, beam: null,
+    portMaterial: bulbs(new T.MeshBasicMaterial({ color: new T.Color(3.5, 0.25, 0.15) })),
+    starMaterial: bulbs(new T.MeshBasicMaterial({ color: new T.Color(0.2, 3.2, 0.7) })),
+    beaconMaterial: bulbs(new T.MeshBasicMaterial({ color: new T.Color(5, 1.2, 0.5) })),
+    lampMaterial: bulbs(new T.MeshBasicMaterial({ color: new T.Color(2.2, 2, 1.35) })),
     coneMaterial: new T.ShaderMaterial({ vertexShader: CONE_VERTEX, fragmentShader: CONE_FRAGMENT,
-      uniforms: { uTime: uniforms.uTime, tSand: uniforms.tSand, uTint: { value: new T.Color(1, 0.9, 0.66) } }, transparent: true,
+      uniforms: { uTime: uniforms.uTime, uRich: uniforms.uRich, tSand: uniforms.tSand, uTint: { value: new T.Color(1, 0.9, 0.66) } }, transparent: true,
       depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide }),
   };
-  shared.details = shared.bare;
+  shared.beamMaterial = shared.insideMaterial.clone(); Object.assign(shared.beamMaterial.uniforms, { uTime: uniforms.uTime, uWake: { value: 1 }, uTone: { value: new T.Vector3(1.45, 1.25, 0.84) } });
+  shared.details = shared.bare; shared.hull.userData.better = heroHull; shared.blades.userData.better = heroBlades; shared.bare.userData.better = () => heroGear([]);
   return shared;
 }
 
 export function createDrone(id) {
   const p = droneParts(), group = new T.Group(), body = new T.Group();
   const paint = seaMaterial(new T.MeshPhysicalMaterial({ color: hullColor(id), vertexColors: true,
-    metalness: 0.15, roughness: 0.3, clearcoat: 0.8, clearcoatRoughness: 0.12 }), { relief: true, caustics: '0.7',
+    metalness: 0.15, roughness: 0.3, clearcoat: 0.8, clearcoatRoughness: 0.12 }), { relief: true, caustics: '0.7', silt: '0.10', skin: GEAR(2.2, 0.62),
     vertexHead: 'varying vec3 vPart;', vertex: 'vPart = position;', fragmentHead: 'varying vec3 vPart;', fragment: /* glsl */`
       { // Blechfugen, dunkles Band, Warnstreifen am Heck, Kratzer
         float z = vPart.z, a = atan(vPart.x, vPart.y);
@@ -394,17 +419,23 @@ export function createDrone(id) {
         vec2 wear = texture2D(tRock, vPart.zx * 1.7 + vPart.y).ba;
         float chip = smoothstep(0.80, 0.90, wear.x) * smoothstep(0.45, 0.65, wear.y);
         diffuseColor.rgb = mix(diffuseColor.rgb * (0.88 + 0.2 * wear.y), vec3(0.30, 0.33, 0.35), chip * 0.7);
-        roughnessFactor = mix(0.26 + 0.2 * wear.y, 0.5, chip); metalnessFactor = mix(metalnessFactor, 0.8, chip); }` });
+        roughnessFactor = mix(0.26 + 0.2 * wear.y, 0.5, chip); metalnessFactor = mix(metalnessFactor, 0.8, chip);
+        #ifdef RICH
+        { float blot = texture2D(tRock, vPart.xz * 5.3 + vPart.y * vec2(2.9, 4.1)).a, run_ = smoothstep(0.08, 0.75, vWear.z * (0.45 + 1.1 * blot)), film = smoothstep(0.03, -0.15, vPart.y + 0.09 * (blot - 0.5));   // Rostfahnen aus den Nähten, unten ein Schleier aus Algen, der Lack ist vom Salz stumpf
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.17, 0.066, 0.024) * (0.5 + blot), run_ * 0.62); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))) * vec3(0.92, 0.95, 0.72), 0.13 + 0.12 * blot); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.46, 0.52, 0.30), film * 0.65); roughnessFactor = max(roughnessFactor, mix(0.44 + 0.22 * blot, 0.92, max(run_, film * 0.7))); }
+        #endif
+        }` });
   const hull = new T.Mesh(p.hull, paint), details = new T.Mesh(p.details, p.detailMaterial);
   const propeller = new T.Mesh(p.blades, p.detailMaterial);
   propeller.position.z = -0.4;
   const dome = new T.Mesh(p.dome, p.domeMaterial);
   dome.position.z = 0.21;
   const inside = new T.Mesh(p.inside, p.insideMaterial);
+  inside.userData.fine = () => [p.bar ??= bar(), p.insideMaterial];
   body.add(hull, details, propeller, inside, dome);
   for (const s of [-1, 1]) {
     const lamp = new T.Mesh(p.lamp, p.lampMaterial), cone = new T.Mesh(p.cone, p.coneMaterial);
-    lamp.position.set(s * 0.125, 0.1, 0.23);
+    lamp.position.set(s * 0.125, 0.1, 0.23); lamp.userData.fine = () => [p.beam ??= beam(), p.beamMaterial];
     cone.position.copy(lamp.position);
     cone.rotation.set(0.42, s * 0.1, 0);
     body.add(lamp, cone);

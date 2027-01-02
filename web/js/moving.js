@@ -19,12 +19,12 @@ const ready = () => Promise.all([...getComputedStyle(root)].filter((name) => nam
 /** Sofort umziehen, ohne Licht aus */
 export const dress = (small) => root.classList.toggle('skiff', small);
 
-/** small: ins kleine Boot zurück. sound: { off(), on(Tonhöhe) }. Erfüllt sich, wenn wieder alles hell ist. Klick oder Taste überspringt */
-export async function move(small, { calm = false, sound = null } = {}) {
+/** small: ins kleine Boot zurück. sound: { off(), on(Tonhöhe) }. dark: Es ist schon dunkel, der Film (boarding.js) ging gerade zu Ende. Erfüllt sich, wenn wieder alles hell ist. Klick oder Taste überspringt */
+export async function move(small, { calm = false, sound = null, dark = false } = {}) {
   if (root.classList.contains('skiff') === small) return;
-  const box = Object.assign(document.createElement('div'), { id: 'blackout', className: calm ? 'calm' : '' }), sign = document.createElement('p');
+  const box = Object.assign(document.createElement('div'), { id: 'blackout', className: `${calm ? 'calm' : ''} ${dark ? 'dark' : ''}` }), sign = document.createElement('p');
   sign.setAttribute('role', 'status');
-  sign.textContent = small ? tr('Zurück im kleinen Boot', 'Back in the small boat') : tr('Tag 9. Umzug in die Meridian', 'Day 9. Moving into the Meridian');
+  if (!dark) sign.textContent = small ? tr('Zurück im kleinen Boot', 'Back in the small boat') : tr('Tag 9. Umzug in die Meridian', 'Day 9. Moving into the Meridian');
   const parts = LIGHTS.map(([place, at, pitch]) => {
     const { left, top, width, height } = document.querySelector(place).getBoundingClientRect(), part = document.createElement('i');
     Object.assign(part.style, { left: `${left - 40}px`, top: `${top - 40}px`, width: `${width + 80}px`, height: `${height + 80}px`, animationDelay: `${at}ms` });
@@ -36,10 +36,10 @@ export async function move(small, { calm = false, sound = null } = {}) {
   const skipped = new Promise((done) => { skip = () => { box.dataset.skipped = ''; done(); }; }), wait = (ms) => Promise.race([skipped, new Promise((done) => setTimeout(done, ms))]);
   box.onpointerdown = skip;
   addEventListener('keydown', skip, { capture: true });
-  if (!calm) sound?.off();
-  await wait(calm ? 420 : 620);
+  if (!calm && !dark) sound?.off();
+  await wait(dark ? 60 : calm ? 420 : 620);
   dress(small);
-  await Promise.all([ready(), wait(calm ? 900 : DARK)]);
+  await Promise.all([ready(), wait(dark ? 250 : calm ? 900 : DARK)]);
   if (!('skipped' in box.dataset)) {
     if (!calm) box.append(...parts.map(({ part }) => part));
     box.classList.add('light');

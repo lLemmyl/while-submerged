@@ -58,7 +58,7 @@ if (part === '2') {
   await click('#step');
   T('Pause wirkt sofort', await until(async () => L(/pausiert/, /paused/).test(await status()), 2500, 30), await status());
   say('Dauer bis zur Pause (mit Klick und Nachsehen):', Date.now() - begin, 'ms');
-  await sleep(300);
+  await until(async () => /steps\s*=?\s*1/.test(await text('#variables')), 8000);   // ein langsamer Rechner zeichnet das erst im nächsten Bild
   const held = await clock();
   T('Die Zeile mit dem wait leuchtet', await ev(`document.querySelector('.cm-content .running, .cm-content .paused')?.textContent ?? [...document.querySelectorAll('.cm-line')].map((n) => n.className).join('|')`) === 'wait(12)', await ev(`[...document.querySelectorAll('.cm-line')].map((n) => n.className).join('|')`));
   T('Variablen wie in dieser Zeile', /steps\s*=?\s*1/.test(await text('#variables')), await text('#variables'));

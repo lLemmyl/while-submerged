@@ -1,5 +1,6 @@
 """Start: python -m pytest tests   (oder: python tests/test_game.py)"""
 import ast
+import contextlib
 import hashlib
 import http.server
 import io
@@ -26,7 +27,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 from game import balance as B  # noqa: E402
-from game import advanced, checks, closer, coach, course, docs, docs_en, lang, missions, names, place, practice, puzzles, repair, sights, solutions, story, trials, walkthroughs  # noqa: E402
+from game import advanced, checks, closer, coach, course, docs, docs_en, lang, missions, names, orders, place, practice, puzzles, repair, sights, solutions, story, trials, walkthroughs  # noqa: E402
 from game.engine import Session  # noqa: E402
 from game.runner import API  # noqa: E402
 from game.world import Cell, GameError, World  # noqa: E402
@@ -675,8 +676,7 @@ class MissionTests(CodeCase):
             "for i in range(3):\n    collect()", "while True\n    collect()", "def los():\n    while True:\n        collect()"],
         "Fahr los": ["while True:\n    collect()", "move(North)\nwhile True:\n    collect()"],
         "Fördere Erz": ["build(Thing.DRILL)\ncollect()"],
-        "Fahr das ganze Gebiet ab": ["while True:\n    move(North)",
-                                     "def tour():\n    while True: move(North)"],
+        "Fahr das ganze Gebiet ab": ["def tour():\n    while True: move(North)"],
     }
 
     @staticmethod
@@ -957,7 +957,7 @@ class CoachTests(CodeCase):
                 ("for i in range(3:\n    collect()", 1, "for i in range(3):"), ("print hallo", 1, "print(hallo)"),
                 ("x = 1\nif x == 1:\n    wait()\nelse if x == 2:\n    wait()", 4, "elif x == 2:"),
                 ("def a():\n    pass\nlaunch(a())", 3, "launch(a)"), ("wait = 3", 1, "my_wait = 3"),
-                ("for i in range(3):\n", 1, "    collect()"), ("collect()\nwhile True:\n    pass", 2, "while True:\n    collect()"),
+                ("for i in range(3):\n", 1, "for i in range(3):\n    collect()"), ("collect()\nwhile True:\n    pass", 2, "while True:\n    collect()"),
                 ("x = 1\nx == 5\nprint(x)", 2, "x = 5"), ("for i in 5:\n    wait()", 1, "for i in range(5):"),
                 ("for x in get_size():\n    move(East)", 1, "for x in range(get_size()):"),
                 ("while True:\n    collect()\nwait(4)", 3, None), ("print(hallo)", 1, None), ("return 3", 1, None),
@@ -969,10 +969,32 @@ class CoachTests(CodeCase):
                 ("while True:\n    collect()\n        wait(4)", 3, "    wait(4)"), ("while get_x() > 1:(\n    wait()", 1, "while get_x() > 1:"),
                 ("if can_collect and count(Item.ORE) < 5:\n    collect()", 1, "if can_collect() and count(Item.ORE) < 5:"),
                 ("count = 0\nprint(count(Item.ORE))", 1, "my_count = 0"), ("print(xyz)\ncount = 0\ncount += 1", 1, None),
-                ("if 1:\n    wait()\n  wait()", 3, None), ("collect()\nelse:\n    wait()", 2, None), ("a b c", 1, None)):
+                ("if 1:\n    wait()\n  wait()", 3, "    wait()"), ("collect()\nelse:\n    wait()", 2, None), ("a b c", 1, None)):
             with self.subTest(source=source):
                 found = coach.diagnose(self.look("loop", source))
                 self.assertEqual((found["kind"], found["line"], found["right"]), ("problem", line, right), found["title"])
+
+    def test_advice_about_else_leads_to_running_code(self):
+        """Wer jedem Vorschlag folgt, hat nach wenigen Schritten ein Programm, das Python versteht (#315)"""
+        for source in ("if not move(East):\n    while move(West):\nelse:\n    collect()", "if not move(East):\n    while move(West):\n        collect()\n        else:\n    collect()",
+                       "if can_collect():\n    collect()\n    else:\n        move(North)", "while True:\n    if can_collect():\n        collect()\n  else:\n        wait()",
+                       "while True:\n    if can_collect():\n        collect()\nelse if get_x() == 2:\n    wait()", "if can_collect():\n    while True:\nwait()",
+                       "try:\n    collect()\n    except GameError:\n    wait()", "if can_collect():\nelse:\n    wait()", "if can_collect():\n    collect()\n    elif get_x() == 1:\n    wait()"):
+            with self.subTest(source=source):
+                now, seen = source, set()
+                for _ in range(5):
+                    error = coach.syntax_error("main.py", now)
+                    if error is None:
+                        break
+                    found = coach.explain_syntax("main.py", now, error)
+                    self.assertIsNotNone(found["right"], (found["title"], now))
+                    lines, at = now.split("\n"), found["line"] - 1
+                    space = lines[at][:len(lines[at]) - len(lines[at].lstrip())]
+                    lines[at] = found["right"] if found["wrong"] == lines[at] and (space or found["right"] != found["right"].lstrip() or "\n" in found["right"]) else space + found["right"]
+                    now = "\n".join(lines)
+                    self.assertNotIn(now, seen, "Die Hilfe schickt im Kreis")
+                    seen.add(now)
+                self.assertIsNone(coach.syntax_error("main.py", now), now)
 
     # Programm -> die richtige Zeile. None: Es gibt keinen Vorschlag, aber eine passende Erklärung
     SLIPS = {
@@ -2133,6 +2155,12 @@ class FreePlayTests(CodeCase):
 class CloserTests(CodeCase):
     """Die genaue Hilfe nennt die Zeile, an der es liegt. Behauptet wird nur, was ein Probelauf bestätigt."""
 
+    def setUp(self):
+        super().setUp()
+        slow = unittest.mock.patch.object(repair, "PATIENCE", 90)   # Ein langsamer Rechner findet dasselbe, nur später
+        slow.start()
+        self.addCleanup(slow.stop)
+
     # Mission, falsches Programm, Zeile, ein Stück aus Titel oder Text, ein Stück der gezeigten Lösung
     WRONG = (
         ("tune_to", "build(Thing.CRYSTAL)\nwhile measure() == 1:\n    tune()", 2, "genau andersherum", "!= 1"),
@@ -3098,7 +3126,7 @@ class ServerTests(unittest.TestCase):
         """Und keiner zu früh: einen Schritt davor fehlt er noch."""
         from game import feats, projects, puzzles, riddles
         smart = [m.key for m in missions.MISSIONS if m.challenge]
-        self.assertEqual(len(smart), 29)
+        self.assertEqual(len(smart), 33)
 
         def missions_left(world, n):   # n Köpfchen-Missionen geschafft, alle anderen übersprungen
             world.mission = len(missions.MISSIONS)
@@ -4010,7 +4038,7 @@ class ServerTests(unittest.TestCase):
 
         def edited(name, content):
             self.call("save_script", name=name, content=content)
-            for _ in range(100):   # auf langsamen Rechnern dauert es etwas, bis der neue Stand verglichen ist
+            for _ in range(400):   # auf langsamen Rechnern dauert es etwas, bis der neue Stand verglichen ist
                 time.sleep(0.3)
                 if self.game.snapshot()["edited"] == wanted.get((name, content), []):
                     break
@@ -4368,6 +4396,96 @@ class PlaythroughTest(CodeCase):
         self.assertLess(world.won_at / 60, 58)
         self.assertEqual([m.key for m in missions.MISSIONS if m.upgrade and not m.done(world, None)], [])
 
+class OrderTests(CodeCase):
+    """Jede Upgrade-Stufe ist an einer festen Stelle dran (#317)."""
+
+    def world(self, key, **levels):
+        world = World(1)
+        world.ordered, world.mission = True, [m.key for m in missions.MISSIONS].index(key)
+        world.levels.update(levels)
+        world.items.update(dict.fromkeys(world.items, 10 ** 6))
+        return world
+
+    def test_every_level_is_asked_for_once_and_in_order(self):
+        for key, (_, _, _, costs, needs) in B.UPGRADES.items():
+            if key in orders.LATE:
+                continue
+            places = [orders.OPENS[key, level + 1] for level in range(len(costs))]
+            self.assertEqual(places, sorted(places), key)
+            for need in needs:
+                self.assertLessEqual(orders.OPENS[need, 1], places[0], key)
+        self.assertEqual(len([step for steps in orders.HERE.values() for step in steps]), len({step for steps in orders.HERE.values() for step in steps}))
+        self.assertFalse([key for key in orders.HERE if key not in {m.key for m in missions.MISSIONS}])
+
+    def test_solutions_never_buy_what_is_still_locked(self):
+        codes = {u[0]: key for key, u in B.UPGRADES.items()}
+        for number, mission in enumerate(missions.MISSIONS):
+            bought = re.findall(r"get_level\(Upgrade\.(\w+)\) < (\d+)", mission.solution)
+            if "for upgrade, level in PLAN" in mission.solution:
+                bought += re.findall(r"^    \(Upgrade\.(\w+), (\d+)\)", mission.solution, re.M)
+            for name, level in bought:
+                self.assertLessEqual(orders.OPENS[codes[name], int(level)], number, (mission.key, name, level))
+
+    def test_levels_open_with_their_mission(self):
+        world = self.world("column", drive=1, drills=1, speed=1, size=2, nodules=1)
+        self.assertFalse(world.unlock("speed"))
+        self.assertIn(f"Mission {orders.OPENS['speed', 2] + 1}", orders.later(world, "speed"))
+        self.assertEqual(orders.waiting(world), [])
+        world = self.world("limit", drive=1, drills=1, speed=1, size=2)
+        self.assertEqual(orders.waiting(world), [["nodules", 1], ["speed", 2]])
+        self.assertTrue(world.unlock("speed") and world.unlock("speed"))
+        self.assertFalse(world.unlock("speed"))
+        self.assertEqual(world.levels["speed"], 3)
+
+    def test_everything_is_open_at_the_end_and_old_levels_stay(self):
+        world = self.world("limit", drive=1, speed=7)
+        self.assertEqual(world.levels["speed"], 7)
+        self.assertFalse(world.unlock("speed"))
+        world.mission = len(missions.MISSIONS)
+        self.assertEqual(orders.waiting(world), [])
+        self.assertTrue(world.unlock("speed"))
+        world = self.world("first_run")
+        world.ordered = False   # wer schon programmieren kann
+        self.assertTrue(world.unlock("drive"))
+
+
+class WayTests(CodeCase):
+    """Jeder richtige Weg zählt (#312), und feste Wege gehen von überall (#313)."""
+    COLUMN = "    collect()\n    while move(North):\n        collect()\n    while move(South):\n        collect()\n"
+
+    def examine(self, key, code):
+        mission = practice.by_key(key)
+        self.assertEqual(mission.missing(missions.analyse({"main.py": code})), [], code)
+        return trials.attempt(mission, {"main.py": code}, "main.py")
+
+    def test_every_path_through_the_whole_area_counts(self):
+        up, down = "def up():\n    while move(North):\n        collect()\n", "def down():\n    while move(South):\n        collect()\n"
+        for code in (
+                "while True:\n    while move(North):\n        collect()\n    move(East)\n    while move(South):\n        collect()\n    if not move(East):\n        while move(West):\n            collect()",
+                up + down + "while True:\n    up()\n    move(East)\n    down()\n    if not move(East):\n        while move(West):\n            pass",
+                "side = East\nwhile True:\n" + self.COLUMN + "    if not move(side):\n        if side == East:\n            side = West\n        else:\n            side = East\n        move(side)",
+                "while True:\n    collect()\n    while move(East):\n        collect()\n    while move(West):\n        collect()\n    if not move(North):\n        while move(South):\n            pass"):
+            self.assertIsNone(self.examine("tour", code), code)
+
+    def test_it_says_what_is_missing_in_the_area(self):
+        self.assertIn("bleibt sie am Rand hängen", self.examine("tour", "while True:\n" + self.COLUMN + "    move(East)"))
+        self.assertIn("in Spalte 2", self.examine("tour", "while True:\n" + self.COLUMN))
+
+    def test_a_loop_is_fine_for_a_short_path(self):
+        self.assertIsNone(self.examine("path", "for i in range(2):\n    move(North)\n    collect()\nmove(East)\ncollect()"))
+
+    def test_fixed_paths_start_at_their_place(self):
+        for key, place in orders.missions.PLACES.items():
+            mission, world = practice.by_key(key), World(1)
+            world.drones[0].x, world.drones[0].y = 1, world.size - 1
+            mission.begin(world)
+            self.assertEqual((world.drones[0].x, world.drones[0].y), tuple(n % world.size for n in place), key)
+            self.assertIn("startet dabei immer", mission.to_dict()["text"])
+        world.drones[0].x = 2
+        practice.by_key("at_edge").begin(world)
+        self.assertEqual(world.drones[0].x, 2)
+
+
 class OtherWaysTests(CodeCase):
     """Pflicht ist ein Baustein nur dort, wo er neu ist. Danach zählt jeder richtige Weg, und nur der."""
     # Alle richtig, aber ohne mindestens einen Baustein der Lösung
@@ -4475,6 +4593,80 @@ class OtherWaysTests(CodeCase):
         self.assertIn("continue", coach.only_lacks(mission, missions.analyse({"main.py": code})))
         self.assertIsNone(coach.only_lacks(mission, missions.analyse({"main.py": mission.solution})))
         self.assertIsNone(coach.only_lacks(mission, missions.analyse({"main.py": "x = 1"})))   # da fehlt noch viel mehr
+
+
+class SceneryPack(unittest.TestCase):
+    """Das Bildpaket für „Tiefsee“ lädt sich nur auf Wunsch, und nur genau das richtige wird ausgepackt."""
+
+    def load(self, change=lambda data: data, files=(("models.json", b"{}"), ("0-color.webp", b"bild")), free=None, server=True):
+        import tarfile
+        from game import scenery
+        raw = io.BytesIO()
+        with tarfile.open(fileobj=raw, mode="w:xz") as pack:
+            for name, body in files:
+                entry = tarfile.TarInfo(name)
+                entry.size = len(body)
+                pack.addfile(entry, io.BytesIO(body))
+        data = raw.getvalue()
+
+        class Files(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(change(data))
+
+            def log_message(self, *args):
+                pass
+        web = http.server.HTTPServer(("127.0.0.1", 0), Files)
+        threading.Thread(target=web.serve_forever, daemon=True).start()
+        with tempfile.TemporaryDirectory() as folder, contextlib.ExitStack() as patches:
+            for name, value in {"NAME": "pack.tar.xz", "SIZE": len(data), "SHA256": hashlib.sha256(data).hexdigest()}.items():
+                patches.enter_context(unittest.mock.patch.object(scenery, name, value))
+            if free is not None:
+                patches.enter_context(unittest.mock.patch.object(scenery.shutil, "disk_usage", lambda path: SimpleNamespace(free=free)))
+            patches.enter_context(unittest.mock.patch.dict(os.environ, WHILE_SUBMERGED_SCENERY=f"http://127.0.0.1:{web.server_port}"))
+            if not server:
+                web.shutdown()
+                web.server_close()
+            pack = scenery.Scenery(folder)
+            pack.built = os.path.join(folder, "none")   # auf dem Rechner des Entwicklers liegt das Paket schon im Projekt
+            pack.ready = pack.stored = False
+            os.makedirs(os.path.join(pack.root, "old"))
+            pack.start()
+            pack._thread.join(20)
+            found = pack.find("0-color.webp")
+            body = None
+            if found:
+                with open(found, "rb") as f:
+                    body = f.read()
+            result = pack.state(), body, sorted(os.listdir(folder)), sorted(os.listdir(pack.root)), pack.find("../secret"), pack.find("missing.bin")
+            if pack.ready:
+                self.assertTrue(scenery.Scenery(folder).ready)   # auch beim nächsten Start
+                pack.remove()
+                self.assertFalse(pack.ready or os.path.exists(pack.root))
+            if server:
+                web.shutdown()
+                web.server_close()
+            return result
+
+    def test_download(self):
+        state, body, _, inside, outside, missing = self.load()
+        self.assertEqual((state["ready"], state["stored"], state["share"], state["problem"], body, outside, missing), (True, True, None, "", b"bild", None, None))
+        self.assertEqual(len(inside), 1)   # das alte Paket ist weg
+
+    def test_wrong_pack_is_refused(self):
+        for change in (lambda d: d[:-1] + b"x", lambda d: d + b"x", lambda d: d[:50]):
+            state, body, *_ = self.load(change)
+            self.assertEqual((state["ready"], state["problem"], body), (False, "broken", None))
+
+    def test_no_file_leaves_the_folder(self):
+        state, _, outside, inside, *_ = self.load(files=(("models.json", b"{}"), ("../evil.txt", b"x"), ("sub/evil.txt", b"x")))
+        self.assertTrue(state["ready"])
+        self.assertEqual((outside, len(inside)), (["ultra"], 1))
+
+    def test_no_room_and_no_internet(self):
+        self.assertEqual(self.load(free=10)[0]["problem"], "space")
+        self.assertEqual(self.load(server=False)[0]["problem"], "offline")
 
 
 if __name__ == "__main__":

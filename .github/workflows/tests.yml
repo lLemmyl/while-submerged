@@ -60,6 +60,8 @@ jobs:
       - run: node tests/played.mjs
       - run: node tests/shrink.mjs
       - run: node tests/score.mjs
+      - run: node tests/indent.mjs
+      - run: node tests/steer.mjs
       - run: node tests/say.mjs
       - run: node tests/search.mjs
       # Hier wird wirklich gezeichnet, vom Prozessor: wie ein sehr alter PC. Die Grafik muss schnell ganz heruntergehen.
@@ -157,6 +159,18 @@ jobs:
         if: "!cancelled() && matrix.part == 'safety'"
       - run: node tests/clicks/comfort.mjs ${{ matrix.lang }} 700x560
         if: "!cancelled() && matrix.part == 'safety'"
+      - run: node tests/clicks/typing.mjs ${{ matrix.lang }} 1400x850
+        if: "!cancelled() && matrix.part == 'safety'"
+      - run: node tests/clicks/typing.mjs ${{ matrix.lang }} 1000x620
+        if: "!cancelled() && matrix.part == 'safety'"
+      - run: node tests/clicks/wanted.mjs ${{ matrix.lang }} 1400x850
+        if: "!cancelled() && matrix.part == 'safety'"
+      - run: node tests/clicks/wanted.mjs ${{ matrix.lang }} 700x560
+        if: "!cancelled() && matrix.part == 'safety'"
+      - run: node tests/clicks/signals.mjs ${{ matrix.lang }} 1400x850
+        if: "!cancelled() && matrix.part == 'safety'"
+      - run: node tests/clicks/signals.mjs ${{ matrix.lang }} 700x560
+        if: "!cancelled() && matrix.part == 'safety'"
       - run: node tests/clicks/progress.mjs ${{ matrix.lang }} 1400x850
         if: "!cancelled() && matrix.part == 'safety'"
       - run: node tests/clicks/progress.mjs ${{ matrix.lang }} 700x560
@@ -171,6 +185,10 @@ jobs:
         if: "!cancelled() && matrix.part == 'extras'"
       - run: node tests/clicks/allprojects.mjs ${{ matrix.lang }} 1400x850
         if: "!cancelled() && matrix.part == 'projects'"
+      - run: node tests/clicks/scenery.mjs ${{ matrix.lang }} 1400x850
+        if: "!cancelled() && matrix.part == 'extras'"
+      - run: node tests/clicks/scenery.mjs ${{ matrix.lang }} 700x560
+        if: "!cancelled() && matrix.part == 'extras'"
       - run: node tests/clicks/crash.mjs ${{ matrix.lang }} 700x560
         if: "!cancelled() && matrix.part == 'extras'"
       - run: node tests/clicks/headstart.mjs ${{ matrix.lang }} 700x560

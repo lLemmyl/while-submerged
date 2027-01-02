@@ -20,7 +20,7 @@ const v = V(), w = V(), look = V(), tint = new T.Color(), either = () => Math.ra
 export class Prologue {
   constructor(scene) {
     this.scene = scene;
-    this.storm = scene.storm ?? new Storm(scene.renderer);
+    this.storm = scene.storm ?? new Storm(scene.renderer, scene.stormy);
     scene.storm = null;
     this.s = 0;
     this.active = false;
@@ -91,7 +91,8 @@ export class Prologue {
   /** Aussehen des Rumpfs: k = 0 neu, 1 so, wie man ihn findet */
   past(k) {
     const { look: l } = this.scene.environment.meridian;
-    l.uMoss.value = 0.70 * smooth(k, 0.02, 0.20) + 0.30 * smooth(k, 0.30, 0.95); l.uCreep.value = k >= 1 ? 1 : 0.02 + 0.98 * soft(k, 0.03, 0.80);   // erst ein dünner Film aus den Nähten, dann Seepocken l.uRust.value = smooth(k, 0.05, 0.8); l.uPaint.value = 1; l.uFray.value = smooth(k, 0.08, 0.92); l.uName.value = 1 - smooth(k, 0.12, 0.62); l.uFlood.value = 0;
+    l.uMoss.value = 0.70 * smooth(k, 0.02, 0.20) + 0.30 * smooth(k, 0.30, 0.95); l.uCreep.value = k >= 1 ? 1 : 0.02 + 0.98 * soft(k, 0.03, 0.80);   // erst ein dünner Film aus den Nähten, dann Seepocken
+    l.uRust.value = smooth(k, 0.05, 0.8); l.uPaint.value = 1; l.uFray.value = smooth(k, 0.08, 0.92); l.uName.value = 1 - smooth(k, 0.12, 0.62); l.uFlood.value = 0;
   }
 
   /** Die Kamera. Erst am Grund auf das sinkende Boot, dann langsam herum zu dem Platz, an dem das eigene landet, zuletzt in die gewohnte Ansicht */
@@ -151,7 +152,8 @@ export class Prologue {
     const a = -6.4 * (1 - way) - 0.35 * (1 - drop), high = lerp(3.0, 2.0, way) + 0.07 * Math.sin(s * 1.9), o = 0.5 * (1 - way);
     group.position.set(home.x + this.along.x * a + this.out.x * o, home.y + high * (1 - drop * drop), home.z + this.along.z * a + this.out.z * o);
     group.rotation.set(lerp(lerp(0.05 * Math.sin(s * 1.6), 0.30 * Math.sin((s - CUT.fail) * 2.4), loose), this.skiff.lean[0], still), turn + 0.45 * (1 - way) + 0.34 * (1 - drop), lerp(lerp(-0.10, -0.30, loose), this.skiff.lean[1], still), 'YXZ');
-    group.updateMatrixWorld();
+    group.updateMatrixWorld(); this.skiff.steer?.(s, z, smooth(s, CUT.fail, CUT.fail + 0.7), still);
+    for (const mesh of m.wire ?? []) mesh.visible = s > CUT.dark + 1.6;   // im Dunkeln, da sieht es niemand
     env.movers.push({ at: [group.position.x, group.position.y + 0.7, group.position.z], r: [1.6, 1.15, 1.15], turn, k: Number(group.visible) });
     // Die Propeller laufen schnell, solange es zügig fährt, und nach dem Stromausfall langsam aus. Beim Aufprall verbeult das Blech
     const push = s < CUT.boat ? 0 : s < CUT.fail ? 11 + 19 * (1 - near) ** 0.7 : 11 * Math.exp(-(s - CUT.fail) * 1.5) * (1 - smooth(s, FALL - 0.5, FALL));

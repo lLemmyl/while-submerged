@@ -24,20 +24,27 @@ export function props({ environment, surroundings }) {
   return list;
 }
 
+/** Liegt an dieser Stelle etwas vor der Szene? Manche Meldungen lassen die Maus durch, damit man darunter weiter die Kamera drehen kann. Gelesen wird trotzdem nur, was oben liegt (#326) */
+const THROUGH = ['#toast', '#tour', '#power', '#clock', '#sea', '#stores'];
+export function covered(canvas, x, y) {
+  const top = document.elementFromPoint(x, y);
+  return Boolean(top && top !== canvas) || THROUGH.some((id) => { const box = document.querySelector(id), r = box && !box.hidden && box.getBoundingClientRect(); return r && r.width > 0 && x > r.left - 4 && x < r.right + 4 && y > r.top - 4 && y < r.bottom + 4; });
+}
+
 export class Sights {
   /** card: der Zettel, pin: der kleine Ring am Ding, texts: siehe every() in game/sights.py, allowed(): gerade im Spiel?, top(): Unterkante der Schilder */
   constructor(scene, { card, pin, texts, allowed, top, onShow }) {
     Object.assign(this, { scene, card, pin, texts, allowed, top, onShow, key: null, over: null, since: 0, last: 0, moved: 0, away: 0 });
     this.title = card.querySelector('h2'); this.text = card.querySelector('p');
-    const canvas = scene.canvas; let down = null;
+    const canvas = scene.canvas; let down = null;   // t: wann getippt wurde, nicht wann das Spiel dazu kommt. Sonst geht ein Tipp verloren, wenn das Bild gerade stockt
     canvas.addEventListener('pointermove', (e) => {
       this.mouse = { x: e.clientX, y: e.clientY, kind: e.pointerType, held: e.buttons > 0 }; this.moved = performance.now();
       if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 9) { down = null; if (this.how !== 'keys') this.hide(); }   // die Kamera wird gedreht
     });
     canvas.addEventListener('pointerleave', () => { this.mouse = null; });
-    canvas.addEventListener('pointerdown', (e) => { down = e.isPrimary && !e.button ? { x: e.clientX, y: e.clientY, t: performance.now() } : null; });
+    canvas.addEventListener('pointerdown', (e) => { down = e.isPrimary && !e.button ? { x: e.clientX, y: e.clientY, t: e.timeStamp } : null; });
     canvas.addEventListener('pointercancel', () => { down = null; });
-    canvas.addEventListener('pointerup', (e) => { if (down && performance.now() - down.t < 500 && this.ready()) this.tap(e.clientX, e.clientY, e.pointerType); down = null; });
+    canvas.addEventListener('pointerup', (e) => { if (down && e.timeStamp - down.t < 500 && this.ready()) this.tap(e.clientX, e.clientY, e.pointerType); down = null; });
     canvas.addEventListener('keydown', (e) => {
       const by = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1, Home: 'first', End: 'last' }[e.key];
       if (e.ctrlKey || e.altKey || e.metaKey || !this.ready()) return;
@@ -58,10 +65,11 @@ export class Sights {
 
   /** Welches Ding liegt unter dem Punkt? Trifft der Strahl nichts, zählt auch, was knapp daneben steht */
   at(x, y, kind = 'mouse', stay = 0) {
-    const { scene } = this; if (scene.cellAt(x, y)) return null;
+    const { scene } = this; if (scene.cellAt(x, y) || covered(scene.canvas, x, y)) return null;
     const list = this.all(), meshes = list.flatMap(([, m]) => m), pad = Math.max(NEAR[kind] ?? 10, stay);
-    for (let i = -1; i < 8; i++) {
-      const a = i * Math.PI / 4, r = i < 0 ? 0 : pad;
+    const rings = kind === 'touch' ? [pad / 4, pad / 2, pad * 3 / 4, pad] : [pad];   // von innen nach außen und versetzt, sonst liegt eine dünne Kette unter dem Finger zwischen zwei Strahlen
+    for (let i = -1; i < 8 * rings.length; i++) {
+      const a = (i + (i >> 3) % 2 / 2) * Math.PI / 4, r = i < 0 ? 0 : rings[i >> 3];
       spot.set((x + Math.cos(a) * r) / scene.width * 2 - 1, 1 - (y + Math.sin(a) * r) / scene.height * 2); ray.setFromCamera(spot, scene.camera);
       const hit = ray.intersectObjects(meshes, false)[0];
       if (hit) return list.find(([, m]) => m.includes(hit.object))[0];
@@ -116,6 +124,7 @@ export class Sights {
     if (this.how === 'tap' && this.key && now - this.shown > STAY) this.hide();
     if (this.how === 'keys' && this.key) { const mine = this.tour().find(([key]) => key === this.key); if (mine) { this.point = [mine[1], mine[2]]; this.place(); } else this.hide(); }
     if (!mouse || mouse.kind === 'touch' || mouse.held) { if (this.key && this.how === 'hover') this.hide(); this.over = null; return; }
+    if (this.key && this.how === 'hover' && covered(scene.canvas, mouse.x, mouse.y)) { this.hide(); scene.canvas.style.cursor = ''; return; }   // eine Meldung hat sich davorgeschoben
     if (now - this.last < PROBE) return;
     if (this.moved > this.last || now - this.last > 700) {
       const key = this.at(mouse.x, mouse.y, mouse.kind, this.key && this.how === 'hover' ? 18 : 0); this.last = now;   // steht er schon da, flackert er am Rand nicht

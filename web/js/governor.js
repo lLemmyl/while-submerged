@@ -19,7 +19,9 @@ const LADDER = [
 /** Nur ohne Grafikkarte, wenn der Prozessor jeden Bildpunkt selbst ausrechnet: Da hilft am Ende nichts anderes als weniger Bildpunkte */
 const SOFT = [['low', 0.35, 4], ['low', 0.5, 4]];
 /** Wer eine Stufe fest wählt, behält sie. Nur die Auflösung gibt dann noch nach, ganz unten auch Einzelheiten. */
-const FIXED = { low: [[0.7, 4], [0.7, 3], [0.8, 2], [1, 1], [1, 0]], medium: [0.8, 0.95, 1.1, 1.25], high: [1, 1.15, 1.35, 1.55, 1.75], ultra: [1.5, 1.75, 2] };
+const FIXED = { low: [[0.7, 4], [0.7, 3], [0.8, 2], [1, 1], [1, 0]], medium: [0.8, 0.95, 1.1, 1.25], high: [1, 1.15, 1.35, 1.55, 1.75], ultra: [1.5, 1.75, 2], beyond: [1, 1.25, 1.5, 1.75, 2] };
+/** „Tiefsee“ darf ruhiger laufen als alles andere. Schafft ein Rechner selbst das nicht, bekommt er „Ultra“ (siehe failed) */
+const CALM = 27, EASY = 48;
 const START = 'high:1.15';
 const SLOW = 50, SMOOTH = 55;     // Bilder pro Sekunde
 const SPARE = 9.5;                // So viele Millisekunden darf die Grafikkarte höchstens brauchen, bevor es hochgeht
@@ -48,12 +50,13 @@ export class Governor {
     this.auto = !(name in FIXED);
     const all = [...(soft && (this.auto || name === 'low') ? SOFT : []), ...(this.auto ? LADDER : FIXED[name].map((step) => [name, ...[step].flat()]))], seen = new Set();
     // Schärfer als der Bildschirm lohnt sich nicht
+    this.rich = name === 'beyond'; this.failed = false; if (this.rich) all.unshift(['ultra', 1.5]);
     this.steps = all.map(([level, ratio, trim = 0]) => [level, Math.min(ratio, density), trim]).filter((s) => !seen.has(String(s)) && seen.add(String(s)));
     const [level, ratio, trim = 1] = String(saved).split(':'), wanted = Math.min(Number(ratio), density);
     let index = !soft && ratio < 0.69 ? 0 : this.steps.findIndex((s) => s[0] === level && s[1] >= wanted - 0.01 && s[2] <= Math.max(1, trim));   // vor 1.2 ging es bis 0.35 hinunter, so ein Rechner fängt unten an
     if (index < 0) index = this.steps.findLastIndex((s) => s[0] === level);
     if (index < 0) index = this.steps.findLastIndex((s) => s[0] === 'high' && s[1] <= 1.16);
-    this.index = this.auto ? index : this.steps.length - 1;
+    this.index = this.auto ? index : this.rich ? 1 : this.steps.length - 1;   // die höchste Stufe fängt vorsichtig an und wird schärfer, wenn Luft ist
     this.second = this.frames = this.good = this.bad = this.useless = this.clock = this.held = this.stuck = 0;
     this.tired = false;         // Selbst die unterste Stufe ist zu viel, siehe Scene.frame
     this.wait = WARMUP + 1;
@@ -72,6 +75,8 @@ export class Governor {
 
   /** Nach jedem Bild: dt in Sekunden, gpu in Millisekunden (null = unbekannt). true, wenn sich die Sprosse ändert. */
   step(dt, gpu = null) {
+    if (this.failed) return false;
+    const slow = this.rich ? CALM : SLOW, smooth = this.rich ? EASY : SMOOTH, spare = this.rich ? 14 : SPARE;
     // Ein einzelnes langes Bild ist ein Ausreißer, etwa beim Verschieben des Fensters. Mehrere hintereinander nicht:
     // Dann sofort weit herunter, statt auf ganze Sekunden zu warten, die bei diesem Tempo ewig dauern.
     // Weiß die Messung, dass die Grafikkarte Luft hat, bremst etwas anderes, etwa der Prozessor beim Start eines
@@ -96,10 +101,10 @@ export class Governor {
     if (!this.index && fps < 20) this.tired = true;
     if (this.before !== null && this.judge(fps)) return this.go(this.origin);
     if (this.held > this.clock) return false;
-    if (fps < SLOW && blameless) { this.bad = this.good = 0; } else if (fps < SLOW) { this.bad += 1; this.good = 0; } else { this.bad = 0; this.good = fps > SMOOTH ? this.good + 1 : 0; }
+    if (fps < slow && blameless) { this.bad = this.good = 0; } else if (fps < slow) { this.bad += 1; this.good = 0; } else { this.bad = 0; this.good = fps > smooth ? this.good + 1 : 0; }
     if (this.bad >= (fps < 24 ? 1 : 2)) return this.lower(fps);   // Sehr langsam: nicht noch eine Sekunde warten
     const idle = gpu !== null && gpu < SPARE / 2;   // Die Grafikkarte langweilt sich: schneller und zwei Sprossen auf einmal hinauf
-    if (this.good >= (idle ? PATIENCE / 2 : PATIENCE) && this.index < this.steps.length - 1 && (gpu === null || gpu < SPARE)
+    if (this.good >= (idle ? PATIENCE / 2 : PATIENCE) && this.index < this.steps.length - 1 && (gpu === null || gpu < spare)
       && !(this.blocked.get(this.index + 1)?.[0] > this.clock)) {
       this.raised = this.clock;
       this.useless = 0;
@@ -110,6 +115,7 @@ export class Governor {
 
   lower(fps) {
     if (!this.index) return false;
+    if (this.rich) { this.blocked.set(this.index, [Infinity, 0]); return this.go(this.index - 1); }   // was einmal zu viel war, bleibt es
     if (this.clock - this.raised < 12) {   // Das Hochschalten war zu viel: so schnell nicht wieder
       const pause = (this.blocked.get(this.index)?.[1] ?? 100) * 3;
       this.blocked.set(this.index, [this.clock + pause, pause]);
@@ -130,7 +136,7 @@ export class Governor {
   }
 
   go(index) {
-    this.index = index;
+    this.index = index; if (this.rich && !index) this.failed = true;
     this.good = this.bad = 0;
     this.wait = WARMUP;
     return true;

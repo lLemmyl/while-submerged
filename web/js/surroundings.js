@@ -2,10 +2,14 @@
 // zu denen der Musik (MOODS in audio.js). Dazwischen gehen sie Abschnitt für Abschnitt ineinander über, und das Riff wird dichter. Alles läuft über Werte, die die Shader ohnehin bekommen: Es kostet keine Leistung.
 import * as T from '../vendor/three.js';
 import { LANDMARKS } from './landmarks.js';
+import { relic } from './relics.js';
 import { CHAPTERS } from './meridian.js';
-import { seaMaterial, uniforms } from './shaders.js';
+import { rich, seaMaterial, uniforms } from './shaders.js';
 
 const SECONDS = 8, RISE = 3.2;   // so lange dauern der Wechsel und das Auftauchen eines Wahrzeichens
+/** Echtes Wasser ist nie bunt wie gemalt: Auf „Tiefsee“ rückt jede Färbung ein Stück zum eigenen Grau */
+const muted = (list, much) => { const l = 0.3 * list[0] + 0.55 * list[1] + 0.15 * list[2]; return list.map((v) => v + (l - v) * much); };
+const MUTE = { water: 0.46, sun: 0.30, sky: 0.36, beam: 0.30, snow: 0.45, tint: 0.45 };
 const clamp = T.MathUtils.clamp, DARK = new T.Vector3(0.44, 0.60, 0.60), BRIGHT = new T.Vector3(1.3, 1.1, 1.08);   // auch nachts in der Tiefe bleibt das Feld gut zu sehen
 const c = (hex, k = 1) => new T.Color(hex).multiplyScalar(k).toArray();
 /** water: Färbung des Wassers, sun/sky: Licht von oben und von allen Seiten, beam: Lichtschächte, snow: Schwebeteilchen,
@@ -43,7 +47,7 @@ export class Surroundings {
   build({ make, at: [x, z], turn, size, height, keep: [high, wide, deep, dx, dz] }) {
     const group = new T.Group(), env = this.environment;
     const materials = { rust: env.rust, steel: env.steel, light: env.light, coral: env.coral, stone: this.stone ??= seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), env.stone) };
-    for (const [name, parts] of Object.entries(make())) group.add(new T.Mesh(T.mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g))), materials[name]));
+    const meshes = Object.entries(make()).map(([name, parts]) => { const mesh = new T.Mesh(T.mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g))), materials[name]); mesh.userData.name = name; group.add(mesh); return mesh; });
     group.position.set(x, 0, z);
     group.rotation.y = turn;
     group.scale.setScalar(size);
@@ -51,7 +55,15 @@ export class Surroundings {
     env.group.add(group);
     const ground = env.height(x, z), block = { at: [x + dx, ground, z + dz], r: [wide, high, deep], k: 0 };   // Tiere schwimmen darum herum
     env.solids.push(block);
-    return { group, ground, height: height * size, up: 0, block };
+    return { group, meshes, make, ground, height: height * size, up: 0, block };
+  }
+
+  /** Stufe „Tiefsee“ an oder aus, siehe relics.js */
+  refine(forms, on) {
+    for (const m of this.marks) {
+      if (on && !m.fine) { m.fine = relic(m, forms, this.environment.crowds, this.environment.steel); m.group.add(m.fine.all); }
+      if (m.fine) { m.fine.all.visible = on; for (const mesh of m.fine.hidden) mesh.visible = !on; }
+    }
   }
 
   /** Beim ersten Mal gilt die Stimmung sofort, danach geht sie langsam in die nächste über. */
@@ -80,17 +92,19 @@ export class Surroundings {
 
   /** light: Faktoren aus Tageszeit und großen Momenten, siehe wonders.js */
   apply() {
-    const { environment } = this, light = this.light, now = light ? { ...this.now, ...Object.fromEntries(COLORS.filter((key) => light[key]).map((key) => [key, this.now[key].map((v, i) => v * light[key][i])])) } : this.now;
+    const { environment } = this, light = this.light, now = { ...(light ? { ...this.now, ...Object.fromEntries(COLORS.filter((key) => light[key]).map((key) => [key, this.now[key].map((v, i) => v * light[key][i])])) } : this.now) };
+    if (rich.on) for (const [key, much] of Object.entries(MUTE)) now[key] = muted(now[key], much);
     this.scene.fog.color.fromArray(now.water);
     uniforms.uGlow.value = now.glow[0];
     environment.skyMesh.material.uniforms.uWater.value.fromArray(now.water);
     environment.snowMaterial.uniforms.uTint.value.fromArray(now.snow);
     environment.life = now;
-    this.sky.color.fromArray(now.sky);
-    this.sun.color.fromArray(now.sun);
+    // Auf der höchsten Stufe wie eine Aufnahme: weniger Licht von überall, mehr aus einer Richtung, dann stehen die Dinge plastisch da
+    this.sky.color.fromArray(now.sky).multiplyScalar(rich.on ? 0.58 : 1);
+    this.sun.color.fromArray(now.sun).multiplyScalar(rich.on ? 1.30 : 1);
     this.post.shared.uBeam.value.fromArray(now.beam);
     this.post.shared.uTint.value.fromArray(now.tint).clamp(DARK, BRIGHT);
-    this.scene.environmentIntensity = now.shine[0];
+    this.scene.environmentIntensity = now.shine[0] * (rich.on ? 0.72 : 1);
   }
 
   /** Trübt das Wasser während des Wechsels ein wenig. Dahinter versinkt das alte Wahrzeichen, dann kommt das neue. */

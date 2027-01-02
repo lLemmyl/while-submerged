@@ -39,8 +39,8 @@ for (const end = Math.min(total, i + Number(count)); i < end; i++) {
   }
   const key = p.key;
   await ev(`document.querySelector('#missions').close?.()`);
-  // Erklärung geht von selbst auf
-  const auto = await until(() => ev(`document.querySelector('#concept').open`), 40000);
+  // Erklärung geht von selbst auf. Davor läuft beim Umzug ein Film, den überspringen wir
+  const auto = await until(() => ev(`(() => { const b = document.querySelector('#skip'); if (document.body.classList.contains('ending') && b.checkVisibility()) b.click(); return document.querySelector('#concept').open; })()`), key === 'counting' ? 200000 : 40000);
   if (!auto) {
     bad(i + 1, key, 'Erklärung ging nicht auf');
     await click('#mission-news');

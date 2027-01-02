@@ -1,19 +1,20 @@
 // Meeresleuchten, einer der seltenen großen Momente (siehe wonders.js). Es wird dunkel, erst gehen einzelne Lichter an, dann steht ein ganzer
 // Himmel im Wasser. Wellen aus Licht laufen hindurch, und was sich bewegt, zieht eine leuchtende Spur. Alle Orte in den Maßen der Umgebung.
 import * as T from '../vendor/three.js';
-import { uniforms } from './shaders.js';
+import { rich, uniforms } from './shaders.js';
 
-export const PLANKTON_SECONDS = 52;
+export const PLANKTON_SECONDS = 96;
 const clamp = T.MathUtils.clamp, smooth = (x, a, b) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 /** [Sekunde, Ort x und z, Stärke]: Von hier läuft jede Welle los. Der Klang in audio.js schlägt zur selben Zeit an */
-const WAVES = [[16, -13, -9, 0.75], [22.5, 14, -6, 0.95], [29, -4, -17, 1.1], [35.5, 10, 9, 0.9]], RUN = 3.4;   // so viele Meter läuft sie in der Sekunde
-const ROOM = [30, 8.5, 26], SMALL = 2300, CHAINS = 13, LINKS = 26, NEAR = 44, TRAIL = 3800, LIFE = 2.6;
+export const WAVES = [[16, -13, -9, 0.75], [23, 14, -6, 0.95], [30.5, -4, -17, 1.1], [39, 10, 9, 0.9], [47, -15, 3, 0.9], [55, 5, -15, 1.1], [63.5, -9, -12, 1.0], [71.5, 13, -3, 0.85]], RUN = 3.4;   // so viele Meter läuft sie in der Sekunde
+const ROOM = [30, 8.5, 26], SMALL = 2300, DUST = 11000, CHAINS = 13, LINKS = 26, NEAR = 44, TRAIL = 3800, LIFE = 2.6;
 
 const HEAD = /* glsl */`
-  uniform float uTime, uScale, uFill, uPart; uniform vec4 uTide[4]; varying vec4 vLight; varying float vSoft;
+  uniform float uTime, uScale, uFill, uPart, uRich; uniform vec4 uTide[4]; varying vec4 vLight; varying float vSoft;
   /** Wie hell das Wasser hier gerade aufleuchtet: vorn eine scharfe Kante, dahinter klingt es langsam ab */
   float tide(vec2 at) { float sum = 0.0; for (int i = 0; i < 4; i++) { float d = (distance(at, uTide[i].xy) - uTide[i].z) / uPart; sum += uTide[i].w * exp(d > 0.0 ? -d * d * 3.0 : -d * d * 0.16); } return sum; }
-  vec3 tone(float k) { return k < 0.74 ? mix(vec3(0.06, 0.62, 1.25), vec3(0.10, 1.05, 1.10), k / 0.74) : k < 0.92 ? vec3(0.20, 1.20, 0.62) : vec3(0.55, 0.42, 1.45); }`;
+  vec3 tone(float k) { if (uRich > 0.5) return mix(vec3(0.02, 0.30, 1.15), vec3(0.06, 0.80, 1.20), k * k);   // echtes Meeresleuchten ist blau
+    return k < 0.74 ? mix(vec3(0.06, 0.62, 1.25), vec3(0.10, 1.05, 1.10), k / 0.74) : k < 0.92 ? vec3(0.20, 1.20, 0.62) : vec3(0.55, 0.42, 1.45); }`;
 const DOT = /* glsl */`
   varying vec4 vLight; varying float vSoft;
   void main() {
@@ -32,7 +33,7 @@ const LIGHTS = /* glsl */`${HEAD}
       vec4 mv = vec4((x * 2.4 - 1.2) * deep / projectionMatrix[0][0], (y * 2.4 - 1.2) * deep / projectionMatrix[1][1], -deep, 1.0);
       float edge = smoothstep(0.0, 0.10, x) * smoothstep(1.0, 0.90, x) * smoothstep(0.0, 0.10, y) * smoothstep(1.0, 0.90, y);
       edge *= 0.35 + 0.65 * smoothstep(0.35, 0.9, length(vec2(x, y) * 2.4 - 1.2));   // mitten im Bild liegt das Feld
-      vSoft = 1.0; vLight = vec4(tone(aSeed.w), on * edge * (0.020 + 0.045 * aSeed.z) * (0.75 + 0.25 * sin(uTime * 0.5 + aSeed.y * 40.0)));
+      vSoft = 1.0; vLight = vec4(tone(aSeed.w), (1.0 - 0.75 * uRich) * on * edge * (0.020 + 0.045 * aSeed.z) * (0.75 + 0.25 * sin(uTime * 0.5 + aSeed.y * 40.0)));
       gl_PointSize = (0.04 + 0.075 * aSeed.z * aSeed.z) * uScale / deep; gl_Position = projectionMatrix * mv; return;
     }
     float slow = uTime * (0.20 + 0.25 * aSeed.y);
@@ -46,6 +47,7 @@ const LIGHTS = /* glsl */`${HEAD}
     } else {
       p += vec3(sin(slow + aSeed.w * 50.0), 0.5 * sin(slow * 0.8 + aSeed.z * 40.0), cos(slow * 0.9 + aSeed.y * 80.0)) * 0.34;
       glow = 0.34 + 0.75 * pow(0.5 + 0.5 * sin(uTime * (0.45 + 0.5 * aSeed.z) + aSeed.w * 90.0), 2.0); size = 0.075 + 0.150 * pow(aSeed.w, 4.0);
+      if (uRich > 0.5) { size *= 0.62; glow *= 0.25 + 1.6 * pow(aSeed.w, 3.0) * pow(0.5 + 0.5 * sin(uTime * (0.9 + 1.7 * aSeed.y) + aSeed.z * 60.0), 6.0); if (aKind.y > 0.5) { size *= 0.42; glow *= 1.3; } }   // sie blitzen einzeln auf und verlöschen wieder, dazwischen feiner leuchtender Staub
     }
     vec4 at = modelMatrix * vec4(p, 1.0); float wave = tide(at.xz);
     at.y += 0.10 * s * min(wave, 1.0);
@@ -73,13 +75,13 @@ export class Plankton {
     this.environment = environment;
     this.group = new T.Group(); this.group.visible = false;
     this.fill = { value: 0 }; this.next = 0; this.trails = new Map(); this.t = null;
-    const shared = { uTime: uniforms.uTime, uTide: uniforms.uTide, uScale: environment.snowMaterial.uniforms.uScale, uFill: this.fill, uPart: uniforms.uTidePart };
+    const shared = { uTime: uniforms.uTime, uTide: uniforms.uTide, uScale: environment.snowMaterial.uniforms.uScale, uFill: this.fill, uRich: uniforms.uRich, uPart: uniforms.uTidePart };
     const make = (vertexShader, attributes) => {
       const g = new T.BufferGeometry(); for (const [name, [array, size]] of Object.entries(attributes)) g.setAttribute(name, new T.BufferAttribute(array, size));
       const points = new T.Points(g, new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, uniforms: shared, vertexShader, fragmentShader: DOT }));
       points.frustumCulled = false; points.renderOrder = 4; this.group.add(points); return points;
     };
-    const count = NEAR + CHAINS * LINKS + SMALL, position = new Float32Array(count * 3), seed = new Float32Array(count * 4), kind = new Float32Array(count * 2), dice = Math.random;
+    const count = NEAR + CHAINS * LINKS + SMALL + DUST, position = new Float32Array(count * 3), seed = new Float32Array(count * 4), kind = new Float32Array(count * 2), dice = Math.random;
     for (let i = 0; i < count; i++) {
       const link = i - NEAR, chain = link >= 0 && link < CHAINS * LINKS;
       if (chain && link % LINKS) { position.copyWithin(i * 3, i * 3 - 3, i * 3); seed.copyWithin(i * 4, i * 4 - 4, i * 4); } else {   // alle Glieder einer Kette teilen sich Ort und Zufall
@@ -87,7 +89,7 @@ export class Plankton {
         position.set(i < NEAR ? [dice(), dice(), 0] : chain ? [Math.cos(a) * r * 1.15, 1.2 + 4.2 * dice(), Math.sin(a) * r - 1.5] : [(dice() - 0.5) * ROOM[0], dice() * ROOM[1], (dice() - 0.5) * ROOM[2] - 3], i * 3);
         seed.set([i < NEAR ? 0.25 + 0.75 * dice() : chain ? 0.10 + 0.6 * dice() : dice(), dice(), dice(), dice()], i * 4);
       }
-      kind.set([i < NEAR ? 2 : chain ? 1 : 0, chain ? link % LINKS : 0], i * 2);
+      kind.set([i < NEAR ? 2 : chain ? 1 : 0, chain ? link % LINKS : i >= count - DUST ? 1 : 0], i * 2);
     }
     this.lights = make(LIGHTS, { position: [position, 3], aSeed: [seed, 4], aKind: [kind, 2] });
     this.wake = make(WAKE, { position: [new Float32Array(TRAIL * 3), 3], aBorn: [new Float32Array(TRAIL * 4).fill(-99), 4] });
@@ -116,10 +118,10 @@ export class Plankton {
     this.group.visible = here;
     if (!here) { if (this.t !== null) { this.t = null; uniforms.uBloom.value = 0; for (const w of tide) w.w = 0; this.trails.clear(); this.wake.geometry.attributes.aBorn.array.fill(-99); } return; }
     this.t = t;
-    const fill = this.fill.value = smooth(t, 4, 23) * smooth(t, 51, 37);
+    const fill = this.fill.value = smooth(t, 4, 23) * smooth(t, PLANKTON_SECONDS - 1, PLANKTON_SECONDS - 18);
     uniforms.uBloom.value = fill; uniforms.uTidePart.value = 1.7 * scale;
-    this.lights.geometry.setDrawRange(0, NEAR + CHAINS * LINKS + Math.round(SMALL * env.lush));   // schwache Rechner zeigen weniger, die Ketten bleiben
-    WAVES.forEach(([start, x, z, power], i) => { const age = t - start; tide[i].set(x * scale, z * scale, Math.max(0, age) * RUN * scale, age > 0 ? power * smooth(age, 0, 1.6) * smooth(age, 11, 6.5) : 0); });
+    this.lights.geometry.setDrawRange(0, NEAR + CHAINS * LINKS + Math.round(rich.on ? SMALL + DUST : SMALL * env.lush));   // schwache Rechner zeigen weniger, die Ketten bleiben
+    tide.forEach((w, i) => { const [start, x, z, power] = WAVES.findLast(([at], n) => n % tide.length === i && (at <= t || n < tide.length)), age = t - start; w.set(x * scale, z * scale, Math.max(0, age) * RUN * scale, age > 0 ? power * smooth(age, 0, 1.6) * smooth(age, 11, 6.5) : 0); });
     drones.forEach(([x, y, z], i) => this.trace(`d${i}`, x, y, z, 34, 0.42, 0.055, 0.85));
     if (fill > 0.02) {
       const fish = env.fishMesh.instanceMatrix.array, all = env.fishCount, wide = 0.05;

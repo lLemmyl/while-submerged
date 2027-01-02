@@ -2,9 +2,9 @@
 // hinten Geräte und das Stromkabel zur Meridian, links die Ladeplätze der Flotte, dazu Scheinwerfer für jede Vergrößerung.
 // Alles steckt in vier Netzen. Welches Stück schon da ist, entscheidet der Shader (uHave): Etwas Neues kostet deshalb keine Rechenzeit.
 import * as T from '../vendor/three.js';
-import { crystalGeometry, cylinder, lump, part, random, strut, weld } from './models.js';
+import { crystalGeometry, cylinder, lens, lump, part, random, strut, weld } from './models.js';
 import { tube } from './nature.js';
-import { seaMaterial, uniforms } from './shaders.js';
+import { bulbs, GEAR as OLD, QUARTZ, seaMaterial, TIMBER, uniforms } from './shaders.js';
 
 const TAU = Math.PI * 2, V = (x, y, z) => new T.Vector3(x, y, z), flat = [Math.PI / 2, 0, 0], side = [0, 0, Math.PI / 2];
 const steel = '#8f9ea4', dark = '#27343c', brass = '#a86f2c', orange = '#b8601f', wood = '#7d5a38', cream = '#cfc6b0', blue = '#3f7f96', rubber = '#141b20';
@@ -173,7 +173,7 @@ const flood = (yaw) => () => {   // Scheinwerfer auf Dreibein, leuchtet aufs Fel
   const pose = (g) => g.rotateX(0.62).rotateY(yaw).translate(0, y, 0);
   const cone = new T.CylinderGeometry(0.10, 0.62, 2.1, 24, 1, true).rotateX(-Math.PI / 2).translate(0, 0, 1.12);
   p.push(...head.map(pose), tube([V(0.02, 0.05, 0.02), V(-0.10, 0.02, -0.18), V(-0.05, 0.01, -0.42)], 0.012, 0.012, rubber, rubber, 5, 8));
-  return { p, light: [pose(can(0.103, 0.103, 0.012, '#fff0cc', [0, 0, 0.062], flat, 24))], beam: [pose(part(cone, '#ffe2a8'))] };
+  return { p, light: [pose(lens(0.103, '#fff0cc', [0, 0, 0.058]))], beam: [pose(part(cone, '#ffe2a8'))] };
 };
 const PARTS = {
   drive: [[0, -2.75, -4.42, () => {   // Verteilerkasten: Hier kommt der Strom vom Boot an
@@ -186,9 +186,9 @@ const PARTS = {
     p.push(...around(10, (c, s, a) => [box(0.05, 0.24, 0.012, '#5f7f8c', [c * 0.128, 0.235, s * 0.128], [0, -a, 0], 0.003)]));
     for (let k = 0; k < 4; k++) p.push(can(0.034 - k * 0.003, 0.036 - k * 0.003, 0.014, '#b8623a', [0, 0.45 + k * 0.024, 0], [0, 0, 0], 14));
     p.push(ball(0.020, brass, [0, 0.553, 0]));
-    return { p, light: [ring(0.112, 0.008, '#ffb45a', [0, 0.40, 0], flat)], phase: 0.2 + i * 0.3 };
+    return { p, light: [ring(0.112, 0.008, '#ffb45a', [0, 0.40, 0], flat, 56)], phase: 0.2 + i * 0.3 };
   }]),
-  size: [[0, 4.80, -4.26, flood(-0.95)], [1, -4.24, -4.22, flood(0.95)], [2, 4.20, 3.68, flood(-2.2)], [3, -4.22, 3.78, flood(2.2)], [4, -4.98, -0.30, flood(1.571)], [5, 5.74, 0.45, flood(-1.571)]],
+  size: [[0, 4.80, -4.26, flood(-0.95)], [1, -4.24, -4.22, flood(0.95)], [2, 4.20, 3.68, flood(-2.2)], [3, -4.22, 3.78, flood(2.2)], [4, -4.98, -0.30, flood(1.571)], [5, 5.74, 1.35, flood(-1.571)]],
   growth: [0, 1, 2].map((i) => [i, -0.88 + i * 0.34, -4.46, () => {   // Nährstoffe in Glaszylindern
     const h = 0.40 - i * 0.04, p = [can(0.135, 0.15, 0.07, dark, [0, 0.05, 0]), can(0.12, 0.13, 0.05, brass, [0, 0.105 + h, 0]), can(0.03, 0.03, 0.06, steel, [0, 0.155 + h, 0], [0, 0, 0], 10), ring(0.04, 0.010, '#b8432e', [0, 0.195 + h, 0], flat, 14)];
     p.push(...around(3, (c, s) => [strut([c * 0.128, 0.08, s * 0.128], [c * 0.128, 0.10 + h, s * 0.128], 0.008, brass, 6)]));
@@ -257,6 +257,31 @@ const LOOK = (n) => ({ vertexHead: `attribute vec3 aHave, aRoot, aPush; uniform 
       transformed = aRoot + (transformed - aRoot) * max(0.0, 1.0 + 2.2 * q * left + 1.2 * left);
       transformed.y += aHave.z * left * step(0.001, k); transformed.xz += abs(aPush.x) > 1.5 ? aPush.xz * 0.5 * uShift.z : aPush.xz * uShift.yx; vPhase = aPush.y; }` });
 
+// Tiefsee: woraus eine Stelle besteht, sagt vWear.z (richpack/stores.py). 0 = Stahl, 0,1 bis 0,3 = Holz (quer, längs, aufrecht), 0,4 = Stein, 0,5 = Sand, 0,6 = blankes Metall, 0,8 = Ton, Papier, Gummi, 1 = Perle und glatter Kunststoff
+export const GOODS = /* glsl */`else if (vWear.z > 0.25 && vWear.z < 0.35) ${TIMBER.replace('vWear.z', '0.5')} else if (vWear.z > 0.05 && vWear.z < 0.35) ${TIMBER}
+  else if (vWear.z > 0.92 && vWear.z < 0.97) {   // Nährlösung im Glas: Man sieht hinein. Wo der Zylinder dick ist, schluckt sie das Licht, am Rand scheint das Meer durch. Die hellen Stellen sind Gasblasen
+    vec3 n_ = normalize(vWorldNormal), ray_ = normalize(vWorld - cameraPosition); float c_ = clamp(-dot(ray_, n_), 0.0, 1.0), gas_ = smoothstep(0.35, 0.55, vColor.r), swirl_ = texture2D(tRock, vec2(vStick.x + vStick.z, vStick.y * 0.55) * 2.1 + vec2(0.0, -uTime * 0.012)).a, fine_ = texture2D(tRock, vec2(vStick.x - vStick.z, vStick.y * 0.7) * 6.7 + swirl_ + vec2(0.0, -uTime * 0.03)).a;
+    // Der Blick knickt an der Wand ab und geht einmal quer durch das Glas: Dahinter stehen die Stangen, unten liegt der Sockel, oben scheint das Meer herein
+    vec3 in_ = refract(ray_, n_, 0.75); float flat_2 = max(dot(in_.xz, in_.xz), 1e-3), long_ = max(-2.0 * dot(in_.xz, n_.xz) * 0.1130 / flat_2, 0.0), down_ = in_.y < -1e-3 ? max(vStick.y - 0.09, 0.0) / -in_.y : 1e3; if (abs(n_.y) > 0.6) long_ = 0.16; bool floor_ = down_ < long_; long_ = min(long_, down_);
+    vec2 exit_ = n_.xz * 0.1130 + in_.xz * long_; float post_ = abs(mod(atan(exit_.y, exit_.x) - 0.1 + 0.5236, 1.0472) - 0.5236), bar_ = smoothstep(0.075, 0.055, post_), tall_ = clamp((vStick.y + in_.y * long_ - 0.09) / 0.30, 0.0, 1.0);
+    vec3 beyond_ = waterColor(ray_) * 0.55 + vec3(0.24, 0.27, 0.22) * smoothstep(0.10, -0.30, ray_.y); beyond_ *= 0.55 + 0.6 * tall_; beyond_ = mix(beyond_, vec3(0.035, 0.030, 0.018), bar_ * 0.85); if (floor_) beyond_ = vec3(0.045, 0.042, 0.022) * (0.5 + 1.2 * fine_);
+    float murk_ = (0.55 + 1.7 * swirl_ * swirl_) * (1.30 - 0.55 * smoothstep(0.06, 0.40, vStick.y)); vec3 gone_ = exp(-long_ * murk_ * vec3(9.5, 5.2, 14.0)), cloud_ = vec3(0.034, 0.044, 0.011) * (0.25 + 2.6 * swirl_ * fine_) * (0.40 + 0.90 * smoothstep(0.08, 0.42, vStick.y));
+    vec3 through_ = (beyond_ * gone_ + cloud_ * (1.0 - gone_.g)) * uDim, back_ = reflect(ray_, n_); float rim_ = pow(1.0 - c_, 2.5);
+    float film_ = smoothstep(0.50, 0.66, texture2D(tRock, vec2(atan(vStick.x, vStick.z) * 0.9, vStick.y * 1.3) * 1.9).a * 0.65 + fine_ * 0.45 + 0.22 * smoothstep(0.19, 0.09, vStick.y)) * (1.0 - gas_);   // Algenbelag innen am Glas, unten liegt Bodensatz
+    through_ *= 1.0 - 0.88 * film_; diffuseColor.rgb = mix(mix(vec3(0.015, 0.030, 0.010), vec3(0.085, 0.092, 0.030) * (0.4 + 1.2 * fine_), film_), vec3(0.05), gas_); totalEmissiveRadiance = mix(through_, through_ * (0.55 + 0.75 * smoothstep(0.6, -0.8, n_.y)) + waterColor(back_) * (0.10 + 1.5 * rim_) * uDim + vec3(0.55) * smoothstep(0.90, 0.98, dot(back_, normalize(vec3(-0.3, 1.0, 0.35)))) * uDim, gas_); roughnessFactor = 0.12; metalnessFactor = 0.0; }
+  else if (vWear.z > 0.9) { vec3 n_ = normalize(vWorldNormal), look_ = normalize(cameraPosition - vWorld); float facing = clamp(dot(n_, look_), 0.0, 1.0), pearl = smoothstep(0.18, 0.34, min(vColor.r, vColor.b)); vec3 sheen = 0.5 + 0.5 * cos(6.283 * (facing * 0.8 + vec3(0.05, 0.36, 0.68)));
+    nw = normalize(mix(nw, n_, 0.8)); float skin_ = texture2D(tRock, vStick.xy * 9.0 + vStick.z * 5.0).a, deep_ = vWear.x; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.12, 0.98, 0.82) * (0.93 + 0.10 * sheen) * (0.62 + 0.42 * facing) * (0.86 + 0.28 * skin_) * (1.0 - 0.62 * deep_), pearl); totalEmissiveRadiance += pearl * vColor.rgb * vec3(0.060, 0.050, 0.038) * pow(facing, 3.0) * (1.0 - deep_) * uDim; { vec3 up_ = reflect(-look_, n_), sea_ = waterColor(up_); float glare_ = dot(up_, normalize(vec3(-0.35, 1.0, 0.30))), edge_ = pow(1.0 - facing, 3.0); totalEmissiveRadiance += pearl * (1.0 - 0.85 * deep_) * uDim * (mix(vec3(dot(sea_, vec3(0.33))), sea_, 0.45) * vec3(1.25, 1.0, 0.92) * (0.16 + 0.50 * edge_) + mix(vec3(0.5), sheen, 0.6) * vec3(0.15, 0.10, 0.12) * smoothstep(0.95, 0.35, facing) + vec3(0.95, 0.92, 0.86) * (0.20 * smoothstep(0.70, 0.98, glare_) + 0.95 * smoothstep(0.965, 0.998, glare_))); }   // Lüster wie in shell.js
+    diffuseColor.rgb *= 1.0 - 0.28 * pearl; roughnessFactor = mix(0.34 + 0.25 * blot, 0.17 + 0.10 * skin_, pearl); nw = normalize(nw + pearl * vTurned * vec3(skin_ - 0.5, blot - 0.5, stain - 0.5) * 0.035); metalnessFactor = 0.0; }
+  else if (vWear.z > 0.7) { roughnessFactor = 0.62 + 0.30 * blot; metalnessFactor = 0.0; diffuseColor.rgb *= 0.80 + 0.40 * blot; vec2 r = rockRelief(vStick * 2.6, nw, 0.16); high = r.x; }
+  else if (vWear.z > 0.55) { float scratch = texture2D(tRock, vStick.xy * vec2(13.0, 1.7) + vStick.z * 5.0).a, tarnish = smoothstep(0.46, 0.68, stain * 0.5 + blot * 0.5); diffuseColor.rgb *= mix(vec3(1.0), vec3(0.55, 0.46, 0.38), tarnish) * (0.85 + 0.3 * scratch); roughnessFactor = 0.34 + 0.14 * scratch + 0.34 * tarnish; metalnessFactor = 0.94 - 0.35 * tarnish; high = scratch;
+    if (vWear.z < 0.63) {   // Messing und Kupfer: erst stumpf und braun, in Ecken und wo Wasser steht grün, Eisen nur dunkler. Gold (0,65) bleibt blank
+      vec3 q_ = vStick; float a_ = texture2D(tRock, q_.xz * 1.9 + q_.y * vec2(0.63, 0.41)).a, b_ = texture2D(tRock, q_.zy * 7.3 + q_.x * vec2(0.71, 1.13)).a, c_ = texture2D(tRock, q_.xy * 23.0 + q_.z * 9.0).a, run_ = texture2D(tRock, vec2((q_.x + q_.z) * 6.1 + 0.1 * b_, q_.y * 0.55)).a, warm_ = smoothstep(1.35, 2.2, vColor.r / max(vColor.b, 0.01));
+      float wet_ = a_ * 0.42 + b_ * 0.28 + run_ * 0.30 + vWear.x * 0.42 - vWear.y * 0.20, dull_ = smoothstep(0.36, 0.52, wet_), green_ = smoothstep(0.555, 0.68, wet_ + (c_ - 0.5) * 0.16) * warm_;
+      diffuseColor.rgb = mix(diffuseColor.rgb, vColor.rgb * mix(vec3(0.30, 0.32, 0.32), vec3(0.36, 0.27, 0.22), warm_) * (0.7 + 0.6 * c_), dull_ * 0.78); diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.075, 0.150, 0.118), vec3(0.190, 0.300, 0.245), c_) * (0.75 + 0.5 * b_), green_ * 0.86);
+      metalnessFactor = mix(metalnessFactor, 0.55, dull_ * 0.7) * (1.0 - 0.92 * green_); roughnessFactor = mix(mix(roughnessFactor, 0.62, dull_ * 0.8), 0.93, green_); nw = normalize(nw + vTurned * vec3(b_ - 0.5, c_ - 0.5, a_ - 0.5) * (0.16 + 0.30 * green_)); } }
+  else if (vWear.z > 0.45) { roughnessFactor = 0.95; dress(SAND, 1.6, 0.35, 0.9, diffuseColor, nw, roughnessFactor, high); metalnessFactor = 0.0; }
+  else if (vWear.z > 0.35) { roughnessFactor = 0.82; dress(ROCK, 2.3, 0.18, 1.25, diffuseColor, nw, roughnessFactor, high); metalnessFactor = 0.0; }`;
+
 export class Traces {
   /** ground(x, z): Höhe des Bodens, material: das Stahl der Umgebung */
   constructor(ground) {
@@ -295,7 +320,11 @@ export class Traces {
     for (const [g, push] of line.p) stamp('steel', g, slot, 0, 0, [-2.75, ground(-2.75, -4.4), -4.4], (z) => -push(z));
     for (const [g, push, phase] of line.light) stamp('light', g, slot, 0, 0, [-2.75, ground(-2.75, -4.4), -4.4], (z) => -push(z), 2 + phase);
 
-    const look = LOOK(SLOTS.length), hull = seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.4 }), { ...look, uniforms: this.look, relief: true, caustics: '0.55', fragment: /* glsl */`
+    const look = LOOK(SLOTS.length), hull = seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.4 }), { ...look, uniforms: this.look, relief: true, silt: '(vWear.z > 0.55 || vPhase > 0.02 ? 0.0 : vWear.z > 0.05 ? 0.12 : 0.35)', skin: `if (abs(vPhase - 0.30) < 0.005) { vec3 core_ = vStick + vec3(0.0, 0.37, 0.0); ${QUARTZ.replaceAll('vStick', 'core_')} } ${GOODS} else { ${OLD(1.0, 0.8)} }`,   // 0,30: die Kristalle in ihrer Kiste
+      caustics: '0.55', fragment: /* glsl */`
+      #ifdef RICH
+      if (abs(vPhase - 0.30) < 0.005) totalEmissiveRadiance += vColor.rgb * 0.04; else if (vWear.z > 0.05) totalEmissiveRadiance += vColor.rgb * max(vPhase, 0.0); else
+      #endif
       { float rough = step(vPhase, -0.5); vec2 r = rockRelief(vWorld * mix(0.8, 2.3, rough), nw, mix(0.10, 0.75, rough));   // Knollen und Erz sind Stein, der Rest lackiertes Blech
         diffuseColor.rgb *= mix(0.62 + 0.6 * r.x, 0.35 + 1.25 * r.x, rough); totalEmissiveRadiance += vColor.rgb * max(vPhase, 0.0);
         float pale = smoothstep(0.30, 0.50, min(vColor.r, vColor.b));
@@ -305,21 +334,21 @@ export class Traces {
       m.onBeforeCompile = (shader) => {
         Object.assign(shader.uniforms, uniforms, this.look);
         shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${look.vertexHead} varying float vSpan, vFace;`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${look.vertex}\nvSpan = length(position - aRoot); vFace = abs(dot(normal, normalize((inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz - transformed)));`);
-        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${look.fragmentHead} uniform float uTime; varying float vSpan, vFace;`).replace('#include <color_fragment>', `#include <color_fragment>\n${code}`);
+        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${look.fragmentHead} uniform float uTime, uRich; varying float vSpan, vFace;`).replace('#include <color_fragment>', `#include <color_fragment>\n${code}`);
       };
       m.customProgramCacheKey = () => code;
       return m;
     };
     // vPhase: 0 brennt ruhig, 0 bis 1 atmet, ab 2 läuft ein Licht das Kabel entlang (nur wenn ein Programm läuft), unter 0 blinkt es wie an einem Rechner
-    const lamps = glow({ color: new T.Color(1.25, 1.18, 1.05) }, /* glsl */`{ float b = 1.0;
+    const lamps = bulbs(glow({ color: new T.Color(1.25, 1.18, 1.05) }, /* glsl */`{ float b = 1.0;
       if (vPhase >= 2.0) b = 0.50 + 0.12 * sin(uTime * 1.3) + uRun * 1.9 * pow(fract((vPhase - 2.0) * 2.0 - uTime * 0.8), 5.0);
       else if (vPhase > 0.0) b = 0.80 + 0.32 * sin(uTime * 1.9 + vPhase * 9.0);
       else if (vPhase < -29.0) b = 0.25 + 1.1 * step(0.55, fract(uTime * 0.42 - vPhase * 0.21));
       else if (vPhase < 0.0) b = 0.35 + 0.85 * step(0.30, fract(sin(floor(uTime * 2.3 - vPhase * 0.37) * 7.1 + vPhase * 3.7) * 43.7));
-      diffuseColor.rgb *= b; }`);
-    const beams = glow({ transparent: true, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide, fog: false }, 'diffuseColor.rgb *= 0.16 * pow(clamp(1.0 - vSpan / 2.7, 0.0, 1.0), 1.6) * smoothstep(0.02, 0.85, vFace);');
+      diffuseColor.rgb *= b; }`));
+    const beams = glow({ transparent: true, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide, fog: false }, 'if (uRich > 0.5) diffuseColor.rgb *= 0.30 * pow(clamp(vFace, 0.0, 1.0), 3.4) / (1.0 + vSpan * vSpan * 2.2) * smoothstep(2.7, 1.6, vSpan); else diffuseColor.rgb *= 0.16 * pow(clamp(1.0 - vSpan / 2.7, 0.0, 1.0), 1.6) * smoothstep(0.02, 0.85, vFace);');
     const glass = seaMaterial(new T.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.03, metalness: 0.1, transparent: true, opacity: 0.16, envMapIntensity: 4, depthWrite: false }), { ...look, uniforms: this.look, caustics: '0.0',
-      fragment: '{ float edge = pow(max(1.0 - abs(dot(normalize(vViewPosition), normalize(vNormal))), 0.0), 2.0); diffuseColor.rgb *= vec3(0.62, 0.90, 0.93); diffuseColor.a = 0.06 + 0.40 * edge; }' });
+      fragment: '{ float edge = pow(max(1.0 - abs(dot(normalize(vViewPosition), normalize(vNormal))), 0.0), 2.0); diffuseColor.rgb *= vec3(0.62, 0.90, 0.93); diffuseColor.a = 0.06 + 0.40 * edge;\n#ifdef RICH\nfloat cut = smoothstep(0.3, 0.9, vWear.z), smear = smoothstep(0.50, 0.75, stain * 0.5 + blot * 0.5); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.52, 0.44), cut); diffuseColor.a = mix(diffuseColor.a + 0.05 + 0.10 * smear, 0.88, cut); roughnessFactor += 0.25 * smear;\n#endif\n }' });
     this.group = new T.Group();
     this.group.add(...[['steel', hull], ['light', lamps], ['glass', glass], ['beam', beams]].map(([name, material], i) => { const mesh = new T.Mesh(join(all[name]), material); mesh.frustumCulled = false; mesh.receiveShadow = i === 0; mesh.renderOrder = [0, 0, 3, 4][i]; return mesh; }));
   }

@@ -7,9 +7,9 @@ import { FALL as TOPPLE, HIT, swell } from './seaway.js';
 import { clamp, line, smooth, Tape } from './tape.js';
 
 /** Nur für den Film, danach wird der Speicher wieder frei */
-const ONLY = ['rain', 'tin', 'gush', 'crack', 'rolling', 'rolling2', 'slap', 'crash', 'sweep', 'moan', 'buckle', 'spark'];
+const ONLY = ['gale', 'ocean', 'rain', 'tin', 'gush', 'crack', 'rolling', 'rolling2', 'slap', 'crash', 'sweep', 'moan', 'buckle', 'spark'];
 /** In der Reihenfolge, in der man sie zuerst braucht */
-export const FILM = ['pink', 'rain', 'celli', 'violas', 'crack', 'slap', 'rolling', 'tin', 'creak', 'clang', 'knock', 'motor', 'violins', 'sweep', 'crash', 'buckle', 'moan', 'gush', 'bubbles', 'rolling2', 'bell', 'harplow', 'harp', 'glass', 'piano', 'pianohigh', 'spark', 'drop', 'choir'];
+export const FILM = ['pink', 'gale', 'ocean', 'rain', 'celli', 'violas', 'crack', 'slap', 'rolling', 'tin', 'creak', 'clang', 'knock', 'motor', 'violins', 'sweep', 'crash', 'buckle', 'moan', 'gush', 'bubbles', 'rolling2', 'bell', 'harplow', 'harp', 'glass', 'piano', 'pianohigh', 'spark', 'drop', 'choir'];
 const CRASH = LIP + TOPPLE, { bow, inside, wave, after, sink, ground, years, boat, fail, dark, wake, home, end } = CUT;
 
 // ------------------------------------------------------------------------------------------------ Was dauernd zu hören ist, als Linien über den Film
@@ -34,12 +34,12 @@ export default class Reel extends Tape {
     const gust = clamp(0.46 + 0.62 * (Math.sin(s * 0.9 - 1.2) + Math.sin(s * 0.53 + 1) + Math.sin(s * 1.71 + 2)) / 2.2), storm = STORMY(s) * (calm ? 0.35 : 0.5), near = NEAR(s), { far } = this, cutting = Math.abs(s - inside) < 0.3 || Math.abs(s - wave) < 0.3;
     this.open(EAR(s), cutting ? 0.02 : 0.12);
     const lift = s < sink ? swell(2, 4, s) - swell(2, 4, s - 0.7) : 0, crest = clamp(0.5 + lift * 0.55);   // steigt das Wasser, rauscht es heran
-    this.bed('wind', 'pink', storm * (0.09 + 0.62 * gust ** 1.6), 300 + 420 * gust, { to: far, type: 'bandpass', q: 0.9, pan: -0.35, rate: 1.07 });
-    this.bed('wind2', 'pink', storm * (0.06 + 0.30 * (1 - gust) ** 1.5), 560 + 380 * (1 - gust), { to: far, type: 'bandpass', q: 1.4, pan: 0.45, rate: 0.93 });
-    this.bed('howl', 'pink', storm * near * 1.5 * gust ** 2.4, 560 + 330 * gust, { to: far, type: 'bandpass', q: 11, pan: 0.15 });          // es pfeift in den Drähten am Turm
+    this.bed('wind', 'gale', storm * (0.09 + 0.62 * gust ** 1.6), 300 + 420 * gust, { to: far, type: 'bandpass', q: 0.9, pan: -0.35, rate: 1.07 });
+    this.bed('wind2', 'gale', storm * (0.06 + 0.30 * (1 - gust) ** 1.5), 560 + 380 * (1 - gust), { to: far, type: 'bandpass', q: 1.4, pan: 0.45, rate: 0.93 });
+    this.bed('howl', 'gale', storm * near * 1.1 * gust ** 2.4, 560 + 330 * gust, { to: far, type: 'bandpass', q: 6, pan: 0.15 });          // es pfeift in den Drähten am Turm
     this.bed('rain', 'rain', storm * (0.09 + 0.17 * near), 9000, { to: far });
-    this.bed('swell', 'pink', storm * (0.10 + 0.95 * crest ** 2) * (0.55 + 0.45 * near), 160 + 1100 * crest ** 1.5 * (0.45 + 0.55 * near), { to: far });
-    this.bed('roar', 'pink', ROAR(s) * (calm ? 0.25 : 0.6), ROARING(s), { to: far, rate: 0.72, soon: 0.06 });
+    this.bed('swell', 'ocean', storm * (0.10 + 0.95 * crest ** 2) * (0.55 + 0.45 * near), 160 + 1100 * crest ** 1.5 * (0.45 + 0.55 * near), { to: far });
+    this.bed('roar', 'ocean', ROAR(s) * (calm ? 0.25 : 0.6), ROARING(s), { to: far, rate: 0.72, soon: 0.06 });
     this.bed('froth', 'rain', FROTH(s) * (calm ? 0 : 0.6), 5200, { to: far, rate: 0.7 });
     this.bed('tin', 'tin', TIN(s) * 0.62, 5200);
     this.bed('leak', 'gush', LEAK(s) * (calm ? 0.2 : 0.42), s < sink ? 2600 : 1500);

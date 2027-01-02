@@ -1,4 +1,4 @@
-// Klicktest: bis Tag 9 sitzt man im kleinen Boot, dann zieht man in die Meridian um. Nichts verschiebt sich, überspringen geht, hin und zurück.
+// Klicktest: bis Tag 9 sitzt man im kleinen Boot, dann zieht man in die Meridian um, mit einem Film. Nichts verschiebt sich, überspringen geht, hin und zurück.
 // node tests/clicks/moving.mjs de|en [GRÖSSE]
 import { open, sleep, until } from './browser.mjs';
 
@@ -26,16 +26,17 @@ await shot('klein');
 // --- Die letzte Aufgabe davor schaffen: Jetzt wird umgezogen
 await api('save_script', { name: 'main.py', content: (await api('peek')).solution });
 await sleep(1200);
-// Auf langsamen Rechnern ist der Umzug vorbei, bevor man von außen nachsehen kann. Deshalb schreibt die Seite selbst mit
-await ev(`window.moved = { text: '', open: false }, (function look() { const b = document.querySelector('#blackout'); if (b) { if (Number(getComputedStyle(b.querySelector('p') ?? b).opacity) > .6) moved.text ||= b.innerText; moved.open ||= document.querySelector('#concept').open; } requestAnimationFrame(look); })(), true`);
 await shut();
+const film = () => ev(`!document.querySelector('#prologue').hidden`), line = () => ev(`document.querySelector('#prologue p').classList.contains('on') ? document.querySelector('#prologue p').textContent : ''`);
 await click('#run');
-T('Licht geht aus', await until(dark, 90000, 40), (await api('peek')).key);
-await until(() => ev(`Boolean(moved.text)`), 5000, 40);
-await shot('dunkel');
-T('Licht geht wieder an', await until(async () => !(await dark()), 15000, 40));
-T('Sagt, wohin', /Meridian/.test(await ev(`moved.text`)), await ev(`moved`));
-T('Kein Fenster mitten im Umzug', !(await ev(`moved.open`)));
+T('Der Film vom Umzug beginnt', await until(film, 90000, 100), (await api('peek')).key);
+T('Mit einem Satz dazu', await until(async () => Boolean(await line()), 60000, 100));
+T('Kein Fenster mitten im Film', !(await ev(`Boolean(document.querySelector('dialog[open]'))`)));
+await sleep(3000);
+await shot('film');
+await click('#skip');
+T('Überspringen beendet den Film', await until(async () => !(await film()), 30000, 100));
+T('Danach ist es wieder hell', await until(async () => !(await dark()), 15000, 40));
 T('Jetzt die Meridian', !(await small()) && !/small/.test(await parts()), await parts());
 T('Danach erzählt das Logbuch', await until(() => ev(`document.querySelector('#concept').open && /9/.test(document.querySelector('#concept').innerText)`), 60000));
 await shut();
@@ -59,4 +60,28 @@ await sleep(700);
 T('Ruhig ohne Flackern', await ev(`document.querySelector('#blackout')?.className.includes('calm') && !document.querySelector('#blackout i')`));
 await until(async () => !(await dark()), 8000);
 T('Wieder in der Meridian', !(await small()));
+
+// --- Noch einmal ansehen: derselbe Film, danach sitzt man da, wo man war
+await shut();
+await click('#mission-all');
+const again = `[...document.querySelectorAll('#missions .again')].find((n) => /Umzug|Moving in/.test(n.textContent))`;
+T('Knopf zum Wiederansehen', await until(() => ev(`Boolean(${again})`), 5000));
+await ev(`{ const n = ${again}; n.closest('details').open = true; n.click(); }`);
+T('Noch einmal ansehen', await until(film, 20000, 100));
+await sleep(1500);
+await click('#skip');
+T('Und wieder zurück', await until(async () => !(await film()), 60000, 100) && !(await small()));
+
+// --- Überspringen, solange noch geladen wird: Der Film darf sich danach nicht doch noch melden und die Kamera festhalten
+await ev(`import('/js/scene.js').then(({ Scene }) => { const { draw } = Scene.prototype; Scene.prototype.draw = function (...a) { window.S = this; return draw.apply(this, a); }; })`);
+await until(() => ev(`Boolean(window.S)`), 10000);
+await shut();
+await click('#mission-all');
+await until(() => ev(`Boolean(${again})`), 5000);
+await ev(`{ const n = ${again}; n.closest('details').open = true; n.click(); }`);
+await until(film, 20000, 20);
+await ev(`document.querySelector('#skip').click()`);
+await until(async () => !(await film()), 60000, 100);
+await sleep(9000);
+T('Nach sofortigem Überspringen gehört die Kamera wieder dem Spiel', await ev(`S.mode === 'play' && !S.crossing && !S.boarding && S.camera.position.length() > 5`), await ev(`[S.mode, Boolean(S.crossing), Boolean(S.boarding), ...S.camera.position.toArray()]`));
 await close();

@@ -43,6 +43,7 @@ a = Analysis([os.path.join(SPECPATH, "app.py")], pathex=[ROOT],
                     (os.path.join(ROOT, "build", "LICENSES.txt"), "."),
                     *collect_data_files("tzdata")],
              hiddenimports=library, excludes=["PIL", "setuptools", "pip", "cryptography"])
+a.datas = [entry for entry in a.datas if not entry[0].replace(os.sep, "/").startswith("web/rich/")]   # das Bildpaket lädt sich, wer es will (game/scenery.py)
 if sys.platform.startswith("linux"):
     # Von Qt nur, was das Browserfenster braucht. Der Rest (Bedienelemente, 3D, PDF, Sprachen) wäre mehr als ein Drittel der Größe
     USELESS = re.compile(r"Qt/qml/|Qt/translations/(?!qtwebengine_locales/(de|en-US)\.pak)|devtools_resources|\.debug\."

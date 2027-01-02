@@ -22,10 +22,11 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import balance as B
-from . import closer, coach, course, crash, desk, desktop, developer, docs, docs_en, feats, freeplay, headstart, lang, missions, names, news, parcel, practice, projects, riddles, sea, sights, search, story, takeaway, toolbox, trials
+from . import closer, coach, course, crash, desk, desktop, developer, docs, docs_en, feats, freeplay, headstart, lang, missions, names, news, orders, parcel, practice, projects, riddles, sea, sights, search, story, takeaway, toolbox, trials
 from .engine import Session
 from .lang import pick, tr
 from .runner import API
+from .scenery import Scenery
 from .update import Updater, source
 from .versions import PROVEN, Versions
 from .world import SAVE_VERSION, World
@@ -51,7 +52,7 @@ RESERVED = {"con", "prn", "aux", "nul", *(f"{n}{i}" for n in ("com", "lpt") for 
 
 # Fest eingetragen, weil Windows hier sonst die Einstellungen anderer Programme übernimmt
 for _kind, _end in (("text/html", ".html"), ("text/css", ".css"), ("text/javascript", ".js"),
-                    ("image/svg+xml", ".svg"), ("font/woff2", ".woff2")):
+                    ("image/svg+xml", ".svg"), ("font/woff2", ".woff2"), ("audio/mpeg", ".mp3")):
     mimetypes.add_type(_kind, _end)
 
 
@@ -218,6 +219,7 @@ class Game:
         self.rush = 1                       # noch schneller, nur im Entwicklermodus
         runs, last = run_ids(), load_settings()["run"]
         self.updated = self._open(last if last in runs else runs[0] if runs else FIRST_RUN)
+        self.scenery = Scenery(DATA)
         self.updater = Updater(DATA)
         if load_settings()["updates"]:
             self.updater.start()
@@ -509,6 +511,7 @@ class Game:
             world.record.star(self.focus, self.lab_files)
             world.mission += 1
             self._look_again()
+        world.ordered = not (self.experienced or self.developer)
         before, mission = self.focus, self.current
         missions.advance(world, self.code, self.experienced and not self.developer)   # dort soll jede Mission stehen bleiben, zu der man springt
         if mission is not self.current and mission.key not in world.skipped:
@@ -635,6 +638,8 @@ class Game:
         world, slot, found = self.lab_world if self.training else self.world, self.farm, None if self.training else self.farm_files
         if self.lab_code and not self.lab_code.broken and not mission.missing(self.lab_code):
             slot, found = self.lab, (practice.file_name(mission), self.lab_files)
+        if found and not any(line.strip() and not line.strip().startswith("#") for line in found[1].get(found[0], "").splitlines()):
+            found = None   # noch nichts geschrieben: Da ist auch nichts „fast geschafft“
         if found is None:
             self.examiner.forget()
             world.proven.discard(mission.key)
@@ -766,7 +771,7 @@ class Game:
             "api": api, "scripts": self.scripts(), "desk": self.desk, "notice": notice,
             "runs": len(run_ids()), "run": run_name(self.run, {"name": self.name}), "run_id": self.run,
             "version": desktop.VERSION, "updated": self.updated, "news": news.since(self.updated) if self.updated else [], "crashed": self.crashed,
-            "updates": load_settings()["updates"] if source() else None, "window": desktop.window is not None}
+            "updates": load_settings()["updates"] if source() else None, "window": desktop.window is not None, "scenery": self.scenery.state()}
 
     def cmd_seen_news(self):
         """Der Spieler weiß jetzt vom Update. Sonst käme das Fenster nach jedem neuen oder geladenen Spiel wieder."""
@@ -860,6 +865,8 @@ class Game:
                 headstart.started(self.world, self.current)
             if slot is self.farm:
                 self.world.record.most("files", len(slot.used))
+            if mission and (exercise or name not in toolbox.FILES):
+                mission.begin(world)
             world.passed.clear()
             bench = (mission.key, mission.bench) if mission and mission.bench is not None else None
             slot.session = Session(world, self.script_folder, name, step=step, lock=self.lock, bench=bench,
@@ -950,6 +957,7 @@ class Game:
         if key not in B.UPGRADES:
             raise UserError(tr("Unbekanntes Upgrade.", "Unknown upgrade."))
         with self.lock:
+            self.world.ordered = not (self.experienced or self.developer)
             done = self.world.unlock(key)
         if done:
             self.try_save()
@@ -996,6 +1004,10 @@ class Game:
             self.updater.start()
         else:
             self.updater.stop()
+
+    def cmd_scenery(self, wish):
+        """Bildpaket für „Tiefsee“: load, stop oder remove"""
+        {"load": self.scenery.start, "stop": self.scenery.stop, "remove": self.scenery.remove}[wish]()
 
     def cmd_open_scripts(self):
         desktop.open_folder(self.script_folder)
@@ -1416,11 +1428,12 @@ class Game:
             tried = self.lab_world if self.training else world   # dort stehen Probelauf und Zusehen
             clock = slot.session.view_time() if slot.running else shown.time
             state = {
-                "reset": f"{self.reset}{f':{self.training.key}' if self.on_field else ''}", "update": self.updater.found,
+                "reset": f"{self.reset}{f':{self.training.key}' if self.on_field else ''}", "update": self.updater.found, "scenery": self.scenery.state(),
                 "time": round(clock, 4),
                 "pace": slot.session.pace if slot.running else 1, "fast": [self._pace(), world.fastest],
                 "speed": shown.speed, "size": shown.size, "items": dict(shown.items),
-                "rates": shown.rates(), "levels": dict(shown.levels), "won": world.won_at,
+                "rates": shown.rates(), "levels": dict(shown.levels), "won": world.won_at, "wanted": orders.waiting(world),
+                "opens": {key: number + 1 for key in B.UPGRADES if (number := orders.opens(world, key)) is not None},
                 "yard": {"levels": dict(world.levels), "total": {k: round(v) for k, v in world.total.items() if v}},   # was rund ums Feld steht, auch auf dem Übungsfeld
                 "station": world.station_at, "stands": shown.station_at, "grow": shown.nodule_time,
                 "known": self._known(shown),
@@ -1431,6 +1444,7 @@ class Game:
                 # Richtig getippt, aber noch nicht gestartet und zugesehen
                 "ready": bool(focus and focus.trial and focus.key in tried.proven and focus.key not in tried.shown),
                 "training": {"index": numbers[self.training.key], "done": self.trained, "field": self.on_field} if self.training else None,
+                "aboard": {k: int(v) for k, v in world.items.items() if v >= 1} if self.on_field else None,   # die Anzeigen zählen dann den Vorrat des Übungsfelds
                 "jump": {"to": world.jump["to"], "far": headstart.too_far(world)} if world.jump else None,
                 "refresh": numbers[offer.key] if offer else None, "skipped": sorted(numbers[k] for k in world.skipped if k in numbers),
                 "earned": list(world.record.earned), "stars": dict(world.record.stars), "riddles": sorted(world.riddles), "projects": sorted(world.projects), "free": freeplay.view(world), "sea": sea.view(shown, clock),
@@ -1496,7 +1510,11 @@ class Handler(BaseHTTPRequestHandler):
             return self._events()
         relative = urllib.parse.unquote(url.path).lstrip("/") or "index.html"
         path = os.path.realpath(os.path.join(WEB, relative))
-        if not path.startswith(os.path.realpath(WEB) + os.sep) or not os.path.isfile(path):
+        if relative.startswith("rich/"):   # Bildpaket, siehe scenery.py
+            path = self.game.scenery.find(relative.removeprefix("rich/"))
+            if not path:
+                return self._reply(404, {"error": "Not found"})
+        elif not path.startswith(os.path.realpath(WEB) + os.sep) or not os.path.isfile(path):
             return self._reply(404, {"error": "Not found"})
         if relative == "index.html":
             Handler.opened = time.monotonic()

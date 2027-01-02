@@ -36,6 +36,19 @@ function blob(detail, radius) {
   return g;
 }
 
+/** Derselbe Brocken für „Tiefsee“: viel feiner, mit Bruchstufen, Rissen und ausgewaschenen Löchern */
+export function crag(seed, detail) {
+  const cuts = [], r = random(seed + 40);
+  for (let i = 0; i < 7; i++) cuts.push([V(r() - 0.5, (r() - 0.4) * 0.8, r() - 0.5).normalize(), 0.62 + r() * 0.3]);
+  for (let i = 0; i < 9; i++) cuts.push([V(r() - 0.5, (r() - 0.3) * 0.9, r() - 0.5).normalize(), 0.78 + r() * 0.2]);
+  return blob(detail, (d) => {
+    let s = 1.05;
+    for (const [c, h] of cuts) { const k = d.dot(c); if (k > 0.05) s = Math.min(s, h / k + 0.05 * fbm(d.x * 3 + c.x * 9, d.y * 3, d.z * 3 + c.z * 9, 3)); }
+    const bed = d.y * 7 + fbm(d.x * 2 + seed, d.y * 2, d.z * 2) * 4, step = bed - Math.floor(bed), ledge = (step < 0.8 ? step / 0.8 : (1 - step) / 0.2) * 0.040;
+    const crack = Math.abs(fbm(d.x * 2.6 + seed, d.y * 2.6 + 4, d.z * 2.6, 3) - 0.44), split = Math.max(0, 1 - crack / 0.020) * 0.050, pit = Math.max(0, fbm(d.x * 7 + 3, d.y * 7 + seed, d.z * 7, 2) - 0.47) * 0.42;
+    return s * (0.92 + fbm(d.x * 1.7 + seed * 3, d.y * 1.7, d.z * 1.7) * 0.42 + fbm(d.x * 6 + seed, d.y * 6, d.z * 6, 3) * 0.13 + fbm(d.x * 21, d.y * 21 + seed, d.z * 21, 3) * 0.045) + ledge - split - pit;
+  });
+}
 export function rock(seed, detail) {
   const cuts = [], r = random(seed + 40);
   for (let i = 0; i < 7; i++) cuts.push([V(r() - 0.5, (r() - 0.4) * 0.8, r() - 0.5).normalize(), 0.62 + r() * 0.3]);
@@ -281,7 +294,8 @@ export function wing(spans, sides, at) {
 }
 
 /** Rochen: runder Körper, der weich in die Flügel übergeht. Die Zeichnung malt der Shader, siehe giants(). */
-export function manta() {
+export function manta(fine) {
+  if (fine) return ray();
   const parts = [wing(46, 22, (t) => {
     const w = t * 2 - 1, u = Math.sign(w) * Math.abs(w) ** 0.9, a = Math.abs(u), out = Math.max(0, a - 0.13) / 0.87, swell = T.MathUtils.smoothstep(a, 0.02, 0.5);
     const front = 0.42 - 0.02 * Math.cos(Math.min(1, a / 0.13) * Math.PI) - 0.70 * out ** 1.75, rear = -0.47 + 0.27 * swell - 0.10 * Math.max(0, a - 0.5) ** 1.5;
@@ -300,6 +314,48 @@ export function manta() {
   return T.mergeGeometries(parts);
 }
 
+/** Der Rochen für „Tiefsee“ aus einem Guss: Rückgrat, Schultern, Augenhöcker, Muskelstränge in den Flügeln, Rückenflosse und Schwanz wachsen weich aus dem Körper */
+function ray() {
+  const merged = (g) => {   // gleiche Ecken nur einmal, damit die Haut überall weich weiterläuft
+    const p = g.attributes.position, seen = new Map(), at = [], index = new Uint32Array(g.index?.count ?? p.count);
+    for (let i = 0; i < index.length; i++) { const v = g.index ? g.index.getX(i) : i, key = `${Math.round(p.getX(v) * 1e5)} ${Math.round(p.getY(v) * 1e5)} ${Math.round(p.getZ(v) * 1e5)}`; let k = seen.get(key); if (k === undefined) { k = at.length / 3; seen.set(key, k); at.push(p.getX(v), p.getY(v), p.getZ(v)); } index[i] = k; }
+    const out = new T.BufferGeometry(); out.setAttribute('position', new T.Float32BufferAttribute(at, 3)); return out.setIndex(new T.BufferAttribute(index, 1));
+  };
+  const smooth = T.MathUtils.smoothstep, bell = (x, m, w) => Math.exp(-(((x - m) / w) ** 2)), tint = (g, c) => { const k = new T.Color(c), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([k.r, k.g, k.b], i * 3); g.setAttribute('color', new T.BufferAttribute(a, 3)); return g; };
+  const flat = (g) => { const f = merged(g), c = g.attributes.color; if (c) tint(f, new T.Color(c.getX(0), c.getY(0), c.getZ(0))); f.computeVertexNormals(); return f; };
+  const skin = merged(wing(260, 120, (t) => {
+    const w = t * 2 - 1, u = Math.sign(w) * Math.abs(w) ** 0.9, a = Math.abs(u), out = Math.max(0, a - 0.13) / 0.87, swell = smooth(a, 0.02, 0.5);
+    const front = 0.42 - 0.02 * Math.cos(Math.min(1, a / 0.13) * Math.PI) - 0.62 * out ** 1.75 - 0.14 * smooth(a, 0.80, 1) ** 2, rear = -0.47 + 0.27 * swell - 0.10 * Math.max(0, a - 0.5) ** 1.5 - 0.10 * smooth(a, 0.78, 1) ** 2;
+    const thick = 0.115 * Math.exp(-((a / 0.21) ** 2)) + 0.042 * (1 - a) ** 0.8 + 0.0015; return [u, front, Math.min(rear, front - 0.006), thick, thick * 0.62];
+  }));
+  const p = skin.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), a = Math.abs(x), back = y > 0 ? 1 : 0, wild = fbm(x * 3 + 9, z * 3, 4, 3) - 0.45; let h = 0;
+    h += back * (0.016 * bell(x, 0, 0.030) * smooth(z, 0.25, 0.0) + 0.014 * bell(a, 0.150, 0.045) * bell(z, 0.10, 0.20) - 0.010 * bell(a, 0.075, 0.030) * smooth(z, 0.30, 0.1));   // Rückgrat, Schultern und die Mulden dazwischen
+    h += 0.016 * bell(a, 0.178, 0.028) * bell(z, 0.300, 0.045);   // Augenhöcker
+    const lines = Math.sin((z + a * 0.55) * 62 + 3 * wild) * smooth(a, 0.22, 0.40) * (1 - smooth(a, 0.75, 0.97)); h += 0.0014 * lines + 0.014 * wild * smooth(a, 0.1, 0.4) * (1 - smooth(a, 0.8, 1));   // Muskelstränge und Beulen in den Flügeln
+    if (!back) for (let k = 0; k < 5; k++) h -= 0.013 * bell(z, 0.235 - k * 0.055 - 0.15 * (a - 0.10), 0.009) * smooth(a, 0.075, 0.090) * (1 - smooth(a, 0.155, 0.175));   // Kiemen
+    p.setY(i, y + (back ? h : -h * 0.8) * smooth(Math.abs(y), 0.0005, 0.006) + 0.03 * smooth(a, 0.80, 1) ** 2);
+  }
+  const parts = [flat(skin)], white = '#ffffff';
+  const tail = new T.TubeGeometry(new T.CatmullRomCurve3([V(0, 0.018, -0.36), V(0, 0.020, -0.55), V(0.004, 0.022, -0.80), V(-0.006, 0.004, -1.15), V(0.004, -0.03, -1.5)]), 160, 1, 20), q = tail.attributes.position, mid = new T.Vector3(), path = tail.parameters.path;
+  for (let i = 0; i < q.count; i++) { const t = Math.floor(i / 21) / 160; path.getPointAt(t, mid); const r = 0.0035 + 0.017 * (1 - t) ** 1.4 + 0.050 * Math.exp(-t * 16), k = r * (1 + 0.05 * Math.sin(t * 210) * smooth(t, 0.2, 0.3)); q.setXYZ(i, mid.x + (q.getX(i) - mid.x) * k * (1 + 0.9 * Math.exp(-t * 14)), mid.y + (q.getY(i) - mid.y) * k * 0.92, mid.z + (q.getZ(i) - mid.z) * k); }
+  parts.push(flat(tint(tail, '#20262b')));
+  // Rückenflosse: klein, weich, nach hinten geneigt, die Spitze rund
+  const fin_ = wing(40, 40, (t) => { const lean = 0.075 * t ** 1.3, end = Math.sqrt(Math.max(0.002, 1 - t ** 4)); return [t * 0.085, 0.075 - lean - 0.045 * (1 - end), -0.055 - lean * 0.55 + 0.030 * (1 - end), 0.0085 * end * (1 - 0.6 * t) + 0.010 * Math.exp(-t * 14), 0.0085 * end * (1 - 0.6 * t) + 0.010 * Math.exp(-t * 14)]; });
+  parts.push(flat(tint(merged(fin_).rotateZ(HALF).translate(0, 0.030, -0.44), '#20262b')));
+  for (const s of [-1, 1]) {   // Kopflappen wie aufgerolltes Leder
+    const lobe = merged(wing(90, 48, (t) => { const round = Math.sqrt(1 - Math.max(0, (t - 0.72) / 0.28) ** 2 * 0.985), half = (0.060 - 0.016 * t) * round; return [0.08 + t * 0.51, half, -half, 0.026 * round * (1 - 0.35 * t), 0.020 * round * (1 - 0.35 * t)]; })), l = lobe.attributes.position;
+    for (let i = 0; i < l.count; i++) { const along = l.getX(i), side = l.getZ(i), curl = Math.max(0, (along - 0.28) / 0.31) ** 2, roll = side * side * 5.5 * smooth(along, 0.2, 0.5), fold = 0.0016 * Math.sin(along * 150 + side * 40) * smooth(along, 0.25, 0.4); l.setXYZ(i, s * (0.098 + 0.10 * (along - 0.12) - 0.062 * curl - roll) + side, l.getY(i) - 0.060 * curl - s * side * 0.70 * curl + fold, along); }
+    parts.push(flat(tint(lobe, white)), flat(tint(new T.SphereGeometry(0.0155, 40, 28).translate(s * 0.192, 0.018, 0.302), '#05070a')));
+    if (s < 0) parts.at(-2).index.array.reverse(), parts.at(-2).computeVertexNormals();
+  }
+  parts.push(flat(tint(new T.SphereGeometry(1, 60, 30).scale(0.104, 0.015, 0.03).translate(0, -0.012, 0.408), '#0a0d0f')));
+  return T.mergeGeometries(parts.map((g) => { for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'color'].includes(k)) g.deleteAttribute(k); if (!g.attributes.color) tint(g, white); return g; }));
+}
+
+/** Höhe der Reling der Meridian: überall gleich weit über dem Deck */
+export const handrail = (x) => { const r = x < -1.7 ? 0.62 + (x + 1.7) * 0.32 : x < -0.6 ? 0.8 + (x + 0.6) * 0.164 : x < 1.9 ? 0.81 : 0.8 - (x - 1.9) * 0.17; return Math.sqrt(r * r - 0.265 ** 2) + 0.30; };
 /** Das U-Boot, mit dem alles anfing: liegt schräg im Sand. Bug bei +x. */
 export function submarine() {
   const hull = '#7a3f2e', dark = '#2b2f33', pale = '#9aa39c', ring = [Math.PI / 2, 0, 0], across = [0, Math.PI / 2, 0], parts = [];
@@ -321,8 +377,11 @@ export function submarine() {
     part(new T.TorusGeometry(0.5, 0.05, 8, 32), dark, { at: [-3.35, 0, 0], turn: across }));
   for (let i = 0; i < 5; i++) parts.push(part(new T.BoxGeometry(0.05, 0.46, 0.15), pale, { at: [0, 0.24, 0], turn: [0, 0.6, 0] })
     .applyMatrix4(new T.Matrix4().makeRotationX(i * 1.2566)).translate(-3.35, 0, 0));
-  for (let i = 0; i < 14; i++) parts.push(part(cylinder(0.011, 0.011, 0.32, 5), pale, { at: [-1.9 + i * 0.3, 0.93, 0.28] }));
-  parts.push(part(cylinder(0.011, 0.011, 3.9, 5), pale, { at: [0.05, 1.09, 0.28], turn: [0, 0, Math.PI / 2] }));
+  for (const s of [-1, 1]) for (const [from, to] of [[-1.86, 0.07], [0.83, 2.16]]) {   // Reling: gebogen wie das Deck, vorn und hinten geht sie bis zum Blech hinunter
+    const line = Array.from({ length: 17 }, (_, i) => { const x = from + (to - from) * i / 16; return new T.Vector3(x, handrail(x), s * 0.265); }), foot = (x) => new T.Vector3(x, handrail(x) - 0.31, s * 0.265);
+    if (from < 0) line.unshift(foot(from)); else line.push(foot(to));
+    parts.push(tube(line, 0.012, 0.012, pale, pale, 7, 40)); for (let i = 1; i < 6; i++) { const x = from + (to - from) * i / 6; parts.push(part(cylinder(0.010, 0.010, 0.31, 6), pale, { at: [x, handrail(x) - 0.155, s * 0.265] })); }
+  }
   return T.mergeGeometries(parts);
 }
 /** Fassung eines Bullauges mit acht Schrauben, dahinter eine dunkle Laibung. s: +1 oder -1, die Seite des Rumpfs */

@@ -135,7 +135,7 @@ if (process.env.PLAN) fs.writeFileSync(process.env.PLAN, JSON.stringify(found.pl
 const MEANT = [/^Eckpfosten <> Feld$/, /^Gerät 12\/0 <> Feld$/,                         // die Pfosten stehen am Feld, das Kabel läuft darunter
   /^Schlot .* <> Schlot/, /^Gerät (\d+)\/\d <> Gerät \1\/\d$/,                        // die Schlote sind verwachsen, jede Stufe baut auf der vorigen auf
   /^(Meridian \d|Gerät 12\/0|Hof \d+ \w+) <> Hof \d+ lead|^Hof \d+ lead.* <> Hof \d+ saddles/,   // die Leitung kommt aus dem Rumpf und geht in den Kasten
-  /^(Meridian \d|Hof \d+ (hatchOpen|chain|crust|patches)).* <> Hof \d+ (lights|lampions)/,   // Ketten und Seile hängen am selben Turm
+  /^(Meridian \d|Hof \d+ (coaming|chain|crust|patches)).* <> Hof \d+ (lights|lampions)/,   // Ketten und Seile hängen am selben Turm
   /^Tier (Halme|Seepferdchen) <> Tier (Halme|Seepferdchen)$/,   // sie halten sich fest
   /^Hof \d+ (site|hoist|marks).* <> (Station|Hof \d+ (site|hoist|marks).*)$/, /^Wahrzeichen .* <> Gras/];                             // auf dem Bauplatz steht am Ende die Station, dann sind Kran und Markierungen weg, um alte Wracks wächst Gras
 const seen = new Map();
@@ -179,7 +179,7 @@ const swum = await ev(`(async () => {
       env.travellers.forEach((t, i) => (t.whale ? bent('Wal', t.whale) : mesh('Rochen ' + i, t.mesh)));
       env.jellyList.forEach((j, i) => { if (j.g.visible) mesh('Qualle ' + i, j.g.children[0]); });
       if (R.home.group.visible) mesh('Schildkröte', R.home.group);
-      const pod = R.kinds.at(-1); if (pod.mesh.visible) for (let i = 0; i < pod.count; i++) { pod.mesh.getMatrixAt(i, m4); if (m4.elements[0] > 0.3 || Math.abs(m4.elements[2]) > 0.3) check('Delfin ' + i, m4, shape(pod.mesh.geometry)); }
+      const pod = R.kinds.at(-1); if (pod.mesh.visible) for (let i = 0; i < pod.count; i++) { pod.mesh.getMatrixAt(i, m4); if (Math.hypot(m4.elements[0], m4.elements[1], m4.elements[2]) > 0.3) check('Delfin ' + i, m4, shape(pod.mesh.geometry)); }
     }
   }
   return { seen: [...seen], hits: [...hits].sort((a, b) => b[1].n - a[1].n).map(([k, o]) => k + ': ' + o.n + ' mal bei ' + o.at.join(' ') + ', Abschnitt ' + [...o.chapters].join(' ')), jumps: Object.fromEntries([...jumps].map(([k, d]) => [k, +(d / 0.35).toFixed(2)])) };

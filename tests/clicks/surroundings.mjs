@@ -69,7 +69,7 @@ await ev(`window.S.wonders.fixed = null; window.drawing = false`);
 
 // --- Die großen Momente laufen an und hören von selbst wieder auf. Bei „Weniger Bewegung“ kommen sie nicht
 for (const name of ['whale', 'swarm', 'eruption', 'plankton']) {
-  const seen = await ev(`(() => { const W = window.S.wonders; W.play('${name}'); const step = (n) => { for (let i = 0; i < n; i++) W.update(0.1, i, 1, true, false); }; step(110); const mid = [W.name, W.whale.visible, W.shoal.visible, W.rain.visible, W.power > 0.9]; step(430); return { mid, end: W.name }; })()`);
+  const seen = await ev(`(() => { const W = window.S.wonders; W.play('${name}'); const step = (n) => { for (let i = 0; i < n; i++) W.update(0.1, i, 1, true, false); }; step(${name === 'plankton' ? 350 : 110}); const mid = [W.name, W.whale.visible, W.shoal.visible, W.rain.visible, W.power > 0.9]; step(${name === 'plankton' ? 900 : 430}); return { mid, end: W.name }; })()`);
   T(`Großer Moment: ${name}`, seen.mid[0] === name && seen.mid[4] && seen.mid[1] === (name === 'whale') && seen.mid[2] === (name === 'swarm') && seen.mid[3] === (name === 'plankton') && seen.end === null, seen);
 }
 T('Weniger Bewegung lässt sie weg', await ev(`(() => { const W = window.S.wonders; W.play('whale'); W.update(0.1, 1, 1, true, true); W.wait = 0; W.update(0.1, 1, 1, true, true); return W.name === null && !W.whale.visible; })()`));

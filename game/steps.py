@@ -3,7 +3,7 @@
 BEFORE: Schlüssel einer Kauf-Mission -> Missionen direkt davor. Danach fehlt für den Kauf nur noch das Hauptprogramm
 oder der Einkaufszettel. Aufbau siehe mission.py, die Lösungen stehen in solutions.py.
 """
-from .mission import CRYSTALS, DRILLS, FUNCTIONS_2, MARKET, MUSSELS, NESTED, SIGNALS, SONAR, WORKSHOP, Mission, P
+from .mission import CRYSTALS, DRILLS, FUNCTIONS_2, MARKET, MUSSELS, NESTED, SHOPPING, SIGNALS, SONAR, WORKSHOP, Mission, P
 from .solutions import NOTES, SOLUTIONS
 
 ONE_MORE = P(
@@ -91,27 +91,58 @@ BEFORE = {
              CRYSTALS, names=("CRYSTAL",), looped=("build", "tune"), forms=("go", "own", "nested")),
     ],
     "fleet": [
-        step("part_get",
-             ("Ein Befehl, der alles besorgt", "One command that gets everything"),
-             ("Dein großes Programm bekommt ein neues Herz: einen Befehl, der einen Rohstoff und eine Menge bekommt und arbeitet, bis genug davon "
-              "da ist. Fehlt ihm dafür etwas anderes, holt er das zuerst. Lass ihn 300 Kristalle mehr besorgen, als du gerade hast.",
-              "Your big program gets a new heart: a command that takes a resource and an amount and works until there is enough of it. If it needs "
-              "something else for that, it gets that first. Let it get 300 more crystals than you have right now."),
-             [("Erweitere deinen Befehl aus „Sammle, bis es reicht“: In der Schleife fragst du mit if und elif, welcher Rohstoff es ist, und rufst den passenden Baustein auf.",
-               "Extend your command from “Gather until there is enough”: inside the loop, use if and elif to ask which resource it is, and call the right part."),
-              ("Vor dem Erz besorgt er sich selbst 100 Knollen, vor den Kristallen Knollen und Erz, vor den Daten Kristalle und Erz.",
-               "Before ore it gets itself 100 nodules, before crystals nodules and ore, before data crystals and ore."),
-              ("Zum Ausprobieren reicht eine Zeile: Als Menge nimmst du die Zahl deiner Kristalle plus 300.", "One line is enough to try it out: as the amount, take the number of your crystals plus 300.")],
-             [P("", ("Er bittet sich selbst um Hilfe", "It asks itself for help"),
-                ("Aus deinem kleinen Befehl zum Besorgen wird das Herzstück. Er weiß, wo man was bekommt, und bittet sich selbst um alles, was er dafür braucht.",
-                 "Your small command for getting things becomes the heart of it all. It knows where to get what, and asks itself for everything it needs for that."),
+        step("get_ore",
+             ("Ein Befehl, der sich selbst schickt", "A command that sends itself"),
+             ("Wer Erz will, braucht Knollen für die Bohrer. Bring deinem Befehl zum Besorgen beides bei: Er bekommt einen Rohstoff und eine Menge. Ist Erz gefragt, holt er zuerst sich selbst 100 Knollen. "
+              "Lass ihn 50 Erz mehr besorgen, als du gerade hast.",
+              "If you want ore, you need nodules for the drills. Teach your command for getting things both: it takes a resource and an amount. If ore is wanted, it first gets itself 100 nodules. "
+              "Let it get 50 more ore than you have right now."),
+             [("Nimm aus deinem großen Programm die Bausteine für Knollen und Erz mit. Neu ist nur der Befehl get() darunter.", "Take the parts for nodules and ore from your big program. Only the command get() below them is new."),
+              ("Die Schleife kennst du aus „Sammle, bis es reicht“. Darin fragst du mit if, ob Knollen gefragt sind, und mit elif, ob es Erz ist.",
+               "You know the loop from “Gather until there is enough”. Inside it, use if to ask whether nodules are wanted, and elif whether it is ore."),
+              ("Beim Erz stehen zwei Zeilen: get(Item.NODULE, 100) und danach mine().", "For ore there are two lines: get(Item.NODULE, 100) and then mine().")],
+             [P("", ("Erst das eine, dann das andere", "First one thing, then the other"),
+                ("Beim Countdown hat sich dein Befehl mit einer kleineren Zahl aufgerufen. Hier ruft er sich mit einem anderen Rohstoff auf. Danach macht er dort weiter, wo er war.",
+                 "In the countdown your command called itself with a smaller number. Here it calls itself with a different resource. After that it carries on where it was."),
                 ("def ‹besorgen›(‹was›, ‹wie viel›):\n    while ‹noch nicht genug›:\n        if ‹was› == Item.‹EINS›:\n            ‹so bekommt man es›\n        elif ‹was› == Item.‹ZWEI›:\n            ‹besorgen›(Item.‹EINS›, ‹Vorrat dafür›)\n            ‹so bekommt man es›",
                  "def ‹get›(‹what›, ‹how much›):\n    while ‹not enough yet›:\n        if ‹what› == Item.‹ONE›:\n            ‹how to get it›\n        elif ‹what› == Item.‹TWO›:\n            ‹get›(Item.‹ONE›, ‹stock needed for it›)\n            ‹how to get it›"),
+                ("Es hört sicher auf: Für Knollen braucht er nichts weiter, da fragt er sich nicht noch einmal selbst.", "It is sure to end: nodules need nothing else, so there it does not ask itself again."),
+                ("Brot? Dafür brauche ich Mehl. Also erst Mehl besorgen, dann backen.", "Bread? I need flour for that. So get flour first, then bake."))],
+             FUNCTIONS_2, names=("count",), looped=("build", "collect"), forms=("parameter", "elif", "recursion")),
+        step("part_get",
+             ("Ein Befehl, der alles besorgt", "One command that gets everything"),
+             ("Dein Befehl zum Besorgen wird das Herz des großen Programms. Knollen und Erz kann er schon. Jetzt lernt er auch Kristalle und Daten. "
+              "Lass ihn 300 Kristalle mehr besorgen, als du gerade hast.",
+              "Your command for getting things becomes the heart of the big program. It already knows nodules and ore. Now it learns crystals and data, "
+              "too. Let it get 300 more crystals than you have right now."),
+             [("Nimm get() aus der letzten Mission. Es kommen nur zwei Fälle mit elif dazu, einer für Kristalle und einer für Daten.",
+               "Take get() from the last mission. Only two cases with elif are added, one for crystals and one for data."),
+              ("Vor den Kristallen besorgt er sich 250 Knollen und 500 Erz, vor den Daten 600 Kristalle und 800 Erz. Danach kommt jeweils dein Baustein dafür.",
+               "Before crystals it gets itself 250 nodules and 500 ore, before data 600 crystals and 800 ore. After that comes your part for it."),
+              ("Zum Ausprobieren reicht eine Zeile: Als Menge nimmst du die Zahl deiner Kristalle plus 300.", "One line is enough to try it out: as the amount, take the number of your crystals plus 300.")],
+             [P("", ("Noch zwei Rohstoffe", "Two more resources"),
+                ("Wer Daten will, braucht Kristalle. Wer Kristalle will, braucht Erz. Wer Erz will, braucht Knollen. Dein Befehl geht diese Kette von selbst zurück, bis er anfangen kann.",
+                 "Data needs crystals. Crystals need ore. Ore needs nodules. Your command follows this chain back by itself until it can start."),
+                ("if ‹was› == Item.‹EINS›:\n    ‹so bekommt man es›\nelif ‹was› == Item.‹DREI›:\n    ‹besorgen›(Item.‹EINS›, ‹Vorrat dafür›)\n    ‹besorgen›(Item.‹ZWEI›, ‹Vorrat dafür›)\n    ‹so bekommt man es›",
+                 "if ‹what› == Item.‹ONE›:\n    ‹how to get it›\nelif ‹what› == Item.‹THREE›:\n    ‹get›(Item.‹ONE›, ‹stock needed for it›)\n    ‹get›(Item.‹TWO›, ‹stock needed for it›)\n    ‹how to get it›"),
                 ("Die Befehle für Knollen, Erz, Kristalle und Daten hast du schon. Neu ist nur, dass einer davon jetzt den Überblick behält.",
                  "You already have the commands for nodules, ore, crystals and data. The only new thing is that one of them now keeps track."),
-                ("Brot? Dafür brauche ich Mehl. Also erst Mehl besorgen, dann backen.", "Bread? I need flour for that. So get flour first, then "
-                                                                                          "bake."))],
+                ("Kuchen braucht Brotkrumen, Brot braucht Mehl, Mehl braucht Korn. Also zuerst in die Mühle.", "Cake needs breadcrumbs, bread needs flour, flour needs grain. So first to the mill."))],
              FUNCTIONS_2, names=("count",), looped=("build", "tune", "collect"), forms=("parameter", "elif", "recursion")),
+        step("part_costs",
+             ("Alles, was auf dem Preisschild steht", "Everything on the price tag"),
+             ("Was kostet die Flotte? Dein Programm soll selbst nachschlagen und jeden Rohstoff von diesem Preisschild besorgen. Gekauft wird erst in der nächsten Mission.",
+              "What does the fleet cost? Your program should look it up itself and get every resource on that price tag. Buying comes in the next mission."),
+             [("Das große Programm bleibt, wie es ist. Nur die letzte Zeile zum Ausprobieren wird durch zwei neue ersetzt.", "The big program stays as it is. Only the last line for trying it out is replaced by two new ones."),
+              ("get_cost(Upgrade.FLEET) gibt dir eine Tabelle. Mit for, zwei Namen und .items() gehst du Rohstoff und Menge durch.", "get_cost(Upgrade.FLEET) gives you a table. With for, two names and .items() you go through resource and amount."),
+              ("In der Schleife steht eine einzige Zeile: dein get() mit genau diesen beiden Namen.", "Inside the loop there is a single line: your get() with exactly those two names.")],
+             [P("", ("Das Programm liest das Preisschild", "The program reads the price tag"),
+                ("Bisher hast du selbst hingeschrieben, was fehlt. Die Kosten kann dein Programm aber auch nachschlagen. Dann passt es für jedes Upgrade.",
+                 "So far you wrote down yourself what is missing. But your program can also look up the cost. Then it fits every upgrade."),
+                ("for ‹rohstoff›, ‹menge› in get_cost(‹Upgrade›).items():\n    ‹besorgen›(‹rohstoff›, ‹menge›)", "for ‹resource›, ‹amount› in get_cost(‹upgrade›).items():\n    ‹get›(‹resource›, ‹amount›)"),
+                ("Das dauert eine Weile, es ist viel. Stell die Zeit ruhig schneller oder sieh der Drohne zu.", "This takes a while, it is a lot. Feel free to speed up time or watch the drone."),
+                ("Ein Einkaufszettel, und du gehst ihn Zeile für Zeile ab.", "A shopping list, and you go through it line by line."))],
+             SHOPPING, names=("get_cost",), forms=("pairs",)),
     ],
     "radio_3": [
         step("part_cipher",

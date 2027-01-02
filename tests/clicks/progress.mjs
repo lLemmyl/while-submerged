@@ -68,7 +68,8 @@ await type('while True:\n    wait(3)\n    collect()');
 await click('#run');
 await sleep(6000);
 await until(async () => (await api('progress')).minutes.length >= 4, 60000);   // auf langsamen Rechnern dauert das
-await clear();   // die Mission ist damit auch geschafft
+let still = 0;   // die Mission ist damit auch geschafft, die nächste Erklärung kommt manchmal erst ein paar Sekunden später
+await until(async () => { still = await ev(`Boolean(document.querySelector('dialog[open]'))`) ? 0 : still + 1; await clear(); return still > (process.env.NO_GPU ? 12 : 5); }, 25000, 300);
 await click('#open-menu');
 await click('#open-progress');
 await opened('#progress');

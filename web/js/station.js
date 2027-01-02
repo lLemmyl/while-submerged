@@ -1,9 +1,13 @@
 // Die Tiefseestation, das große Ziel des Spiels: Adas Entwurf mit Garten, Labor und Werft. Was sie zeigt, muss zum Text am
 // Ende von Kapitel 2 passen (game/story.py) und zur Zeichnung an der Tafel neben der Meridian (plan() unten).
 import * as T from '../vendor/three.js';
+import { garden, grown, SHEET, sprout, twigs } from './garden.js';
 import { cylinder, part, random, strut, toyDrone, weld } from './models.js';
 import { tube } from './nature.js';
-import { seaMaterial, uniforms } from './shaders.js';
+import { named } from './polish.js';
+import { furnished, PANE, PANE_HEAD, QUARTERS, quarters } from './quarters.js';
+import { furnish, INSIDE, inside } from './salons.js';
+import { bulbs, GEAR, rich, seaMaterial, TIMBER, uniforms } from './shaders.js';
 
 const V = (x, y, z) => new T.Vector3(x, y, z), TAU = Math.PI * 2, flat = [Math.PI / 2, 0, 0], smooth = T.MathUtils.smoothstep, clamp = T.MathUtils.clamp;
 const cream = '#ddd2b4', roof = '#5c7470', shade = '#9fa79f', dark = '#27343c', steel = '#8f9ea4', brass = '#cf9038', orange = '#e07a24', soil = '#3a2a1c', wood = '#8a6238';
@@ -27,7 +31,11 @@ function porthole(out, module, a, y, r, order, seed) {
 }
 
 /** Ein gebogenes Blatt entlang +z, in der Mitte am breitesten */
-function leaf(length, width, bend, low, high) {
+let fine = false;   // Stufe „Tiefsee“: runde Blätter mit welligem Rand, dazu aLeaf = Platz quer und längs im Blatt und was es ist
+const LEAVES = { plain: 0, fern: 1, corn: 2, petal: 3, tomato: 4 }, OTHERS = { stem: 5, fruit: 6, cob: 7, bark: 8 };
+const mark = (g, what) => { g.userData.what = OTHERS[what]; return g; }, berry = (r) => new T.SphereGeometry(r, ...(fine ? [26, 18] : [9, 7]));
+function leaf(length, width, bend, low, high, what = 'plain') {
+  if (fine) return fineLeaf(length, width, bend, low, high, LEAVES[what]);
   const g = new T.PlaneGeometry(1, 1, 2, 4), p = g.attributes.position, c = [], a = new T.Color(low), b = new T.Color(high), m = new T.Color();
   for (let i = 0; i < p.count; i++) {
     const t = p.getY(i) + 0.5, e = p.getX(i) * 2, w = width * Math.sin(Math.min(1, t * 1.05 + 0.10) * Math.PI) ** 0.75;
@@ -39,29 +47,83 @@ function leaf(length, width, bend, low, high) {
   g.deleteAttribute('uv');
   return g.toNonIndexed();
 }
+let nth = 0;
+function fineLeaf(length, width, bend, low, high, what) {
+  const g = new T.PlaneGeometry(1, 1, 8, 18), p = g.attributes.position, c = [], at = [], a = new T.Color(low), b = new T.Color(high), m = new T.Color(), s = ++nth * 1.7, wild = (k) => 0.5 + 0.5 * Math.sin(s * k);
+  const turn = (wild(3.1) - 0.5) * 0.5, wave = what === 3 ? 0.10 : 0.16, folds = 5 + 4 * wild(5.3), arc = bend * (0.85 + 0.4 * wild(7.7)), dry = wild(9.1) ** 6;
+  for (let i = 0; i < p.count; i++) {
+    const t = p.getY(i) + 0.5, e = p.getX(i) * 2, side = Math.abs(e);
+    let w = width * Math.sin(Math.min(1, t * (what === 2 ? 0.98 : 1.03) + (what === 3 ? 0.16 : 0.05)) * Math.PI) ** (what === 2 ? 0.55 : 0.8);
+    if (what === 4) w *= 0.72 + 0.42 * Math.abs(Math.sin(t * Math.PI * 2.6 + 0.4));   // Tomate: gelappt
+    const ripple = Math.sin(t * folds * 2.2 + s + (e > 0 ? 1.3 : 0)) * side * side * w * wave * 1.6, x = e * w * 0.5, y = Math.sin(t * arc) / Math.max(0.01, arc) * length * 0.9, z = (1 - Math.cos(t * arc)) / Math.max(0.01, arc) * length * 0.9, lift = side * w * 0.20 - side * side * w * 0.10 + ripple;
+    p.setXYZ(i, x * Math.cos(turn * t) + lift * Math.sin(turn * t), y + lift, z - x * Math.sin(turn * t)); at.push(e, t, what + 0.98 * wild(2.3) * 0.5);
+    m.lerpColors(a, b, 0.25 + t * 0.5 + 0.2 * side).lerp(new T.Color(what === 3 ? '#fff4ea' : '#b58a35'), what === 3 ? 0 : dry * 0.6 * Math.max(0, t * 1.4 + side * 0.4 - 0.7)).toArray(c, i * 3);
+  }
+  g.computeVertexNormals(); g.setAttribute('color', new T.Float32BufferAttribute(c, 3)); g.setAttribute('aLeaf', new T.Float32BufferAttribute(at, 3)); g.deleteAttribute('uv');
+  return g.toNonIndexed();
+}
+/** Eine Frucht am Stiel, oben mit Kelch */
+const hung = (at, r, color, drop) => [mark(part(berry(r), color, { at: [at.x, at.y - drop - r, at.z], scale: [1, 0.93, 1] }), 'fruit'), tube([V(at.x, at.y, at.z), V(at.x + 0.004, at.y - drop * 0.5, at.z), V(at.x, at.y - drop - r * 0.10, at.z)], 0.0030, 0.0036, '#4a6a26', '#5d7a2c', 6, 5),
+  ...around(5, (s, c, a) => [leaf(r * 0.95, r * 0.42, 1.7, '#35591c', '#5d7a2c').rotateX(1.25).rotateY(a).translate(at.x, at.y - drop - r * 0.12, at.z)])];
+/** Abfotografierte Pflanzen, siehe garden.js. Tomaten ranken am Stab */
+const SPROUTS = { salad: ['salad1', 'salad2', 'salad3', 'salad2'], fern: ['fern1', 'fern3', 'fern2', 'fern4'], tomato: ['tomato1', 'tomato2', 'tomato3'], '#e85a8a': ['pink1', 'pink2', 'pink3'], '#8a6ae0': ['purple1', 'purple2', 'purple3'], '#e8a03a': ['orange1', 'orange3', 'orange2'] };
+/** Feines Beet: krümelige Erde, Rand aus einzelnen Brettern, Dielen auf dem Weg. Bilder 11 und 12 in garden.webp */
+function soiled(y) {
+  const quads = (rows, sheet) => {   // Gitter aus [x, y, z, u, v]
+    const position = [], at = []; for (let i = 0; i + 1 < rows.length; i++) for (let j = 0; j + 1 < rows[i].length; j++) for (const [a, b] of [[0, 0], [1, 0], [0, 1], [0, 1], [1, 0], [1, 1]]) { const v = rows[i + a][j + b]; position.push(v[0], v[1], v[2]); at.push(v[3], v[4], SHEET + sheet + 0.25); }
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(position, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(new Float32Array(position.length), 3)); g.setAttribute('color', new T.Float32BufferAttribute(new Float32Array(position.length).fill(1), 3)); g.setAttribute('aLeaf', new T.Float32BufferAttribute(at, 3)); return g; };
+  const smooth_ = (g) => { const w = weld(g.deleteAttribute('normal')); w.computeVertexNormals(); return w.toNonIndexed(); }, flat_ = (g) => { g.computeVertexNormals(); return g; };
+  const lump = (x, z) => 0.5 * Math.sin(x * 23 + 3 * Math.sin(z * 9)) * Math.sin(z * 27 + 2 * Math.sin(x * 11)) + 0.32 * Math.sin(x * 61 + z * 17) * Math.sin(z * 57 - x * 23) + 0.18 * Math.sin(x * 131 - z * 71) * Math.sin(z * 149 + x * 37);
+  const annulus = (from, to, rings, sides, make, sheet, size) => quads(Array.from({ length: sides + 1 }, (_, i) => Array.from({ length: rings + 1 }, (_, j) => { const a = (i % sides) / sides * TAU, r = from + (to - from) * j / rings, x = Math.sin(a) * r, z = Math.cos(a) * r; return [x, y + make(x, z, (r - from) / (to - from)), z, x / size, z / size]; })), sheet);
+  const heap = (h) => (x, z, t) => h + 0.012 * Math.sin(t * Math.PI) ** 0.5 + 0.011 * lump(x, z), out = [smooth_(annulus(0.75, 1.04, 16, 220, heap(0.106), 11, 0.62)), smooth_(annulus(0.0, 0.28, 12, 72, heap(0.150), 11, 0.62)), flat_(annulus(0.31, 0.71, 1, 96, () => 0.0085, 12, 0.62)), flat_(annulus(1.08, 1.185, 1, 120, () => 0.0085, 12, 0.62))];
+  const wall = (r, high, n, side) => { for (let i = 0; i < n; i++) {   // Bretter hochkant im Kreis, jedes etwas anders
+    const a = i / n * TAU, wide = TAU * r / n * 0.485, w = (k) => 0.5 + 0.5 * Math.sin(i * k + r * 9), h = high + 0.007 * (w(2.7) - 0.5), lean = 0.004 * (w(4.1) - 0.5), v = (Math.floor(w(7.3) * 12.99) + 0.06) / 13, s = Math.sin(a), c = Math.cos(a), u = w(5.9);
+    const at = (x, d, up) => [s * (r + d) + c * x, y + up, c * (r + d) - s * x], row = [[0.004, 0], [0.010 + lean, 0.003], [0.010 + lean, h - 0.004], [0.006 + lean, h], [-0.006 + lean, h], [-0.010 + lean, h - 0.004], [-0.010, 0.003]].map(([d, up], k) => [d * side, up, u + k * 0.03 + up * 1.6]);
+    for (const rows of [[-wide, wide].map((x, e) => row.map(([d, up, uu]) => [...at(x, d, up), uu, v + e * 0.066]))]) out.push(flat_(quads(side > 0 ? rows : rows.toReversed(), 12)));
+    for (const e of [-1, 1]) { const face = [[0.010 + lean, 0.003], [0.010 + lean, h - 0.004], [0.006 + lean, h]].map(([d, up]) => [[...at(wide * e, d * side, up), u + up * 1.6, v], [...at(wide * e, -d * side, up), u + up * 1.6, v + 0.02]]); out.push(flat_(quads(e * side > 0 ? face : face.toReversed(), 12))); } } };
+  wall(1.10, 0.136, 62, 1); wall(1.035, 0.134, 58, -1); wall(0.765, 0.134, 44, 1); wall(0.70, 0.136, 40, -1); wall(0.315, 0.176, 20, 1); wall(0.275, 0.174, 17, -1);
+  return out;
+}
+let row = 0;
+function scanned(kind, rnd) {
+  const list = SPROUTS[kind], n = ++row, one = (i, x, z, size) => sprout(list[(n + i) % list.length]).scale(size, size, size).rotateY(rnd() * TAU).translate(x, 0, z);
+  if (kind === 'salad') return [one(0, 0, 0, 0.92), one(1, 0.10, 0.09, 0.55), sprout('low2').scale(0.6, 0.6, 0.6).rotateY(n).translate(-0.12, 0, 0.09)];
+  if (kind === 'fern') return [one(0, 0, 0, 0.95), sprout('low2').scale(0.7, 0.7, 0.7).rotateY(n).translate(0.10, 0, 0.10)];
+  if (kind !== 'tomato') return [one(0, 0, 0, 1), one(1, 0.09, 0.07, 0.85), one(2, -0.09, 0.06, 0.8), one(3, 0.01, -0.10, 0.8)];
+  const p = [];
+  for (let k = 0; k < 3; k++) {
+    const x = Math.cos(k * 2.1) * 0.075, z = Math.sin(k * 2.1) * 0.075, g = one(k, 0, 0, 1);
+    p.push(tube([V(x + 0.012, -0.01, z), V(x + 0.012, 0.31, z), V(x + 0.012, 0.62, z)], 0.0042, 0.0036, '#7a6238', '#8f7646', 8, 7));
+    for (const at of twigs(g, 3, 0.12, 0.42)) { const s = 0.021 + 0.006 * rnd(); p.push(...hung(at.multiply(V(0.55, 1, 0.55)), s, rnd() < 0.72 ? '#c9260f' : rnd() < 0.5 ? '#d9781e' : '#7d9a34', 0.018).map((q) => q.translate(x, 0, z))); }
+    p.push(g.translate(x, 0, z));
+  }
+  return p;
+}
 /** Pflanzen für den Garten. Jede ist erkennbar etwas: Salat, Farn, Tomate, Mais, Blume */
 function plant(kind, rnd) {
-  const p = [], blades = (n, length, width, bend, lean, low, high, y = 0) => { for (let i = 0; i < n; i++) p.push(leaf(length * (0.8 + rnd() * 0.4), width, bend, low, high).rotateX(lean * (0.6 + 0.8 * i / n)).rotateY(i * 2.39996 + rnd() * 0.4).translate(0, y, 0)); };
+  if (fine && grown() && kind !== 'corn') return scanned(kind, rnd);
+  const p = [], blades = (n, length, width, bend, lean, low, high, y = 0) => { for (let i = 0; i < n; i++) p.push(leaf(length * (0.8 + rnd() * 0.4), width, bend, low, high, kind === 'fern' ? 'fern' : 'plain').rotateX(lean * (0.6 + 0.8 * i / n)).rotateY(i * 2.39996 + rnd() * 0.4).translate(0, y, 0)); };
   if (kind === 'salad') blades(16, 0.17, 0.12, 1.5, 0.75, '#2f6a1c', '#9fd04a');
   else if (kind === 'fern') blades(13, 0.42, 0.075, 1.9, 0.5, '#1d5a26', '#5fb04a');
-  else if (kind === 'corn') { p.push(tube([V(0, 0, 0), V(0.01, 0.3, 0), V(0, 0.62, 0)], 0.016, 0.008, '#4a7a2a', '#8fb04a', 5, 4)); for (let i = 0; i < 9; i++) p.push(leaf(0.34, 0.05, 1.8, '#2f6f22', '#8fc04a').rotateX(0.45).rotateY(i * 2.6).translate(0, 0.08 + i * 0.058, 0)); p.push(part(new T.CapsuleGeometry(0.024, 0.07, 3, 7), '#f0c23c', { at: [0.035, 0.36, 0.01], turn: [0, 0, -0.35] })); }
+  else if (kind === 'corn') { p.push(tube([V(0, 0, 0), V(0.01, 0.3, 0), V(0, 0.62, 0)], 0.016, 0.008, '#4a7a2a', '#8fb04a', 5, 4)); for (let i = 0; i < 9; i++) p.push(leaf(0.34, 0.05, 1.8, '#2f6f22', '#8fc04a', 'corn').rotateX(0.45).rotateY(i * 2.6).translate(0, 0.08 + i * 0.058, 0)); p.push(mark(part(new T.CapsuleGeometry(0.024, 0.07, ...(fine ? [12, 28] : [3, 7])), '#f0c23c', { at: [0.035, 0.36, 0.01], turn: [0, 0, -0.35] }), 'cob')); }
   else if (kind === 'tomato') {
-    for (let k = 0; k < 3; k++) { const a = k * 2.1, x = Math.cos(a) * 0.06, z = Math.sin(a) * 0.06, h = 0.44 + rnd() * 0.12; p.push(tube([V(x * 0.4, 0, z * 0.4), V(x, h * 0.5, z), V(x * 0.7, h, z * 0.7)], 0.011, 0.006, '#4a7a2a', '#6fa03a', 5, 4)); for (let i = 0; i < 8; i++) p.push(leaf(0.13, 0.075, 1.2, '#24591f', '#6fae3a').rotateX(0.9).rotateY(i * 2.4 + k).translate(x, 0.06 + i * h / 8.5, z)); }
-    for (let i = 0; i < 7; i++) { const a = i * 2.4 + 0.5; p.push(part(new T.SphereGeometry(0.029, 9, 7), i % 4 ? '#d8301c' : '#e8902a', { at: [Math.cos(a) * 0.105, 0.10 + i * 0.052, Math.sin(a) * 0.105] })); }
+    for (let k = 0; k < 3; k++) { const a = k * 2.1, x = Math.cos(a) * 0.06, z = Math.sin(a) * 0.06, h = 0.44 + rnd() * 0.12; p.push(tube([V(x * 0.4, 0, z * 0.4), V(x, h * 0.5, z), V(x * 0.7, h, z * 0.7)], 0.011, 0.006, '#4a7a2a', '#6fa03a', 5, 4)); for (let i = 0; i < 8; i++) p.push(leaf(0.13, 0.075, 1.2, '#24591f', '#6fae3a', 'tomato').rotateX(0.9).rotateY(i * 2.4 + k).translate(x, 0.06 + i * h / 8.5, z)); }
+    for (let i = 0; i < 7; i++) { const a = i * 2.4 + 0.5; p.push(mark(part(berry(0.029), i % 4 ? '#d8301c' : '#e8902a', { at: [Math.cos(a) * 0.105, 0.10 + i * 0.052, Math.sin(a) * 0.105] }), 'fruit')); }
   } else {   // Blume
     blades(6, 0.2, 0.06, 1.3, 0.8, '#2a6424', '#6fb04a');
-    for (let k = 0; k < 3; k++) { const a = k * 2.3, x = Math.cos(a) * 0.05, z = Math.sin(a) * 0.05, h = 0.3 + k * 0.07; p.push(tube([V(0, 0, 0), V(x, h * 0.6, z), V(x * 1.3, h, z * 1.3)], 0.008, 0.006, '#3f7a2a', '#6fa03a', 4, 4), part(new T.SphereGeometry(0.02, 8, 6), '#f3c23a', { at: [x * 1.3, h + 0.008, z * 1.3] })); for (let i = 0; i < 7; i++) p.push(leaf(0.07, 0.042, 0.6, kind, '#ffffff').rotateX(1.15).rotateY(i * TAU / 7).translate(x * 1.3, h, z * 1.3)); }
+    for (let k = 0; k < 3; k++) { const a = k * 2.3, x = Math.cos(a) * 0.05, z = Math.sin(a) * 0.05, h = 0.3 + k * 0.07; p.push(tube([V(0, 0, 0), V(x, h * 0.6, z), V(x * 1.3, h, z * 1.3)], 0.008, 0.006, '#3f7a2a', '#6fa03a', 4, 4), part(new T.SphereGeometry(0.02, 8, 6), '#f3c23a', { at: [x * 1.3, h + 0.008, z * 1.3] })); for (let i = 0; i < 7; i++) p.push(leaf(0.07, 0.042, 0.6, kind, '#ffffff', 'petal').rotateX(1.15).rotateY(i * TAU / 7).translate(x * 1.3, h, z * 1.3)); }
   }
   return p;
 }
 /** Ein kleiner Orangenbaum: Stamm, Äste und viele einzelne Blätter */
 function tree(rnd) {
-  const p = [tube([V(0, 0, 0), V(0.03, 0.18, 0.01), V(-0.01, 0.36, 0), V(0.02, 0.52, 0.01)], 0.045, 0.026, '#4a3423', '#7a5a3a', 8, 9)], tips = [];
-  for (let i = 0; i < 7; i++) { const a = i * 2.4, o = 0.20 + rnd() * 0.12, y = 0.60 + (i % 3) * 0.09, to = V(Math.cos(a) * o, y, Math.sin(a) * o); p.push(tube([V(0, 0.34 + i * 0.025, 0), V(to.x * 0.45, 0.48 + i * 0.02, to.z * 0.45), to], 0.018, 0.007, '#5a4028', '#7a5a3a', 5, 5)); tips.push(to); }
+  if (fine && grown()) { const g = sprout('tree'); return [g, ...twigs(g, 11, 0.50, 0.92).flatMap((at) => hung(at.multiplyScalar(0.96), 0.034, '#f08a1c', 0.035))]; }
+  const p = [tube([V(0, 0, 0), V(0.03, 0.18, 0.01), V(-0.01, 0.36, 0), V(0.02, 0.52, 0.01)], 0.045, 0.026, '#4a3423', '#7a5a3a', ...(fine ? [24, 24] : [8, 9]))].map((g) => mark(g, 'bark')), tips = [];
+  for (let i = 0; i < 7; i++) { const a = i * 2.4, o = 0.20 + rnd() * 0.12, y = 0.60 + (i % 3) * 0.09, to = V(Math.cos(a) * o, y, Math.sin(a) * o); p.push(mark(tube([V(0, 0.34 + i * 0.025, 0), V(to.x * 0.45, 0.48 + i * 0.02, to.z * 0.45), to], 0.018, 0.007, '#5a4028', '#7a5a3a', ...(fine ? [14, 12] : [5, 5])), 'bark')); tips.push(to); }
   tips.push(V(0.02, 0.84, 0));
   for (const [k, tip] of tips.entries()) {
     for (let i = 0; i < 64; i++) { const a = i * 2.39996 + k, u = 1 - 2 * (i + 0.5) / 64, q = Math.sqrt(1 - u * u), r = i % 3 ? 0.13 + 0.05 * rnd() : 0.07; p.push(leaf(0.125, 0.082, 0.9, '#1f5a22', i % 5 ? '#5fa838' : '#a8cc4a').rotateX(1.1 - u * 0.9).rotateY(Math.atan2(Math.cos(a), Math.sin(a))).translate(tip.x + Math.cos(a) * q * r, tip.y + u * r * 0.8, tip.z + Math.sin(a) * q * r)); }
-    if (k % 2 === 0) p.push(part(new T.SphereGeometry(0.034, 10, 8), '#f08a1c', { at: [tip.x * 1.55, tip.y - 0.10, tip.z * 1.55] }));
+    if (k % 2 === 0) p.push(mark(part(fine ? berry(0.034) : new T.SphereGeometry(0.034, 10, 8), '#f08a1c', { at: [tip.x * 1.55, tip.y - 0.10, tip.z * 1.55] }), 'fruit'));
   }
   return p;
 }
@@ -91,6 +153,9 @@ function drum(out, m, low, high) {
 /** Beine: Strebe, Kolben, Gelenk und Fußteller, der auf dem Boden steht, egal wie hoch der ist */
 function legs(out, m, n, from, ground) {
   const feet = around(n, (s, c) => { const R = m.r * 1.30, x = m.x + s * R, z = m.z + c * R; return [[x, ground(x, z) + 0.03, z, s, c]]; }, from);
+  // Tragrahmen: Ring und Querträger. Daran hängen die Beine, wenn sie am Seil herunterkommen, und darauf setzt der Raum auf
+  out.steel.push(ring(m.r * 0.975, 0.026, dark, [m.x, FLOOR - 0.06, m.z]), can(0.08, 0.15, 0.05, dark, [m.x, FLOOR - 0.19, m.z], [0, 0, 0], 14));
+  for (const [,,, s, c] of feet) { const at = (f, h) => [m.x + s * m.r * f, FLOOR + h, m.z + c * m.r * f]; out.steel.push(strut(at(0, -0.16), at(0.6, -0.16), 0.02, dark, 6), strut(at(0.6, -0.16), at(0.965, -0.078), 0.02, dark, 6)); }
   feet.forEach(([x, y, z, s, c], i) => {
     const hip = [m.x + s * m.r * 0.96, FLOOR + 0.02, m.z + c * m.r * 0.96], belly = [m.x + s * m.r * 0.62, FLOOR - 0.11, m.z + c * m.r * 0.62], knee = [x, y + 0.06, z], half = (a, b, t) => a.map((v, k) => v + (b[k] - v) * t);
     out.steel.push(strut(knee, hip, 0.052, dark, 9, 0.062), strut(knee, half(knee, belly, 0.55), 0.034, steel, 8), strut(half(knee, belly, 0.45), belly, 0.050, orange, 9),
@@ -166,6 +231,11 @@ function build(ground) {
       lathe([[1.09, 0.02], [1.09, 0.12], [1.06, 0.135], [1.03, 0.12], [1.03, 0.08]], wood, [0, y, 0]), lathe([[0.76, 0.08], [0.76, 0.12], [0.73, 0.135], [0.70, 0.12], [0.70, 0.02]], wood, [0, y, 0]), lathe([[1.04, 0.105], [0.75, 0.105]], soil, [0, y, 0]),
       lathe([[0.30, 0.0], [0.32, 0.16], [0.30, 0.175], [0.27, 0.16], [0.27, 0.12]], wood, [0, y, 0], 28), lathe([[0.28, 0.145], [0, 0.155]], soil, [0, y, 0], 20));
     out.leaf.push(...moved(tree(rnd), 0, y + 0.13, 0, 0.92, 0.4));
+    if (fine && grown()) {
+      out.leaf.push(...soiled(y));   // zwischen den großen Pflanzen wächst überall etwas
+      for (let i = 0; i < 46; i++) { const a = i * 2.39996, r = 0.80 + 0.21 * ((i * 0.618) % 1), s = 0.42 + 0.5 * ((i * 0.377) % 1); out.leaf.push(sprout(['low2', 'salad1', 'purple2', 'low1', 'salad3', 'purple3'][i % 6]).scale(s, s, s).rotateY(i).translate(Math.sin(a) * r, y + 0.108, Math.cos(a) * r)); }
+      for (let i = 0; i < 9; i++) { const a = i * 2.39996, r = 0.12 + 0.10 * ((i * 0.618) % 1), s = 0.40; out.leaf.push(sprout(['low2', 'purple2', 'salad1'][i % 3]).scale(s, s, s).rotateY(i).translate(Math.sin(a) * r, y + 0.150, Math.cos(a) * r)); }
+    }
     const beds = ['tomato', '#e85a8a', 'salad', 'corn', 'fern', 'salad', 'tomato', '#8a6ae0', 'corn', 'salad', 'fern', 'tomato', '#e8a03a', 'salad', 'corn', 'fern', 'salad', '#e85a8a'];
     beds.forEach((kind, i) => { const a = i / beds.length * TAU + 0.12, r = 0.82 + (i % 2) * 0.13; out.leaf.push(...under(moved(plant(kind, rnd), Math.sin(a) * r, y + 0.11, Math.cos(a) * r, 0.86 + rnd() * 0.25, rnd() * 6), GARDEN, y, 1.20, 1.10)); });
   });
@@ -260,7 +330,11 @@ function build(ground) {
   const kx = -1.15, kz = 1.55, ky = ground(kx, kz);
   piece('power', (out) => {   // Der Strom kommt aus Kristallen: ein Käfig hinter dem Gang, leuchtend gefüllt
     out.steel.push(can(0.25, 0.30, 0.12, dark, [kx, ky + 0.06, kz], [0, 0, 0], 22), can(0.25, 0.25, 0.05, orange, [kx, ky + 0.60, kz], [0, 0, 0], 22), can(0.10, 0.22, 0.07, dark, [kx, ky + 0.66, kz], [0, 0, 0], 18), ring(0.235, 0.010, brass, [kx, ky + 0.36, kz]), ...around(8, (s, c) => [strut([kx + s * 0.235, ky + 0.12, kz + c * 0.235], [kx + s * 0.235, ky + 0.58, kz + c * 0.235], 0.010, steel, 5)]));
-    for (let i = 0; i < 6; i++) { const a = i * 2.4, q = i ? 0.10 : 0, h = 0.36 - (i % 3) * 0.07; out.light.push([part(new T.CylinderGeometry(0.001, 0.045, h, 6), ['#58d8ee', '#8a6af0', '#58b8f0'][i % 3], { at: [kx + Math.cos(a) * q, ky + 0.12 + h / 2, kz + Math.sin(a) * q], turn: [Math.sin(a) * 0.25, a, Math.cos(a) * -0.25] }), 0]); }
+    for (let i = 0; i < 11; i++) {   // echte Kristallform: sechsseitige Säule, oben schief zugespitzt
+      const a = i * 2.4, q = i ? 0.075 + 0.05 * (i % 4) / 3 : 0, r = i < 6 ? 0.036 - (i % 3) * 0.005 : 0.016 + (i % 3) * 0.003, h = i < 6 ? 0.37 - (i % 3) * 0.07 : 0.13 + (i % 3) * 0.03, body = new T.CylinderGeometry(r * 0.90, r, h * 0.78, 6, 1, true).translate(0, h * 0.39, 0), tip = new T.ConeGeometry(r * 0.90, h * 0.22, 6, 1, true).translate(0, h * 0.89, 0), p = tip.attributes.position;
+      for (let k = 0; k < p.count; k++) if (p.getY(k) > h * 0.99) p.setX(k, r * 0.35);
+      for (const g of [body, tip]) out.light.push([part(g, ['#58d8ee', '#8a6af0', '#58b8f0'][i % 3], { at: [kx + Math.cos(a) * q, ky + 0.11, kz + Math.sin(a) * q], turn: [Math.sin(a) * (0.10 + 1.6 * q), a, Math.cos(a) * -(0.10 + 1.6 * q)] }), 0]);
+    }
   });
   piece('lines', (out) => {
     const pipe = (points, r = 0.026, color = '#4d5a60') => { const way = points.map(([x, up, z]) => V(x, ground(x, z) + up, z)); out.steel.push(tube(way, r, r, color, color, 7, points.length * 6, 1)); for (let i = 1; i < points.length - 1; i++) out.steel.push(ring(r + 0.008, 0.008, brass, way[i].toArray(), [0, Math.atan2(way[i + 1].x - way[i - 1].x, way[i + 1].z - way[i - 1].z), 0], 5)); };
@@ -275,7 +349,7 @@ function build(ground) {
   return pieces;
 }
 
-const LAND = { vertexHead: `attribute vec3 aStep; uniform float uLit; uniform vec4 uMove[${NAMES.length}], uHang[${NAMES.length}]; uniform vec3 uDry; varying vec3 vPart; varying float vOrder, vRoomDry;`, fragmentHead: 'uniform float uLit, uCrew; uniform vec3 uDry; uniform vec4 uWeld[2]; varying vec3 vPart; varying float vOrder, vRoomDry;',
+const LAND = { vertexHead: `attribute vec3 aStep; uniform float uLit; uniform vec4 uMove[${NAMES.length}], uHang[${NAMES.length}]; uniform vec3 uDry; varying vec3 vPart; varying float vOrder, vRoomDry;`, fragmentHead: 'uniform float uLit, uCrew, uGate; uniform vec3 uDry; uniform vec4 uWeld[2]; varying vec3 vPart; varying float vOrder, vRoomDry;',
   // Jedes Stück hängt an seinen Ballons: uMove verschiebt es, w = 0 heißt noch nicht da. uHang: Es pendelt um seine Mitte (x, z) und dreht sich (w), z: Neigung
   vertex: /* glsl */`vPart = position; vOrder = aStep.y; vRoomDry = aStep.z < 0.5 ? uDry.x : aStep.z < 1.5 ? uDry.y : uDry.z;
     { vec4 go = uMove[int(aStep.x + 0.5)], hang = uHang[int(aStep.x + 0.5)]; vec2 p = transformed.xz - hang.xy; float c = cos(hang.w), s = sin(hang.w);
@@ -285,17 +359,19 @@ export class Station {
   /** ground(x, z): Höhe des Bodens neben der Mitte der Station */
   constructor(ground) {
     this.group = new T.Group();
-    this.look = { uLit: { value: 1 }, uCrew: { value: 1 }, uDry: { value: V(1, 1, 1) }, uWeld: { value: [new T.Vector4(), new T.Vector4()] }, uMove: { value: NAMES.map(() => new T.Vector4(0, 0, 0, 1)) }, uHang: { value: NAMES.map((name) => new T.Vector4(PIECES[name][0], PIECES[name][1], 0, 0)) } };
+    this.look = { uGate: { value: 0 }, uGreen: { value: 1 }, uLit: { value: 1 }, uCrew: { value: 1 }, uDry: { value: V(1, 1, 1) }, uWeld: { value: [new T.Vector4(), new T.Vector4()] }, uMove: { value: NAMES.map(() => new T.Vector4(0, 0, 0, 1)) }, uHang: { value: NAMES.map((name) => new T.Vector4(PIECES[name][0], PIECES[name][1], 0, 0)) } };
     const all = { steel: [], glass: [], light: [], leaf: [] }, rooms = [];
     for (const [turn, out] of build(ground)) {
       const module = (x) => (x < -1.3 ? 1 : x > 1.4 ? 2 : 0), stamp = (g, order = 0) => { g = g.index ? g.toNonIndexed() : g; g.deleteAttribute('uv'); const n = g.attributes.position.count, data = new Float32Array(n * 3); for (let i = 0; i < n; i++) { data[i * 3] = turn; data[i * 3 + 1] = order; } g.setAttribute('aStep', new T.BufferAttribute(data, 3)); return g; };
+      this.stamp = stamp;
       for (const name of ['steel', 'glass', 'leaf']) all[name].push(...out[name].map((g) => stamp(g)));
       all.light.push(...out.light.map(([g, order]) => stamp(g, order)));
       rooms.push(...out.rooms.map((room) => ({ ...room, turn, module: module(room.at[0]) })));
     }
-    const sea = (material, extra) => seaMaterial(material, { ...LAND, uniforms: this.look, ...extra });
+    const sea = (material, extra) => seaMaterial(material, { ...LAND, ...(material.transparent ? {} : { silt: '0.12', skin: `if (vOrder > 1.5) ${TIMBER} else ${GEAR(0.8, 0.45)}` }), uniforms: this.look, ...extra });
     const centers = [GARDEN, LAB, DOCK].map(({ x, z, r }) => `vec3(${x.toFixed(3)}, ${z.toFixed(3)}, ${r.toFixed(3)})`);
     const hull = sea(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.35 }), { relief: true, caustics: '0.6', fragment: /* glsl */`
+      if (uGate > 0.5) { vec3 in_ = vPart - vec3(${(DOCK.x + Math.sin(DOCK.turn) * DOCK.r * 0.985).toFixed(4)}, 0.53, ${(DOCK.z + Math.cos(DOCK.turn) * DOCK.r * 0.985).toFixed(4)}); float deep_ = dot(in_.xz, vec2(${Math.sin(DOCK.turn).toFixed(4)}, ${Math.cos(DOCK.turn).toFixed(4)})); if (deep_ < 0.03 && deep_ > -1.0 && length(vec3(in_.x, in_.y, in_.z) - deep_ * vec3(${Math.sin(DOCK.turn).toFixed(4)}, 0.0, ${Math.cos(DOCK.turn).toFixed(4)})) < 0.2035) discard; }   // beim Rundgang steht das Tor offen, siehe stroll.js
       { // Blech: Nähte mit Nieten rund um jeden Raum, darunter leichte Laufspuren
         vec3 m = ${centers[0]}; if (length(vPart.xz - ${centers[1]}.xy) < 1.0) m = ${centers[1]}; if (length(vPart.xz - ${centers[2]}.xy) < 1.05) m = ${centers[2]};
         vec2 off = vPart.xz - m.xy; float wall = smoothstep(0.55, 0.80, length(off) / m.z) * step(abs(nw.y), 0.45) * step(0.42, vColor.r) * step(vColor.b, vColor.r * 0.86), a = atan(off.x, off.y) * m.z;
@@ -303,55 +379,156 @@ export class Station {
         float seam = min(abs(fract(a * 2.9) - 0.5) / 2.9, min(abs(vPart.y - 0.68), abs(vPart.y - 0.38)));
         float rivet = smoothstep(0.0085, 0.0045, length(vec2(abs(fract(a * 2.9) - 0.5) / 2.9 - 0.016, (fract(vPart.y * 16.0) - 0.5) / 16.0)));
         float drip = smoothstep(0.55, 0.95, texture2D(tRock, vec2(a * 0.9, vPart.y * 0.10)).b) * 0.35;
-        diffuseColor.rgb *= (0.66 + 0.5 * r.x) * (1.0 - wall * (0.42 * smoothstep(0.007, 0.002, seam) + drip * 0.5)) * (1.0 + wall * rivet * 0.22);
+        #ifdef RICH
+        wall = 0.0;   // hier sind Bleche, Nieten und Fugen echte Formen (richpack/station.py), nur Rost, Kalk und Algen kommen dazu
+        if (vOrder < 1.5) { float blot = texture2D(tRock, vPart.xz * 1.7 + vPart.y * vec2(0.9, 1.3)).a, stain = texture2D(tRock, vPart.zy * 5.3 + vPart.x * 3.1).a, run_ = smoothstep(0.10, 0.85, vWear.z * (0.45 + 1.0 * blot)), tide = smoothstep(0.44, 0.20, vPart.y + 0.16 * (blot - 0.5));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.20, 0.110, 0.055) * (0.6 + 0.8 * stain), 0.30 * smoothstep(0.03, 0.25, vWear.z)); diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.24, 0.085, 0.026), vec3(0.075, 0.028, 0.014), stain), run_ * 0.72);
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.42, 0.50, 0.27), tide * 0.62); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.42, 0.35), 0.16 * smoothstep(0.60, 0.80, blot) * (1.0 - tide)); roughnessFactor = mix(roughnessFactor, 0.93, max(run_, tide * 0.7)); metalnessFactor *= 1.0 - run_; }
+        if (wall > 0.0) {   // echte Nietköpfe, eingezogene Fugen, zwischen den Spanten leicht verzogenes Blech, darunter Laufspuren
+          vec3 along_ = vec3(off.y, 0.0, -off.x) / length(off); vec2 q = vec2((abs(fract(a * 2.9) - 0.5) / 2.9 - 0.016) * sign(fract(a * 2.9) - 0.5), (fract(vPart.y * 16.0) - 0.5) / 16.0) / 0.0078; float k = length(q), head = step(k, 1.0) * wall, id = floor(a * 2.9 + 0.5) * 7.0 + floor(vPart.y * 16.0);
+          float cell = fract(a * 2.9 + 0.5) - 0.5, sunk = smoothstep(0.0075, 0.0015, seam), one = fract(sin(id * 12.9898) * 43758.5453), sheet_ = fract(sin(floor(a * 2.9 + 0.5) * 3.7 + step(0.68, vPart.y) * 5.1 + step(0.38, vPart.y) * 9.3) * 4375.85);
+          nw = normalize(nw + wall * (along_ * (0.07 * sin(cell * 6.28) + 0.05 * (r.x - 0.5)) + vec3(0.0, 0.05 * sin(vPart.y * 21.0), 0.0)) * (1.0 - head));
+          nw = normalize(mix(nw, nw * sqrt(max(0.02, 1.0 - 0.9 * k * k)) + along_ * q.x * 0.9 + vec3(0.0, q.y * 0.9, 0.0), head));
+          diffuseColor.rgb *= 1.0 - wall * (0.55 * smoothstep(1.55, 1.0, k) * step(1.0, k) + 0.55 * sunk); diffuseColor.rgb *= 0.92 + 0.14 * sheet_;
+          float below = fract(0.5 - vPart.y * 16.0) , run = smoothstep(0.55, 0.95, one) * smoothstep(0.0052, 0.0, abs(q.x * 0.0078 + 0.002 * sin(vPart.y * 90.0 + one * 6.0))) * smoothstep(1.0, 0.1, below) * step(1.0, k);
+          float tears = smoothstep(0.60, 0.82, texture2D(tRock, vec2(a * 1.9, vPart.y * 0.11)).b * 0.65 + texture2D(tRock, vec2(a * 6.7, vPart.y * 0.23)).a * 0.35) * smoothstep(0.36, 0.78, vPart.y);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.20, 0.080, 0.030), wall * (0.55 * run + 0.40 * tears * smoothstep(0.4, 0.7, one * 0.3 + r.x * 0.7)));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.50, 0.50, 0.42), wall * 0.22 * tears * smoothstep(0.5, 0.2, r.x));   // Kalk
+          float slime = smoothstep(0.52, 0.27, vPart.y + 0.14 * (texture2D(tRock, vec2(a * 1.3, vPart.y * 1.1)).a - 0.5)); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.40, 0.50, 0.26), wall * slime * 0.75); }
+        float drawn_ = 0.0;
+        #else
+        float drawn_ = 1.0;
+        #endif
+        diffuseColor.rgb *= (0.66 + 0.5 * r.x) * (1.0 - drawn_ * wall * (0.42 * smoothstep(0.007, 0.002, seam) + drip * 0.5)) * (1.0 + drawn_ * wall * rivet * 0.22);
         float pale = smoothstep(0.35, 0.60, vColor.r) * smoothstep(0.30, 0.50, vColor.b);   // heller Lack ist matt, sonst brennt die Sonne einen weißen Fleck hinein
         roughnessFactor = mix(roughnessFactor, 0.80, pale); metalnessFactor *= 1.0 - 0.8 * pale;
-        nw = normalize(nw + vec3(0.0, wall * rivet * 0.18, 0.0));
+        nw = normalize(nw + vec3(0.0, drawn_ * wall * rivet * 0.18, 0.0));
         for (int i = 0; i < 2; i++) if (uWeld[i].w > 0.0) { vec3 to = uWeld[i].xyz - vPart; float far = dot(to, to); totalEmissiveRadiance += (diffuseColor.rgb + 0.04) * vec3(1.0, 0.78, 0.52) * uWeld[i].w * (0.25 + 0.75 * max(0.0, dot(nw, to * inversesqrt(far + 1e-6)))) * 0.10 / (far + 0.012); } }` });   // hier wird gerade geschweißt
-    const leaves = sea(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, side: T.DoubleSide }), { thin: '0.10', caustics: '0.5',
-      fragment: 'totalEmissiveRadiance += diffuseColor.rgb * vec3(1.05, 0.90, 0.95) * uLit * 0.30;' });   // das Pflanzenlicht
+    const leaves = sea(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, side: T.DoubleSide }), { thin: '0.10', silt: '0.0', skin: '', caustics: '0.5', uniforms: { ...this.look, ...garden },
+      vertexHead: `${LAND.vertexHead}\nuniform float uGreen;\n#ifdef RICH\nattribute vec3 aLeaf; varying vec3 vLeaf;\n#endif`,
+      // uGreen 0: Es ist noch nichts gepflanzt, nur Erde und Bretter (11 und ab 21) liegen schon da
+      vertex: `${LAND.vertex}\n#ifdef RICH\nvLeaf = aLeaf; { int kind_ = int(aLeaf.z + 0.01); if (uGreen < 0.5 && kind_ != 11 && kind_ <= 20) transformed = vec3(0.0, -9.0, 0.0); }\n#else\nif (uGreen < 0.5) transformed = vec3(0.0, -9.0, 0.0);\n#endif`, fragmentHead: `${LAND.fragmentHead}\n#ifdef RICH\nvarying vec3 vLeaf; uniform mediump sampler2DArray tGarden;\n#endif`,
+      fragment: /* glsl */`
+      #ifdef RICH
+      { // Echtes Grün: Mittelrippe, Adern, gezackter Rand, Flecken; das Licht scheint durch das Blatt
+        int what = int(vLeaf.z + 0.01); float seed = fract(vLeaf.z) * 12.0, e = abs(vLeaf.x), t = vLeaf.y, spots = texture2D(tRock, vPart.xz * 3.1 + vPart.y * 2.3).a, fine_ = texture2D(tRock, vPart.xy * 11.0 + vPart.z * 9.0).a; vec3 v = normalize(cameraPosition - vWorld);
+        if (what >= 10) {   // abfotografiert: Farbe und Umriss aus dem Bild, dazu Wölbung aus der Helligkeit und Licht, das durch das Blatt scheint
+          float sheet = float(what - 10); bool wood = what == 11, laid = what > 20; wood = wood || laid; vec4 c = texture(tGarden, vec3(vLeaf.xy, sheet));
+          if (!wood && c.a < 0.42) discard;
+          vec3 g = c.rgb; float l = dot(g, vec3(0.3, 0.6, 0.1)), high = dot(texture(tGarden, vec3(vLeaf.xy + vec2(0.0016, 0.0), sheet)).rgb, vec3(0.3, 0.6, 0.1)) - l, up = dot(texture(tGarden, vec3(vLeaf.xy + vec2(0.0, 0.0016), sheet)).rgb, vec3(0.3, 0.6, 0.1)) - l;
+          if (laid) { high = (texture(tGarden, vec3(vLeaf.xy + vec2(0.002, 0.0), sheet)).a - c.a) * 0.30; up = (texture(tGarden, vec3(vLeaf.xy + vec2(0.0, 0.002), sheet)).a - c.a) * 0.30; g = mix(vec3(l), g, 0.72) * (what == 21 ? 0.62 : 0.80) * (0.55 + 0.6 * smoothstep(0.0, 0.5, c.a)); }
+          vec3 px = dFdx(vWorld), py = dFdy(vWorld); vec2 ux = dFdx(vLeaf.xy), uy = dFdy(vLeaf.xy); vec3 t1 = normalize(px * uy.y - py * ux.y + 1e-9), t2 = normalize(py * ux.x - px * uy.x + 1e-9);
+          nw = normalize(nw - (t1 * high + t2 * up) * (ux.x * uy.y - ux.y * uy.x < 0.0 ? -1.0 : 1.0) * (wood ? 5.0 : 3.0));
+          diffuseColor.rgb = g * (wood ? 0.9 : 0.95); roughnessFactor = wood ? 0.9 : mix(0.52, 0.36, smoothstep(0.02, 0.20, l));
+          float through = pow(clamp(dot(-v, uSunDir) * 0.5 + 0.5, 0.0, 1.0), 2.0);
+          totalEmissiveRadiance += wood ? g * uLit * 0.08 : g * g * vec3(2.4, 2.9, 0.9) * (0.08 + 0.40 * through) + g * vec3(1.0, 0.80, 0.62) * uLit * 0.16;
+        } else if (what < 5) {
+          float teeth = what == 1 ? 0.0 : what == 2 ? 0.02 : what == 3 ? 0.03 : 0.10;
+          if (what == 1) { float leaflet = abs(fract(t * 19.0 - e * 1.3) - 0.5) * 2.0; if (e > 0.08 && (leaflet > 1.02 - 0.42 * e * e || e > 0.97 - 0.10 * leaflet)) discard; }   // Farn: lauter Fiedern
+          else if (e > 1.0 - teeth * abs(fract(t * 17.0 + seed) * 2.0 - 1.0) - teeth * 0.4 * abs(fract(t * 41.0) * 2.0 - 1.0)) discard;
+          float rib = smoothstep(0.10 - 0.05 * t, 0.02, e), n = what == 2 ? 0.0 : what == 3 ? 0.0 : 9.0, side = n > 0.0 ? smoothstep(0.42, 0.50, abs(fract(t * n - e * 1.15 + 0.03 * sin(seed + t * 30.0)) - 0.5)) * smoothstep(1.0, 0.75, e) : smoothstep(0.25, 0.5, abs(fract(vLeaf.x * (what == 2 ? 11.0 : 7.0)) - 0.5)) * 0.6, net = smoothstep(0.62, 0.72, texture2D(tRock, vec2(vLeaf.x * 0.7, t * 1.9) + seed).a);
+          vec3 c = diffuseColor.rgb; float l = dot(c, vec3(0.3, 0.6, 0.1));
+          if (what != 3) { c = mix(c, vec3(l) * vec3(0.95, 1.05, 0.55), 0.35); c *= 0.55 + 0.75 * spots; c = mix(c, vec3(0.30, 0.26, 0.09), 0.55 * smoothstep(0.66, 0.80, fine_ * 0.6 + spots * 0.4 + 0.12 * e)); c = mix(c, c * 1.55 + vec3(0.03, 0.035, 0.008), max(rib * 0.8, side * 0.45)); c *= 1.0 - 0.20 * net; if (!gl_FrontFacing) c = mix(c, vec3(l) * vec3(1.0, 1.15, 0.80), 0.4) * 1.15; }
+          else { c *= 0.80 + 0.35 * spots; c *= 1.0 - 0.25 * side; c = mix(c, vec3(0.75, 0.55, 0.12), smoothstep(0.22, 0.02, t) * 0.7); }
+          c = mix(c, vec3(dot(c, vec3(0.3, 0.6, 0.1))) * vec3(1.02, 1.0, 0.86), 0.22); diffuseColor.rgb = c * 0.66; roughnessFactor = what == 3 ? 0.75 : mix(0.38, 0.62, spots);
+          nw = normalize(nw + vec3(side - 0.3, rib * 0.4, net - 0.3) * 0.16);
+          float through = pow(clamp(dot(-v, uSunDir) * 0.5 + 0.5, 0.0, 1.0), 2.0) * (1.0 - 0.6 * max(rib, side * 0.7));
+          totalEmissiveRadiance += c * c * vec3(2.6, 3.2, 0.9) * (0.10 + 0.34 * through) + c * vec3(1.0, 0.80, 0.62) * uLit * 0.16 * (1.0 - 0.5 * rib);
+        } else if (what == 6) {   // Frucht: glatte Haut mit feinen Punkten, unten etwas grüner
+          float f = 1.0 - max(0.0, dot(v, nw)); diffuseColor.rgb *= 0.62 + 0.45 * spots; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.25, 0.30, 0.04), 0.30 * smoothstep(0.2, 0.9, nw.y)); diffuseColor.rgb *= 1.0 - 0.15 * smoothstep(0.6, 0.7, fine_); roughnessFactor = 0.24 + 0.2 * fine_; totalEmissiveRadiance += diffuseColor.rgb * diffuseColor.rgb * (0.10 + 0.55 * f * f) + diffuseColor.rgb * uLit * 0.07;
+        } else if (what == 7) { vec2 k = vec2(atan(vPart.x * 57.0, vPart.z * 57.0) * 3.0, vPart.y * 150.0); float corn = length(fract(k) - 0.5); diffuseColor.rgb *= 0.35 + 0.8 * smoothstep(0.60, 0.20, corn); roughnessFactor = 0.35; totalEmissiveRadiance += diffuseColor.rgb * uLit * 0.10; }
+        else if (what == 8) { float ridge = texture2D(tRock, vec2(atan(vPart.x, vPart.z) * 0.9, vPart.y * 1.1)).a; diffuseColor.rgb *= 0.35 + 1.1 * ridge; roughnessFactor = 0.92; nw = normalize(nw + (ridge - 0.5) * vec3(0.7, 0.2, 0.7)); totalEmissiveRadiance += diffuseColor.rgb * uLit * 0.10; }
+        else { diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))) * vec3(1.05, 1.0, 0.70), 0.45) * (0.45 + 0.5 * spots) * (0.85 + 0.15 * sin(atan(vPart.x * 80.0, vPart.z * 80.0) * 9.0)); roughnessFactor = 0.6; totalEmissiveRadiance += diffuseColor.rgb * uLit * 0.12; }
+      }
+      #else
+      totalEmissiveRadiance += diffuseColor.rgb * vec3(1.05, 0.90, 0.95) * uLit * 0.30;
+      #endif` });   // das Pflanzenlicht
     const glass = sea(new T.MeshPhysicalMaterial({ color: '#9fe8ee', roughness: 0.03, metalness: 0.1, transparent: true, opacity: 0.13, envMapIntensity: 5, depthWrite: false }), { caustics: '0.0', fragment: /* glsl */`
       { float edge = pow(max(1.0 - abs(dot(normalize(vViewPosition), normalize(vNormal))), 0.0), 2.0); diffuseColor.a = 0.05 + 0.34 * edge; totalEmissiveRadiance += vec3(1.0, 0.66, 0.36) * uLit * (0.035 + 0.10 * edge);
         float dry = vPart.x > 1.2 ? uDry.z : uDry.x, level = mix(vPart.x > 1.2 ? 1.50 : 2.02, 0.84, dry), under = smoothstep(0.004, -0.004, vPart.y - level) * step(dry, 0.999);   // solange noch Wasser darin steht
-        diffuseColor.a += 0.30 * under; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.10, 0.42, 0.44), under); totalEmissiveRadiance += vec3(0.25, 0.55, 0.55) * exp(-pow((vPart.y - level) / 0.008, 2.0)) * step(dry, 0.999) * step(0.001, dry); }` });
+        
+        #ifdef RICH
+        diffuseColor.a += 0.16 * under; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.06, 0.26, 0.29), under); float film = step(dry, 0.999) * step(0.001, dry), over = vPart.y - level;   // über dem Spiegel läuft das Wasser noch in Fäden an der Scheibe herunter
+        diffuseColor.a += film * (0.16 * exp(-pow((over - 0.003) / 0.0035, 2.0)) + 0.20 * step(0.0, over) * exp(-over * 5.5) * smoothstep(0.60, 0.82, texture2D(tRock, vec2(atan(vPart.x, vPart.z) * 5.0, vPart.y * 0.22 + uTime * 0.035)).a));
+        #else
+        diffuseColor.a += 0.30 * under; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.10, 0.42, 0.44), under); totalEmissiveRadiance += vec3(0.25, 0.55, 0.55) * exp(-pow((vPart.y - level) / 0.008, 2.0)) * step(dry, 0.999) * step(0.001, dry);
+        #endif
+        }` });
     const light = new T.MeshBasicMaterial({ vertexColors: true });
     light.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, uniforms, this.look);
       shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${LAND.vertexHead}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${LAND.vertex}`);
-      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${LAND.fragmentHead}`)
-        .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= 0.05 + 1.25 * smoothstep(vOrder * 0.8, vOrder * 0.8 + 0.06, uLit);');
+      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${LAND.fragmentHead}${rich.on ? ' uniform sampler2D tRock;' : ''}`)
+        .replace('#include <color_fragment>', rich.on ? `#include <color_fragment>
+{ float on_ = smoothstep(vOrder * 0.8, vOrder * 0.8 + 0.06, uLit); diffuseColor.rgb = mix(vec3(0.050, 0.062, 0.058) + 0.02 * min(diffuseColor.rgb, vec3(1.0)), diffuseColor.rgb * 1.30, on_);
+        vec2 off_ = vPart.xz - vec2(-1.15, 1.55); if (dot(off_, off_) < 0.05) {   // die Kristalle im Käfig: jede Fläche fängt ihr eigenes Licht, innen glimmen Schlieren, der Fuß ist trüb
+          vec3 dx_ = dFdx(vPart), dy_ = dFdy(vPart), n_ = normalize(cross(dx_, dy_)); float vein_ = texture2D(tRock, vPart.xy * 3.1 + vPart.z * 2.3).a, fine_ = texture2D(tRock, vec2(vPart.x + vPart.z, vPart.y * 9.0) * 2.7).a, face_ = 0.5 + 0.5 * dot(n_, normalize(vec3(0.5, 0.6, 0.6))), core_ = smoothstep(0.52, 0.66, vein_);
+          diffuseColor.rgb *= 0.04 + 0.42 * face_ * face_ + 0.75 * core_ * (0.4 + 0.6 * face_) + 0.25 * (fine_ - 0.4); diffuseColor.rgb += vec3(0.30, 0.34, 0.36) * pow(face_, 14.0) * on_ * 0.55; } }` : '#include <color_fragment>\ndiffuseColor.rgb *= 0.05 + 1.25 * smoothstep(vOrder * 0.8, vOrder * 0.8 + 0.06, uLit);');
     };
-    light.customProgramCacheKey = () => 'station light';
+    light.customProgramCacheKey = () => `station light${rich.on}`; bulbs(light);
     this.meshes = [new T.Mesh(weld(T.mergeGeometries(all.steel)), hull), new T.Mesh(weld(T.mergeGeometries(all.leaf)), leaves), new T.Mesh(T.mergeGeometries(all.light), light), new T.Mesh(this.windows(rooms), this.rooms()), new T.Mesh(T.mergeGeometries(all.glass), glass)];
+    { const { aKind, aStep } = this.meshes[3].geometry.attributes, { uMove, uHang } = this.look; furnish(this.meshes[3], Array.from({ length: aKind.count / 27 }, (_, i) => { const kind = aKind.getX(i * 27); return { from: i * 27, kind: Math.floor(kind + 0.01), turned: kind % 1 > 0.25 }; }), (i, at, side, out) => {   // dieselbe Rechnung wie LAND.vertex
+      const piece = Math.round(aStep.getX(i * 27)), go = uMove.value[piece], hang = uHang.value[piece], c = Math.cos(hang.w), s = Math.sin(hang.w), px = at.x - hang.x, pz = at.z - hang.y; if (go.w < 0.5) return false;
+      const y = at.y; at.set(hang.x + c * px + s * pz + hang.z * 0.8 * (y - 1.6), 0, hang.y + c * pz - s * px + hang.z * 0.6 * (y - 1.6)); at.y = y - hang.z * (0.8 * px + 0.6 * pz); at.x += go.x; at.y += go.y; at.z += go.z;
+      for (const v of [side, out]) v.set(c * v.x + s * v.z, v.y, c * v.z - s * v.x); return true; }); }
+    this.meshes[0].geometry.userData.better = () => named('yard-station');
+    this.meshes[1].geometry.userData.better = () => this.foliage(ground);
     this.meshes[0].receiveShadow = this.meshes[1].receiveShadow = true;
     this.meshes.at(-1).renderOrder = 3;
     this.group.add(...this.meshes);
   }
 
+  /** Dieselben Pflanzen noch einmal mit feinen Blättern, erst wenn sie jemand sehen will (siehe polish.js) */
+  foliage(ground) {
+    fine = true; nth = row = 0; const all = [];
+    try { for (const [turn, out] of build(ground)) for (const g of out.leaf) { const what = g.userData.what ?? OTHERS.stem, s = this.stamp(g); s.setAttribute('aStep', new T.BufferAttribute(s.attributes.aStep.array.map((v, i) => (i % 3 ? v : turn)), 3)); if (!s.attributes.aLeaf) { const n = s.attributes.position.count, data = new Float32Array(n * 3); for (let i = 0; i < n; i++) data[i * 3 + 2] = what; s.setAttribute('aLeaf', new T.BufferAttribute(data, 3)); } all.push(s); } }
+    finally { fine = false; }
+    return weld(T.mergeGeometries(all));
+  }
+
   /** Alle runden Scheiben als ein Netz. aRoom: Platz auf der Scheibe, wann das Licht angeht, welches Zimmer */
   windows(rooms) {
-    const position = [], normal = [], side = [], room = [], step = [], index = [], n = 26;
-    for (const { at: [x, y, z], a, r, order, seed, turn, module } of rooms) {
-      const from = position.length / 3, s = Math.sin(a), c = Math.cos(a);
+    const position = [], normal = [], side = [], room = [], step = [], kind = [], index = [], n = 26;
+    // Welches der echten Zimmer (quarters.js): im Labor das Labor, sonst Wohnzimmer, Bücherei, Küche, Kojen. + 0.5: gespiegelt, aber nie die Räume mit Schrift an den Geräten (Maschine, Labor, Kartentisch)
+    const homes = [[7, 5, 2, 1, 7.5, 5.5], [6, 3, 6, 6, 3], [0, 7.5, 5, 0]];
+    for (const [nth, { at: [x, y, z], a, r, order, seed, turn, module }] of rooms.entries()) {
+      const from = position.length / 3, s = Math.sin(a), c = Math.cos(a), who = seed % 64 + 64 * (Math.hypot(x + 2.96, z - 0.38) < 0.06 ? 3 : Math.hypot(x - 1.60, z - 1.30) < 0.06 ? 2 : 0);   // Zwei aus der Mannschaft wohnen hier: Der eine steht im Labor, die andere an diesem Fenster, beide winken. Der Dritte bleibt in der Meridian (cabins.js), so ist niemand an zwei Orten zugleich
       for (let i = 0; i <= n; i++) {
         const u = i ? Math.cos(i / n * TAU) : 0, v = i ? Math.sin(i / n * TAU) : 0;
-        position.push(x + u * r * c, y + v * r, z - u * r * s); normal.push(s, 0, c); side.push(c, 0, -s); room.push(u, v, seed); step.push(turn, order, module);
+        position.push(x + u * r * c, y + v * r, z - u * r * s); normal.push(s, 0, c); side.push(c, 0, -s); room.push(u, v, who); step.push(turn, order, module); kind.push(homes[module][nth % homes[module].length]);
         if (i) index.push(from, from + i, from + (i % n) + 1);
       }
     }
     const g = new T.BufferGeometry();
-    for (const [name, data] of Object.entries({ position, normal, aSide: side, aRoom: room, aStep: step })) g.setAttribute(name, new T.Float32BufferAttribute(data, 3));
+    for (const [name, data] of Object.entries({ position, normal, aSide: side, aRoom: room, aStep: step, aKind: kind })) g.setAttribute(name, new T.Float32BufferAttribute(data, name === 'aKind' ? 1 : 3));
     return g.setIndex(index);
   }
 
   /** Hinter jeder Scheibe rechnet der Shader ein kleines Zimmer aus: Rückwand mit Regal oder Bett, Decke, Boden, Lampe. Kostet kein einziges Dreieck. */
   rooms() {
-    const material = new T.MeshBasicMaterial();
+    const material = new T.MeshBasicMaterial(), fine = () => rich.on && furnished(); material.userData.glows = true;
     material.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, uniforms, this.look);
+      Object.assign(shader.uniforms, uniforms, this.look, quarters, inside);
       shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${LAND.vertexHead}\nattribute vec3 aSide, aRoom; varying vec3 vRoom, vEye;`)
         .replace('#include <begin_vertex>', `#include <begin_vertex>\n${LAND.vertex}
           { vec3 eye = (inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz - transformed; vRoom = aRoom; vEye = vec3(dot(eye, aSide), eye.y, dot(eye, normal)); }`);
+      if (fine()) {   // echte Zimmer, siehe quarters.js
+        shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${PANE_HEAD}\nattribute float aKind; varying float vKind;`).replace('#include <project_vertex>', `#include <project_vertex>\n${PANE} vKind = aKind;`);
+        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${LAND.fragmentHead}\nuniform float uTime; varying float vKind; varying vec3 vRoom, vEye;\n${QUARTERS}${INSIDE}
+          float dice(float n) { return fract(sin(n * 78.233) * 43758.5453); }`).replace('#include <color_fragment>', /* glsl */`#include <color_fragment>
+          { vec2 q = vRoom.xy; float who = floor(vRoom.z / 64.0 + 0.001), seed = vRoom.z - who * 64.0, start = vOrder * 0.8, on = smoothstep(start, start + 0.03, uLit), depth;
+            on *= 1.0 - 0.75 * step(0.5, fract((uLit - start) * 60.0)) * step(uLit, start + 0.055) * step(uLit, 0.999);
+            vec3 way = bend(-vEye), c = look(q, way, int(vKind + 0.01), step(0.25, fract(vKind + 0.01)), depth) * mix(vec3(0.024, 0.042, 0.044), vec3(1.35), on);
+            if (uCrew > 0.01 && who > 0.5 && depth > 0.9) {   // hier steht jemand, schaut hinaus und winkt
+              float tell = sin(uTime * 0.31 + seed * 3.0); vec2 m = q + way.xy / -way.z * 0.9 - vec2(0.22 * tell, 0.05 + 0.010 * sin(uTime * 1.5 + seed) - (1.0 - uCrew) * 1.6);
+              float wave = 0.15 + 0.35 * sin(uTime * 4.2 + seed) * smoothstep(-0.2, 0.5, sin(uTime * 0.55 + seed)); c = mix(c, guest(c, m / 1.25, (who - 0.5) / 3.0, wave, fwidth(q.y)), on); }
+            if (vRoomDry < 0.999) {   // die Zimmer werden leergepumpt
+              float level = mix(1.35, -1.35, vRoomDry) + 0.022 * sin(q.x * 5.0 + uTime * 4.0) + 0.012 * sin(q.x * 13.0 - uTime * 6.3), under = smoothstep(0.012, -0.012, q.y - level);
+              c = mix(c, c * exp(-vec3(0.80, 0.24, 0.22) * (depth + 0.4)) + waterColor(vec3(way.x, 0.25, way.z)) * (0.055 + 0.10 * smoothstep(1.6, 0.0, length(q))) * (1.0 - exp(-0.7 * depth)) + vec3(0.10, 0.20, 0.17) * on * (1.0 - exp(-0.25 * depth)), under);   // drinnen ist das Wasser finster, nur vorn an der Scheibe fällt etwas Tageslicht hinein
+              c += (waterColor(vec3(0.0, 0.6, 0.0)) * 0.35 + c * 0.8) * exp(-pow((q.y - level) / 0.012, 2.0)) * step(0.02, vRoomDry); }
+            diffuseColor.rgb = pane(c, q, on, 1.0, seed); }`);
+        return;
+      }
       shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${LAND.fragmentHead}\nuniform float uTime; varying vec3 vRoom, vEye;
         float dice(float n) { return fract(sin(n * 78.233) * 43758.5453); }
         float block(vec2 p, vec2 at, vec2 half_) { vec2 d = abs(p - at) - half_; return smoothstep(0.05, 0.0, max(d.x, d.y)); }
@@ -397,7 +574,7 @@ export class Station {
           on *= 1.0 - 0.75 * step(0.5, fract((uLit - start) * 60.0)) * step(uLit, start + 0.055) * step(uLit, 0.999);   // flackert kurz, dann brennt es ruhig
           vec3 eye = normalize(vEye);
           float rim = pow(1.0 - clamp(eye.z, 0.0, 1.0), 3.0);
-          vec3 c = inside(q, -vEye, vRoom.z) * mix(0.035, 1.65, on);
+          vec3 c = inside(q, -vEye, mod(vRoom.z, 64.0)) * mix(0.035, 1.65, on);
           if (vRoomDry < 0.999) {   // die Zimmer werden leergepumpt: Der Spiegel sinkt hinter der Scheibe
             float level = mix(1.35, -1.35, vRoomDry) + 0.035 * sin(q.x * 5.0 + uTime * 4.0) + 0.02 * sin(q.x * 11.0 - uTime * 6.3), under = smoothstep(0.02, -0.02, q.y - level);
             c = mix(c, vec3(0.030, 0.115, 0.125) + c * vec3(0.25, 0.75, 0.75) + vec3(0.10, 0.24, 0.24) * smoothstep(0.35, 1.0, sin(q.x * 6.0 + 2.0 * sin(uTime * 1.7 + q.y * 4.0)) * sin(q.y * 5.0 + q.x * 3.0 - uTime * 2.6)) * step(0.02, vRoomDry), under); c += vec3(0.30, 0.55, 0.55) * exp(-pow((q.y - level) / 0.05, 2.0)) * step(0.02, vRoomDry);
@@ -405,7 +582,7 @@ export class Station {
           c = mix(c, vec3(0.05, 0.22, 0.27), 0.10 + 0.55 * rim) + vec3(0.25, 0.42, 0.44) * smoothstep(0.10, 0.0, abs(q.y - q.x * 0.6 - 0.62) - 0.07) * 0.30 * smoothstep(1.0, 0.7, r);
           diffuseColor.rgb = c * (1.0 - 0.55 * smoothstep(0.80, 1.0, r)); }`);
     };
-    material.customProgramCacheKey = () => 'station rooms';
+    material.customProgramCacheKey = () => `station rooms${fine() ? ' rich' : ''}`;
     return material;
   }
 

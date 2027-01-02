@@ -16,7 +16,7 @@ from collections import Counter
 from dataclasses import dataclass, field, replace
 
 from . import balance as B
-from . import closer, docs, docs_en, missions, names, slips
+from . import closer, docs, docs_en, missions, names, orders, slips
 from .lang import pick, tr
 from .runner import API
 
@@ -104,6 +104,12 @@ def syntax_error(name, source):
     return None
 
 
+def reads(name, source, line):
+    """Kommt Python über diese Zeile hinweg? Was weiter unten noch falsch ist, zählt nicht."""
+    left = syntax_error(name, source)
+    return left is None or (left.lineno or 0) > line
+
+
 def _closings(text, closing):
     """Alle Stellen, an denen das fehlende Zeichen stehen könnte. Am Ende der Zeile ist es am wahrscheinlichsten."""
     for i in range(len(text), 0, -1):
@@ -125,6 +131,11 @@ def explain_syntax(name, source, error):
         new = "\n".join([*lines[:number - 1], *(indent + part for part in fixed.split("\n")), *lines[number + more:]])
         left = syntax_error(name, new)
         return left is None or (left.lineno or 0) > number
+
+    def moved(partner=""):
+        """Dieselbe Zeile auf der nächsten Höhe, auf der sie passt: so weit eingerückt wie eine Zeile darüber, die mit partner beginnt"""
+        spaces = sorted({re.match(r"\s*", above)[0] for above in lines[:number - 1] if re.match(rf"\s*({partner})\b" if partner else r"\s*[^\s#]", above)}, key=lambda s: (abs(len(s) - len(indent)), -len(s)))
+        return next((space + text for space in spaces if space != indent and reads(name, "\n".join([*lines[:number - 1], space + text, *lines[number:]]), number)), None)
 
     def first_working(options):
         return next((option for option in options if option != text and works(option)), None)
@@ -175,17 +186,18 @@ def explain_syntax(name, source, error):
     if "expected an indented block" in message:
         owner = re.search(r"on line (\d+)", message)
         above = lines[int(owner.group(1)) - 1].strip() if owner else ""
-        if not text or text.startswith("#") or (owner and number <= int(owner.group(1))):
+        # else direkt unter einer Zeile, in der noch nichts steht: Nicht else ist falsch, sondern darüber fehlt etwas
+        if not text or text.startswith("#") or first in ("else", "elif", "except", "finally") or (owner and number <= int(owner.group(1))):
             return result(tr("Hier fehlt noch etwas", "Something is still missing here"),
                           tr(f"Unter „{above}“ muss mindestens eine eingerückte Zeile stehen. Schreib dort hin, was passieren "
                              "soll.", f"There has to be at least one indented line below “{above}”. Write down what should "
-                             "happen there."), "    collect()", int(owner.group(1)) if owner else number, missions.LOOPING)
+                             "happen there."), (lines[int(owner.group(1)) - 1].rstrip() + "\n" + re.match(r"\s*", lines[int(owner.group(1)) - 1])[0] if owner else "") + "    collect()", int(owner.group(1)) if owner else number, missions.LOOPING, spaces=True)
         return result(tr("Diese Zeile muss eingerückt sein", "This line has to be indented"),
                       tr(f"Sie gehört zu „{above}“ darüber. Das erkennt Python nur an den 4 Leerzeichen am Zeilenanfang. "
                          "Setz den Cursor vor das erste Zeichen und drück einmal die Tabulatortaste (links neben dem Q).",
                          f"It belongs to “{above}” above. Python only knows that from the 4 spaces at the start of the line. "
                          "Put the cursor in front of the first character and press the Tab key once."),
-                      indent + "    " + text, book=missions.LOOPING, spaces=True)
+                      (re.match(r"\s*", lines[int(owner.group(1)) - 1])[0] if owner else indent) + "    " + text, book=missions.LOOPING, spaces=True)
     if "unexpected indent" in message:
         before = next((above for above in reversed(lines[:number - 1]) if above.strip() and not above.strip().startswith("#")), "")
         return result(tr("Diese Zeile ist zu weit eingerückt", "This line is indented too far"),
@@ -199,7 +211,7 @@ def explain_syntax(name, source, error):
                       tr("Zeilen, die zusammengehören, müssen genau gleich weit eingerückt sein: 4, 8 oder 12 Leerzeichen. "
                          "Lösche die Leerzeichen vor dieser Zeile und rücke sie mit der Tabulatortaste neu ein.",
                          "Lines that belong together have to be indented exactly the same: 4, 8 or 12 spaces. Delete the spaces "
-                         "in front of this line and indent it again with the Tab key."), book=missions.LOOPING)
+                         "in front of this line and indent it again with the Tab key."), moved(), book=missions.LOOPING, spaces=True)
     opened = re.search(r"'([(\[{])' was never closed", message)
     if opened:
         closing = {"(": ")", "[": "]", "{": "}"}[opened.group(1)]
@@ -290,12 +302,17 @@ def explain_syntax(name, source, error):
         return result(tr(f"{first} gehört in eine Schleife", f"{first} belongs in a loop"),
                       tr("Es wirkt nur innerhalb von while oder for. Prüfe, ob die Zeile weit genug eingerückt ist.",
                          "It only works inside while or for. Check whether the line is indented far enough."), book=missions.LOOPING)
+    if first in ("except", "finally") and moved("try"):
+        return result(tr(f"{first} steht auf der falschen Höhe", f"{first} is at the wrong level"),
+                      tr(f"{first} muss genauso weit eingerückt sein wie das try, zu dem es gehört.", f"{first} has to be indented exactly as far as the try it belongs to."),
+                      moved("try"), book=missions.MODULES, spaces=True)
     if first in ("elif", "else"):
+        fitting = moved(r"if|elif")
         return result(tr(f"Zu diesem {first} gehört kein if", f"This {first} has no if"),
                       tr(f"{first} muss genauso weit eingerückt sein wie das if, zu dem es gehört. Dazwischen dürfen nur "
                          "Zeilen stehen, die weiter eingerückt sind.",
                          f"{first} has to be indented exactly as far as the if it belongs to. Only lines that are indented "
-                         "further may stand in between."), book=missions.DECIDING)
+                         "further may stand in between."), fitting, book=missions.DECIDING, spaces=bool(fitting))
     if re.search(r"\+\+|--\s*$", text):
         variable = re.match(r"\w+", text)
         return result(tr("++ gibt es in Python nicht", "There is no ++ in Python"),
@@ -1149,6 +1166,10 @@ def explain_habits(s):
                               "rechne einmal von Hand nach. Im Handbuch wird jedes Rätsel Schritt für Schritt erklärt.",
                               f"The buoy has rejected it {times} times lately. Use print() to show the puzzle and your answer and work "
                               "it out by hand once. The handbook explains every puzzle step by step."), book=missions.SIGNALS)
+        if what == "early" and orders.later(world, name):
+            return finding(tr("Dieses Upgrade ist noch nicht dran", "This upgrade is not available yet"),
+                           orders.later(world, name) + tr(" Bis dahin antwortet unlock() mit False. Was jetzt zu kaufen ist, steht auf der Missionskarte.",
+                                                          " Until then unlock() answers False. The mission card tells you what to buy now."), "todo", book=missions.SHOPPING)
         # Ohne neue Bohrer sind es nur Reste von früher, die gerade weggeräumt werden
         if what == "burnt" and times >= 2 and times > drilled and seen["built", "drill"] >= 2:
             return finding(tr("Deine Bohrer brennen durch", "Your drills are burning out"),

@@ -8,7 +8,7 @@ takes you back down to build a deep-sea station.
 
 <picture><source type="image/avif" srcset="docs/play-en.avif"><img src="docs/play-en.webp" width="960" alt="Short film: typing a first loop, a drone covering the whole area, and later a whole fleet at work"></picture>
 
-- **Made for people who have never programmed.** 178 small missions, each with at most one new thing, all explained first.
+- **Made for people who have never programmed.** 190 small missions, each with at most one new thing, all explained first.
 - **With a story:** you are searching for a submarine that vanished in a storm sixty years ago. Right next to it, your own boat loses power. A short
   film shows how it all began. You can switch the story off.
 - **Real Python**, not a made-up language. What you learn works everywhere else, too. Programs without the drone can be saved as a file and run without the game.
@@ -126,3 +126,6 @@ Inspired by “The Farmer Was Replaced”, but an independent project with its o
 
 © 2026 lLemmyl. All rights reserved. There is no open-source license: you may read the code and play the game, but not reuse or redistribute it, see [LICENSE](LICENSE).
 The bundled libraries and fonts keep their own licenses, see `web/vendor/LICENSES.txt`.
+The “Deep Sea” graphics level uses photos and scans from [Poly Haven](https://polyhaven.com/license) and the human base mesh of [MakeHuman](https://static.makehumancommunity.org/about/license.html), all public domain (CC0).
+
+Many sounds are made from real recordings, all CC0 or public domain: instruments from [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE), sea, rain, thunder and wind from the [U.S. National Park Service](https://www.nps.gov/subjects/sound/gallery.htm) and its [Yellowstone sound library](https://www.nps.gov/yell/learn/photosmultimedia/soundlibrary.htm), whale song from [NOAA Fisheries](https://www.fisheries.noaa.gov/national/science-data/sounds-ocean-mammals), metal, doors, paper and splashes by [rubberduck](https://opengameart.org/content/100-cc0-sfx) and [Kenney](https://opengameart.org/content/50-rpg-sound-effects).

@@ -6,7 +6,7 @@ import { CHAPTERS } from './meridian.js';
 import { part, random, soften, weld } from './models.js';
 import { fbm, grass, wing } from './nature.js';
 import { Octopus } from './octopus.js';
-import { seaMaterial } from './shaders.js';
+import { CHITIN, FLESH, GRAINS, MARINE, rich, SCALY, seaMaterial } from './shaders.js';
 import { paddling } from './visitors.js';
 
 const V = (x, y, z) => new T.Vector3(x, y, z), clamp = T.MathUtils.clamp, TAU = Math.PI * 2;
@@ -153,6 +153,24 @@ function eel() {
   return bend(weld(T.mergeGeometries(parts)), (x, y) => { const h = Math.max(0, y); return [0.10 * h * h, 0, 0.13 * h * h, -h * 3]; });
 }
 
+/** Für „Tiefsee“ der Gefleckte Röhrenaal: hell und ledrig, über und über fein getupft, drei große dunkle Flecken, an den Kiemen, darunter und in der Mitte */
+function spotted() {
+  const SIDES = 36, dice = (a, b) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); }, top = new T.Color('#cfc6ab'), belly = new T.Color('#e4dfd0'), ink = new T.Color('#2b211b'), out = new T.Color();
+  const nose = (t) => Math.sqrt(Math.max(0, 1 - (Math.max(0, t - 0.945) / 0.055) ** 2)), thick = (t) => (0.0165 + 0.0075 * smooth(t, 0.80, 0.905) - 0.0085 * smooth(t, 0.905, 0.985) + 0.0005 * Math.sin(t * 260)) * nose(t) + 0.0003;
+  const spine = [V(0, -0.35, 0), V(0, 0.1, 0), V(0.01, 0.42, 0), V(0.05, 0.60, 0), V(0.115, 0.655, 0), V(0.175, 0.640, 0)], line = new T.CatmullRomCurve3(spine); let at = 0;
+  const skin = (t, up) => {   // Reihe für Reihe rundherum. Die Tupfen sitzen in einem lockeren Gitter, jeder etwas daneben
+    const side = at++ % (SIDES + 1) / SIDES, x = t * 92, y = side * 11; let spot = 0;
+    for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) { const i = Math.floor(x) + a, j = Math.floor(y) + b, k = (j + 11) % 11, d = Math.hypot(x - i - 0.2 - 0.6 * dice(i, k), y - j - 0.2 - 0.6 * dice(k + 40, i)), r = 0.17 + 0.17 * dice(i + 7, k + 3); spot = Math.max(spot, 1 - smooth(d, r * 0.7, r * 1.25)); }
+    const patch = Math.max(...[[0.905, 0.020], [0.815, 0.016], [0.60, 0.018]].map(([m, w]) => 1 - smooth(Math.hypot((t - m) / w, (Math.abs(((side * 2 + 0.5) % 1) - 0.5) - 0.0) * 2.2) + 0.25 * Math.sin(side * 40 + m * 90), 0.75, 1.15)));
+    out.copy(belly).lerp(top, smooth(up, -0.5, 0.6)).multiplyScalar(0.93 + 0.10 * dice(Math.floor(t * 300), Math.floor(side * 9)));
+    return out.lerp(ink, Math.max(0.86 * spot, 0.95 * patch)).clone();
+  };
+  const parts = [snake(spine, thick, skin, SIDES, 460)];
+  for (const s of [-1, 1]) parts.push(ball(0.0092, '#cbbd8c', [0.1375, 0.6600, s * 0.0165], [1, 1, 0.75], 22), ball(0.0064, '#040404', [0.1395, 0.6610, s * 0.0205], [1, 1, 0.75], 18),
+    snake([0.999, 0.99, 0.975, 0.955, 0.93].map((t) => { const q = line.getPointAt(t), r = thick(t); return V(q.x, q.y - r * 0.30, s * r * 0.95); }), () => 0.0008, () => new T.Color('#3a2a22'), 8, 24), ball(0.0016, '#2a1c18', [0.1700, 0.6455, s * 0.0052], [1, 1, 1], 10));   // Maul und Nasenloch
+  return bend(weld(T.mergeGeometries(parts)), (x, y) => [0, 0, 0, -100.01 - 10 * Math.max(0, y)]);   // siehe lean() im Shader
+}
+
 /** Delfin, schaut nach +z: dunkler Sattel unter der Rückenflosse, graue Flanke, heller Bauch, Streifen vom Auge zur Brustflosse */
 function dolphin() {
   // Umriss von der Schnauze zur Schwanzwurzel: [z, halbe Breite, halbe Höhe, Mitte]
@@ -287,8 +305,11 @@ export class Residents {
     this.env = env;
     this.group = new T.Group();
     env.group.add(this.group);
-    this.material = seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.52, metalness: 0.05, side: T.DoubleSide }), { caustics: '0.6',
-      vertexHead: 'attribute vec4 aBend; attribute vec2 aLife;', vertex: 'transformed += aBend.w > 90.0 ? aBend.xyz * floor(aLife.y * 0.1) * 0.1 * (0.6 + 0.4 * sin(aLife.x * 0.42 + aBend.w)) : aBend.w > 45.0 ? aBend.xyz * sin(uTime * 31.0 + aBend.w) : aBend.xyz * sin(aLife.x + aBend.w) * mod(aLife.y, 10.0);' });   // um 60 herum flattern feine Flossen, ab 90 sind es die Scheren einer Krabbe, die sie zum Winken hebt
+    const skinned = (more) => seaMaterial(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.52, metalness: 0.05, side: T.DoubleSide }), { caustics: '0.6', ...more,
+      vertexHead: `attribute vec4 aBend; attribute vec2 aLife;
+        // Röhrenaal: ein weiches S in der Strömung, jeder anders, dazu eine Welle, die langsam an ihm hinaufläuft. h: Höhe über dem Sand
+        vec3 lean(float h, float beat, float who) { float a = sin(who * 2.4), b = cos(who * 1.7), up = smoothstep(0.02, 0.30, h); return vec3(h * h * (0.20 + 0.16 * a) - 0.050 * up * sin(h * (7.0 + 1.6 * b) + 0.5 * a) + 0.020 * up * sin(beat * 0.8 - h * 7.0), -0.10 * h * h * h, up * (0.060 * a * sin(h * 7.5 + b * 2.0) + 0.030 * sin(beat * 0.55 - h * 6.0 + who))); }`, vertex: 'transformed += aBend.w < -90.0 ? lean(-aBend.w * 0.1 - 10.0, aLife.x, floor(aLife.y * 0.1)) : aBend.w > 90.0 ? aBend.xyz * floor(aLife.y * 0.1) * 0.1 * (0.6 + 0.4 * sin(aLife.x * 0.42 + aBend.w)) : aBend.w > 45.0 ? aBend.xyz * sin(uTime * 31.0 + aBend.w) : aBend.xyz * sin(aLife.x + aBend.w) * mod(aLife.y, 10.0);' });
+    this.material = skinned({ skin: `if (vWear.z > 0.002) { ${SCALY(0.0062)} } else { ${FLESH(4.0, 0.7)} ${MARINE(2.4, 0.9)} }` }); this.shelled = skinned({ skin: CHITIN(150), fragmentHead: GRAINS });   // um 60 herum flattern feine Flossen, ab 90 sind es die Scheren einer Krabbe, die sie zum Winken hebt
     this.kinds = [];
     this.near = [];   // Drohnen, in den Maßen der Umgebung
     this.chapter = null;
@@ -300,7 +321,7 @@ export class Residents {
     this.add('first_move', crab(), crabs.length, (i, time, life, dt) => {
       const c = crabs[i], fear = this.fear(c.at.x, c.at.z, 2.4), near = this.near.reduce((a, b) => (a && Math.hypot(a[0] - c.at.x, a[1] - c.at.z) < Math.hypot(b[0] - c.at.x, b[1] - c.at.z) ? a : b), null);
       c.step(dt, fear, near && (near[0] - c.at.x) * c.to.x + (near[1] - c.at.z) * c.to.z > 0 ? -1 : 1);
-      dummy.position.set(c.at.x, ground(c.at.x, c.at.z) + 0.012 - 0.055 * c.duck, c.at.z);
+      dummy.position.set(c.at.x, ground(c.at.x, c.at.z) + (rich.on ? -0.032 : 0.012) - 0.055 * c.duck, c.at.z);
       dummy.rotation.set((ground(c.at.x, c.at.z - 0.1) - ground(c.at.x, c.at.z + 0.1)) * 5, c.yaw, 0);
       life[0] = time * 15 + i * 3; life[1] = Math.min(1.4, c.speed * 2.6) + 10 * Math.round(c.wave * 10);
       return c.size;
@@ -310,7 +331,8 @@ export class Residents {
     const homes = env.anemones, CLOWNS = [[0, 1.0], [1, 0.95], [2, 1.05], [0, 0.70], [1, 0.62], [2, 0.74], [2, 0.48]], spot = V(0, 0, 0), next = V(0, 0, 0);
     const hover = (i, t, out) => {
       const [x, y, z, s] = homes[CLOWNS[i][0]], shy = this.fear(x, z, 3.0), nap = smooth(Math.sin(t * 0.23 + i * 2.3) + 0.35 * Math.sin(t * 0.61 + i), 0.72, 1.05), deep = Math.max(shy, nap);
-      const a = i * 2.4 + Math.sin(t * 0.21 + i) * 1.6 + Math.sin(t * 0.093 + i * 3) * 2.2, r = (0.24 + 0.07 * Math.sin(t * 0.47 + i * 1.7)) * s * (1 - 0.72 * deep);
+      // Wer dieselbe Anemone bewohnt, zieht gemeinsam herum und bleibt sich gegenüber: So schwimmt keiner durch den anderen
+      const h = CLOWNS[i][0], mates = CLOWNS.flatMap(([q], k) => (q === h ? [k] : [])), slot = mates.indexOf(i) / mates.length * TAU, a = h * 2.4 + slot + Math.sin(t * 0.21 + h) * 1.6 + Math.sin(t * 0.093 + h * 3) * 2.2 + 0.30 * Math.sin(t * 0.37 + i * 2.1), r = (0.25 + 0.05 * Math.sin(t * 0.47 + i * 1.7)) * s * (1 - 0.50 * deep);
       return out.set(x + Math.cos(a) * r, y + s * (0.50 + 0.07 * Math.sin(t * 0.55 + i * 1.7) + 0.05 * (i % 3) - 0.20 * deep), z + Math.sin(a) * r * 0.85);
     };
     const facing = CLOWNS.map(() => null);
@@ -355,13 +377,14 @@ export class Residents {
 
     this.octopus = new Octopus(env);   // hat eigene Felsen, siehe octopus.js
 
-    const eels = Array.from({ length: 15 }, (_, i) => { const a = i * 2.39996, r = 0.24 * Math.sqrt(i) + 0.05; return [3.74 + Math.cos(a) * r * 0.80, -6.45 + Math.sin(a) * r * 0.62, 0.72 + (i * 7 % 5) * 0.09, 0]; });
-    this.add('radio_2', eel(), eels.length, (i, time, life, dt) => {
+    const eels = Array.from({ length: 15 }, (_, i) => { const a = i * 2.39996, r = 0.24 * Math.sqrt(i) + 0.05; return [4.25 + Math.cos(a) * r * 0.58, -6.42 + Math.sin(a) * r * 0.70, 0.72 + (i * 7 % 5) * 0.09, 0]; });
+    const plain = eel(); plain.userData.better = spotted;
+    this.add('radio_2', plain, eels.length, (i, time, life, dt) => {
       const e = eels[i], [x, z, size] = e, dive = Math.max(this.fear(x, z, 3.4), Math.sin(time * 0.31 + i * 1.9) > 0.96 ? 1 : 0);
       e[3] += (dive - e[3]) * (1 - Math.exp(-dt * (dive > e[3] ? 9 : 1.1)));   // schnell weg, vorsichtig zurück
       dummy.position.set(x, ground(x, z) - e[3] * 0.72 * size * 1.05, z);
       dummy.rotation.set(0, 2.7 + 0.35 * Math.sin(time * 0.25 + i), 0);
-      life[0] = time * 1.6 + x * 1.3; life[1] = 1;
+      life[0] = time * 1.6 + x * 1.3; life[1] = 1 + 10 * i;
       return size * 1.05;
     }, ['#ffffff'], 'Röhrenaale');
 
@@ -379,15 +402,25 @@ export class Residents {
       const q = ((time + 6) % 44) / 13 - i * 0.075, side = Math.floor((time + 6) / 44) % 2 ? -1 : 1;   // alle 44 Sekunden zieht die Gruppe vorbei
       if (q < 0 || q > 1) return 0;
       const free = (t) => { const p = pod.at(side > 0 ? t : 1 - t); p[1] += (i - 1) * 0.55 + Math.sin(t * 9 + i) * 0.3; p[2] -= (i - 1) * 1.1; return p; };
-      dummy.position.set(...free(q));
-      dummy.lookAt(...free(q + 0.01));
-      life[0] = time * 5.5 + i * 1.3; life[1] = 1;
+      // Sein Körper ist länger als jeder Knick der Bahn: Er folgt ihrem weichen Mittel und zeigt von dort, wo sein Schwanz ist, dorthin, wo er gleich ist
+      const soft = (t) => { const sum = [0, 0, 0]; for (let k = -3; k <= 3; k++) { const p = free(t + k * 0.022), w = (4 - Math.abs(k)) / 16; for (let n = 0; n < 3; n++) sum[n] += p[n] * w; } return sum; };
+      const back = soft(q - 0.03), front = soft(q + 0.03), here = dummy.position.set(...soft(q));
+      dummy.lookAt(here.x + front[0] - back[0], here.y + front[1] - back[1], here.z + front[2] - back[2]);
+      // Ein paar kräftige Schläge, dann gleiten sie. In der Kurve legen sie sich schräg, ab und zu rollt sich einer auf die Seite
+      const pace = time * 0.62 + i * 2.1, turn = (front[2] - 2 * here.z + back[2]) * side; dummy.rotateZ(Math.max(-0.6, Math.min(0.6, turn * 7)) + 1.1 * smooth(Math.sin(time * 0.37 + i * 2.4), 0.80, 0.98));
+      life[0] = time * 5.2 + 1.5 * Math.sin(pace) + i * 1.3; life[1] = 0.40 + 0.95 * smooth(Math.sin(pace + 0.9), -0.45, 0.55);
       return smooth(q, 0, 0.06) * smooth(q, 1, 0.94) * (i === 2 ? 0.72 : 1.08);
     });
   }
 
+  /** Tiefsee: Seepferdchen in den Farben, die es im Meer wirklich gibt */
+  refine(on) {
+    const wild = ['#cdb08a', '#d8a888', '#c9bba0', '#efe3b8', '#cf9276', '#bfb98e'];
+    for (const { mesh, count, name, colors } of this.kinds) if (name === 'Seepferdchen') { for (let i = 0; i < count; i++) mesh.setColorAt(i, tone.set((on ? wild : colors)[i % 6])); mesh.instanceColor.needsUpdate = true; }
+  }
+
   add(from, geometry, count, step, colors = ['#ffffff'], name = '') {
-    const mesh = new T.InstancedMesh(geometry, this.material, count), life = new T.InstancedBufferAttribute(new Float32Array(count * 2), 2);
+    const mesh = new T.InstancedMesh(geometry, name === 'Krabben' ? this.shelled : this.material, count), life = new T.InstancedBufferAttribute(new Float32Array(count * 2), 2);
     life.setUsage(T.DynamicDrawUsage);
     geometry.setAttribute('aLife', life);
     for (let i = 0; i < count; i++) mesh.setColorAt(i, tone.set(colors[i % colors.length]));
@@ -395,7 +428,7 @@ export class Residents {
     mesh.receiveShadow = true;
     mesh.visible = false;
     this.group.add(mesh);
-    this.kinds.push({ from: at(from), size: 0, mesh, life, step, count, name });
+    this.kinds.push({ from: at(from), size: 0, mesh, life, step, count, name, colors });
   }
 
   /** 0 bis 1: wie nah eine Drohne ist */
